@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 700" width="100%" height="100%">
+  <defs>
+    <style>
+      .hdr-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 19px; font-weight: 700; fill: #FFFFFF; }
+      .hdr-sub { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12.5px; font-weight: 500; fill: #BAE6FD; }
+      .lane-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+      .lane-sub { font-family: 'Consolas', monospace; font-size: 11px; fill: #E0F2FE; text-anchor: middle; }
+      
+      .box-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; font-weight: 700; fill: #0F172A; text-anchor: middle; }
+      .box-code { font-family: 'Consolas', monospace; font-size: 10.5px; font-weight: 600; fill: #0369A1; text-anchor: middle; }
+      .box-desc { font-family: 'Segoe UI', Arial, sans-serif; font-size: 10.5px; fill: #334155; text-anchor: middle; }
+      
+      .dec-txt { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; font-weight: 700; fill: #92400E; text-anchor: middle; }
+      .lbl-yes { font-family: 'Segoe UI', Arial, sans-serif; font-size: 10.5px; font-weight: 700; fill: #15803D; text-anchor: middle; }
+      .lbl-no { font-family: 'Segoe UI', Arial, sans-serif; font-size: 10.5px; font-weight: 700; fill: #B91C1C; text-anchor: middle; }
+      
+      .fl-line { stroke: #005682; stroke-width: 2; fill: none; marker-end: url(#arr-blue); }
+      .fl-err { stroke: #DC2626; stroke-width: 2; stroke-dasharray: 5,3; fill: none; marker-end: url(#arr-red); }
+      .fl-ok { stroke: #16A34A; stroke-width: 2; fill: none; marker-end: url(#arr-green); }
+    </style>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#005682" />
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#DC2626" />
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#16A34A" />
+    </marker>
+    <filter id="shd" x="-3%" y="-5%" width="106%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0F172A" flood-opacity="0.07" />
+    </filter>
+  </defs>
+
+  <!-- Pure White Background -->
+  <rect width="1560" height="700" fill="#FFFFFF" />
+
+  <!-- Top Header -->
+  <rect x="0" y="0" width="1560" height="56" fill="#005682" />
+  <rect x="0" y="56" width="1560" height="3" fill="#0284C7" />
+  <text x="30" y="35" class="hdr-title">ALUR MVC 3: BULK IMPORT EXCEL (TEMPLATE BAKU) &amp; VALIDASI ANTI-DUPLIKAT</text>
+  <text x="1530" y="35" class="hdr-sub" text-anchor="end">Sesuai Arahan Mas Risanto: Sediakan Template Baku &amp; Tolak Data Kembar [Nama + NID + Judul + Tahun]</text>
+
+  <!-- 3 Swimlanes: VIEW | CONTROLLER | MODEL (DATABASE) -->
+  <!-- Lane 1: VIEW -->
+  <rect x="30" y="75" width="480" height="605" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+  <rect x="30" y="75" width="480" height="46" rx="6" fill="#0284C7" />
+  <text x="270" y="96" class="lane-title">1. LAYER VIEW (FRONTEND UI / BLADE / HTML)</text>
+  <text x="270" y="113" class="lane-sub">Interaksi User, Form Input, Alert, &amp; Render Grafik/Tabel</text>
+
+  <!-- Lane 2: CONTROLLER -->
+  <rect x="540" y="75" width="480" height="605" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+  <rect x="540" y="75" width="480" height="46" rx="6" fill="#005682" />
+  <text x="780" y="96" class="lane-title">2. LAYER CONTROLLER (BUSINESS LOGIC &amp; VALIDASI)</text>
+  <text x="780" y="113" class="lane-sub">Routing Request, Validasi Data, RBAC, &amp; Orkestrasi</text>
+
+  <!-- Lane 3: MODEL -->
+  <rect x="1050" y="75" width="480" height="605" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+  <rect x="1050" y="75" width="480" height="46" rx="6" fill="#0F766E" />
+  <text x="1290" y="96" class="lane-title">3. LAYER MODEL (ENTITY &amp; TABEL DATABASE MYSQL)</text>
+  <text x="1290" y="113" class="lane-sub">Query SQL, Relasi Tabel, &amp; Transaksi ACID</text>
+
+  
+  <!-- Step 1: Download Template Baku in View -->
+  <g transform="translate(270, 175)" filter="url(#shd)">
+    <rect x="-190" y="-32" width="380" height="64" rx="8" fill="#EFF6FF" stroke="#0284C7" stroke-width="1.8" />
+    <text x="0" y="-12" class="box-title">1. Unduh Format Template Excel Baku</text>
+    <text x="0" y="5" class="box-code">View: Tombol "Download Template Excel Resmi"</text>
+    <text x="0" y="21" class="box-desc">Mencegah user mengunggah struktur kolom yang salah</text>
+  </g>
+
+  <!-- Step 2: Upload Filled Template in View -->
+  <g transform="translate(270, 290)" filter="url(#shd)">
+    <rect x="-190" y="-32" width="380" height="64" rx="8" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.8" />
+    <text x="0" y="-12" class="box-title">2. Unggah Berkas Excel yang Telah Diisi</text>
+    <text x="0" y="5" class="box-code">View: ImportDropzoneView (.xlsx / .csv)</text>
+    <text x="0" y="21" class="box-desc">Satu file Excel dapat memuat ratusan baris data pegawai</text>
+  </g>
+  <line x1="270" y1="207" x2="270" y2="258" class="fl-line" />
+
+  <!-- Step 3: Controller parses file -->
+  <g transform="translate(780, 290)" filter="url(#shd)">
+    <rect x="-195" y="-34" width="390" height="68" rx="8" fill="#FFFFFF" stroke="#005682" stroke-width="1.8" />
+    <text x="0" y="-14" class="box-title">3. Baca Baris Excel &amp; Ekstrak Kolom Kunci</text>
+    <text x="0" y="3" class="box-code">Controller: BulkImportController.parseAndValidate()</text>
+    <text x="0" y="20" class="box-desc">Ekstrak: [NID, Nama, Kode/Judul Sertifikasi, Tahun/Tanggal]</text>
+  </g>
+  <line x1="460" y1="290" x2="585" y2="290" class="fl-line" />
+  <text x="522" y="282" class="box-code">POST /api/import</text>
+
+  <!-- Step 4: Model checks existing records for Deduplication -->
+  <g transform="translate(1290, 290)" filter="url(#shd)">
+    <rect x="-195" y="-36" width="390" height="72" rx="8" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.8" />
+    <text x="0" y="-15" class="box-title">4. Cek Keberadaan Data Kembar di Database</text>
+    <text x="0" y="3" class="box-code">Model: SertifikasiModel / PelatihanModel</text>
+    <text x="0" y="19" class="box-desc">SELECT id FROM sertifikasi WHERE nid_pegawai = ?</text>
+    <text x="0" y="32" class="box-desc">AND judul_sertifikasi = ? AND YEAR(tanggal_terbit) = ?</text>
+  </g>
+  <line x1="975" y1="290" x2="1095" y2="290" class="fl-line" />
+
+  <!-- Step 5: Decision Anti-Duplikat in Controller -->
+  <g transform="translate(780, 435)" filter="url(#shd)">
+    <polygon points="0,-42 185,0 0,42 -185,0" fill="#FFFBEB" stroke="#D97706" stroke-width="2" />
+    <text x="0" y="-6" class="dec-txt">Apakah Kombinasi [Nama + NID +</text>
+    <text x="0" y="10" class="dec-txt">Judul + Tahun] Kembar / Duplikat?</text>
+  </g>
+  <path d="M 1290 326 L 1290 435 L 965 435" class="fl-line" />
+
+  <!-- If Duplicate: Skip / Reject Duplicate Row -->
+  <g transform="translate(780, 565)" filter="url(#shd)">
+    <rect x="-185" y="-30" width="370" height="60" rx="8" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.8" />
+    <text x="0" y="-10" class="box-title" fill="#991B1B">Tolak / Skip Baris Kembar (Anti-Dobel)</text>
+    <text x="0" y="7" class="box-code" fill="#B91C1C">Controller: skipDuplicateRow(row_index)</text>
+    <text x="0" y="22" class="box-desc" fill="#7F1D1D">Hanya 1 data unik yang dipertahankan sesuai arahan Mas Risanto</text>
+  </g>
+  <line x1="780" y1="477" x2="780" y2="535" class="fl-err" />
+  <text x="835" y="510" class="lbl-no">YA (Data Kembar)</text>
+
+  <!-- If Unique: Insert into Model -->
+  <g transform="translate(1290, 565)" filter="url(#shd)">
+    <rect x="-195" y="-34" width="390" height="68" rx="8" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.8" />
+    <text x="0" y="-14" class="box-title" fill="#166534">Simpan Baris Unik Secara Batch (ACID)</text>
+    <text x="0" y="3" class="box-code" fill="#15803D">Model: PegawaiModel &amp; SertifikasiModel.bulkInsert()</text>
+    <text x="0" y="20" class="box-desc">INSERT INTO sertifikasi / pelatihan (Data Valid &amp; Unik)</text>
+  </g>
+  <path d="M 965 435 L 1290 435 L 1290 531" class="fl-ok" />
+  <text x="1125" y="427" class="lbl-yes">TIDAK (Data Baru / Unik)</text>
+
+  <!-- Final Step: Render Summary Report in View -->
+  <g transform="translate(270, 565)" filter="url(#shd)">
+    <rect x="-190" y="-34" width="380" height="68" rx="8" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.8" />
+    <text x="0" y="-14" class="box-title">5. Tampilkan Ringkasan Hasil Import</text>
+    <text x="0" y="3" class="box-code">View: ImportSummaryModalView</text>
+    <text x="0" y="20" class="box-desc">Tampilkan: X Data Baru Masuk, Y Data Kembar Dilewati</text>
+  </g>
+  <line x1="595" y1="565" x2="460" y2="565" class="fl-line" />
+  <path d="M 1290 599 L 1290 650 L 270 650 L 270 599" class="fl-ok" />
+
+</svg>

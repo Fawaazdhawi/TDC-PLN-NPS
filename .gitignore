@@ -1,0 +1,10 @@
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logs and temp
+*.log
+scratch/
+node_modules/
+dist/

@@ -1,0 +1,349 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1750 1060" width="100%" height="100%">
+  <defs>
+    <style>
+      .hdr-title { font-family: 'Segoe UI', Arial, sans-serif; font-size: 20px; font-weight: 700; fill: #FFFFFF; }
+      .hdr-sub { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; font-weight: 500; fill: #BAE6FD; }
+      
+      .tbl-hdr { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .tbl-model { font-family: 'Consolas', monospace; font-size: 10.5px; font-weight: 600; fill: #E0F2FE; }
+      
+      .col-pk { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; font-weight: 700; fill: #B45309; }
+      .col-fk { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; font-weight: 700; fill: #0369A1; }
+      .col-nm { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; font-weight: 600; fill: #1E293B; }
+      .col-new { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; font-weight: 700; fill: #0284C7; }
+      .col-tp { font-family: 'Consolas', monospace; font-size: 10.5px; fill: #475569; text-anchor: end; }
+      
+      .rel-line { stroke: #005682; stroke-width: 1.8; fill: none; }
+      .rel-line-new { stroke: #0284C7; stroke-width: 2.2; stroke-dasharray: 6,3; fill: none; }
+      .rel-lbl { font-family: 'Segoe UI', Arial, sans-serif; font-size: 10px; font-weight: 700; fill: #005682; text-anchor: middle; }
+    </style>
+    <filter id="card-shd" x="-3%" y="-4%" width="106%" height="110%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.08" />
+    </filter>
+  </defs>
+
+  <!-- Pure White Background (Requested by Mas Risanto instead of black draw.io) -->
+  <rect width="1750" height="1060" fill="#FFFFFF" />
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1750" height="60" fill="#005682" />
+  <rect x="0" y="60" width="1750" height="3" fill="#0284C7" />
+  <text x="35" y="38" class="hdr-title">ENTITY RELATIONSHIP DIAGRAM (ERD) &amp; PEMETAAN MODEL MVC (MYSQL 8.0)</text>
+  <text x="1715" y="38" class="hdr-sub" text-anchor="end">Background Putih Bersih — Termasuk Tabel Master Kode Sertifikasi (3/5 Thn) &amp; History Sertifikat</text>
+
+  <!-- ================= TABLE 1: KODE_JABATAN (Top Left) ================= -->
+  <g transform="translate(50, 100)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="340" height="175" rx="6" fill="#FFFFFF" stroke="#005682" stroke-width="1.6" />
+    <rect x="0" y="0" width="340" height="42" rx="6" fill="#005682" />
+    <text x="14" y="18" class="tbl-hdr">1. TABEL: kode_jabatan</text>
+    <text x="14" y="34" class="tbl-model">Model MVC: JabatanModel</text>
+    
+    <rect x="2" y="44" width="336" height="24" fill="#FEF3C7" />
+    <text x="12" y="60" class="col-pk">[PK] id_jabatan</text>
+    <text x="328" y="60" class="col-tp">INT AUTO_INC</text>
+    
+    <text x="12" y="85" class="col-nm">kode_jabatan</text>
+    <text x="328" y="85" class="col-tp">VARCHAR(30) UNIQUE</text>
+    
+    <text x="12" y="110" class="col-nm">nama_jabatan</text>
+    <text x="328" y="110" class="col-tp">VARCHAR(120)</text>
+    
+    <text x="12" y="135" class="col-nm">divisi_bidang</text>
+    <text x="328" y="135" class="col-tp">VARCHAR(100)</text>
+
+    <text x="12" y="160" class="col-nm">created_at</text>
+    <text x="328" y="160" class="col-tp">TIMESTAMP</text>
+  </g>
+
+  <!-- ================= TABLE 2: USERS / AKUN RBAC (Bottom Left) ================= -->
+  <g transform="translate(50, 360)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="340" height="225" rx="6" fill="#FFFFFF" stroke="#005682" stroke-width="1.6" />
+    <rect x="0" y="0" width="340" height="42" rx="6" fill="#005682" />
+    <text x="14" y="18" class="tbl-hdr">2. TABEL: users (4 Role Aktor)</text>
+    <text x="14" y="34" class="tbl-model">Model MVC: UserModel</text>
+    
+    <rect x="2" y="44" width="336" height="24" fill="#FEF3C7" />
+    <text x="12" y="60" class="col-pk">[PK] id_user</text>
+    <text x="328" y="60" class="col-tp">INT AUTO_INC</text>
+    
+    <rect x="2" y="69" width="336" height="24" fill="#E0F2FE" />
+    <text x="12" y="85" class="col-fk">[FK] nid_pegawai</text>
+    <text x="328" y="85" class="col-tp">VARCHAR(30) UNIQUE</text>
+    
+    <text x="12" y="110" class="col-nm">password_hash</text>
+    <text x="328" y="110" class="col-tp">VARCHAR(255)</text>
+    
+    <rect x="2" y="120" width="336" height="26" fill="#F0F9FF" />
+    <text x="12" y="137" class="col-new">role_akses (4 Aktor)</text>
+    <text x="328" y="137" class="col-tp">ENUM(admin,staff,mgmt,viewer)</text>
+
+    <text x="12" y="162" class="col-nm">status_aktif</text>
+    <text x="328" y="162" class="col-tp">BOOLEAN</text>
+
+    <text x="12" y="187" class="col-nm">last_login</text>
+    <text x="328" y="187" class="col-tp">DATETIME</text>
+
+    <text x="12" y="212" class="col-nm">updated_at</text>
+    <text x="328" y="212" class="col-tp">TIMESTAMP</text>
+  </g>
+
+  <!-- ================= TABLE 3: PEGAWAI (Center Left) ================= -->
+  <g transform="translate(490, 150)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="350" height="250" rx="6" fill="#FFFFFF" stroke="#005682" stroke-width="1.8" />
+    <rect x="0" y="0" width="350" height="42" rx="6" fill="#005682" />
+    <text x="14" y="18" class="tbl-hdr">3. TABEL: pegawai (Master SDM)</text>
+    <text x="14" y="34" class="tbl-model">Model MVC: PegawaiModel</text>
+    
+    <rect x="2" y="44" width="346" height="24" fill="#FEF3C7" />
+    <text x="12" y="60" class="col-pk">[PK] nid</text>
+    <text x="338" y="60" class="col-tp">VARCHAR(30)</text>
+    
+    <rect x="2" y="69" width="346" height="24" fill="#E0F2FE" />
+    <text x="12" y="85" class="col-fk">[FK] id_jabatan</text>
+    <text x="338" y="85" class="col-tp">INT NOT NULL</text>
+    
+    <text x="12" y="110" class="col-nm">nama_lengkap</text>
+    <text x="338" y="110" class="col-tp">VARCHAR(150) INDEX</text>
+    
+    <rect x="2" y="120" width="346" height="26" fill="#F0F9FF" />
+    <text x="12" y="137" class="col-new">email_korporat [WAJIB]</text>
+    <text x="338" y="137" class="col-tp">VARCHAR(150) NOT NULL</text>
+
+    <text x="12" y="162" class="col-nm">unit_kerja</text>
+    <text x="338" y="162" class="col-tp">VARCHAR(100)</text>
+
+    <text x="12" y="187" class="col-nm">no_telepon (Opsional)</text>
+    <text x="338" y="187" class="col-tp">VARCHAR(25) NULL</text>
+
+    <text x="12" y="212" class="col-nm">status_kepegawaian</text>
+    <text x="338" y="212" class="col-tp">ENUM(aktif,mutasi,pensiun)</text>
+
+    <text x="12" y="237" class="col-nm">created_at</text>
+    <text x="338" y="237" class="col-tp">TIMESTAMP</text>
+  </g>
+
+  <!-- ================= TABLE 4: MASTER_JENIS_SERTIFIKASI [NEW PER MAS RISANTO!] ================= -->
+  <g transform="translate(50, 660)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="350" height="230" rx="6" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.2" />
+    <rect x="0" y="0" width="350" height="44" rx="6" fill="#0284C7" />
+    <text x="14" y="18" class="tbl-hdr">4. TABEL BARU: master_jenis_sertifikasi</text>
+    <text x="14" y="35" class="tbl-model">Model MVC: MasterSertifikasiModel (3/5 Thn)</text>
+    
+    <rect x="2" y="46" width="346" height="24" fill="#FEF3C7" />
+    <text x="12" y="62" class="col-pk">[PK] kode_sertifikasi</text>
+    <text x="338" y="62" class="col-tp">VARCHAR(40)</text>
+    
+    <text x="12" y="88" class="col-new">nama_jenis_sertifikasi</text>
+    <text x="338" y="88" class="col-tp">VARCHAR(180)</text>
+    
+    <rect x="2" y="98" width="346" height="26" fill="#F0F9FF" />
+    <text x="12" y="115" class="col-new">masa_berlaku_tahun</text>
+    <text x="338" y="115" class="col-tp">INT (3 atau 5 Tahun)</text>
+
+    <text x="12" y="140" class="col-nm">lembaga_penerbit</text>
+    <text x="338" y="140" class="col-tp">VARCHAR(120)</text>
+
+    <text x="12" y="165" class="col-nm">bidang_kompetensi</text>
+    <text x="338" y="165" class="col-tp">VARCHAR(100)</text>
+
+    <text x="12" y="190" class="col-nm">threshold_reminder_hari</text>
+    <text x="338" y="190" class="col-tp">INT DEFAULT 60</text>
+
+    <text x="12" y="215" class="col-nm">updated_at</text>
+    <text x="338" y="215" class="col-tp">TIMESTAMP</text>
+  </g>
+
+  <!-- ================= TABLE 5: SERTIFIKASI (Center Right) ================= -->
+  <g transform="translate(940, 100)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="365" height="310" rx="6" fill="#FFFFFF" stroke="#005682" stroke-width="1.8" />
+    <rect x="0" y="0" width="365" height="42" rx="6" fill="#005682" />
+    <text x="14" y="18" class="tbl-hdr">5. TABEL: sertifikasi (Memiliki Expired)</text>
+    <text x="14" y="34" class="tbl-model">Model MVC: SertifikasiModel</text>
+    
+    <rect x="2" y="44" width="361" height="24" fill="#FEF3C7" />
+    <text x="12" y="60" class="col-pk">[PK] id_sertifikasi</text>
+    <text x="353" y="60" class="col-tp">INT AUTO_INC</text>
+    
+    <rect x="2" y="69" width="361" height="24" fill="#E0F2FE" />
+    <text x="12" y="85" class="col-fk">[FK] nid_pegawai</text>
+    <text x="353" y="85" class="col-tp">VARCHAR(30) NOT NULL</text>
+
+    <rect x="2" y="94" width="361" height="24" fill="#E0F2FE" />
+    <text x="12" y="110" class="col-fk">[FK] kode_sertifikasi</text>
+    <text x="353" y="110" class="col-tp">VARCHAR(40) NOT NULL</text>
+    
+    <text x="12" y="135" class="col-nm">nomor_sertifikat</text>
+    <text x="353" y="135" class="col-tp">VARCHAR(100)</text>
+
+    <text x="12" y="160" class="col-nm">judul_sertifikasi</text>
+    <text x="353" y="160" class="col-tp">VARCHAR(200)</text>
+
+    <text x="12" y="185" class="col-nm">tanggal_terbit</text>
+    <text x="353" y="185" class="col-tp">DATE NOT NULL</text>
+
+    <text x="12" y="210" class="col-nm">tanggal_expired</text>
+    <text x="353" y="210" class="col-tp">DATE NOT NULL INDEX</text>
+
+    <text x="12" y="235" class="col-nm">file_pdf_path (Auto-Rename)</text>
+    <text x="353" y="235" class="col-tp">VARCHAR(255)</text>
+
+    <rect x="2" y="245" width="361" height="26" fill="#F0F9FF" />
+    <text x="12" y="262" class="col-new">UNIQUE(nid, judul, thn_terbit)</text>
+    <text x="353" y="262" class="col-tp">ANTI-DUPLIKAT</text>
+
+    <text x="12" y="290" class="col-nm">status_berlaku (Dinamis)</text>
+    <text x="353" y="290" class="col-tp">ENUM(aktif,warning,expired)</text>
+  </g>
+
+  <!-- ================= TABLE 6: RIWAYAT_SERTIFIKASI [HISTORY TIDAK HILANG] ================= -->
+  <g transform="translate(1375, 100)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="335" height="250" rx="6" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.2" />
+    <rect x="0" y="0" width="335" height="44" rx="6" fill="#0284C7" />
+    <text x="14" y="18" class="tbl-hdr">6. TABEL BARU: riwayat_sertifikasi</text>
+    <text x="14" y="35" class="tbl-model">Model MVC: RiwayatSertifikasiModel</text>
+    
+    <rect x="2" y="46" width="331" height="24" fill="#FEF3C7" />
+    <text x="12" y="62" class="col-pk">[PK] id_riwayat</text>
+    <text x="323" y="62" class="col-tp">INT AUTO_INC</text>
+    
+    <rect x="2" y="71" width="331" height="24" fill="#E0F2FE" />
+    <text x="12" y="87" class="col-fk">[FK] id_sertifikasi_induk</text>
+    <text x="323" y="87" class="col-tp">INT NOT NULL</text>
+
+    <rect x="2" y="96" width="331" height="24" fill="#E0F2FE" />
+    <text x="12" y="112" class="col-fk">[FK] nid_pegawai</text>
+    <text x="323" y="112" class="col-tp">VARCHAR(30)</text>
+    
+    <text x="12" y="137" class="col-nm">no_sertifikat_lama</text>
+    <text x="323" y="137" class="col-tp">VARCHAR(100)</text>
+
+    <text x="12" y="162" class="col-nm">tgl_terbit_lama</text>
+    <text x="323" y="162" class="col-tp">DATE</text>
+
+    <text x="12" y="187" class="col-nm">tgl_expired_lama</text>
+    <text x="323" y="187" class="col-tp">DATE</text>
+
+    <rect x="2" y="197" width="331" height="26" fill="#F0F9FF" />
+    <text x="12" y="214" class="col-new">file_pdf_lama (Tetap Tersimpan)</text>
+    <text x="323" y="214" class="col-tp">VARCHAR(255)</text>
+
+    <text x="12" y="238" class="col-nm">archived_at</text>
+    <text x="323" y="238" class="col-tp">TIMESTAMP</text>
+  </g>
+
+  <!-- ================= TABLE 7: PELATIHAN (Center Bottom - Non Expired) ================= -->
+  <g transform="translate(500, 520)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="350" height="250" rx="6" fill="#FFFFFF" stroke="#005682" stroke-width="1.6" />
+    <rect x="0" y="0" width="350" height="42" rx="6" fill="#005682" />
+    <text x="14" y="18" class="tbl-hdr">7. TABEL: pelatihan (Tanpa Expired)</text>
+    <text x="14" y="34" class="tbl-model">Model MVC: PelatihanModel</text>
+    
+    <rect x="2" y="44" width="346" height="24" fill="#FEF3C7" />
+    <text x="12" y="60" class="col-pk">[PK] id_pelatihan</text>
+    <text x="338" y="60" class="col-tp">INT AUTO_INC</text>
+    
+    <rect x="2" y="69" width="346" height="24" fill="#E0F2FE" />
+    <text x="12" y="85" class="col-fk">[FK] nid_pegawai</text>
+    <text x="338" y="85" class="col-tp">VARCHAR(30) NOT NULL</text>
+    
+    <text x="12" y="110" class="col-nm">judul_pelatihan</text>
+    <text x="338" y="110" class="col-tp">VARCHAR(200)</text>
+
+    <text x="12" y="135" class="col-nm">penyelenggara</text>
+    <text x="338" y="135" class="col-tp">VARCHAR(150)</text>
+
+    <text x="12" y="160" class="col-nm">tanggal_pelaksanaan</text>
+    <text x="338" y="160" class="col-tp">DATE NOT NULL</text>
+
+    <text x="12" y="185" class="col-nm">tahun_pelatihan</text>
+    <text x="338" y="185" class="col-tp">YEAR</text>
+
+    <text x="12" y="210" class="col-nm">file_sertifikat_pdf</text>
+    <text x="338" y="210" class="col-tp">VARCHAR(255)</text>
+
+    <rect x="2" y="220" width="346" height="24" fill="#F0F9FF" />
+    <text x="12" y="236" class="col-new">UNIQUE(nid, judul, tahun)</text>
+    <text x="338" y="236" class="col-tp">ANTI-DUPLIKAT</text>
+  </g>
+
+  <!-- ================= TABLE 8: LOG_NOTIFIKASI_EMAIL [NEW PER MAS RISANTO] ================= -->
+  <g transform="translate(940, 520)" filter="url(#card-shd)">
+    <rect x="0" y="0" width="365" height="250" rx="6" fill="#FFFFFF" stroke="#D97706" stroke-width="2" />
+    <rect x="0" y="0" width="365" height="44" rx="6" fill="#D97706" />
+    <text x="14" y="18" class="tbl-hdr">8. TABEL BARU: log_notifikasi_email</text>
+    <text x="14" y="35" class="tbl-model">Model MVC: EmailNotificationModel (Bagian Dafa)</text>
+    
+    <rect x="2" y="46" width="361" height="24" fill="#FEF3C7" />
+    <text x="12" y="62" class="col-pk">[PK] id_notifikasi</text>
+    <text x="353" y="62" class="col-tp">INT AUTO_INC</text>
+    
+    <rect x="2" y="71" width="361" height="24" fill="#E0F2FE" />
+    <text x="12" y="87" class="col-fk">[FK] id_sertifikasi</text>
+    <text x="353" y="87" class="col-tp">INT NOT NULL</text>
+
+    <rect x="2" y="96" width="361" height="24" fill="#E0F2FE" />
+    <text x="12" y="112" class="col-fk">[FK] nid_pegawai</text>
+    <text x="353" y="112" class="col-tp">VARCHAR(30)</text>
+    
+    <text x="12" y="137" class="col-nm">email_tujuan_pegawai</text>
+    <text x="353" y="137" class="col-tp">VARCHAR(150)</text>
+
+    <text x="12" y="162" class="col-new">cc_email_tim_perencanaan</text>
+    <text x="353" y="162" class="col-tp">VARCHAR(150)</text>
+
+    <text x="12" y="187" class="col-nm">tipe_reminder</text>
+    <text x="353" y="187" class="col-tp">ENUM(H-60, H-30, H-7, EXPIRED)</text>
+
+    <text x="12" y="212" class="col-nm">status_kirim_smtp</text>
+    <text x="353" y="212" class="col-tp">ENUM(terkirim, gagal)</text>
+
+    <text x="12" y="237" class="col-nm">waktu_kirim</text>
+    <text x="353" y="237" class="col-tp">DATETIME</text>
+  </g>
+
+  <!-- ================= RELATIONSHIP LINES (CROW'S FOOT) ================= -->
+  <!-- 1. kode_jabatan (1) -> (N) pegawai -->
+  <path d="M 390 160 L 440 160 L 440 235 L 490 235" class="rel-line" />
+  <text x="415" y="152" class="rel-lbl">1</text>
+  <text x="472" y="228" class="rel-lbl">0..N</text>
+
+  <!-- 2. pegawai (1) -> (1) users -->
+  <path d="M 490 210 L 440 210 L 440 445 L 390 445" class="rel-line" />
+  <text x="472" y="202" class="rel-lbl">1</text>
+  <text x="410" y="438" class="rel-lbl">0..1</text>
+
+  <!-- 3. pegawai (1) -> (N) sertifikasi -->
+  <path d="M 840 210 L 890 210 L 890 185 L 940 185" class="rel-line" />
+  <text x="858" y="202" class="rel-lbl">1</text>
+  <text x="920" y="178" class="rel-lbl">0..N</text>
+
+  <!-- 4. pegawai (1) -> (N) pelatihan -->
+  <path d="M 675 400 L 675 520" class="rel-line" />
+  <text x="690" y="420" class="rel-lbl">1</text>
+  <text x="690" y="508" class="rel-lbl">0..N</text>
+
+  <!-- 5. master_jenis_sertifikasi (1) -> (N) sertifikasi -->
+  <path d="M 400 720 L 455 720 L 455 460 L 895 460 L 895 210 L 940 210" class="rel-line-new" />
+  <rect x="408" y="698" width="95" height="16" fill="#FFFFFF" rx="2"/><text x="455" y="710" class="rel-lbl" fill="#0284C7">1 (Master 3/5 Thn)</text>
+  <text x="918" y="226" class="rel-lbl" fill="#0284C7">0..N</text>
+
+  <!-- 6. sertifikasi (1) -> (N) riwayat_sertifikasi -->
+  <path d="M 1305 185 L 1375 185" class="rel-line-new" />
+  <text x="1320" y="177" class="rel-lbl" fill="#0284C7">1</text>
+  <text x="1355" y="177" class="rel-lbl" fill="#0284C7">0..N</text>
+
+  <!-- 7. sertifikasi (1) -> (N) log_notifikasi_email -->
+  <path d="M 1122 410 L 1122 520" class="rel-line-new" />
+  <text x="1138" y="430" class="rel-lbl" fill="#D97706">1</text>
+  <text x="1138" y="508" class="rel-lbl" fill="#D97706">0..N</text>
+
+  <!-- ================= SUMMARY BOX (Bottom Right) ================= -->
+  <rect x="490" y="820" width="1220" height="195" rx="8" fill="#F8FAFC" stroke="#0284C7" stroke-width="1.6" />
+  <text x="515" y="848" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" fill="#005682">RINGKASAN PERUBAHAN SKEMA DATABASE (BEFORE VS AFTER PROTOTIPE UNESA):</text>
+  
+  <text x="515" y="876" font-family="'Segoe UI', Arial, sans-serif" font-size="11" fill="#1E293B">1. <tspan font-weight="700" fill="#0284C7">Penambahan Tabel master_jenis_sertifikasi:</tspan> Menyimpan Kode Sertifikasi (data Mbak Sekar) beserta masa berlaku dinamis (3 Tahun atau 5 Tahun).</text>
+  <text x="515" y="902" font-family="'Segoe UI', Arial, sans-serif" font-size="11" fill="#1E293B">2. <tspan font-weight="700" fill="#0284C7">Penambahan Tabel riwayat_sertifikasi:</tspan> Ketika sertifikat diperpanjang, nomor &amp; file PDF lama otomatis dipindahkan ke tabel ini (tidak hilang/tertimpa).</text>
+  <text x="515" y="928" font-family="'Segoe UI', Arial, sans-serif" font-size="11" fill="#1E293B">3. <tspan font-weight="700" fill="#0284C7">Penambahan Tabel log_notifikasi_email &amp; Kolom email_korporat Wajib:</tspan> Mendukung pengiriman pengingat otomatis ke email pegawai &amp; Tim Perencanaan TDC.</text>
+  <text x="515" y="954" font-family="'Segoe UI', Arial, sans-serif" font-size="11" fill="#1E293B">4. <tspan font-weight="700" fill="#0284C7">Constraint Anti-Duplikat (Composite Unique Key):</tspan> Mencegah masuknya baris kembar berdasarkan kombinasi [nid_pegawai + judul + tahun] saat Bulk Import Excel.</text>
+  <text x="515" y="980" font-family="'Segoe UI', Arial, sans-serif" font-size="11" fill="#1E293B">5. <tspan font-weight="700" fill="#0284C7">Pemisahan Tegas Sertifikasi vs Pelatihan:</tspan> Tabel Sertifikasi memiliki tanggal_expired &amp; perhitungan days_left, sedangkan Tabel Pelatihan bersifat non-expired.</text>
+</svg>
