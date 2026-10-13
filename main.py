@@ -5,7 +5,7 @@ Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara
 Pembagian Router Controller (Agar Tidak Conflict di Git):
 1. Dafa (dev-dafa):
    - controllers/auth_controller.py          -> /api/auth/*
-   - controllers/sertifikasi_controller.py   -> /api/sertifikasi/* & /api/pelatihan/*
+   - controllers/sertifikasi_controller.py   -> /api/sertifikasi/*, /api/pelatihan/*, /api/dashboard/summary
    - controllers/email_controller.py         -> /api/notifications/email/*
    - services/file_ingest_service.py         -> Auto-rename PDF & Hook Auto-Slicer
 2. Theo (dev-theo):
@@ -23,6 +23,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 from controllers.auth_controller import router as auth_router
+from controllers.sertifikasi_controller import router as sertifikasi_router
+from controllers.email_controller import router as email_router
 
 app = FastAPI(
     title="Sistem Monitoring Pelatihan & Sertifikasi — PT PLN Nusantara Power Services (Divisi TDC)",
@@ -42,6 +44,8 @@ app.add_middleware(
 # REGISTRASI ROUTER CONTROLLER MVC
 # ==============================================================================
 app.include_router(auth_router)
+app.include_router(sertifikasi_router)
+app.include_router(email_router)
 
 # Mount folder statis & storage PDF
 if os.path.exists("public"):
