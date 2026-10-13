@@ -16,6 +16,8 @@ venv/
 Paket_AGY_Theo.zip
 Paket_AGY_Fawwaz.zip
 
-# File Excel SDM Internal PLN Ellipse (Ukuran 6.4 MB - jangan di-push ke GitHub publik demi keamanan data)
+# File Excel SDM Internal PLN Ellipse (Jangan di-push ke GitHub publik demi privasi data pegawai)
 Data Master SDM April (Ellipse 30 04 2026).xlsx
+Sampel_Import_Asli_PLN_TDC.xlsx
 *.sqlite
+
