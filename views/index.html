@@ -55,6 +55,15 @@
   --modal-overlay: rgba(15, 23, 42, 0.65);
   --radius: 12px;
   --shadow: 0 2px 10px rgba(10, 58, 96, 0.08);
+
+  /* Legacy variable mappings for 100% dark mode sync */
+  --teal: #0A3A60;
+  --midblue: #0078C1;
+  --gray-m: #64748B;
+  --gray-l: #E2E8F0;
+  --bg-subtle: #F8FAFB;
+  --bg-banner: #005A94;
+  --text-banner: #FFFFFF;
 }
 
 [data-theme="dark"] {
@@ -97,6 +106,15 @@
   --modal-bg: #131E3A;
   --modal-overlay: rgba(2, 6, 18, 0.82);
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+
+  /* Legacy variable mappings for 100% dark mode sync */
+  --teal: #60A5FA;
+  --midblue: #38BDF8;
+  --gray-m: #94A3B8;
+  --gray-l: #2A3E66;
+  --bg-subtle: #16223E;
+  --bg-banner: #0F1A34;
+  --text-banner: #F8FAFC;
 }
 
 * { box-sizing: border-box; }
@@ -105,27 +123,23 @@ a { color: inherit; }
 
 /* Layout */
 .app { display: flex; min-height: 100vh; }
-.sidebar { width: 245px; background: var(--bg-sidebar); color: var(--sidebar-text); display: flex; flex-direction: column; flex-shrink: 0; border-right: 1px solid var(--sidebar-border); transition: background 0.2s ease; }
-.brand { padding: 20px 18px; border-bottom: 1px solid var(--sidebar-border); display: flex; align-items: center; gap: 12px; }
+.sidebar { width: 250px; background: var(--bg-sidebar); color: var(--sidebar-text); display: flex; flex-direction: column; flex-shrink: 0; border-right: 1px solid var(--sidebar-border); transition: background 0.2s ease; }
+.brand { padding: 20px 18px 16px; border-bottom: 1px solid var(--sidebar-border); display: flex; align-items: center; gap: 12px; }
 .brand .logo-img { width: 38px; height: 38px; border-radius: 8px; background: #fff; padding: 2px; object-fit: contain; flex-shrink: 0; }
 .brand h1 { font-size: 13px; margin: 0 0 2px; font-weight: 700; letter-spacing: .2px; color: #fff; line-height: 1.3; }
 .brand p { font-size: 11px; color: var(--sidebar-text-muted); margin: 0; }
 
-.nav { padding: 14px 10px; flex: 1; overflow-y: auto; }
-.nav .section-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--sidebar-text-muted); opacity: .75; padding: 14px 10px 6px; font-weight: 700; }
+.workspace-card { margin: 12px 14px 4px; padding: 10px 12px; background: rgba(255, 255, 255, 0.08); border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); display: flex; align-items: center; gap: 8px; }
+.workspace-card .ws-badge { width: 24px; height: 24px; border-radius: 6px; background: var(--pln-blue); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; flex-shrink: 0; }
+.workspace-card .ws-info { flex: 1; min-width: 0; }
+.workspace-card .ws-title { font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workspace-card .ws-sub { font-size: 10px; color: var(--sidebar-text-muted); }
+
+.nav { padding: 12px 10px; flex: 1; overflow-y: auto; }
+.nav .section-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--sidebar-text-muted); opacity: .75; padding: 12px 10px 6px; font-weight: 700; }
 .nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: none; color: var(--sidebar-text); padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; margin-bottom: 3px; transition: all 0.15s ease; }
 .nav button:hover { background: var(--bg-sidebar-hover); }
 .nav button.active { background: var(--bg-sidebar-active); color: #fff; font-weight: 700; }
-
-/* Submenu */
-.nav-group { position: relative; }
-.nav-group .submenu { max-height: 0; overflow: hidden; opacity: 0; transform: translateY(-2px); transition: max-height .18s ease, opacity .15s ease; }
-.nav-group:hover .submenu,
-.nav-group:focus-within .submenu,
-.nav-group:has(.submenu-item.active) .submenu { max-height: 160px; opacity: 1; transform: translateY(0); }
-.nav-group .submenu-item { padding-left: 28px; font-size: 12px; opacity: .88; gap: 6px; }
-.nav-group .submenu-item::before { content: "•"; color: var(--pln-cyan); font-size: 14px; }
-.nav-group .submenu-item.active { opacity: 1; background: rgba(0, 120, 193, 0.35); }
 
 .profile-box { padding: 14px; border-top: 1px solid var(--sidebar-border); font-size: 12px; color: var(--sidebar-text-muted); }
 .profile-box .p-name { color: #fff; font-weight: 700; font-size: 13px; margin: 2px 0; }
@@ -156,30 +170,42 @@ a { color: inherit; }
 .view.active { display: block; animation: fade .2s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(3px) } to { opacity: 1; transform: translateY(0) } }
 
-/* Cards & KPI Grid */
-.kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
-.kpi { background: var(--bg-card); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); border: 1px solid var(--border-color); border-left: 4px solid var(--pln-blue); transition: background 0.2s ease, border-color 0.2s ease; }
+/* Cards & KPI Grid (Refrensi UI) */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+.kpi { background: var(--bg-card); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); border: 1px solid var(--border-color); border-left: 4px solid var(--pln-blue); transition: background 0.2s ease, border-color 0.2s ease; }
 .kpi.warn { border-left-color: var(--pln-yellow); }
 .kpi.danger { border-left-color: var(--pln-red); }
-.kpi .num { font-size: 26px; font-weight: 800; color: var(--text-heading); }
-.kpi .label { font-size: 12px; color: var(--text-muted); margin-top: 2px; font-weight: 500; }
+.kpi .num { font-size: 28px; font-weight: 800; color: var(--text-heading); line-height: 1.1; margin-top: 4px; }
+.kpi .label { font-size: 12px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.kpi .meta { font-size: 11px; color: var(--text-muted); margin-top: 6px; display: flex; align-items: center; gap: 4px; }
+.kpi .tag-good { color: #16A34A; font-weight: 700; background: var(--badge-aktif-bg); padding: 2px 6px; border-radius: 4px; }
+.kpi .tag-warn { color: #CA8A04; font-weight: 700; background: var(--badge-warn-bg); padding: 2px 6px; border-radius: 4px; }
+.kpi .tag-danger { color: #DC2626; font-weight: 700; background: var(--badge-danger-bg); padding: 2px 6px; border-radius: 4px; }
 
-.panel { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 20px; border: 1px solid var(--border-color); transition: background 0.2s ease, border-color 0.2s ease; }
+.panel { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 22px; margin-bottom: 20px; border: 1px solid var(--border-color); transition: background 0.2s ease, border-color 0.2s ease; color: var(--text-main); }
 .panel h3 { margin: 0 0 12px; font-size: 15px; color: var(--text-heading); font-weight: 700; }
 .two-col { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
 .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 20px; }
+.dashboard-tri-row { display: grid; grid-template-columns: 1.1fr 1.1fr 1fr; gap: 18px; margin-bottom: 20px; }
+
+/* Segmented Tabs (Refrensi UI Sub-Navigation) */
+.segmented-tab-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+.tab-pill-group { display: inline-flex; background: var(--bg-subtle); padding: 4px; border-radius: 10px; border: 1px solid var(--border-color); gap: 4px; }
+.tab-pill-btn { border: none; background: transparent; padding: 7px 16px; border-radius: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; }
+.tab-pill-btn:hover { color: var(--text-heading); background: rgba(0, 120, 193, 0.08); }
+.tab-pill-btn.active { background: var(--pln-blue); color: #fff; box-shadow: 0 1px 3px rgba(0, 120, 193, 0.3); }
 
 /* Sticky Table Containers */
 .table-scroll-container { max-height: 560px; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-card); position: relative; }
 .table-scroll-container-sm { max-height: 360px; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-card); position: relative; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 thead { position: sticky; top: 0; z-index: 20; }
-thead th, th { text-align: left; background: var(--table-head-bg); color: var(--table-head-text); padding: 10px 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; position: sticky; top: 0; z-index: 20; border-bottom: 2px solid var(--pln-blue); font-weight: 700; white-space: nowrap; }
-tbody td, td { padding: 9px 12px; border-bottom: 1px solid var(--table-border); vertical-align: middle; background: var(--table-row-bg); color: var(--text-main); }
+thead th, th { text-align: left; background: var(--table-head-bg); color: var(--table-head-text); padding: 11px 13px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; position: sticky; top: 0; z-index: 20; border-bottom: 2px solid var(--pln-blue); font-weight: 700; white-space: nowrap; }
+tbody td, td { padding: 9px 13px; border-bottom: 1px solid var(--table-border); vertical-align: middle; background: var(--table-row-bg); color: var(--text-main); }
 tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
 /* Badges with dot indicator (No Emojis) */
-.status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .status.aktif { background: var(--badge-aktif-bg); color: var(--badge-aktif-text); }
 .status.warn { background: var(--badge-warn-bg); color: var(--badge-warn-text); }
 .status.expired { background: var(--badge-danger-bg); color: var(--badge-danger-text); }
@@ -201,10 +227,6 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 .btn-outline:hover { background: var(--table-row-hover); }
 .btn-danger { background: var(--pln-red); color: #fff; }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
-
-.pill-tab { display: inline-flex; background: var(--border-subtle); border-radius: 10px; padding: 3px; margin-bottom: 14px; border: 1px solid var(--border-color); }
-.pill-tab button { border: none; background: none; padding: 6px 14px; border-radius: 7px; font-size: 12.5px; cursor: pointer; font-weight: 600; color: var(--text-muted); }
-.pill-tab button.active { background: var(--pln-blue); color: #fff; }
 
 /* Modals */
 .overlay { position: fixed; inset: 0; background: var(--modal-overlay); display: none; align-items: center; justify-content: center; z-index: 50; backdrop-filter: blur(2px); }
@@ -245,7 +267,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 .icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 
 .horiz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 20px; }
-.panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .panel-header h3 { margin: 0; }
 .see-more { font-size: 12px; color: var(--pln-blue); font-weight: 700; cursor: pointer; background: none; border: none; padding: 0; }
 .see-more:hover { text-decoration: underline; }
@@ -283,7 +305,16 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 .login-chip { padding: 4px 8px; font-size: 11px; background: var(--border-subtle); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; color: var(--text-main); }
 .login-chip:hover { border-color: var(--pln-blue); background: var(--table-row-hover); }
 
-@media(max-width:1100px) {
+/* Upcoming Deadlines Widget (Refrensi UI Right Card) */
+.upcoming-list { display: flex; flex-direction: column; gap: 10px; }
+.upcoming-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-subtle); border-radius: 8px; border: 1px solid var(--border-color); }
+.upcoming-item .ui-left { display: flex; align-items: center; gap: 10px; }
+.upcoming-item .ui-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--pln-blue); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.upcoming-item .ui-text h5 { margin: 0 0 2px; font-size: 12.5px; color: var(--text-main); }
+.upcoming-item .ui-text p { margin: 0; font-size: 11px; color: var(--text-muted); }
+
+@media(max-width:1200px) {
+  .dashboard-tri-row { grid-template-columns: 1fr; }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .two-col, .chart-row, .horiz-pair { grid-template-columns: 1fr; }
 }
@@ -323,32 +354,47 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         <p>Monitoring Pelatihan & Sertifikasi</p>
       </div>
     </div>
+
+    <div class="workspace-card">
+      <div class="ws-badge">TDC</div>
+      <div class="ws-info">
+        <div class="ws-title">TDC Enterprise</div>
+        <div class="ws-sub">Monitoring & Sertifikasi</div>
+      </div>
+    </div>
+
     <div class="nav" id="nav">
-      <div class="section-label" id="sec-utama">Utama</div>
-      <button data-view="dashboard" id="nav-dashboard" class="active">Dashboard Operasional</button>
-      <button data-view="dashboardManajemen" id="nav-manajemen">Executive Dashboard</button>
-      <button data-view="dataPribadi" id="nav-dataPribadi">Data Pribadi</button>
-      <div class="section-label" id="sec-data">Data Utama</div>
-      <div class="nav-group" id="grp-sertifikasi">
-        <button data-view="sertifikasi" id="nav-sertifikasi">Sertifikasi</button>
-        <div class="submenu">
-          <button data-view="uploadSert" class="submenu-item">Upload Data Sertifikasi</button>
-        </div>
-      </div>
-      <div class="nav-group" id="grp-pelatihan">
-        <button data-view="pelatihan" id="nav-pelatihan">Pelatihan</button>
-        <div class="submenu">
-          <button data-view="uploadLat" class="submenu-item">Upload Data Pelatihan</button>
-        </div>
-      </div>
-      <button data-view="pegawai" id="nav-pegawai">Pegawai</button>
-      <div class="section-label" id="sec-riwayat">Riwayat</div>
-      <button data-view="history" id="nav-history">History</button>
-      <div class="section-label" id="sec-kelola">Kelola</div>
-      <button data-view="import" id="nav-import">Bulk Import Excel</button>
-      <button data-view="email" id="nav-email">Monitoring Email (H-60/H-30)</button>
-      <button data-view="kode" id="nav-kode">Kode Jabatan</button>
-      <button data-view="user" id="nav-user">Kelola User</button>
+      <div class="section-label">Menu Utama</div>
+      <button data-view="dashboard" id="nav-dashboard" class="active">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+        <span>Dashboard</span>
+      </button>
+      <button data-view="sertifikasi" id="nav-sertifikasi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+        <span>Monitoring Data</span>
+      </button>
+      <button data-view="pegawai" id="nav-pegawai">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+        <span>Master Data (SDM)</span>
+      </button>
+      <button data-view="email" id="nav-email">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+        <span>Log Notifikasi Email</span>
+      </button>
+      <button data-view="import" id="nav-import">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Bulk Import Excel</span>
+      </button>
+
+      <div class="section-label" id="sec-extra">Lainnya</div>
+      <button data-view="dataPribadi" id="nav-dataPribadi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+        <span>Data Pribadi</span>
+      </button>
+      <button data-view="user" id="nav-user">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Kelola User & Role</span>
+      </button>
     </div>
     <div class="profile-box">
       Masuk sebagai:
@@ -372,7 +418,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         </button>
         <!-- Demo Role Switcher untuk Evaluasi bersama Mas Risanto -->
         <div class="role-switcher-bar">
-          <span style="color:var(--gray-m);font-weight:600;margin-right:6px;">🎭 Simulasi Role:</span>
+          <span style="color:var(--text-muted);font-weight:600;margin-right:6px;">🎭 Simulasi Role:</span>
           <select id="demoRoleSwitch" onchange="switchRoleDemo(this.value)">
             <option value="admin">Admin TDC (Super Admin)</option>
             <option value="staff">Staff TDC (Operasional)</option>
@@ -389,7 +435,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <!-- DASHBOARD UTAMA -->
       <div class="view active" id="view-dashboard">
         <!-- Banner Eksekutif & Filter Tahun (GET /api/dashboard/summary) -->
-        <div class="panel" style="background:linear-gradient(135deg, #035B71 0%, #0078C1 100%);color:#fff;margin-bottom:20px;padding:20px 24px;border-radius:var(--radius);box-shadow:0 4px 15px rgba(3,91,113,0.15);">
+        <div class="panel" style="background:var(--bg-banner);color:var(--text-banner);border:1px solid var(--border-color);margin-bottom:20px;padding:20px 24px;border-radius:var(--radius);box-shadow:0 4px 15px rgba(3,91,113,0.15);">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
             <div>
               <span style="background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;">Ringkasan Eksekutif &amp; Manajemen</span>
@@ -398,7 +444,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
             </div>
             <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.15);padding:8px 14px;border-radius:12px;backdrop-filter:blur(4px);">
               <label for="mainDashYearFilter" style="font-size:12px;font-weight:600;">Filter Tahun:</label>
-              <select id="mainDashYearFilter" onchange="renderMainExecutiveCharts()" style="padding:6px 12px;border-radius:8px;border:none;font-weight:700;color:var(--teal);background:#fff;cursor:pointer;">
+              <select id="mainDashYearFilter" onchange="renderMainExecutiveCharts()" style="padding:6px 12px;border-radius:8px;border:none;font-weight:700;color:var(--text-heading);background:var(--input-bg);cursor:pointer;">
                 <option value="2026" selected>Tahun 2026</option>
                 <option value="2025">Tahun 2025</option>
                 <option value="2024">Tahun 2024</option>
@@ -431,10 +477,10 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         </div>
 
         <!-- Tombol Toggle 'Lihat Detail' untuk Menyembunyikan/Membuka Tabel Rincian (Arahan Mas Risanto) -->
-        <div class="panel" style="padding:14px 20px;background:#F8FAFB;border:1px dashed var(--gray-l);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
+        <div class="panel" style="padding:14px 20px;background:var(--bg-subtle);border:1px dashed var(--gray-l);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <h4 style="margin:0 0 2px;color:var(--teal);font-size:14px;"> Rincian Data Pegawai &amp; Sertifikat</h4>
-            <div style="font-size:12px;color:var(--gray-m);">Disembunyikan secara default agar tampilan pimpinan tetap ringkas. Klik tombol untuk membuka detail.</div>
+            <h4 style="margin:0 0 2px;color:var(--text-heading);font-size:14px;"> Rincian Data Pegawai &amp; Sertifikat</h4>
+            <div style="font-size:12px;color:var(--text-muted);">Disembunyikan secara default agar tampilan pimpinan tetap ringkas. Klik tombol untuk membuka detail.</div>
           </div>
           <button class="btn btn-outline" id="btnToggleDetailMain" onclick="toggleMainDetail()" style="display:flex;align-items:center;gap:6px;font-weight:700;">
             <span id="mainToggleIcon"></span> <span id="mainToggleText">Lihat Detail Tabel</span>
@@ -503,7 +549,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
       <!-- EXECUTIVE DASHBOARD MANAJEMEN (AKTOR KE-4: MANAJEMEN - ARAHAN MAS RISANTO) -->
       <div class="view" id="view-dashboardManajemen">
-        <div class="panel" style="background:linear-gradient(135deg, #035B71 0%, #0078C1 100%);color:#fff;margin-bottom:20px;padding:22px 26px;border-radius:var(--radius);box-shadow:0 4px 15px rgba(3,91,113,0.15);">
+        <div class="panel" style="background:var(--bg-banner);color:var(--text-banner);border:1px solid var(--border-color);margin-bottom:20px;padding:22px 26px;border-radius:var(--radius);box-shadow:0 4px 15px rgba(3,91,113,0.15);">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
             <div>
               <span style="background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;">Executive Management View</span>
@@ -512,7 +558,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
             </div>
             <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.15);padding:8px 14px;border-radius:12px;backdrop-filter:blur(4px);">
               <label for="manajemenYearFilter" style="font-size:12px;font-weight:600;">Filter Tahun:</label>
-              <select id="manajemenYearFilter" onchange="renderManajemenDashboard()" style="padding:6px 12px;border-radius:8px;border:none;font-weight:700;color:var(--teal);background:#fff;cursor:pointer;">
+              <select id="manajemenYearFilter" onchange="renderManajemenDashboard()" style="padding:6px 12px;border-radius:8px;border:none;font-weight:700;color:var(--text-heading);background:var(--input-bg);cursor:pointer;">
                 <option value="2026" selected>Tahun 2026</option>
                 <option value="2025">Tahun 2025</option>
                 <option value="2024">Tahun 2024</option>
@@ -545,10 +591,10 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         </div>
 
         <!-- Toggle Kontrol Sembunyikan/Tampilkan Tabel Detail (Permintaan Khusus Mas Risanto) -->
-        <div class="panel" style="padding:16px 20px;background:#F8FAFB;border:1px dashed var(--gray-l);margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+        <div class="panel" style="padding:16px 20px;background:var(--bg-subtle);border:1px dashed var(--gray-l);margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <h4 style="margin:0 0 2px;color:var(--teal);font-size:14px;"> Rincian Data Pegawai & Masa Berlaku</h4>
-            <div style="font-size:12px;color:var(--gray-m);">Secara default disembunyikan agar tampilan eksekutif tetap ringkas dan fokus pada analisa.</div>
+            <h4 style="margin:0 0 2px;color:var(--text-heading);font-size:14px;"> Rincian Data Pegawai & Masa Berlaku</h4>
+            <div style="font-size:12px;color:var(--text-muted);">Secara default disembunyikan agar tampilan eksekutif tetap ringkas dan fokus pada analisa.</div>
           </div>
           <button class="btn btn-outline" id="btnToggleDetailManajemen" onclick="toggleManajemenDetail()" style="display:flex;align-items:center;gap:6px;font-weight:700;">
             <span id="toggleDetailIcon"></span> <span id="toggleDetailText">Lihat Detail Tabel</span>
@@ -576,6 +622,26 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
       <!-- SERTIFIKASI -->
       <div class="view" id="view-sertifikasi">
+
+    <!-- Segmented Sub-Navigation: Monitoring Hub -->
+    <div class="segmented-tab-nav">
+      <div class="tab-pill-group">
+        <button class="tab-pill-btn active" class="tab-pill-btn active" onclick="activateView('sertifikasi')">Sertifikasi Pegawai</button>
+        <button class="tab-pill-btn" onclick="activateView('pelatihan')">Pelatihan Pegawai</button>
+        <button class="tab-pill-btn" onclick="activateView('history')">Riwayat Perpanjangan (ACID)</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline" onclick="activateView('import')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          Bulk Import Excel
+        </button>
+        <button class="btn btn-primary" onclick="openUploadModal('sertifikasi')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          Tambah Sertifikasi
+        </button>
+      </div>
+    </div>
+
         <div class="kpi-grid" id="kpiGridSert" style="grid-template-columns:repeat(4,1fr);"></div>
         <div class="toolbar">
           <input type="text" id="sertSearch" placeholder="Cari nama / NID...">
@@ -626,6 +692,26 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
       <!-- PELATIHAN -->
       <div class="view" id="view-pelatihan">
+
+    <!-- Segmented Sub-Navigation: Monitoring Hub -->
+    <div class="segmented-tab-nav">
+      <div class="tab-pill-group">
+        <button class="tab-pill-btn" onclick="activateView('sertifikasi')">Sertifikasi Pegawai</button>
+        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('pelatihan')">Pelatihan Pegawai</button>
+        <button class="tab-pill-btn" onclick="activateView('history')">Riwayat Perpanjangan (ACID)</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline" onclick="activateView('import')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          Bulk Import Excel
+        </button>
+        <button class="btn btn-primary" onclick="openUploadModal('pelatihan')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          Tambah Pelatihan
+        </button>
+      </div>
+    </div>
+
         <div class="kpi-grid" id="kpiGridLat" style="grid-template-columns:repeat(4,1fr);"></div>
         <div class="toolbar">
           <input type="text" id="latSearch" placeholder="Cari nama / NID / judul pelatihan...">
@@ -668,6 +754,16 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
       <!-- PEGAWAI -->
       <div class="view" id="view-pegawai">
+
+    <!-- Segmented Sub-Navigation: Master Data Hub -->
+    <div class="segmented-tab-nav">
+      <div class="tab-pill-group">
+        <button class="tab-pill-btn active" onclick="activateView('pegawai')">Data Master Pegawai</button>
+        <button class="tab-pill-btn" onclick="activateView('kode')">Kelola Kode Jabatan (Admin)</button>
+        <button class="tab-pill-btn" onclick="activateView('import')">Bulk Import Excel</button>
+      </div>
+    </div>
+
         <div class="toolbar">
           <input type="text" id="pegSearch" placeholder="Cari nama / NID...">
           <button class="btn btn-primary" id="btnTambahPegawai" onclick="openTambahPegawaiModal()">+ Tambah Data Karyawan</button>
@@ -681,22 +777,32 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
       <!-- BULK IMPORT EXCEL (THEO & FAWWAZ DAY 3) -->
       <div class="view" id="view-import">
+
+    <!-- Segmented Sub-Navigation: Master Data Hub -->
+    <div class="segmented-tab-nav">
+      <div class="tab-pill-group">
+        <button class="tab-pill-btn" onclick="activateView('pegawai')">Data Master Pegawai</button>
+        <button class="tab-pill-btn" onclick="activateView('kode')">Kelola Kode Jabatan (Admin)</button>
+        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('import')">Bulk Import Excel</button>
+      </div>
+    </div>
+
         <div class="panel" id="importPanel">
           <div class="panel-header" style="flex-wrap:wrap;gap:12px;margin-bottom:14px;">
             <div>
-              <h3 style="margin:0;color:var(--teal);"> Bulk Import Ingestion Excel (Anti-Duplikat 4 Parameter)</h3>
+              <h3 style="margin:0;color:var(--text-heading);"> Bulk Import Ingestion Excel (Anti-Duplikat 4 Parameter)</h3>
               <p class="note" style="margin:4px 0 0;">Ingestion masal data Pegawai, Sertifikasi (3/5 Tahun), dan Pelatihan (Non-Expired). Sesuai aturan Mas Risanto, sistem mengecek 4 parameter: <b>[Nama + NID + Judul + Tahun]</b>. Baris kembar otomatis di-skip.</p>
             </div>
             <!-- Tombol Download Template Excel Baku (GET /api/import/template) -->
-            <button class="btn btn-primary" onclick="downloadBakuTemplateExcel()" style="background:#035B71;display:flex;align-items:center;gap:8px;font-weight:700;">
+            <button class="btn btn-primary" onclick="downloadBakuTemplateExcel()" style="background:var(--pln-blue);display:flex;align-items:center;gap:8px;font-weight:700;">
               ⬇ Download Format Template Excel Baku (.xlsx)
             </button>
           </div>
 
-          <div class="upload-box" id="dropZone" style="border:2px dashed var(--midblue);padding:26px 20px;text-align:center;border-radius:12px;background:#F8FAFB;">
+          <div class="upload-box" id="dropZone" style="border:2px dashed var(--midblue);padding:26px 20px;text-align:center;border-radius:12px;background:var(--bg-subtle);">
             <div style="font-size:32px;margin-bottom:8px;"></div>
-            <div style="font-size:14px;font-weight:700;color:var(--teal);">Tarik &amp; letakkan file spreadsheet Excel (.xlsx) di sini</div>
-            <div style="font-size:12px;color:var(--gray-m);margin:4px 0 12px;">atau klik tombol telusuri untuk memilih berkas dari komputer</div>
+            <div style="font-size:14px;font-weight:700;color:var(--text-heading);">Tarik &amp; letakkan file spreadsheet Excel (.xlsx) di sini</div>
+            <div style="font-size:12px;color:var(--text-muted);margin:4px 0 12px;">atau klik tombol telusuri untuk memilih berkas dari komputer</div>
             <input type="file" id="fileInput" accept=".xlsx,.xls" style="font-size:12px;">
             <div class="note" style="margin-top:12px;">Menggunakan template 10 kolom standar PLN NPS TDC: <code>NID, Nama_Pegawai, Email_Korporat, Kode_Jabatan, Kategori_Data, Kode_Sertifikasi, Nomor_Sertifikat, Judul_Sertifikasi_Atau_Pelatihan, Tahun, Tanggal_Terbit_Atau_Mulai</code></div>
           </div>
@@ -725,7 +831,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           </div>
 
           <div id="importPreviewWrap" style="display:none;margin-top:16px;">
-            <h4 style="margin:0 0 8px;color:var(--teal);">Pratinjau Data Impor (<span id="importCount">0</span> baris)</h4>
+            <h4 style="margin:0 0 8px;color:var(--text-heading);">Pratinjau Data Impor (<span id="importCount">0</span> baris)</h4>
             <div class="table-scroll-container-sm">
               <table id="importPreviewTable"></table>
             </div>
@@ -742,7 +848,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         <div class="panel">
           <div class="panel-header" style="flex-wrap:wrap;gap:12px;margin-bottom:14px;">
             <div>
-              <h3 style="margin:0;color:var(--teal);"> Panel Monitoring Notifikasi Email Korporat (H-60 &amp; H-30)</h3>
+              <h3 style="margin:0;color:var(--text-heading);"> Panel Monitoring Notifikasi Email Korporat (H-60 &amp; H-30)</h3>
               <p class="note" style="margin:4px 0 0;">Pengingat otomatis dikirim ke <b>Email Resmi Pegawai (@plnnusantarapower.co.id)</b> dan di-CC ke <b>Tim Perencanaan TDC (perencanaan.tdc@plnnusantarapower.co.id)</b> sebagai dasar penganggaran pelatihan ulang.</p>
             </div>
             <!-- Trigger Scan Button (POST /api/notifications/email/trigger-scan) -->
@@ -753,7 +859,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
           <!-- Stat Cards Monitoring Email -->
           <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px;">
-            <div class="kpi" style="border-left-color:var(--teal);">
+            <div class="kpi" style="border-left-color:var(--text-heading);">
               <div class="num" id="emailStatTotal">3</div>
               <div class="label">Total Pengingat Terkirim</div>
             </div>
@@ -766,18 +872,18 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
               <div class="label">Pemberitahuan Expired</div>
             </div>
             <div class="kpi" style="border-left-color:var(--cyan);">
-              <div class="num" style="font-size:16px;margin-top:6px;color:var(--teal);">07:30 WIB</div>
+              <div class="num" style="font-size:16px;margin-top:6px;color:var(--text-heading);">07:30 WIB</div>
               <div class="label">Jadwal Scan Otomatis Harian</div>
             </div>
           </div>
 
           <!-- Alert CC Tim Perencanaan TDC -->
-          <div style="background:#EBF3F5;border-left:4px solid var(--midblue);padding:12px 16px;border-radius:6px;margin-bottom:16px;font-size:12.5px;color:var(--teal);">
+          <div style="background:var(--bg-subtle);border-left:4px solid var(--midblue);padding:12px 16px;border-radius:6px;margin-bottom:16px;font-size:12.5px;color:var(--text-heading);">
             <strong> Catatan Kepatuhan:</strong> Seluruh email notifikasi secara otomatis menyertakan <code>CC: perencanaan.tdc@plnnusantarapower.co.id</code>. Email log tersimpan di tabel <code>log_notifikasi_email</code> untuk mencegah pengiriman berulang.
           </div>
 
           <!-- Tabel Log Notifikasi Email (GET /api/notifications/email/logs) -->
-          <h4 style="margin:0 0 10px;color:var(--teal);"> Log Riwayat Pengiriman Email (log_notifikasi_email)</h4>
+          <h4 style="margin:0 0 10px;color:var(--text-heading);"> Log Riwayat Pengiriman Email (log_notifikasi_email)</h4>
           <div class="table-scroll-container">
             <table id="emailLogsTable"></table>
           </div>
@@ -786,6 +892,16 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
       <!-- KODE JABATAN -->
       <div class="view" id="view-kode">
+
+    <!-- Segmented Sub-Navigation: Master Data Hub -->
+    <div class="segmented-tab-nav">
+      <div class="tab-pill-group">
+        <button class="tab-pill-btn" onclick="activateView('pegawai')">Data Master Pegawai</button>
+        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('kode')">Kelola Kode Jabatan (Admin)</button>
+        <button class="tab-pill-btn" onclick="activateView('import')">Bulk Import Excel</button>
+      </div>
+    </div>
+
         <div class="panel" id="kodePanel">
           <div class="panel-header">
             <h3 style="margin:0;">Master Kode Jabatan (Khusus Admin TDC)</h3>
@@ -830,6 +946,26 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
       <!-- HISTORY -->
       <div class="view" id="view-history">
+
+    <!-- Segmented Sub-Navigation: Monitoring Hub -->
+    <div class="segmented-tab-nav">
+      <div class="tab-pill-group">
+        <button class="tab-pill-btn" onclick="activateView('sertifikasi')">Sertifikasi Pegawai</button>
+        <button class="tab-pill-btn" onclick="activateView('pelatihan')">Pelatihan Pegawai</button>
+        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('history')">Riwayat Perpanjangan (ACID)</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-outline" onclick="activateView('import')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          Bulk Import Excel
+        </button>
+        <button class="btn btn-primary" onclick="openUploadModal('sertifikasi')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          Tambah Sertifikasi
+        </button>
+      </div>
+    </div>
+
         <div class="panel">
           <h3> Riwayat/Arsip Sertifikasi</h3>
           <p class="note">Sertifikasi yang telah diperbarui tetap tersimpan sebagai riwayat untuk memudahkan penelusuran data kompetensi pegawai.</p>
@@ -1359,20 +1495,20 @@ function renderManajemenDashboard(){
   const kpiEl = document.getElementById('manajemenKpiGrid');
   if(kpiEl){
     kpiEl.innerHTML = `
-      <div class="kpi" style="border-left-color:var(--teal)">
+      <div class="kpi" style="border-left-color:var(--text-heading)">
         <div class="num">${total}</div>
         <div class="label">Total Sertifikasi (${yearFilterVal==='all'?'Semua':yearFilterVal})</div>
       </div>
       <div class="kpi" style="border-left-color:#16A34A">
-        <div class="num" style="color:#16A34A">${aktif} <span style="font-size:14px;color:var(--gray-m)">(${pctAktif}%)</span></div>
+        <div class="num" style="color:#16A34A">${aktif} <span style="font-size:14px;color:var(--text-muted)">(${pctAktif}%)</span></div>
         <div class="label"><span class="dot-indicator aktif"></span> Aktif / Berlaku Aman</div>
       </div>
       <div class="kpi warn" style="border-left-color:#EAB308">
-        <div class="num" style="color:#D97706">${warning} <span style="font-size:14px;color:var(--gray-m)">(${pctWarning}%)</span></div>
+        <div class="num" style="color:#D97706">${warning} <span style="font-size:14px;color:var(--text-muted)">(${pctWarning}%)</span></div>
         <div class="label"> Mendekati Expired (H-60/H-30)</div>
       </div>
       <div class="kpi danger" style="border-left-color:#DC2626">
-        <div class="num" style="color:#DC2626">${expired} <span style="font-size:14px;color:var(--gray-m)">(${pctExpired}%)</span></div>
+        <div class="num" style="color:#DC2626">${expired} <span style="font-size:14px;color:var(--text-muted)">(${pctExpired}%)</span></div>
         <div class="label"><span class="dot-indicator danger"></span> Expired / Kadaluarsa</div>
       </div>
     `;
@@ -1390,7 +1526,7 @@ function renderManajemenDashboard(){
               <span> Sertifikat Aktif</span>
               <span>${aktif} Data (${pctAktif}%)</span>
             </div>
-            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+            <div style="background:var(--bg-subtle);border-radius:10px;height:24px;overflow:hidden;position:relative;">
               <div style="background:#16A34A;width:${(aktif/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-size:11px;font-weight:700;"></div>
             </div>
           </div>
@@ -1399,7 +1535,7 @@ function renderManajemenDashboard(){
               <span><span class="dot-indicator warn"></span> Warning / Mendekati Kadaluarsa</span>
               <span>${warning} Data (${pctWarning}%)</span>
             </div>
-            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+            <div style="background:var(--bg-subtle);border-radius:10px;height:24px;overflow:hidden;position:relative;">
               <div style="background:#EAB308;width:${(warning/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-size:11px;font-weight:700;"></div>
             </div>
           </div>
@@ -1408,7 +1544,7 @@ function renderManajemenDashboard(){
               <span><span class="dot-indicator danger"></span> Expired / Kadaluarsa</span>
               <span>${expired} Data (${pctExpired}%)</span>
             </div>
-            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+            <div style="background:var(--bg-subtle);border-radius:10px;height:24px;overflow:hidden;position:relative;">
               <div style="background:#DC2626;width:${(expired/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;color:#fff;font-size:11px;font-weight:700;"></div>
             </div>
           </div>
@@ -1440,8 +1576,8 @@ function renderManajemenDashboard(){
             <circle cx="50" cy="50" r="45" fill="none" stroke="#DC2626" stroke-width="10" stroke-dasharray="${dashExpired} ${circumference}" stroke-dashoffset="${offsetExpired}" />
           </svg>
           <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-            <div style="font-size:22px;font-weight:800;color:var(--teal);">${total}</div>
-            <div style="font-size:10px;color:var(--gray-m);text-transform:uppercase;">Sertifikat</div>
+            <div style="font-size:22px;font-weight:800;color:var(--text-heading);">${total}</div>
+            <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;">Sertifikat</div>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
@@ -1513,7 +1649,7 @@ function renderManajemenTable(){
       <td>${fmt(s.tanggal_berlaku)}</td>
       <td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
     </tr>
-  `).join('')}</tbody>` : `<tbody><tr><td colspan="8" style="text-align:center;padding:18px;color:var(--gray-m);">Tidak ada data sertifikasi yang cocok.</td></tr></tbody>`;
+  `).join('')}</tbody>` : `<tbody><tr><td colspan="8" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada data sertifikasi yang cocok.</td></tr></tbody>`;
 
   tbl.innerHTML = theadHtml + tbodyHtml;
 }
@@ -1544,20 +1680,20 @@ function renderMainExecutiveCharts(){
   const kpiEl = document.getElementById('mainDashKpiGrid');
   if(kpiEl){
     kpiEl.innerHTML = `
-      <div class="kpi" style="border-left-color:var(--teal)">
+      <div class="kpi" style="border-left-color:var(--text-heading)">
         <div class="num">${total}</div>
         <div class="label">Total Sertifikasi (${yearFilterVal==='all'?'Semua':yearFilterVal})</div>
       </div>
       <div class="kpi" style="border-left-color:#16A34A">
-        <div class="num" style="color:#16A34A">${aktif} <span style="font-size:14px;color:var(--gray-m)">(${pctAktif}%)</span></div>
+        <div class="num" style="color:#16A34A">${aktif} <span style="font-size:14px;color:var(--text-muted)">(${pctAktif}%)</span></div>
         <div class="label"><span class="dot-indicator aktif"></span> Aktif / Berlaku Aman</div>
       </div>
       <div class="kpi warn" style="border-left-color:#EAB308">
-        <div class="num" style="color:#D97706">${warning} <span style="font-size:14px;color:var(--gray-m)">(${pctWarning}%)</span></div>
+        <div class="num" style="color:#D97706">${warning} <span style="font-size:14px;color:var(--text-muted)">(${pctWarning}%)</span></div>
         <div class="label"> Mendekati Expired (H-60/H-30)</div>
       </div>
       <div class="kpi danger" style="border-left-color:#DC2626">
-        <div class="num" style="color:#DC2626">${expired} <span style="font-size:14px;color:var(--gray-m)">(${pctExpired}%)</span></div>
+        <div class="num" style="color:#DC2626">${expired} <span style="font-size:14px;color:var(--text-muted)">(${pctExpired}%)</span></div>
         <div class="label"><span class="dot-indicator danger"></span> Expired / Kadaluarsa</div>
       </div>
     `;
@@ -1575,7 +1711,7 @@ function renderMainExecutiveCharts(){
               <span> Sertifikat Aktif</span>
               <span>${aktif} Data (${pctAktif}%)</span>
             </div>
-            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+            <div style="background:var(--bg-subtle);border-radius:10px;height:24px;overflow:hidden;position:relative;">
               <div style="background:#16A34A;width:${(aktif/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;"></div>
             </div>
           </div>
@@ -1584,7 +1720,7 @@ function renderMainExecutiveCharts(){
               <span><span class="dot-indicator warn"></span> Warning / Mendekati Kadaluarsa (H-60 / H-30)</span>
               <span>${warning} Data (${pctWarning}%)</span>
             </div>
-            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+            <div style="background:var(--bg-subtle);border-radius:10px;height:24px;overflow:hidden;position:relative;">
               <div style="background:#EAB308;width:${(warning/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;"></div>
             </div>
           </div>
@@ -1593,7 +1729,7 @@ function renderMainExecutiveCharts(){
               <span><span class="dot-indicator danger"></span> Expired / Kadaluarsa</span>
               <span>${expired} Data (${pctExpired}%)</span>
             </div>
-            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+            <div style="background:var(--bg-subtle);border-radius:10px;height:24px;overflow:hidden;position:relative;">
               <div style="background:#DC2626;width:${(expired/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;"></div>
             </div>
           </div>
@@ -1625,8 +1761,8 @@ function renderMainExecutiveCharts(){
             <circle cx="50" cy="50" r="45" fill="none" stroke="#DC2626" stroke-width="10" stroke-dasharray="${dashExpired} ${circumference}" stroke-dashoffset="${offsetExpired}" />
           </svg>
           <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-            <div style="font-size:22px;font-weight:800;color:var(--teal);">${total}</div>
-            <div style="font-size:10px;color:var(--gray-m);text-transform:uppercase;">Sertifikat</div>
+            <div style="font-size:22px;font-weight:800;color:var(--text-heading);">${total}</div>
+            <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;">Sertifikat</div>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
@@ -1702,7 +1838,7 @@ function renderMainDetailTable(){
         <button class="icon-btn pdf" title="Unduh PDF" onclick="event.stopPropagation();downloadCertPdf('${s.id}')">📄</button>
       </td>
     </tr>
-  `).join('')}</tbody>` : `<tbody><tr><td colspan="9" style="text-align:center;padding:18px;color:var(--gray-m);">Tidak ada data sertifikasi yang cocok.</td></tr></tbody>`;
+  `).join('')}</tbody>` : `<tbody><tr><td colspan="9" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada data sertifikasi yang cocok.</td></tr></tbody>`;
 
   tbl.innerHTML = theadHtml + tbodyHtml;
 }
@@ -1767,8 +1903,8 @@ function renderBarChart(data,field){
   const maxV = Math.max(...Object.values(by),1);
   return Object.entries(by).map(([k,v])=>`
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-      <div style="width:110px;font-size:12px;color:var(--gray-m)">${k}</div>
-      <div style="flex:1;background:#EEF3F4;border-radius:6px;overflow:hidden;height:14px;">
+      <div style="width:110px;font-size:12px;color:var(--text-muted)">${k}</div>
+      <div style="flex:1;background:var(--bg-subtle);border-radius:6px;overflow:hidden;height:14px;">
         <div style="width:${(v/maxV*100).toFixed(0)}%;background:var(--midblue);height:100%;"></div>
       </div>
       <div style="width:24px;font-size:12px;font-weight:700;">${v}</div>
@@ -1847,7 +1983,7 @@ function showJudulNames(kind, judul, year){
     <table class="mini-table">
       <thead><tr><th>Nama</th><th>NID</th><th>${isSert?'Tgl Kegiatan':'Tgl Mulai'}</th></tr></thead>
       <tbody>${rows.map(d=>`<tr class="row-click" onclick="closeModal();openPersonil('${d.nid}')"><td>${d.nama}</td><td>${d.nid}</td><td>${fmt(d[dateField])}</td></tr>`).join('')
-        || '<tr><td colspan="3" style="color:var(--gray-m)">Tidak ada data</td></tr>'}</tbody>
+        || '<tr><td colspan="3" style="color:var(--text-muted)">Tidak ada data</td></tr>'}</tbody>
     </table>
   `;
   document.getElementById('overlay').classList.add('show');
@@ -1867,13 +2003,13 @@ function renderDashUploadTables(){
   const sertRows = [...sertBase].sort((a,b)=>b.uploaded_at-a.uploaded_at).slice(0,10);
   const theadSert = `<thead><tr><th>Nama</th><th>Judul Sertifikasi</th><th>Diupload</th></tr></thead>`;
   const tbodySert = sertRows.length ? `<tbody>${sertRows.map(s=>`<tr class="row-click" onclick="openPersonil('${s.nid}')">
-      <td>${s.nama}</td><td>${s.judul}</td><td>${fmtDT(s.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--gray-m)">Belum ada data.</td></tr></tbody>`;
+      <td>${s.nama}</td><td>${s.judul}</td><td>${fmtDT(s.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--text-muted)">Belum ada data.</td></tr></tbody>`;
   document.getElementById('dashSertHistTable').innerHTML = theadSert + tbodySert;
 
   const latRows = [...latBase].sort((a,b)=>b.uploaded_at-a.uploaded_at).slice(0,10);
   const theadLat = `<thead><tr><th>Nama</th><th>Judul Pelatihan</th><th>Diupload</th></tr></thead>`;
   const tbodyLat = latRows.length ? `<tbody>${latRows.map(l=>`<tr class="row-click" onclick="openPersonil('${l.nid}')">
-      <td>${l.nama}</td><td>${l.judul}</td><td>${fmtDT(l.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--gray-m)">Belum ada data.</td></tr></tbody>`;
+      <td>${l.nama}</td><td>${l.judul}</td><td>${fmtDT(l.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--text-muted)">Belum ada data.</td></tr></tbody>`;
   document.getElementById('dashLatHistTable').innerHTML = theadLat + tbodyLat;
 }
 
@@ -1883,14 +2019,14 @@ function renderHistory(){
   const theadSert = `<thead><tr><th>Nama</th><th>NID</th><th>Judul Sertifikasi</th><th>Jenis</th><th>Jenis Sertifikasi</th><th>Berlaku s/d</th><th>Keterangan</th></tr></thead>`;
   const tbodySert = sertRows.length ? `<tbody>${sertRows.map(s=>`<tr class="row-click" onclick="openPersonil('${s.nid}')">
       <td>${s.nama}</td><td>${s.nid}</td><td>${s.judul}</td><td>${s.jenis_kompetensi}</td><td>${s.provider}</td><td>${fmt(s.tanggal_berlaku)}</td>
-      <td><span class="status history">Sudah diperbaharui</span></td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="7" style="padding:12px;color:var(--gray-m)">Belum ada riwayat sertifikasi yang diarsipkan.</td></tr></tbody>`;
+      <td><span class="status history">Sudah diperbaharui</span></td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="7" style="padding:12px;color:var(--text-muted)">Belum ada riwayat sertifikasi yang diarsipkan.</td></tr></tbody>`;
   document.getElementById('histSertTable').innerHTML = theadSert + tbodySert;
 
   const latRows = state.pelatihan.filter(l=>l.is_history).sort((a,b)=>b.uploaded_at-a.uploaded_at);
   const theadLat = `<thead><tr><th>Nama</th><th>NID</th><th>Judul Pelatihan</th><th>Jenis</th><th>Periode</th><th>Keterangan</th></tr></thead>`;
   const tbodyLat = latRows.length ? `<tbody>${latRows.map(l=>`<tr class="row-click" onclick="openPersonil('${l.nid}')">
       <td>${l.nama}</td><td>${l.nid}</td><td>${l.judul}</td><td>${l.jenis_kompetensi}</td><td>${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}</td>
-      <td><span class="status history">Sudah diperbaharui</span></td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="6" style="padding:12px;color:var(--gray-m)">Belum ada riwayat pelatihan yang diarsipkan.</td></tr></tbody>`;
+      <td><span class="status history">Sudah diperbaharui</span></td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="6" style="padding:12px;color:var(--text-muted)">Belum ada riwayat pelatihan yang diarsipkan.</td></tr></tbody>`;
   document.getElementById('histLatTable').innerHTML = theadLat + tbodyLat;
 }
 
@@ -1937,7 +2073,7 @@ function renderReminderTable(){
     .sort((a,b)=> a.tanggal_berlaku-b.tanggal_berlaku);
   const tbl = document.getElementById('reminderTable');
   if(rows.length===0){
-    tbl.innerHTML = `<thead><tr><th>Nama</th><th>NID</th><th>Judul Sertifikasi</th><th>Tanggal Expired</th><th>Sisa Hari</th><th>Status</th></tr></thead><tbody><tr><td colspan="6" style="padding:14px;color:var(--gray-m)">Tidak ada sertifikasi yang akan expired dalam ${months} bulan ke depan.</td></tr></tbody>`;
+    tbl.innerHTML = `<thead><tr><th>Nama</th><th>NID</th><th>Judul Sertifikasi</th><th>Tanggal Expired</th><th>Sisa Hari</th><th>Status</th></tr></thead><tbody><tr><td colspan="6" style="padding:14px;color:var(--text-muted)">Tidak ada sertifikasi yang akan expired dalam ${months} bulan ke depan.</td></tr></tbody>`;
     return;
   }
   const theadHtml = `<thead><tr><th>Nama</th><th>NID</th><th>Judul Sertifikasi</th><th>Tanggal Expired</th><th>Sisa Hari</th><th>Status</th></tr></thead>`;
@@ -2028,7 +2164,7 @@ function renderSertTable(){
         <button class="icon-btn" title="Edit / Ganti Scan Sertifikat (jika salah upload)" onclick="event.stopPropagation();openEditScanModal('${s.id}','sertifikasi')" ${canEdit?'':'disabled'}>🖊️</button>
         <button class="icon-btn pdf" title="${hasPdf?'Download PDF Sertifikat':'Belum ada file PDF'}" onclick="event.stopPropagation();downloadCertPdf('${s.id}')" ${hasPdf?'':'disabled'}>📄</button>
       </td></tr>`;
-   }).join('')}</tbody>` : `<tbody><tr><td colspan="13" style="text-align:center;color:var(--gray-m);padding:16px;">Tidak ada data yang cocok.</td></tr></tbody>`;
+   }).join('')}</tbody>` : `<tbody><tr><td colspan="13" style="text-align:center;color:var(--text-muted);padding:16px;">Tidak ada data yang cocok.</td></tr></tbody>`;
 
   tbl.innerHTML = theadHtml + tbodyHtml;
 }
@@ -2078,26 +2214,26 @@ function openPerpanjangModal(id){
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()">✕</button>
     <h3>Perpanjang Sertifikasi: ${escapeHtml(s.nama)}</h3>
-    <div style="background:#EBF3F5;border-left:4px solid var(--teal);padding:8px 12px;border-radius:6px;margin:8px 0 14px;font-size:12px;">
+    <div style="background:var(--bg-subtle);border-left:4px solid var(--pln-blue);padding:8px 12px;border-radius:6px;margin:8px 0 14px;font-size:12px;">
       <strong>📌 Aturan Kearsipan (Mas Risanto):</strong> Data lama (<b>${escapeHtml(s.judul)}</b>, berlaku s/d ${fmt(s.tanggal_berlaku)}) <b>TETAP STAY</b> di tabel <code>riwayat_sertifikasi</code> dan tidak akan hilang/tertimpa.
     </div>
     <div style="margin-bottom:12px;">
-      <span class="badge" style="background:#035B71;color:#fff;padding:5px 12px;border-radius:8px;font-size:11.5px;font-weight:700;">
+      <span class="badge" style="background:var(--pln-blue);color:#fff;padding:5px 12px;border-radius:8px;font-size:11.5px;font-weight:700;">
         🕒 Durasi Master Data: ${defaultDurasi} Tahun (${m?m.penerbit:'Standar TDC'})
       </span>
     </div>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
       <div style="grid-column:1/-1;">
-        <span style="display:block;font-size:11px;color:var(--gray-m)">Upload Sertifikat Baru (PDF)</span>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload Sertifikat Baru (PDF)</span>
         <input type="file" id="fPerpanjangFile" accept="application/pdf" style="width:100%;padding:6px;margin-top:4px;">
         <div class="note">Nama file akan otomatis disimpan sebagai: <b>${buildFileName(s.nid, s.nama, baseJudul(s.judul), (s.perpanjangan_ke||0)+1)}</b></div>
       </div>
       <div>
-        <span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Terbit Baru</span>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Terbit Baru</span>
         <input type="date" id="fPerpanjangTgl" value="${nowIso}" style="width:100%;padding:6px;margin-top:4px;" onchange="applyMasaBerlakuDropdown()">
       </div>
       <div>
-        <span style="display:block;font-size:11px;color:var(--gray-m)">Masa Berlaku (Sesuai Master)</span>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Masa Berlaku (Sesuai Master)</span>
         <select id="fPerpanjangMasa" style="width:100%;padding:6px;margin-top:4px;" onchange="applyMasaBerlakuDropdown()">
           <option value="3" ${defaultDurasi===3?'selected':''}>3 Tahun (Standar DJK / LSP PLN)</option>
           <option value="5" ${defaultDurasi===5?'selected':''}>5 Tahun (Standar Kemnaker / BNSP)</option>
@@ -2107,7 +2243,7 @@ function openPerpanjangModal(id){
         </select>
       </div>
       <div style="grid-column:1/-1;">
-        <span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Berlaku Sampai (Otomatis Dihitung)</span>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Berlaku Sampai (Otomatis Dihitung)</span>
         <input type="date" id="fPerpanjangBerlaku" value="${defBerlaku}" style="width:100%;padding:6px;margin-top:4px;" readonly>
       </div>
     </div>
@@ -2187,26 +2323,26 @@ function openRiwayatModal(sertId){
     const perpLabel = h.perpanjangan_ke ? `Perpanjangan Ke-${h.perpanjangan_ke}` : 'Arsip Sertifikat Sebelumnya';
     const hasPdf = !!h.file_pdf;
     return `<tr>
-      <td><strong>${escapeHtml(h.judul)}</strong><br><small style="color:var(--gray-m)">(${perpLabel})</small></td>
+      <td><strong>${escapeHtml(h.judul)}</strong><br><small style="color:var(--text-muted)">(${perpLabel})</small></td>
       <td><code>${escapeHtml(h.kode_sertifikasi || h.id)}</code></td>
       <td>${fmt(h.tanggal_kegiatan)}</td>
       <td>${fmt(h.tanggal_berlaku)}</td>
-      <td><span class="badge" style="background:#035B71;color:#fff;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;">🔒 Stay di History (Tersimpan)</span></td>
+      <td><span class="badge" style="background:var(--pln-blue);color:#fff;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;">🔒 Stay di History (Tersimpan)</span></td>
       <td><button class="icon-btn pdf" title="Unduh Arsip PDF Lama" onclick="downloadCertPdf('${h.id}')" ${hasPdf?'':'disabled'}>📄 PDF Lama</button></td>
     </tr>`;
-  }).join('') + `</tbody>` : `<tbody><tr><td colspan="6" style="padding:16px;text-align:center;color:var(--gray-m);">Belum ada perpanjangan terdahulu. Sertifikat ini adalah data aktif awal.</td></tr></tbody>`;
+  }).join('') + `</tbody>` : `<tbody><tr><td colspan="6" style="padding:16px;text-align:center;color:var(--text-muted);">Belum ada perpanjangan terdahulu. Sertifikat ini adalah data aktif awal.</td></tr></tbody>`;
 
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()">✕</button>
     <h3>🕘 Riwayat &amp; Arsip Sertifikat: ${escapeHtml(curr.nama)}</h3>
-    <div style="background:#EBF3F5;border-left:4px solid var(--teal);padding:10px 14px;border-radius:6px;margin:10px 0 16px;font-size:12.5px;">
+    <div style="background:var(--bg-subtle);border-left:4px solid var(--pln-blue);padding:10px 14px;border-radius:6px;margin:10px 0 16px;font-size:12.5px;">
       <strong>📌 Bukti Integritas Data (Evaluasi Mas Risanto):</strong> Data sertifikat periode sebelumnya <b>TIDAK PERNAH HILANG</b> atau tertimpa saat dilakukan perpanjangan. Rekam jejak tetap tersimpan secara permanen pada tabel <code>riwayat_sertifikasi</code>.
     </div>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
-      <div><span style="font-size:11px;color:var(--gray-m)">Sertifikat Aktif Saat Ini:</span><b>${escapeHtml(curr.judul)}</b></div>
-      <div><span style="font-size:11px;color:var(--gray-m)">Masa Berlaku Aktif:</span>${fmt(curr.tanggal_kegiatan)} s/d <b>${fmt(curr.tanggal_berlaku)}</b></div>
+      <div><span style="font-size:11px;color:var(--text-muted)">Sertifikat Aktif Saat Ini:</span><b>${escapeHtml(curr.judul)}</b></div>
+      <div><span style="font-size:11px;color:var(--text-muted)">Masa Berlaku Aktif:</span>${fmt(curr.tanggal_kegiatan)} s/d <b>${fmt(curr.tanggal_berlaku)}</b></div>
     </div>
-    <h4 style="margin:12px 0 6px;color:var(--teal);">Daftar Arsip Sertifikat Lama (riwayat_sertifikasi):</h4>
+    <h4 style="margin:12px 0 6px;color:var(--text-heading);">Daftar Arsip Sertifikat Lama (riwayat_sertifikasi):</h4>
     <div class="table-scroll-container-sm">
       <table class="mini-table">
         ${theadHtml}
@@ -2250,7 +2386,7 @@ function renderLatTable(){
         <button class="icon-btn pdf" title="${hasPdf?'Download Sertifikat PDF':'Belum ada file PDF'}" onclick="event.stopPropagation();downloadLatPdf('${l.id}')" ${hasPdf?'':'disabled'}>📄</button>
       </td>
       </tr>`;
-    }).join('')}</tbody>` : `<tbody><tr><td colspan="10" style="text-align:center;color:var(--gray-m);padding:16px;">Tidak ada data yang cocok.</td></tr></tbody>`;
+    }).join('')}</tbody>` : `<tbody><tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:16px;">Tidak ada data yang cocok.</td></tr></tbody>`;
 
   tbl.innerHTML = theadHtml + tbodyHtml;
 }
@@ -2266,12 +2402,12 @@ function openPerpanjangLatModal(id){
     <p class="note">Data pelatihan lama (<b>${l.judul}</b>, ${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}) akan tetap tersimpan sebagai riwayat di menu History, dan digantikan sebagai data aktif oleh data baru.</p>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
       <div style="grid-column:1/-1;">
-        <span style="display:block;font-size:11px;color:var(--gray-m)">Upload Sertifikat/Bukti Pelatihan Baru (PDF)</span>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload Sertifikat/Bukti Pelatihan Baru (PDF)</span>
         <input type="file" id="fPerpanjangLatFile" accept="application/pdf" style="width:100%;padding:6px;margin-top:4px;">
         <div class="note">Nama file akan otomatis disimpan sebagai: <b>${buildFileName(l.nid, l.nama, l.judul)}</b></div>
       </div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Mulai</span><input type="date" id="fPerpanjangLatMulai" style="width:100%;padding:6px;margin-top:4px;"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Selesai</span><input type="date" id="fPerpanjangLatSelesai" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Mulai</span><input type="date" id="fPerpanjangLatMulai" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Selesai</span><input type="date" id="fPerpanjangLatSelesai" style="width:100%;padding:6px;margin-top:4px;"></div>
     </div>
     <button class="btn btn-primary" onclick="savePerpanjanganLat('${id}')">💾 Simpan Pembaruan</button>
   `;
@@ -2323,9 +2459,9 @@ function openEditScanModal(id, kind){
     <h3>Edit / Ganti Scan ${isSert?'Sertifikat':'Bukti Pelatihan'}</h3>
     <p class="note">Gunakan ini apabila file yang terupload salah (bukan untuk perpanjangan). Data tanggal & judul tidak berubah, hanya file PDF yang diganti.</p>
     <div class="detail-grid" style="grid-template-columns:1fr;">
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">File saat ini</span>${item.file_pdf? currentFile : '<span class="kode-missing">Belum ada file</span>'}</div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">File saat ini</span>${item.file_pdf? currentFile : '<span class="kode-missing">Belum ada file</span>'}</div>
       <div>
-        <span style="display:block;font-size:11px;color:var(--gray-m)">Upload File PDF Pengganti</span>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload File PDF Pengganti</span>
         <input type="file" id="fEditScanFile" accept="application/pdf" style="width:100%;padding:6px;margin-top:4px;">
       </div>
     </div>
@@ -2377,7 +2513,7 @@ function renderPegTable(){
       <td><b>${p.nama}</b></td><td>${p.nid}</td>
       <td>${p.unit}</td>
       <td>${p.kode_jabatan ? p.kode_jabatan : '<span class="kode-missing">Kosong</span>'}</td>
-      <td style="color:var(--midblue);font-weight:600;">Lihat Detail →</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="5" style="text-align:center;padding:16px;color:var(--gray-m);">Tidak ada data pegawai yang cocok.</td></tr></tbody>`;
+      <td style="color:var(--midblue);font-weight:600;">Lihat Detail →</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="5" style="text-align:center;padding:16px;color:var(--text-muted);">Tidak ada data pegawai yang cocok.</td></tr></tbody>`;
   document.getElementById('pegTable').innerHTML = theadHtml + tbodyHtml;
 }
 
@@ -2388,9 +2524,9 @@ function openTambahPegawaiModal(){
     <button class="close" onclick="closeModal()">✕</button>
     <h3>Tambah Data Karyawan Baru</h3>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">NID</span><input id="fPegNid" style="width:100%;padding:6px;margin-top:4px;"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Nama</span><input id="fPegNama" style="width:100%;padding:6px;margin-top:4px;"></div>
-      <div style="grid-column:1/-1;"><span style="display:block;font-size:11px;color:var(--gray-m)">Unit</span><input id="fPegUnit" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">NID</span><input id="fPegNid" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Nama</span><input id="fPegNama" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div style="grid-column:1/-1;"><span style="display:block;font-size:11px;color:var(--text-muted)">Unit</span><input id="fPegUnit" style="width:100%;padding:6px;margin-top:4px;"></div>
     </div>
     <button class="btn btn-primary" onclick="saveTambahPegawai()">💾 Simpan</button>
   `;
@@ -2430,7 +2566,7 @@ function openPersonil(nid){
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()">✕</button>
     <div class="panel-header" style="margin-bottom:4px;">
-      <h3 style="margin:0;">${p.nama} <span style="font-weight:400;font-size:13px;color:var(--gray-m)">(${p.nid})</span></h3>
+      <h3 style="margin:0;">${p.nama} <span style="font-weight:400;font-size:13px;color:var(--text-muted)">(${p.nid})</span></h3>
       <button class="btn btn-primary" onclick="exportPegawaiExcel('${p.nid}')">⬇ Export Excel</button>
     </div>
     <div class="detail-grid">
@@ -2443,25 +2579,25 @@ function openPersonil(nid){
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Jenis</th><th>Tgl Berlaku</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${active.map(s=>`<tr><td>${s.judul}</td><td>${s.jenis_kompetensi}</td><td>${fmt(s.tanggal_berlaku)}</td><td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--gray-m)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;">🕘 Riwayat Sertifikasi (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Berlaku s/d</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${hist.map(s=>`<tr><td>${s.judul}</td><td>${fmt(s.tanggal_berlaku)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--gray-m)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;">🎓 Pelatihan Berjalan/Diikuti</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Tanggal</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${latsActive.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)}</td><td>${l.status}</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--gray-m)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;">🕘 Riwayat Pelatihan (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Periode</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${latsHist.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--gray-m)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
   `;
   document.getElementById('overlay').classList.add('show');
@@ -2513,31 +2649,31 @@ function openUploadModal(type){
     </div>
     ` : ''}
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">NID Pegawai</span><input id="fNid" list="nidList" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Judul</span><input id="fJudul" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">NID Pegawai</span><input id="fNid" list="nidList" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Judul</span><input id="fJudul" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
       ${isSert ? `
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Jenis Sertifikasi (Penerbit)</span>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Jenis Sertifikasi (Penerbit)</span>
         <select id="fJenisSert" style="width:100%;padding:6px;margin-top:4px;" onchange="fillKodeSertOptions()">
           <option value="">— Pilih Penerbit —</option>
           ${JENIS_SERTIFIKASI.map(j=>`<option value="${j}">${j}</option>`).join('')}
         </select></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Kode Sertifikasi/Jabatan</span>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Kode Sertifikasi/Jabatan</span>
         <select id="fKodeSert" style="width:100%;padding:6px;margin-top:4px;" disabled onchange="onKodeSertChange()">
           <option value="">— Pilih Jenis Sertifikasi terlebih dahulu —</option>
         </select></div>
       <div id="sertDurasiBadge" style="grid-column:1/-1;"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Terbit / Kegiatan</span><input type="date" id="fTgl" style="width:100%;padding:6px;margin-top:4px;" onchange="updateDurasiAndBerlaku()"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Berlaku Sampai (Otomatis Dihitung)</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;" readonly></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Terbit / Kegiatan</span><input type="date" id="fTgl" style="width:100%;padding:6px;margin-top:4px;" onchange="updateDurasiAndBerlaku()"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Berlaku Sampai (Otomatis Dihitung)</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;" readonly></div>
       ` : `
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Jenis Kompetensi</span>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Jenis Kompetensi</span>
         <select id="fJenis" style="width:100%;padding:6px;margin-top:4px;">${JENIS_KOMPETENSI.map(j=>`<option>${j}</option>`).join('')}</select></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Provider Penyelenggara</span>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Provider Penyelenggara</span>
         <select id="fProv" style="width:100%;padding:6px;margin-top:4px;">${PROVIDER.map(j=>`<option>${j}</option>`).join('')}</select></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Mulai</span><input type="date" id="fTgl" style="width:100%;padding:6px;margin-top:4px;"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Selesai</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Mulai</span><input type="date" id="fTgl" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Selesai</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;"></div>
       `}
       <div style="grid-column:1/-1;">
-        <span style="display:block;font-size:11px;color:var(--gray-m)">Upload File PDF ${isSert?'Sertifikat':'Sertifikat/Bukti Pelatihan'}</span>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload File PDF ${isSert?'Sertifikat':'Sertifikat/Bukti Pelatihan'}</span>
         <input type="file" id="fPdfFile" accept="application/pdf" style="width:100%;padding:6px;margin-top:4px;">
         <div class="note">Nama file akan otomatis disimpan dengan format <b style="text-transform:none;">NID_NAMA_JUDUL</b>: <span id="fNamePreview" style="color:var(--midblue);font-weight:600;text-transform:none;">—</span></div>
       </div>
@@ -2584,7 +2720,7 @@ function updateDurasiAndBerlaku(){
   const dur = m ? (m.masa_berlaku_tahun || 3) : 3;
   const badgeEl = document.getElementById('sertDurasiBadge');
   if(badgeEl){
-    badgeEl.innerHTML = kode ? `<span class="badge" style="background:#EBF3F5;color:var(--teal);padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;">🕒 Durasi Master Sertifikasi: ${dur} Tahun (${m?.penerbit || 'DJK/Kemnaker/BNSP'})</span>` : '';
+    badgeEl.innerHTML = kode ? `<span class="badge" style="background:var(--bg-subtle);color:var(--text-heading);padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;">🕒 Durasi Master Sertifikasi: ${dur} Tahun (${m?.penerbit || 'DJK/Kemnaker/BNSP'})</span>` : '';
   }
   const tglEl = document.getElementById('fTgl');
   const berlakuEl = document.getElementById('fBerlaku');
@@ -3115,13 +3251,13 @@ async function renderEmailLogs(){
       <td>${idx + 1}</td>
       <td><b>${escapeHtml(l.nama)}</b><br><small><code>${escapeHtml(l.nid)}</code></small></td>
       <td><span style="color:var(--midblue);font-weight:600;">${escapeHtml(l.email)}</span></td>
-      <td><span style="font-size:11.5px;color:var(--gray-m);"><code>${escapeHtml(l.cc)}</code></span></td>
+      <td><span style="font-size:11.5px;color:var(--text-muted);"><code>${escapeHtml(l.cc)}</code></span></td>
       <td>${escapeHtml(l.judul)}</td>
       <td><span class="badge" style="background:${badgeBg};color:${badgeColor};font-weight:700;padding:4px 8px;border-radius:12px;">${escapeHtml(l.jenis_notifikasi)}</span></td>
       <td>${fmt(l.tanggal_kirim)}</td>
       <td><span class="status ok">✔ ${escapeHtml(l.status)}</span></td>
     </tr>`;
-  }).join('') + `</tbody>` : `<tbody><tr><td colspan="8" style="padding:18px;text-align:center;color:var(--gray-m);">Belum ada log notifikasi email yang tercatat.</td></tr></tbody>`;
+  }).join('') + `</tbody>` : `<tbody><tr><td colspan="8" style="padding:18px;text-align:center;color:var(--text-muted);">Belum ada log notifikasi email yang tercatat.</td></tr></tbody>`;
 
   tbl.innerHTML = theadHtml + tbodyHtml;
 }
@@ -3312,7 +3448,7 @@ function renderDataPribadi(){
 
   panel.innerHTML = `
     <div class="panel-header" style="margin-bottom:4px;">
-      <h3 style="margin:0;">${peg.nama} <span style="font-weight:400;font-size:13px;color:var(--gray-m)">(${peg.nid})</span></h3>
+      <h3 style="margin:0;">${peg.nama} <span style="font-weight:400;font-size:13px;color:var(--text-muted)">(${peg.nid})</span></h3>
       <button class="btn btn-primary" onclick="exportPegawaiExcel('${peg.nid}')">⬇ Export Excel</button>
     </div>
     <div class="detail-grid">
@@ -3325,25 +3461,25 @@ function renderDataPribadi(){
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Jenis</th><th>Tgl Berlaku</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${active.map(s=>`<tr><td>${s.judul}</td><td>${s.jenis_kompetensi}</td><td>${fmt(s.tanggal_berlaku)}</td><td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--gray-m)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;">🕘 Riwayat Sertifikasi (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Berlaku s/d</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${hist.map(s=>`<tr><td>${s.judul}</td><td>${fmt(s.tanggal_berlaku)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--gray-m)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;">🎓 Pelatihan Berjalan/Diikuti</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Tanggal</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${latsActive.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)}</td><td>${l.status}</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--gray-m)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;">🕘 Riwayat Pelatihan (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Periode</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${latsHist.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--gray-m)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')">📄</button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
   `;
 }
@@ -3370,7 +3506,7 @@ function renderUserMgmt(){
           <option value="admin" ${role==='admin'?'selected':''}>Admin TDC (Super Admin)</option>
         </select></td>
       </tr>`;
-    }).join('') + `</tbody>` : `<tbody><tr><td colspan="4" style="color:var(--gray-m);padding:12px;">Tidak ada pegawai yang cocok.</td></tr></tbody>`;
+    }).join('') + `</tbody>` : `<tbody><tr><td colspan="4" style="color:var(--text-muted);padding:12px;">Tidak ada pegawai yang cocok.</td></tr></tbody>`;
   document.getElementById('userMgmtTable').innerHTML = theadHtml + tbodyHtml;
 }
 function setUserRole(nid, role){
