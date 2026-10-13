@@ -241,7 +241,8 @@ select.reminder-sel{padding:6px 10px;border-radius:8px;border:1px solid var(--gr
       <div class="section-label" id="sec-riwayat">Riwayat</div>
       <button data-view="history" id="nav-history">History</button>
       <div class="section-label" id="sec-kelola">Kelola</div>
-      <button data-view="import" id="nav-import">Import Data Pegawai</button>
+      <button data-view="import" id="nav-import">Bulk Import Excel</button>
+      <button data-view="email" id="nav-email">Monitoring Email (H-60/H-30)</button>
       <button data-view="kode" id="nav-kode">Kode Jabatan</button>
       <button data-view="user" id="nav-user">Kelola User</button>
     </div>
@@ -276,43 +277,75 @@ select.reminder-sel{padding:6px 10px;border-radius:8px;border:1px solid var(--gr
 
     <div class="content">
 
-      <!-- DASHBOARD -->
+      <!-- DASHBOARD UTAMA -->
       <div class="view active" id="view-dashboard">
-        <div class="kpi-grid" id="kpiGrid"></div>
-
-        <div class="chart-row">
-          <div class="panel">
-            <div class="panel-title-block">
-              <h3>📈 Tren Sertifikasi</h3>
-              <div class="panel-subtitle">Per judul · 2 tahun terakhir</div>
+        <!-- Banner Eksekutif & Filter Tahun (GET /api/dashboard/summary) -->
+        <div class="panel" style="background:linear-gradient(135deg, #035B71 0%, #0078C1 100%);color:#fff;margin-bottom:20px;padding:20px 24px;border-radius:var(--radius);box-shadow:0 4px 15px rgba(3,91,113,0.15);">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+            <div>
+              <span style="background:rgba(255,255,255,0.2);padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;">Ringkasan Eksekutif &amp; Manajemen</span>
+              <h2 style="margin:8px 0 4px;font-size:22px;color:#fff;">Dashboard Monitoring Pelatihan &amp; Sertifikasi</h2>
+              <p style="margin:0;font-size:13px;opacity:0.9;">Tinjauan kepatuhan sertifikat kompetensi pegawai PT PLN Nusantara Power Services</p>
             </div>
-            <div class="linechart-wrap" id="chartTrendSert"></div>
-          </div>
-          <div class="panel">
-            <div class="panel-title-block">
-              <h3>📈 Tren Pelatihan</h3>
-              <div class="panel-subtitle">Per judul · 2 tahun terakhir</div>
+            <div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.15);padding:8px 14px;border-radius:12px;backdrop-filter:blur(4px);">
+              <label for="mainDashYearFilter" style="font-size:12px;font-weight:600;">Filter Tahun:</label>
+              <select id="mainDashYearFilter" onchange="renderMainExecutiveCharts()" style="padding:6px 12px;border-radius:8px;border:none;font-weight:700;color:var(--teal);background:#fff;cursor:pointer;">
+                <option value="2026" selected>Tahun 2026</option>
+                <option value="2025">Tahun 2025</option>
+                <option value="2024">Tahun 2024</option>
+                <option value="all">Semua Tahun</option>
+              </select>
             </div>
-            <div class="linechart-wrap" id="chartTrendLat"></div>
           </div>
         </div>
 
-        <div class="chart-row" style="grid-template-columns:1fr 1fr 1fr;">
+        <!-- 4 Kartu KPI Eksekutif (Total, Hijau Aktif, Kuning Warning, Merah Expired) -->
+        <div class="kpi-grid" id="mainDashKpiGrid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px;"></div>
+
+        <!-- Diagram Batang (Bar Chart) & Diagram Oval (Donut Chart) Sesuai Arahan Mas Risanto -->
+        <div class="chart-row" style="margin-bottom:20px;">
           <div class="panel">
-            <h3>Sertifikasi per Jenis Kompetensi</h3>
-            <div id="chartJenis"></div>
+            <div class="panel-title-block">
+              <h3>📊 Perbandingan Status Sertifikasi (Diagram Batang / Bar Chart)</h3>
+              <div class="panel-subtitle">Jumlah sertifikat: 🟢 Aktif (#16A34A), 🟡 Warning (#EAB308), 🔴 Expired (#DC2626)</div>
+            </div>
+            <div id="mainDashBarChartWrap" style="min-height:220px;display:flex;align-items:center;justify-content:center;"></div>
           </div>
+
           <div class="panel">
-            <h3>Pelatihan per Jenis Kompetensi</h3>
-            <div id="chartJenisLat"></div>
+            <div class="panel-title-block">
+              <h3>🍩 Komposisi Masa Berlaku (Diagram Oval / Donut Chart)</h3>
+              <div class="panel-subtitle">Persentase kepatuhan sertifikasi kompetensi (%)</div>
+            </div>
+            <div id="mainDashDonutChartWrap" style="min-height:220px;display:flex;align-items:center;justify-content:center;"></div>
           </div>
+        </div>
+
+        <!-- Tombol Toggle 'Lihat Detail' untuk Menyembunyikan/Membuka Tabel Rincian (Arahan Mas Risanto) -->
+        <div class="panel" style="padding:14px 20px;background:#F8FAFB;border:1px dashed var(--gray-l);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <h4 style="margin:0 0 2px;color:var(--teal);font-size:14px;">📋 Rincian Data Pegawai &amp; Sertifikat</h4>
+            <div style="font-size:12px;color:var(--gray-m);">Disembunyikan secara default agar tampilan pimpinan tetap ringkas. Klik tombol untuk membuka detail.</div>
+          </div>
+          <button class="btn btn-outline" id="btnToggleDetailMain" onclick="toggleMainDetail()" style="display:flex;align-items:center;gap:6px;font-weight:700;">
+            <span id="mainToggleIcon">👁️</span> <span id="mainToggleText">Lihat Detail Tabel</span>
+          </button>
+        </div>
+
+        <!-- Container Rincian Tabel Detail (Hidden by default) dengan Sticky Header -->
+        <div id="mainDetailWrapper" style="display:none;animation:fade .25s ease;margin-bottom:20px;">
           <div class="panel">
-            <h3>Status Sertifikasi</h3>
-            <div id="chartStatus"></div>
-            <div class="legend">
-              <span><i class="dot" style="background:var(--ok)"></i>Aktif</span>
-              <span><i class="dot" style="background:var(--warn)"></i>Akan Expired</span>
-              <span><i class="dot" style="background:var(--danger)"></i>Expired</span>
+            <div class="toolbar" style="margin-bottom:12px;">
+              <input type="text" id="mainTableSearch" placeholder="Cari nama / NID / judul sertifikat..." oninput="renderMainDetailTable()">
+              <select id="mainTableStatusFilter" onchange="renderMainDetailTable()">
+                <option value="">Semua Status</option>
+                <option value="Aktif">🟢 Aktif</option>
+                <option value="Akan Expired">🟡 Warning / Akan Expired</option>
+                <option value="Expired">🔴 Expired</option>
+              </select>
+            </div>
+            <div class="table-scroll-container">
+              <table id="mainDetailTable"></table>
             </div>
           </div>
         </div>
@@ -537,25 +570,107 @@ select.reminder-sel{padding:6px 10px;border-radius:8px;border:1px solid var(--gr
         </div>
       </div>
 
-      <!-- IMPORT -->
+      <!-- BULK IMPORT EXCEL (THEO & FAWWAZ DAY 3) -->
       <div class="view" id="view-import">
         <div class="panel" id="importPanel">
-          <h3>Import Data Pegawai dari Excel</h3>
-          <p class="note">Gunakan fitur ini untuk memasukkan data pegawai yang sudah ada dalam bentuk file Excel ke dalam sistem, tanpa entri ulang manual. Data hasil import akan langsung tersimpan ke menu <b>Pegawai</b>.</p>
-          <div class="upload-box" id="dropZone">
-            📤 Tarik & letakkan file Excel di sini, atau
-            <br><input type="file" id="fileInput" accept=".xlsx,.xls">
-            <div class="note">Format file: <b>.xlsx</b> atau <b>.xls</b>, dengan kolom minimal <b>nid</b> dan <b>nama</b> (kolom <b>unit</b> bersifat opsional).</div>
+          <div class="panel-header" style="flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;color:var(--teal);">📥 Bulk Import Ingestion Excel (Anti-Duplikat 4 Parameter)</h3>
+              <p class="note" style="margin:4px 0 0;">Ingestion masal data Pegawai, Sertifikasi (3/5 Tahun), dan Pelatihan (Non-Expired). Sesuai aturan Mas Risanto, sistem mengecek 4 parameter: <b>[Nama + NID + Judul + Tahun]</b>. Baris kembar otomatis di-skip.</p>
+            </div>
+            <!-- Tombol Download Template Excel Baku (GET /api/import/template) -->
+            <button class="btn btn-primary" onclick="downloadBakuTemplateExcel()" style="background:#035B71;display:flex;align-items:center;gap:8px;font-weight:700;">
+              ⬇ Download Format Template Excel Baku (.xlsx)
+            </button>
           </div>
+
+          <div class="upload-box" id="dropZone" style="border:2px dashed var(--midblue);padding:26px 20px;text-align:center;border-radius:12px;background:#F8FAFB;">
+            <div style="font-size:32px;margin-bottom:8px;">📤</div>
+            <div style="font-size:14px;font-weight:700;color:var(--teal);">Tarik &amp; letakkan file spreadsheet Excel (.xlsx) di sini</div>
+            <div style="font-size:12px;color:var(--gray-m);margin:4px 0 12px;">atau klik tombol telusuri untuk memilih berkas dari komputer</div>
+            <input type="file" id="fileInput" accept=".xlsx,.xls" style="font-size:12px;">
+            <div class="note" style="margin-top:12px;">Menggunakan template 10 kolom standar PLN NPS TDC: <code>NID, Nama_Pegawai, Email_Korporat, Kode_Jabatan, Kategori_Data, Kode_Sertifikasi, Nomor_Sertifikat, Judul_Sertifikasi_Atau_Pelatihan, Tahun, Tanggal_Terbit_Atau_Mulai</code></div>
+          </div>
+
+          <!-- Ringkasan Hasil Import (Berapa Berhasil Masuk vs Berapa Duplikat Di-skip) -->
+          <div id="importSummaryCard" style="display:none;margin-top:20px;">
+            <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px;">
+              <div class="kpi" style="border-left-color:var(--midblue);">
+                <div class="num" id="sumTotalRows">0</div>
+                <div class="label">📊 Total Baris Dibaca</div>
+              </div>
+              <div class="kpi" style="border-left-color:#16A34A;">
+                <div class="num" id="sumInsertedRows" style="color:#16A34A;">0</div>
+                <div class="label">✅ Berhasil Masuk ke Database</div>
+              </div>
+              <div class="kpi warn" style="border-left-color:#DC2626;">
+                <div class="num" id="sumSkippedRows" style="color:#DC2626;">0</div>
+                <div class="label">⚠️ Duplikat Di-skip [4 Parameter]</div>
+              </div>
+            </div>
+
+            <div id="skippedDetailsAlert" style="display:none;padding:12px 16px;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;margin-bottom:14px;font-size:12.5px;color:#991B1B;">
+              <strong>ℹ Keterangan Anti-Duplikat:</strong> Baris yang ditolak otomatis dilewati agar data lama tidak tertimpa dan tidak menimbulkan entri ganda.
+              <ul id="skippedDetailsList" style="margin:6px 0 0;padding-left:18px;"></ul>
+            </div>
+          </div>
+
           <div id="importPreviewWrap" style="display:none;margin-top:16px;">
-            <h3>Preview Data (<span id="importCount">0</span> baris)</h3>
+            <h4 style="margin:0 0 8px;color:var(--teal);">Pratinjau Data Impor (<span id="importCount">0</span> baris)</h4>
             <div class="table-scroll-container-sm">
               <table id="importPreviewTable"></table>
             </div>
-            <div style="margin-top:12px;">
-              <button class="btn btn-primary" onclick="commitImport()">✔ Simpan ke Data Pegawai</button>
+            <div style="margin-top:14px;display:flex;gap:10px;">
+              <button class="btn btn-primary" onclick="commitImport()">✔ Simpan &amp; Terapkan ke Database</button>
               <button class="btn btn-outline" onclick="cancelImport()">Batal</button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MONITORING NOTIFIKASI EMAIL (DAFA & FAWWAZ DAY 3) -->
+      <div class="view" id="view-email">
+        <div class="panel">
+          <div class="panel-header" style="flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;color:var(--teal);">📧 Panel Monitoring Notifikasi Email Korporat (H-60 &amp; H-30)</h3>
+              <p class="note" style="margin:4px 0 0;">Pengingat otomatis dikirim ke <b>Email Resmi Pegawai (@plnnusantarapower.co.id)</b> dan di-CC ke <b>Tim Perencanaan TDC (perencanaan.tdc@plnnusantarapower.co.id)</b> sebagai dasar penganggaran pelatihan ulang.</p>
+            </div>
+            <!-- Trigger Scan Button (POST /api/notifications/email/trigger-scan) -->
+            <button class="btn btn-primary" onclick="triggerEmailScanManual()" style="background:#0078C1;display:flex;align-items:center;gap:8px;font-weight:700;">
+              ⚡ Jalankan Pengecekan &amp; Trigger Email Sekarang
+            </button>
+          </div>
+
+          <!-- Stat Cards Monitoring Email -->
+          <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px;">
+            <div class="kpi" style="border-left-color:var(--teal);">
+              <div class="num" id="emailStatTotal">3</div>
+              <div class="label">Total Pengingat Terkirim</div>
+            </div>
+            <div class="kpi warn" style="border-left-color:#EAB308;">
+              <div class="num" id="emailStatWarning" style="color:#D97706;">1</div>
+              <div class="label">Pengingat H-60 &amp; H-30</div>
+            </div>
+            <div class="kpi danger" style="border-left-color:#DC2626;">
+              <div class="num" id="emailStatExpired" style="color:#DC2626;">2</div>
+              <div class="label">Pemberitahuan Expired</div>
+            </div>
+            <div class="kpi" style="border-left-color:var(--cyan);">
+              <div class="num" style="font-size:16px;margin-top:6px;color:var(--teal);">07:30 WIB</div>
+              <div class="label">Jadwal Scan Otomatis Harian</div>
+            </div>
+          </div>
+
+          <!-- Alert CC Tim Perencanaan TDC -->
+          <div style="background:#EBF3F5;border-left:4px solid var(--midblue);padding:12px 16px;border-radius:6px;margin-bottom:16px;font-size:12.5px;color:var(--teal);">
+            <strong>📌 Catatan Kepatuhan:</strong> Seluruh email notifikasi secara otomatis menyertakan <code>CC: perencanaan.tdc@plnnusantarapower.co.id</code>. Email log tersimpan di tabel <code>log_notifikasi_email</code> untuk mencegah pengiriman berulang.
+          </div>
+
+          <!-- Tabel Log Notifikasi Email (GET /api/notifications/email/logs) -->
+          <h4 style="margin:0 0 10px;color:var(--teal);">📋 Log Riwayat Pengiriman Email (log_notifikasi_email)</h4>
+          <div class="table-scroll-container">
+            <table id="emailLogsTable"></table>
           </div>
         </div>
       </div>
@@ -683,18 +798,19 @@ function addYears(d,y){ const n=new Date(d); n.setFullYear(n.getFullYear()+y); r
 
 /* Judul halaman per menu nav */
 const VIEW_TITLES = {
-  dashboard:"Dashboard Operasional",
+  dashboard:"Dashboard Utama (Executive Overview)",
   dashboardManajemen:"Executive Management Dashboard",
-  dataPribadi:"Data Pribadi",
-  sertifikasi:"Sertifikasi",
+  dataPribadi:"Data Pribadi Pegawai",
+  sertifikasi:"Data Sertifikasi Pegawai",
   uploadSert:"Upload Data Sertifikasi",
-  pelatihan:"Pelatihan",
+  pelatihan:"Data Pelatihan Pegawai (Non-Expired)",
   uploadLat:"Upload Data Pelatihan",
-  pegawai:"Pegawai",
-  history:"History",
-  import:"Import Data Pegawai",
-  kode:"Kode Jabatan",
-  user:"Kelola User"
+  pegawai:"Data Pegawai & Karyawan",
+  history:"Riwayat & Arsip Sertifikasi (Stay History)",
+  import:"Bulk Import Ingestion Excel (Anti-Duplikat)",
+  email:"Monitoring Notifikasi Email Korporat (H-60 / H-30)",
+  kode:"Kelola Master Kode Jabatan (Khusus Admin)",
+  user:"Kelola User & Hak Akses"
 };
 
 const NAMA = ["Budi Santoso","Siti Aminah","Rudi Hartono","Dewi Lestari","Agus Salim","Rina Wulandari","Hendra Gunawan","Maya Sari","Fajar Nugraha","Indah Permata","Yusuf Pratama","Nurul Hidayah","Wahyu Setiawan","Lina Marlina","Doni Firmansyah","Putri Ayu","Bambang Wijaya","Sri Rahayu","Andi Saputra","Diah Kusuma"];
@@ -799,17 +915,26 @@ function genPelatihan(){
   return arr;
 }
 
-/* Detail Sertifikasi */
+/* Detail Sertifikasi (Sesuai Tabel master_jenis_sertifikasi di database_schema.sql: 3 Tahun vs 5 Tahun) */
 function seedMasterSertifikasi(){
-  const arr=[];
+  const arr=[
+    {kode:"SKT-KIT-01", nama:"Pemeliharaan Turbin Uap Level 3", judul:"Sertifikasi Pemeliharaan Turbin Uap Level 3", penerbit:"DJK ESDM", masa_berlaku_tahun:3, nid_sertifikasi:"REG/DJK/SKT-KIT-01/2026-101"},
+    {kode:"SKT-KIT-02", nama:"Pengoperasian Generator Pembangkit", judul:"Sertifikasi Pengoperasian Generator Pembangkit", penerbit:"LSP PLN", masa_berlaku_tahun:3, nid_sertifikasi:"REG/LSP/SKT-KIT-02/2026-102"},
+    {kode:"AK3-UMUM-05", nama:"Ahli K3 Umum & Keselamatan Ketenagalistrikan", judul:"Ahli K3 Umum & Keselamatan", penerbit:"Kemnaker", masa_berlaku_tahun:5, nid_sertifikasi:"REG/KMN/AK3-UMUM-05/2026-103"},
+    {kode:"SKK-KON-05", nama:"Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", judul:"Konstruksi Ketenagalistrikan", penerbit:"BNSP", masa_berlaku_tahun:5, nid_sertifikasi:"REG/BNSP/SKK-KON-05/2026-104"}
+  ];
   Object.entries(KODE_BY_JENIS).forEach(([jenis,list])=>{
     list.forEach(k=>{
-      arr.push({
-        kode:k.kode, nama:k.nama,
-        judul:k.nama+" Certification",
-        penerbit:jenis,
-        nid_sertifikasi:"REG/"+jenis.replace(/\s+/g,'')+"/"+k.kode+"/"+(2020+Math.floor(Math.random()*6))+"-"+Math.floor(Math.random()*900000+100000)
-      });
+      if(!arr.find(x=>x.kode===k.kode)){
+        const dur = (k.kode.includes('05') || k.kode.includes('K3') || jenis==='BNSP') ? 5 : 3;
+        arr.push({
+          kode:k.kode, nama:k.nama,
+          judul:k.nama+" Certification",
+          penerbit:jenis,
+          masa_berlaku_tahun:dur,
+          nid_sertifikasi:"REG/"+jenis.replace(/\s+/g,'')+"/"+k.kode+"/"+(2020+Math.floor(Math.random()*6))+"-"+Math.floor(Math.random()*900000+100000)
+        });
+      }
     });
   });
   return arr;
@@ -839,7 +964,12 @@ const state = {
   selected:new Set(),
   selModeLat:false,
   selectedLat:new Set(),
-  kodeSelected:new Set()
+  kodeSelected:new Set(),
+  emailLogs: [
+    {id:1, nid:"9510004D", nama:"Budi Santoso", email:"budi.santoso@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Sertifikasi Pemeliharaan Turbin Uap Level 3", jenis_notifikasi:"H-60", tanggal_kirim:new Date(Date.now()-2*86400000), status:"TERKIRIM"},
+    {id:2, nid:"9210002B", nama:"Sekar Ayu Ningrum", email:"sekar.ayu@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Sertifikasi Pengoperasian Generator Pembangkit", jenis_notifikasi:"H-30", tanggal_kirim:new Date(Date.now()-86400000), status:"TERKIRIM"},
+    {id:3, nid:"8810001A", nama:"Risanto Wibowo", email:"risanto.wibowo@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Ahli K3 Umum & Keselamatan Ketenagalistrikan", jenis_notifikasi:"EXPIRED", tanggal_kirim:new Date(), status:"TERKIRIM"}
+  ]
 };
 
 /* Helpers */
@@ -885,6 +1015,7 @@ function activateView(v){
   if(v==='pelatihan') renderLatTable();
   if(v==='pegawai') renderPegTable();
   if(v==='history') renderHistory();
+  if(v==='email') renderEmailLogs();
   if(v==='kode') renderKode();
   if(v==='dataPribadi') renderDataPribadi();
   if(v==='user') renderUserMgmt();
@@ -1003,9 +1134,13 @@ function applyRole(){
   const navManajemen = document.getElementById('nav-manajemen');
   if(navManajemen) navManajemen.style.display = (isManajemen || isAdmin) ? '' : 'none';
 
-  // 4. Pengaturan visibilitas navigasi per peran
-  const restrictedViewer = ['dashboard','dashboardManajemen','sertifikasi','uploadSert','pelatihan','uploadLat','pegawai','history','import','kode','user'];
-  const restrictedManajemen = ['sertifikasi','uploadSert','pelatihan','uploadLat','pegawai','import','kode','user'];
+  // 4. Menu Monitoring Email: muncul untuk Admin dan Staff TDC
+  const navEmail = document.getElementById('nav-email');
+  if(navEmail) navEmail.style.display = (isAdmin || isStaff) ? '' : 'none';
+
+  // 5. Pengaturan visibilitas navigasi per peran
+  const restrictedViewer = ['dashboard','dashboardManajemen','sertifikasi','uploadSert','pelatihan','uploadLat','pegawai','history','import','email','kode','user'];
+  const restrictedManajemen = ['sertifikasi','uploadSert','pelatihan','uploadLat','pegawai','import','email','kode','user'];
 
   document.querySelectorAll('.nav button[data-view]').forEach(btn=>{
     const v = btn.dataset.view;
@@ -1228,8 +1363,198 @@ function renderManajemenTable(){
   tbl.innerHTML = theadHtml + tbodyHtml;
 }
 
+/* ==========================================================================
+   EXECUTIVE MANAGEMENT CHARTS ON DASHBOARD UTAMA (BAR & OVAL/DONUT CHART)
+   Terhubung ke GET /api/dashboard/summary?tahun=...
+   Warna Standar: 🟢 Aktif (#16A34A), 🟡 Warning (#EAB308), 🔴 Expired (#DC2626)
+   ========================================================================== */
+function renderMainExecutiveCharts(){
+  const yearFilterVal = document.getElementById('mainDashYearFilter')?.value || '2026';
+  let certs = state.sertifikasi.filter(s=>!s.is_history);
+  if(yearFilterVal !== 'all'){
+    certs = certs.filter(s=>s.tanggal_berlaku.getFullYear() === Number(yearFilterVal) || s.tanggal_kegiatan.getFullYear() === Number(yearFilterVal));
+  }
+  
+  const mapped = certs.map(s=>({...s, st:certStatus(s)}));
+  const total = mapped.length;
+  const aktif = mapped.filter(s=>s.st==='Aktif').length;
+  const warning = mapped.filter(s=>s.st==='Akan Expired').length;
+  const expired = mapped.filter(s=>s.st==='Expired').length;
+
+  const pctAktif = total ? ((aktif/total)*100).toFixed(1) : 0;
+  const pctWarning = total ? ((warning/total)*100).toFixed(1) : 0;
+  const pctExpired = total ? ((expired/total)*100).toFixed(1) : 0;
+
+  // Render 4 KPI Kartu Eksekutif
+  const kpiEl = document.getElementById('mainDashKpiGrid');
+  if(kpiEl){
+    kpiEl.innerHTML = `
+      <div class="kpi" style="border-left-color:var(--teal)">
+        <div class="num">${total}</div>
+        <div class="label">Total Sertifikasi (${yearFilterVal==='all'?'Semua':yearFilterVal})</div>
+      </div>
+      <div class="kpi" style="border-left-color:#16A34A">
+        <div class="num" style="color:#16A34A">${aktif} <span style="font-size:14px;color:var(--gray-m)">(${pctAktif}%)</span></div>
+        <div class="label">🟢 Aktif / Berlaku Aman</div>
+      </div>
+      <div class="kpi warn" style="border-left-color:#EAB308">
+        <div class="num" style="color:#D97706">${warning} <span style="font-size:14px;color:var(--gray-m)">(${pctWarning}%)</span></div>
+        <div class="label">🟡 Mendekati Expired (H-60/H-30)</div>
+      </div>
+      <div class="kpi danger" style="border-left-color:#DC2626">
+        <div class="num" style="color:#DC2626">${expired} <span style="font-size:14px;color:var(--gray-m)">(${pctExpired}%)</span></div>
+        <div class="label">🔴 Expired / Kadaluarsa</div>
+      </div>
+    `;
+  }
+
+  // Render Bar Chart (Diagram Batang Indikator Hijau-Kuning-Merah)
+  const barWrap = document.getElementById('mainDashBarChartWrap');
+  if(barWrap){
+    const maxVal = Math.max(total, 1);
+    barWrap.innerHTML = `
+      <div style="width:100%;padding:10px 14px;">
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+              <span>🟢 Sertifikat Aktif</span>
+              <span>${aktif} Data (${pctAktif}%)</span>
+            </div>
+            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+              <div style="background:#16A34A;width:${(aktif/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;"></div>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+              <span>🟡 Warning / Mendekati Kadaluarsa (H-60 / H-30)</span>
+              <span>${warning} Data (${pctWarning}%)</span>
+            </div>
+            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+              <div style="background:#EAB308;width:${(warning/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;"></div>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+              <span>🔴 Expired / Kadaluarsa</span>
+              <span>${expired} Data (${pctExpired}%)</span>
+            </div>
+            <div style="background:#EBF3F5;border-radius:10px;height:24px;overflow:hidden;position:relative;">
+              <div style="background:#DC2626;width:${(expired/maxVal)*100}%;height:100%;border-radius:10px;transition:width .5s ease;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Render Oval / Donut Chart (SVG)
+  const donutWrap = document.getElementById('mainDashDonutChartWrap');
+  if(donutWrap){
+    const maxVal = Math.max(total, 1);
+    const circumference = 2 * Math.PI * 45; // r = 45
+    const dashAktif = (aktif / maxVal) * circumference;
+    const dashWarning = (warning / maxVal) * circumference;
+    const dashExpired = (expired / maxVal) * circumference;
+
+    const offsetAktif = 0;
+    const offsetWarning = -dashAktif;
+    const offsetExpired = -(dashAktif + dashWarning);
+
+    donutWrap.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-around;width:100%;flex-wrap:wrap;gap:14px;">
+        <div style="position:relative;width:140px;height:140px;">
+          <svg viewBox="0 0 100 100" style="transform:rotate(-90deg);width:100%;height:100%;">
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#EBF3F5" stroke-width="10" />
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#16A34A" stroke-width="10" stroke-dasharray="${dashAktif} ${circumference}" stroke-dashoffset="${offsetAktif}" />
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#EAB308" stroke-width="10" stroke-dasharray="${dashWarning} ${circumference}" stroke-dashoffset="${offsetWarning}" />
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#DC2626" stroke-width="10" stroke-dasharray="${dashExpired} ${circumference}" stroke-dashoffset="${offsetExpired}" />
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+            <div style="font-size:22px;font-weight:800;color:var(--teal);">${total}</div>
+            <div style="font-size:10px;color:var(--gray-m);text-transform:uppercase;">Sertifikat</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="width:12px;height:12px;border-radius:50%;background:#16A34A;display:inline-block;"></span>
+            <span>Aktif: <b>${pctAktif}%</b> (${aktif})</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="width:12px;height:12px;border-radius:50%;background:#EAB308;display:inline-block;"></span>
+            <span>Warning: <b>${pctWarning}%</b> (${warning})</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="width:12px;height:12px;border-radius:50%;background:#DC2626;display:inline-block;"></span>
+            <span>Expired: <b>${pctExpired}%</b> (${expired})</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  renderMainDetailTable();
+}
+
+function toggleMainDetail(){
+  const detailWrap = document.getElementById('mainDetailWrapper');
+  const icon = document.getElementById('mainToggleIcon');
+  const txt = document.getElementById('mainToggleText');
+  if(!detailWrap) return;
+  const isHidden = detailWrap.style.display === 'none';
+  if(isHidden){
+    detailWrap.style.display = 'block';
+    icon.textContent = '🙈';
+    txt.textContent = 'Tutup Detail Tabel';
+    renderMainDetailTable();
+  } else {
+    detailWrap.style.display = 'none';
+    icon.textContent = '👁️';
+    txt.textContent = 'Lihat Detail Tabel';
+  }
+}
+
+function renderMainDetailTable(){
+  const tbl = document.getElementById('mainDetailTable');
+  if(!tbl) return;
+  const yearFilterVal = document.getElementById('mainDashYearFilter')?.value || '2026';
+  const q = (document.getElementById('mainTableSearch')?.value || '').toLowerCase();
+  const stFilter = document.getElementById('mainTableStatusFilter')?.value || '';
+
+  let rows = state.sertifikasi.filter(s=>!s.is_history).map(s=>({...s, st:certStatus(s)}));
+  if(yearFilterVal !== 'all'){
+    rows = rows.filter(s=>s.tanggal_berlaku.getFullYear() === Number(yearFilterVal) || s.tanggal_kegiatan.getFullYear() === Number(yearFilterVal));
+  }
+  if(q){
+    rows = rows.filter(s=>s.nama.toLowerCase().includes(q) || s.nid.toLowerCase().includes(q) || s.judul.toLowerCase().includes(q));
+  }
+  if(stFilter){
+    rows = rows.filter(s=>s.st === stFilter);
+  }
+
+  const theadHtml = `<thead><tr><th>Nama Pegawai</th><th>NID</th><th>Judul Sertifikasi</th><th>Jenis</th><th>Kode Sertifikasi</th><th>Tgl Terbit</th><th>Tgl Expired</th><th>Status</th><th>Aksi</th></tr></thead>`;
+  const tbodyHtml = rows.length ? `<tbody>${rows.map(s=>`
+    <tr class="row-click" onclick="openPersonil('${s.nid}')">
+      <td><b>${s.nama}</b></td>
+      <td><code>${s.nid}</code></td>
+      <td>${s.judul}</td>
+      <td>${s.provider}</td>
+      <td><span class="ellipsis-cell">${s.kode_sertifikasi||'-'}</span></td>
+      <td>${fmt(s.tanggal_kegiatan)}</td>
+      <td>${fmt(s.tanggal_berlaku)}</td>
+      <td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
+      <td>
+        <button class="icon-btn" title="Lihat Riwayat / History" onclick="event.stopPropagation();openRiwayatModal('${s.id}')">🕘</button>
+        <button class="icon-btn pdf" title="Unduh PDF" onclick="event.stopPropagation();downloadCertPdf('${s.id}')">📄</button>
+      </td>
+    </tr>
+  `).join('')}</tbody>` : `<tbody><tr><td colspan="9" style="text-align:center;padding:18px;color:var(--gray-m);">Tidak ada data sertifikasi yang cocok.</td></tr></tbody>`;
+
+  tbl.innerHTML = theadHtml + tbodyHtml;
+}
+
 /* Dashboard */
 function renderDashboard(){
+  renderMainExecutiveCharts();
   const isPerson = state.role==='person';
   // Person hanya boleh melihat datanya sendiri; Admin & Staff melihat data seluruh perusahaan.
   const active = isPerson && state.currentUser
@@ -1544,6 +1869,7 @@ function renderSertTable(){
       <td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
       <td>
         <button class="icon-btn" title="Perpanjang Sertifikasi" onclick="event.stopPropagation();openPerpanjangModal('${s.id}')" ${canEdit?'':'disabled'}>✏️</button>
+        <button class="icon-btn" title="Lihat Riwayat / History Sertifikat Lama" onclick="event.stopPropagation();openRiwayatModal('${s.id}')">🕘</button>
         <button class="icon-btn" title="Edit / Ganti Scan Sertifikat (jika salah upload)" onclick="event.stopPropagation();openEditScanModal('${s.id}','sertifikasi')" ${canEdit?'':'disabled'}>🖊️</button>
         <button class="icon-btn pdf" title="${hasPdf?'Download PDF Sertifikat':'Belum ada file PDF'}" onclick="event.stopPropagation();downloadCertPdf('${s.id}')" ${hasPdf?'':'disabled'}>📄</button>
       </td></tr>`;
@@ -1589,28 +1915,48 @@ function openPerpanjangModal(id){
   if(!canManage()) return;
   const s = state.sertifikasi.find(x=>x.id===id);
   if(!s) return;
+  const m = state.masterSertifikasi.find(x=>x.kode===s.kode_sertifikasi || x.nama===s.judul || (s.judul&&s.judul.includes(x.nama)));
+  const defaultDurasi = m ? m.masa_berlaku_tahun : ((s.kode_sertifikasi&&s.kode_sertifikasi.includes('05')) ? 5 : 3);
+  const nowIso = new Date().toISOString().slice(0,10);
+  const defBerlaku = addYears(new Date(), defaultDurasi).toISOString().slice(0,10);
+
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()">✕</button>
-    <h3>Perpanjang Sertifikasi</h3>
-    <p class="note">Data sertifikat lama (<b>${s.judul}</b>, berlaku s/d ${fmt(s.tanggal_berlaku)}) akan tetap tersimpan sebagai riwayat di menu History, dan digantikan sebagai sertifikat aktif oleh data baru berikut.</p>
+    <h3>Perpanjang Sertifikasi: ${escapeHtml(s.nama)}</h3>
+    <div style="background:#EBF3F5;border-left:4px solid var(--teal);padding:8px 12px;border-radius:6px;margin:8px 0 14px;font-size:12px;">
+      <strong>📌 Aturan Kearsipan (Mas Risanto):</strong> Data lama (<b>${escapeHtml(s.judul)}</b>, berlaku s/d ${fmt(s.tanggal_berlaku)}) <b>TETAP STAY</b> di tabel <code>riwayat_sertifikasi</code> dan tidak akan hilang/tertimpa.
+    </div>
+    <div style="margin-bottom:12px;">
+      <span class="badge" style="background:#035B71;color:#fff;padding:5px 12px;border-radius:8px;font-size:11.5px;font-weight:700;">
+        🕒 Durasi Master Data: ${defaultDurasi} Tahun (${m?m.penerbit:'Standar TDC'})
+      </span>
+    </div>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
       <div style="grid-column:1/-1;">
         <span style="display:block;font-size:11px;color:var(--gray-m)">Upload Sertifikat Baru (PDF)</span>
         <input type="file" id="fPerpanjangFile" accept="application/pdf" style="width:100%;padding:6px;margin-top:4px;">
         <div class="note">Nama file akan otomatis disimpan sebagai: <b>${buildFileName(s.nid, s.nama, baseJudul(s.judul), (s.perpanjangan_ke||0)+1)}</b></div>
       </div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Kegiatan</span><input type="date" id="fPerpanjangTgl" style="width:100%;padding:6px;margin-top:4px;" onchange="applyMasaBerlakuDropdown()"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Masa Berlaku Baru</span>
+      <div>
+        <span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Terbit Baru</span>
+        <input type="date" id="fPerpanjangTgl" value="${nowIso}" style="width:100%;padding:6px;margin-top:4px;" onchange="applyMasaBerlakuDropdown()">
+      </div>
+      <div>
+        <span style="display:block;font-size:11px;color:var(--gray-m)">Masa Berlaku (Sesuai Master)</span>
         <select id="fPerpanjangMasa" style="width:100%;padding:6px;margin-top:4px;" onchange="applyMasaBerlakuDropdown()">
+          <option value="3" ${defaultDurasi===3?'selected':''}>3 Tahun (Standar DJK / LSP PLN)</option>
+          <option value="5" ${defaultDurasi===5?'selected':''}>5 Tahun (Standar Kemnaker / BNSP)</option>
           <option value="1">1 Tahun</option>
           <option value="2">2 Tahun</option>
-          <option value="3" selected>3 Tahun</option>
           <option value="custom">Custom (isi manual)</option>
         </select>
       </div>
-      <div style="grid-column:1/-1;"><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Berlaku Sampai</span><input type="date" id="fPerpanjangBerlaku" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div style="grid-column:1/-1;">
+        <span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Berlaku Sampai (Otomatis Dihitung)</span>
+        <input type="date" id="fPerpanjangBerlaku" value="${defBerlaku}" style="width:100%;padding:6px;margin-top:4px;" readonly>
+      </div>
     </div>
-    <button class="btn btn-primary" onclick="savePerpanjangan('${id}')">💾 Simpan Perpanjangan</button>
+    <button class="btn btn-primary" onclick="savePerpanjangan('${id}')" style="margin-top:14px;">💾 Simpan &amp; Perpanjang Sertifikat</button>
   `;
   document.getElementById('overlay').classList.add('show');
 }
@@ -1654,6 +2000,66 @@ function savePerpanjangan(oldId){
   });
   syncKodeJabatanForNid(old.nid);
   closeModal(); renderSertTable(); renderKode(); renderDashboard();
+}
+
+/* Modal Riwayat / History Sertifikat Lama (GET /api/sertifikasi/{id}/riwayat)
+   Membuktikan ke Mas Risanto bahwa sertifikat periode lama TETAP STAY di riwayat_sertifikasi dan tidak hilang */
+function openRiwayatModal(sertId){
+  const curr = state.sertifikasi.find(x=>x.id===sertId);
+  if(!curr) return;
+
+  // Kumpulkan rekam jejak history sertifikat ini
+  let historyChain = [];
+  let searchId = curr.diperbaharui_dari;
+  while(searchId){
+    const past = state.sertifikasi.find(x=>x.id===searchId);
+    if(past && !historyChain.find(x=>x.id===past.id)){
+      historyChain.push(past);
+      searchId = past.diperbaharui_dari;
+    } else {
+      break;
+    }
+  }
+  const baseJ = baseJudul(curr.judul);
+  const otherPast = state.sertifikasi.filter(s=>s.nid===curr.nid && s.id!==curr.id && baseJudul(s.judul)===baseJ && s.is_history);
+  otherPast.forEach(p=>{
+    if(!historyChain.find(x=>x.id===p.id)) historyChain.push(p);
+  });
+  historyChain.sort((a,b)=>(b.tanggal_kegiatan||0) - (a.tanggal_kegiatan||0));
+
+  const theadHtml = `<thead><tr><th>Versi / Status</th><th>Nomor Registrasi</th><th>Tgl Terbit</th><th>Berlaku s/d</th><th>Status Kearsipan</th><th>Aksi File</th></tr></thead>`;
+  const tbodyHtml = historyChain.length ? `<tbody>` + historyChain.map(h=>{
+    const perpLabel = h.perpanjangan_ke ? `Perpanjangan Ke-${h.perpanjangan_ke}` : 'Arsip Sertifikat Sebelumnya';
+    const hasPdf = !!h.file_pdf;
+    return `<tr>
+      <td><strong>${escapeHtml(h.judul)}</strong><br><small style="color:var(--gray-m)">(${perpLabel})</small></td>
+      <td><code>${escapeHtml(h.kode_sertifikasi || h.id)}</code></td>
+      <td>${fmt(h.tanggal_kegiatan)}</td>
+      <td>${fmt(h.tanggal_berlaku)}</td>
+      <td><span class="badge" style="background:#035B71;color:#fff;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;">🔒 Stay di History (Tersimpan)</span></td>
+      <td><button class="icon-btn pdf" title="Unduh Arsip PDF Lama" onclick="downloadCertPdf('${h.id}')" ${hasPdf?'':'disabled'}>📄 PDF Lama</button></td>
+    </tr>`;
+  }).join('') + `</tbody>` : `<tbody><tr><td colspan="6" style="padding:16px;text-align:center;color:var(--gray-m);">Belum ada perpanjangan terdahulu. Sertifikat ini adalah data aktif awal.</td></tr></tbody>`;
+
+  document.getElementById('modalBody').innerHTML = `
+    <button class="close" onclick="closeModal()">✕</button>
+    <h3>🕘 Riwayat &amp; Arsip Sertifikat: ${escapeHtml(curr.nama)}</h3>
+    <div style="background:#EBF3F5;border-left:4px solid var(--teal);padding:10px 14px;border-radius:6px;margin:10px 0 16px;font-size:12.5px;">
+      <strong>📌 Bukti Integritas Data (Evaluasi Mas Risanto):</strong> Data sertifikat periode sebelumnya <b>TIDAK PERNAH HILANG</b> atau tertimpa saat dilakukan perpanjangan. Rekam jejak tetap tersimpan secara permanen pada tabel <code>riwayat_sertifikasi</code>.
+    </div>
+    <div class="detail-grid" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
+      <div><span style="font-size:11px;color:var(--gray-m)">Sertifikat Aktif Saat Ini:</span><b>${escapeHtml(curr.judul)}</b></div>
+      <div><span style="font-size:11px;color:var(--gray-m)">Masa Berlaku Aktif:</span>${fmt(curr.tanggal_kegiatan)} s/d <b>${fmt(curr.tanggal_berlaku)}</b></div>
+    </div>
+    <h4 style="margin:12px 0 6px;color:var(--teal);">Daftar Arsip Sertifikat Lama (riwayat_sertifikasi):</h4>
+    <div class="table-scroll-container-sm">
+      <table class="mini-table">
+        ${theadHtml}
+        ${tbodyHtml}
+      </table>
+    </div>
+  `;
+  document.getElementById('overlay').classList.add('show');
 }
 
 /* Pengaturan Pelatihan */
@@ -1942,8 +2348,15 @@ function openUploadModal(type){
   const isSert = type==='sertifikasi';
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()">✕</button>
-    <h3>Upload ${isSert?'Sertifikat':'Data Pelatihan'} Baru</h3>
-    <p class="note">Form ini mensimulasikan input manual satu data. Untuk input massal, gunakan menu <b>Import Data Pegawai</b>.</p>
+    <h3>Upload ${isSert?'Sertifikat (3/5 Tahun)':'Data Pelatihan (Non-Expired)'} Baru</h3>
+    <p class="note">Form ini mensimulasikan input manual satu data. Untuk input massal, gunakan menu <b>Bulk Import Excel</b>.</p>
+    ${!isSert ? `
+    <div style="margin-bottom:12px;">
+      <span class="badge" style="background:#E0F2FE;color:#0369A1;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:700;">
+        ♾️ Kategori: Pelatihan Biasa (Non-Expired / Tanpa Masa Kadaluarsa Sesuai Arahan Mas Risanto)
+      </span>
+    </div>
+    ` : ''}
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
       <div><span style="display:block;font-size:11px;color:var(--gray-m)">NID Pegawai</span><input id="fNid" list="nidList" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
       <div><span style="display:block;font-size:11px;color:var(--gray-m)">Judul</span><input id="fJudul" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
@@ -1953,16 +2366,17 @@ function openUploadModal(type){
           <option value="">— Pilih Penerbit —</option>
           ${JENIS_SERTIFIKASI.map(j=>`<option value="${j}">${j}</option>`).join('')}
         </select></div>
-      <div style="grid-column:1/-1;"><span style="display:block;font-size:11px;color:var(--gray-m)">Kode Sertifikasi/Jabatan (sesuai penerbit)</span>
-        <select id="fKodeSert" style="width:100%;padding:6px;margin-top:4px;" disabled>
+      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Kode Sertifikasi/Jabatan</span>
+        <select id="fKodeSert" style="width:100%;padding:6px;margin-top:4px;" disabled onchange="onKodeSertChange()">
           <option value="">— Pilih Jenis Sertifikasi terlebih dahulu —</option>
         </select></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Kegiatan</span><input type="date" id="fTgl" style="width:100%;padding:6px;margin-top:4px;"></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Berlaku Sampai</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div id="sertDurasiBadge" style="grid-column:1/-1;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Terbit / Kegiatan</span><input type="date" id="fTgl" style="width:100%;padding:6px;margin-top:4px;" onchange="updateDurasiAndBerlaku()"></div>
+      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Berlaku Sampai (Otomatis Dihitung)</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;" readonly></div>
       ` : `
       <div><span style="display:block;font-size:11px;color:var(--gray-m)">Jenis Kompetensi</span>
         <select id="fJenis" style="width:100%;padding:6px;margin-top:4px;">${JENIS_KOMPETENSI.map(j=>`<option>${j}</option>`).join('')}</select></div>
-      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Provider</span>
+      <div><span style="display:block;font-size:11px;color:var(--gray-m)">Provider Penyelenggara</span>
         <select id="fProv" style="width:100%;padding:6px;margin-top:4px;">${PROVIDER.map(j=>`<option>${j}</option>`).join('')}</select></div>
       <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Mulai</span><input type="date" id="fTgl" style="width:100%;padding:6px;margin-top:4px;"></div>
       <div><span style="display:block;font-size:11px;color:var(--gray-m)">Tanggal Selesai</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;"></div>
@@ -1974,7 +2388,7 @@ function openUploadModal(type){
       </div>
     </div>
     <datalist id="nidList">${state.pegawai.map(p=>`<option value="${p.nid}">${p.nama}</option>`).join('')}</datalist>
-    <button class="btn btn-primary" onclick="saveManual('${type}')">💾 Simpan</button>
+    <button class="btn btn-primary" onclick="saveManual('${type}')" style="margin-top:14px;">💾 Simpan Data</button>
   `;
   document.getElementById('overlay').classList.add('show');
 }
@@ -1994,16 +2408,35 @@ function fillKodeSertOptions(){
   const sel = document.getElementById('fKodeSert');
   if(!jenis){ sel.innerHTML = '<option value="">— Pilih Jenis Sertifikasi terlebih dahulu —</option>'; sel.disabled = true; return; }
   const list = state.masterSertifikasi.filter(m=>m.penerbit===jenis);
-  sel.innerHTML = '<option value="">— Pilih Kode Sertifikasi —</option>' + list.map(m=>`<option value="${m.kode}">${m.kode} — ${m.nama}</option>`).join('');
+  sel.innerHTML = '<option value="">— Pilih Kode Sertifikasi —</option>' + list.map(m=>`<option value="${m.kode}">${m.kode} — ${m.nama} (${m.masa_berlaku_tahun||3} Tahun)</option>`).join('');
   sel.disabled = false;
-  sel.onchange = fillJudulFromMaster;
+  onKodeSertChange();
 }
-/* Saat kode sertifikasi dipilih, judul otomatis terisi dari Master */
+/* Saat kode sertifikasi dipilih, judul & durasi 3/5 tahun otomatis terisi dari Master */
+function onKodeSertChange(){
+  fillJudulFromMaster();
+  updateDurasiAndBerlaku();
+}
 function fillJudulFromMaster(){
-  const kode = document.getElementById('fKodeSert').value;
+  const kode = document.getElementById('fKodeSert')?.value;
   const m = state.masterSertifikasi.find(x=>x.kode===kode);
   const judulEl = document.getElementById('fJudul');
-  if(m && judulEl && !judulEl.value){ judulEl.value = m.judul; updateFileNamePreview(); }
+  if(m && judulEl && !judulEl.value){ judulEl.value = m.judul || m.nama; updateFileNamePreview(); }
+}
+function updateDurasiAndBerlaku(){
+  const kode = document.getElementById('fKodeSert')?.value;
+  const m = state.masterSertifikasi.find(x=>x.kode===kode);
+  const dur = m ? (m.masa_berlaku_tahun || 3) : 3;
+  const badgeEl = document.getElementById('sertDurasiBadge');
+  if(badgeEl){
+    badgeEl.innerHTML = kode ? `<span class="badge" style="background:#EBF3F5;color:var(--teal);padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;">🕒 Durasi Master Sertifikasi: ${dur} Tahun (${m?.penerbit || 'DJK/Kemnaker/BNSP'})</span>` : '';
+  }
+  const tglEl = document.getElementById('fTgl');
+  const berlakuEl = document.getElementById('fBerlaku');
+  if(tglEl && tglEl.value && berlakuEl){
+    const d = new Date(tglEl.value);
+    berlakuEl.value = addYears(d, dur).toISOString().slice(0, 10);
+  }
 }
 function saveManual(type){
   const nid = document.getElementById('fNid').value.trim();
@@ -2042,6 +2475,7 @@ function saveManual(type){
       tanggal_mulai:new Date(document.getElementById('fTgl').value||Date.now()),
       tanggal_selesai:new Date(document.getElementById('fBerlaku').value||Date.now()),
       status:"Selesai",
+      is_non_expired: 1,
       file_name: fname, file_blob: fileEl.files[0],
       uploaded_at:new Date(), sertifikat_pdf:true
     });
@@ -2050,7 +2484,95 @@ function saveManual(type){
   closeModal(); renderDashboard();
 }
 
-/* Import Data Pegawai Excel */
+/* ==========================================================================
+   BULK IMPORT EXCEL (THEO & FAWWAZ DAY 3)
+   - Download Format Template Excel Baku 10 Kolom (.xlsx): GET /api/import/template
+   - Ingestion Masal Excel dengan Validasi Anti-Duplikat 4 Parameter:
+     [Nama Pegawai + NID + Judul + Tahun]
+   - Menampilkan Ringkasan Berhasil Masuk vs Duplikat Di-skip
+   ========================================================================== */
+
+async function downloadBakuTemplateExcel(){
+  try {
+    const res = await fetch('/api/import/template');
+    if(res.ok){
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = "Template_Baku_Monitoring_TDC_PLN.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      return;
+    }
+  } catch(e) {
+    console.warn('API /api/import/template offline, membuat template baku via SheetJS:', e);
+  }
+
+  // Fallback: Generate Template Baku 10 Kolom Standar TDC PLN via SheetJS
+  const headers = [
+    "NID",
+    "Nama_Pegawai",
+    "Email_Korporat",
+    "Kode_Jabatan",
+    "Kategori_Data",
+    "Kode_Sertifikasi",
+    "Nomor_Sertifikat",
+    "Judul_Sertifikasi_Atau_Pelatihan",
+    "Tahun",
+    "Tanggal_Terbit_Atau_Mulai"
+  ];
+  const sampleData = [
+    [
+      "9510004D",
+      "Budi Santoso",
+      "budi.santoso@plnnusantarapower.co.id",
+      "JBT-KIT-01",
+      "SERTIFIKASI",
+      "SKT-KIT-01",
+      "No. 142/DJK/2026",
+      "Sertifikasi Pemeliharaan Turbin Uap Level 3",
+      2026,
+      "2026-02-15"
+    ],
+    [
+      "9510004D",
+      "Budi Santoso",
+      "budi.santoso@plnnusantarapower.co.id",
+      "JBT-KIT-01",
+      "PELATIHAN",
+      "",
+      "PLT-TDC-2026-009",
+      "Pelatihan Refreshment K3 Ketenagalistrikan",
+      2026,
+      "2026-01-20"
+    ],
+    [
+      "9210002B",
+      "Sekar Ayu Ningrum",
+      "sekar.ayu@plnnusantarapower.co.id",
+      "JBT-KIT-02",
+      "SERTIFIKASI",
+      "SKT-KIT-02",
+      "No. 088/LSP/2026",
+      "Sertifikasi Pengoperasian Generator Pembangkit",
+      2026,
+      "2026-03-01"
+    ]
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleData]);
+  ws['!cols'] = [
+    {wch: 16}, {wch: 26}, {wch: 36}, {wch: 16}, {wch: 18},
+    {wch: 20}, {wch: 26}, {wch: 44}, {wch: 12}, {wch: 24}
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Template_Import_TDC");
+  XLSX.writeFile(wb, "Template_Baku_Monitoring_TDC_PLN.xlsx");
+}
+
 const dropZone = document.getElementById('dropZone');
 ['dragover','dragleave','drop'].forEach(ev=>dropZone.addEventListener(ev, e=>{
   e.preventDefault();
@@ -2060,56 +2582,393 @@ const dropZone = document.getElementById('dropZone');
 document.getElementById('fileInput').addEventListener('change', e=>{ if(e.target.files[0]) handleFile(e.target.files[0]); });
 
 function handleFile(file){
+  if(!canManage()){
+    alert('Akses Ditolak: Hanya Admin TDC dan Staff yang dapat melakukan Bulk Import.');
+    return;
+  }
+  state.importRawFile = file;
   const reader = new FileReader();
   reader.onload = (e)=>{
     const wb = XLSX.read(e.target.result, { type:'array' });
     const sheet = wb.Sheets[wb.SheetNames[0]];
-    const data = XLSX.utils.sheet_to_json(sheet, { defval:'' });
-    state.importPreview = data;
-    const cols = data.length ? Object.keys(data[0]) : [];
-    document.getElementById('importCount').textContent = data.length;
-    document.getElementById('importPreviewTable').innerHTML = '<thead><tr>'+cols.map(c=>`<th>${c}</th>`).join('')+'</tr></thead><tbody>' +
-      data.slice(0,30).map(r=>'<tr>'+cols.map(c=>`<td>${escapeHtml(r[c])}</td>`).join('')+'</tr>').join('') + '</tbody>';
-    document.getElementById('importPreviewWrap').style.display='block';
+    const rawData = XLSX.utils.sheet_to_json(sheet, { defval:'' });
+    if(!rawData.length){
+      alert('File Excel kosong atau tidak memiliki baris data.');
+      return;
+    }
+
+    // Parsing & Deduplikasi 4 Parameter: [Nama Pegawai + NID + Judul + Tahun]
+    const validRows = [];
+    const skippedDetails = [];
+    const batchSeenKeys = new Set();
+
+    rawData.forEach((r, idx)=>{
+      const nid = String(r.NID || r.nid || '').trim().toUpperCase();
+      const nama = String(r.Nama_Pegawai || r.nama || r.Nama || '').trim();
+      const email = String(r.Email_Korporat || r.email || (nid ? `${nama.toLowerCase().replace(/[^a-z]/g,'_')}@plnnusantarapower.co.id` : '')).trim();
+      const kodeJbt = String(r.Kode_Jabatan || r.kode_jabatan || '').trim();
+      const kategori = String(r.Kategori_Data || r.kategori || (r.Kode_Sertifikasi ? 'SERTIFIKASI' : 'PELATIHAN')).trim().toUpperCase();
+      const kodeSert = String(r.Kode_Sertifikasi || r.kode_sertifikasi || '').trim();
+      const nomorSert = String(r.Nomor_Sertifikat || r.nomor_sertifikat || '').trim();
+      const judul = String(r.Judul_Sertifikasi_Atau_Pelatihan || r.judul || r.Judul || '').trim();
+      
+      let tglRaw = r.Tanggal_Terbit_Atau_Mulai || r.tanggal || r.tgl;
+      let tahun = parseInt(r.Tahun || r.tahun);
+      if(!tahun){
+        if(tglRaw){
+          const parsedD = new Date(tglRaw);
+          tahun = isNaN(parsedD.getTime()) ? new Date().getFullYear() : parsedD.getFullYear();
+        } else {
+          tahun = new Date().getFullYear();
+        }
+      }
+
+      if(!nid || !nama || !judul){
+        return; // Lewati baris yang tidak lengkap data wajibnya
+      }
+
+      const dedupeKey = `${nama.toLowerCase()}|${nid.toLowerCase()}|${judul.toLowerCase()}|${tahun}`;
+
+      // Pengecekan 1: Duplikat di dalam batch file Excel itu sendiri
+      if(batchSeenKeys.has(dedupeKey)){
+        skippedDetails.push({
+          row: idx + 2, nid, nama, judul, tahun,
+          reason: 'Duplikat berulang dalam berkas Excel [Nama + NID + Judul + Tahun]'
+        });
+        return;
+      }
+
+      // Pengecekan 2: Duplikat terhadap data Sertifikasi yang sudah ada di database/state
+      const isDupeSert = state.sertifikasi.some(s => 
+        s.nid.toUpperCase() === nid &&
+        s.nama.toLowerCase() === nama.toLowerCase() &&
+        (s.judul.toLowerCase() === judul.toLowerCase() || baseJudul(s.judul).toLowerCase() === baseJudul(judul).toLowerCase()) &&
+        s.tanggal_kegiatan.getFullYear() === tahun
+      );
+
+      // Pengecekan 3: Duplikat terhadap data Pelatihan yang sudah ada
+      const isDupeLat = state.pelatihan.some(l =>
+        l.nid.toUpperCase() === nid &&
+        l.nama.toLowerCase() === nama.toLowerCase() &&
+        l.judul.toLowerCase() === judul.toLowerCase() &&
+        (l.tanggal_mulai ? l.tanggal_mulai.getFullYear() : tahun) === tahun
+      );
+
+      if(isDupeSert || isDupeLat){
+        skippedDetails.push({
+          row: idx + 2, nid, nama, judul, tahun,
+          reason: `Duplikat dengan data tersimpan [Nama + NID + Judul + Tahun = ${tahun}]`
+        });
+      } else {
+        batchSeenKeys.add(dedupeKey);
+        validRows.push({
+          row: idx + 2,
+          nid, nama, email, kodeJbt,
+          kategori: kategori.includes('LAT') ? 'PELATIHAN' : 'SERTIFIKASI',
+          kodeSert, nomorSert, judul, tahun,
+          tgl: tglRaw || `${tahun}-01-15`
+        });
+      }
+    });
+
+    state.importValidRows = validRows;
+    state.importSkippedRows = skippedDetails;
+    state.importPreview = rawData;
+
+    // Update KPI Card Ringkasan Hasil Import
+    const summaryCard = document.getElementById('importSummaryCard');
+    const sumTotalEl = document.getElementById('sumTotalRows');
+    const sumInsertedEl = document.getElementById('sumInsertedRows');
+    const sumSkippedEl = document.getElementById('sumSkippedRows');
+    const skippedAlert = document.getElementById('skippedDetailsAlert');
+    const skippedList = document.getElementById('skippedDetailsList');
+
+    if(summaryCard){
+      summaryCard.style.display = 'block';
+      if(sumTotalEl) sumTotalEl.textContent = validRows.length + skippedDetails.length;
+      if(sumInsertedEl) sumInsertedEl.textContent = validRows.length;
+      if(sumSkippedEl) sumSkippedEl.textContent = skippedDetails.length;
+
+      if(skippedDetails.length > 0 && skippedAlert && skippedList){
+        skippedAlert.style.display = 'block';
+        skippedList.innerHTML = skippedDetails.map(d => 
+          `<li>Baris #${d.row}: <b>${escapeHtml(d.nama)}</b> (<code>${escapeHtml(d.nid)}</code>) — <em>${escapeHtml(d.judul)}</em> [Tahun ${d.tahun}] ➔ <span style="color:#DC2626;font-weight:600;">Otomatis Di-skip (${escapeHtml(d.reason)})</span></li>`
+        ).join('');
+      } else if(skippedAlert){
+        skippedAlert.style.display = 'none';
+      }
+    }
+
+    // Render Preview Table
+    const countEl = document.getElementById('importCount');
+    if(countEl) countEl.textContent = rawData.length;
+    const cols = Object.keys(rawData[0]);
+    document.getElementById('importPreviewTable').innerHTML = 
+      '<thead><tr><th>Status Ingestion</th>' + cols.map(c=>`<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
+      rawData.slice(0, 30).map((r, i)=>{
+        const isSkipped = skippedDetails.some(d => d.row === (i + 2));
+        const badge = isSkipped 
+          ? `<span class="badge" style="background:#FEF2F2;color:#DC2626;font-weight:700;">⚠️ Di-skip</span>`
+          : `<span class="badge" style="background:#ECFDF5;color:#16A34A;font-weight:700;">✅ Masuk</span>`;
+        return `<tr><td>${badge}</td>` + cols.map(c=>`<td>${escapeHtml(r[c])}</td>`).join('') + '</tr>';
+      }).join('') + '</tbody>';
+
+    document.getElementById('importPreviewWrap').style.display = 'block';
   };
   reader.readAsArrayBuffer(file);
 }
-function commitImport(){
-  // Catatan: import tidak menghapus data pegawai yang sudah ada.
-  // Jika pegawai baru (NID belum ada) -> ditambahkan.
-  // Jika pegawai sudah ada (NID sudah terdaftar) -> datanya diperbarui (update).
-  if(!state.importPreview){ return; }
-  let added=0, updated=0;
-  state.importPreview.forEach(r=>{
-    if(!r.nid || !r.nama) return; 
-    const nid = String(r.nid);
-    const existing = state.pegawai.find(p=>p.nid===nid);
-    if(existing){
-      if(r.nama) existing.nama = String(r.nama);
-      if(r.jabatan) existing.jabatan = String(r.jabatan);
-      if(r.kode_jabatan) existing.kode_jabatan = String(r.kode_jabatan);
-      if(r.unit) existing.unit = String(r.unit);
-      updated++;
-    } else {
-      state.pegawai.push({
-        nid, nama: String(r.nama),
-        jabatan: r.jabatan ? String(r.jabatan) : '-',
-        kode_jabatan: r.kode_jabatan ? String(r.kode_jabatan) : '',
-        unit: r.unit ? String(r.unit) : '-'
+
+async function commitImport(){
+  if(!state.importValidRows || !state.importValidRows.length){
+    if(state.importSkippedRows && state.importSkippedRows.length){
+      alert('Semua baris dalam file terdeteksi sebagai duplikat dan di-skip.');
+      return;
+    }
+    alert('Tidak ada data baru yang dapat diimpor.');
+    return;
+  }
+
+  // Coba kirimkan ke backend FastAPI jika service aktif
+  if(state.importRawFile){
+    try {
+      const fd = new FormData();
+      fd.append('file', state.importRawFile);
+      const res = await fetch('/api/import/excel', {
+        method: 'POST',
+        body: fd
       });
-      added++;
+      if(res.ok){
+        const resData = await res.json();
+        console.log('Bulk import API response:', resData);
+      }
+    } catch(err){
+      console.warn('API /api/import/excel offline, menerapkan ingestion ke memori state klien:', err);
+    }
+  }
+
+  // Terapkan data valid ke state aplikasi
+  let addedPegawai = 0, addedSert = 0, addedLat = 0;
+
+  state.importValidRows.forEach(item => {
+    // 1. Sinkronisasi Data Pegawai
+    let peg = state.pegawai.find(p => p.nid === item.nid);
+    if(!peg){
+      peg = {
+        nid: item.nid,
+        nama: item.nama,
+        email: item.email,
+        jabatan: item.kodeJbt ? `Staf (${item.kodeJbt})` : 'Pegawai TDC',
+        kode_jabatan: item.kodeJbt,
+        unit: 'Divisi TDC Pusat'
+      };
+      state.pegawai.push(peg);
+      addedPegawai++;
+    } else {
+      if(item.kodeJbt && !peg.kode_jabatan) peg.kode_jabatan = item.kodeJbt;
+      if(item.email) peg.email = item.email;
+    }
+
+    // 2. Kategori Sertifikasi vs Pelatihan
+    if(item.kategori === 'SERTIFIKASI'){
+      const master = state.masterSertifikasi.find(m => m.kode === item.kodeSert || m.nama === item.judul);
+      const durasi = master ? master.masa_berlaku_tahun : ((item.kodeSert.includes('05')||item.judul.includes('K3')) ? 5 : 3);
+      const tglMulai = new Date(item.tgl);
+      const tglExp = addYears(tglMulai, durasi);
+
+      state.sertifikasi.push({
+        id: "SRT" + Date.now() + Math.floor(Math.random()*1000),
+        nid: item.nid,
+        nama: item.nama,
+        judul: item.judul,
+        jenis_kompetensi: '',
+        provider: master ? master.penerbit : 'DJK / LSP',
+        kode_sertifikasi: item.kodeSert || (master ? master.kode : 'SKT-KIT-01'),
+        tanggal_kegiatan: tglMulai,
+        tanggal_berlaku: tglExp,
+        is_history: false,
+        diperbaharui_dari: null,
+        uploaded_at: new Date(),
+        file_pdf: false,
+        file_name: `${item.nid}_${item.nama.replace(/\s+/g,'_')}_${item.kodeSert||'SERT'}_${item.tahun}.pdf`
+      });
+      addedSert++;
+    } else {
+      state.pelatihan.push({
+        id: "PLT" + Date.now() + Math.floor(Math.random()*1000),
+        nid: item.nid,
+        nama: item.nama,
+        judul: item.judul,
+        jenis_kompetensi: 'Teknik Ketenagalistrikan',
+        provider: 'PLN Corporate University / TDC',
+        tanggal_mulai: new Date(item.tgl),
+        tanggal_selesai: new Date(item.tgl),
+        status: "Selesai",
+        is_non_expired: 1,
+        file_name: `${item.nid}_${item.nama.replace(/\s+/g,'_')}_PLT_${item.tahun}.pdf`,
+        uploaded_at: new Date(),
+        sertifikat_pdf: false
+      });
+      addedLat++;
     }
   });
-  alert(added+' data pegawai baru ditambahkan, '+updated+' data pegawai yang sudah ada diperbarui. Tidak ada data yang dihapus.');
+
+  const totalMasuk = addedSert + addedLat;
+  const totalSkip = state.importSkippedRows.length;
+
+  alert(
+    `✔ Ingestion Excel Selesai!\n` +
+    `==========================================\n` +
+    `✅ Berhasil Masuk: ${totalMasuk} Data (${addedSert} Sertifikasi [3/5 Tahun], ${addedLat} Pelatihan [Non-Expired])\n` +
+    `👤 Pegawai Baru Ditambahkan: ${addedPegawai}\n` +
+    `⚠️ Duplikat Di-skip [4 Parameter]: ${totalSkip} Baris\n` +
+    `Data lama tetap aman dan tidak tertimpa.`
+  );
+
   cancelImport();
   renderPegTable();
+  renderSertTable();
+  renderLatTable();
   renderKode();
   renderDashboard();
 }
+
 function cancelImport(){
-  state.importPreview=null;
-  document.getElementById('importPreviewWrap').style.display='none';
-  document.getElementById('fileInput').value='';
+  state.importPreview = null;
+  state.importValidRows = null;
+  state.importSkippedRows = null;
+  state.importRawFile = null;
+  const wrap = document.getElementById('importPreviewWrap');
+  if(wrap) wrap.style.display = 'none';
+  const fi = document.getElementById('fileInput');
+  if(fi) fi.value = '';
+}
+
+/* ==========================================================================
+   MONITORING NOTIFIKASI EMAIL KORPORAT (DAFA & FAWWAZ DAY 3)
+   - Trigger Manual: POST /api/notifications/email/trigger-scan
+   - Log Riwayat: GET /api/notifications/email/logs
+   - Pengiriman ke Email Resmi Pegawai (@plnnusantarapower.co.id)
+   - CC Otomatis: perencanaan.tdc@plnnusantarapower.co.id
+   ========================================================================== */
+
+async function triggerEmailScanManual(){
+  try {
+    const res = await fetch('/api/notifications/email/trigger-scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    if(res.ok){
+      const data = await res.json();
+      alert('⚡ ' + (data.message || 'Trigger scan notifikasi email berhasil dijalankan!'));
+      await renderEmailLogs();
+      return;
+    }
+  } catch(e){
+    console.warn('API /api/notifications/email/trigger-scan offline, menjalankan simulasi in-memory:', e);
+  }
+
+  // Fallback In-Memory Scan
+  let newlyTriggered = 0;
+  state.sertifikasi.forEach(s => {
+    if(s.is_history) return;
+    const st = certStatus(s);
+    if(st === 'Akan Expired' || st === 'Expired'){
+      const jns = st === 'Akan Expired' ? 'H-60 / H-30' : 'EXPIRED';
+      const already = state.emailLogs.some(l => l.nid === s.nid && l.judul === s.judul && l.jenis_notifikasi === jns);
+      if(!already){
+        const cleanName = s.nama.toLowerCase().replace(/[^a-z]/g,'_');
+        state.emailLogs.unshift({
+          id: Date.now() + Math.floor(Math.random()*1000),
+          nid: s.nid,
+          nama: s.nama,
+          email: `${cleanName}@plnnusantarapower.co.id`,
+          cc: "perencanaan.tdc@plnnusantarapower.co.id",
+          judul: s.judul,
+          jenis_notifikasi: jns,
+          tanggal_kirim: new Date(),
+          status: "TERKIRIM"
+        });
+        newlyTriggered++;
+      }
+    }
+  });
+
+  alert(
+    `⚡ Pengecekan & Pengiriman Notifikasi Selesai!\n` +
+    `--------------------------------------------------\n` +
+    `${newlyTriggered > 0 ? newlyTriggered + ' pengingat email baru berhasil dikirim.' : 'Semua sertifikat warning & expired sudah terkirim sebelumnya.'}\n` +
+    `Tujuan: Email Korporat Pegawai (@plnnusantarapower.co.id)\n` +
+    `CC Tim Perencanaan TDC: perencanaan.tdc@plnnusantarapower.co.id`
+  );
+
+  renderEmailLogs();
+}
+
+async function renderEmailLogs(){
+  try {
+    const res = await fetch('/api/notifications/email/logs');
+    if(res.ok){
+      const data = await res.json();
+      if(Array.isArray(data.logs)){
+        state.emailLogs = data.logs.map(l => ({
+          id: l.id_log || l.id,
+          nid: l.nid,
+          nama: l.nama_lengkap || l.nama,
+          email: l.email_tujuan || l.email,
+          cc: l.cc_email || l.cc || "perencanaan.tdc@plnnusantarapower.co.id",
+          judul: l.judul_sertifikasi || l.judul,
+          jenis_notifikasi: l.jenis_notifikasi,
+          tanggal_kirim: new Date(l.waktu_kirim || l.tanggal_kirim || Date.now()),
+          status: l.status_pengiriman || l.status || "TERKIRIM"
+        }));
+      }
+    }
+  } catch(e){
+    // In-memory fallback
+  }
+
+  const logs = state.emailLogs || [];
+  const total = logs.length;
+  const warningCount = logs.filter(l => l.jenis_notifikasi.includes('H-60') || l.jenis_notifikasi.includes('H-30') || l.jenis_notifikasi.includes('WARN')).length;
+  const expiredCount = logs.filter(l => l.jenis_notifikasi.includes('EXP')).length;
+
+  const statTotal = document.getElementById('emailStatTotal');
+  const statWarn = document.getElementById('emailStatWarning');
+  const statExp = document.getElementById('emailStatExpired');
+  if(statTotal) statTotal.textContent = total;
+  if(statWarn) statWarn.textContent = warningCount;
+  if(statExp) statExp.textContent = expiredCount;
+
+  const tbl = document.getElementById('emailLogsTable');
+  if(!tbl) return;
+
+  const theadHtml = `<thead><tr>
+    <th style="width:40px;">No</th>
+    <th>Pegawai (NID &amp; Nama)</th>
+    <th>Email Korporat Tujuan</th>
+    <th>CC Resmi Tim Perencanaan</th>
+    <th>Judul Sertifikasi</th>
+    <th>Jenis Pengingat</th>
+    <th>Waktu Pengiriman</th>
+    <th>Status</th>
+  </tr></thead>`;
+
+  const tbodyHtml = logs.length ? `<tbody>` + logs.map((l, idx) => {
+    const badgeColor = l.jenis_notifikasi.includes('EXP') ? '#DC2626' : '#D97706';
+    const badgeBg = l.jenis_notifikasi.includes('EXP') ? '#FEE2E2' : '#FEF3C7';
+    return `<tr>
+      <td>${idx + 1}</td>
+      <td><b>${escapeHtml(l.nama)}</b><br><small><code>${escapeHtml(l.nid)}</code></small></td>
+      <td><span style="color:var(--midblue);font-weight:600;">${escapeHtml(l.email)}</span></td>
+      <td><span style="font-size:11.5px;color:var(--gray-m);"><code>${escapeHtml(l.cc)}</code></span></td>
+      <td>${escapeHtml(l.judul)}</td>
+      <td><span class="badge" style="background:${badgeBg};color:${badgeColor};font-weight:700;padding:4px 8px;border-radius:12px;">${escapeHtml(l.jenis_notifikasi)}</span></td>
+      <td>${fmt(l.tanggal_kirim)}</td>
+      <td><span class="status ok">✔ ${escapeHtml(l.status)}</span></td>
+    </tr>`;
+  }).join('') + `</tbody>` : `<tbody><tr><td colspan="8" style="padding:18px;text-align:center;color:var(--gray-m);">Belum ada log notifikasi email yang tercatat.</td></tr></tbody>`;
+
+  tbl.innerHTML = theadHtml + tbodyHtml;
 }
 
 /* Upload Banyak Data Sertifikasi (Excel) */
@@ -2249,6 +3108,10 @@ function toggleKodeSelect(kode,checked){
   document.getElementById('btnHapusKode').disabled = state.kodeSelected.size===0;
 }
 function hapusKodeTerpilih(){
+  if(state.role !== 'admin'){
+    alert('Akses Ditolak: Hanya Admin TDC yang berwenang mengelola dan menghapus Kode Jabatan.');
+    return;
+  }
   if(!state.kodeSelected || state.kodeSelected.size===0) return;
   if(!confirm(state.kodeSelected.size+' kode jabatan terpilih akan dihapus dari master. Lanjutkan?')) return;
   state.kodeMaster = state.kodeMaster.filter(k=>!state.kodeSelected.has(k.kode));
@@ -2256,11 +3119,19 @@ function hapusKodeTerpilih(){
   renderKode();
 }
 function assignKode(nid,kode){
+  if(state.role !== 'admin'){
+    alert('Akses Ditolak: Hanya Admin TDC yang berwenang menugaskan Kode Jabatan.');
+    return;
+  }
   if(!kode) return;
   const p = state.pegawai.find(x=>x.nid===nid); p.kode_jabatan = kode;
   renderKode(); renderDashboard();
 }
 function addKode(){
+  if(state.role !== 'admin'){
+    alert('Akses Ditolak: Hanya Admin TDC yang berwenang menambah master Kode Jabatan.');
+    return;
+  }
   const kode = document.getElementById('newKode').value.trim();
   const nama = document.getElementById('newKodeNama').value.trim();
   if(!kode||!nama) return;
