@@ -821,6 +821,15 @@ let pegawai = NAMA.map((nm,i)=>({
   kode_jabatan: "", // otomatis disesuaikan dari sertifikasi yang diambil
   unit:"PLN NPS - Unit "+((i%4)+1)
 }));
+// Sinkronisasi Akun Riil PLN NPS (Mas Risanto, Mbak Sekar, & Database Seeder)
+pegawai.push(
+  { nid: "8810001A", nama: "Risanto Wibowo", jabatan: "Supervisor Administrasi TDC", kode_jabatan: "JBT-TDC-01", unit: "Divisi TDC Pusat" },
+  { nid: "9822545PKW", nama: "RACHMAT RISANTO TIESA", jabatan: "Junior Officer TDC Supporting", kode_jabatan: "KPN2EC2CF", unit: "Kantor Pusat" },
+  { nid: "9210002B", nama: "Sekar Ayu Ningrum", jabatan: "Officer Operasional Diklat", kode_jabatan: "JBT-TDC-02", unit: "Divisi TDC Pusat" },
+  { nid: "9115172KP", nama: "ALFANIA SEKAR FATMIKARINA", jabatan: "Officer HSE", kode_jabatan: "KPM2IB0AF", unit: "Kantor Pusat" },
+  { nid: "8510003C", nama: "Hendra Kusuma", jabatan: "Manajer Perencanaan & Diklat", kode_jabatan: "JBT-MGT-01", unit: "Manajemen TDC" },
+  { nid: "9510004D", nama: "Budi Santoso", jabatan: "Teknisi Pemeliharaan Turbin", kode_jabatan: "JBT-KIT-01", unit: "Unit Pembangkitan Gresik" }
+);
 
 /* Pengaturan Kode Jabatan */
 function syncKodeJabatanForNid(nid){
@@ -1038,9 +1047,9 @@ function goToHistory(){
    - manajemen : Manajemen (Executive View) — Executive Dashboard dengan Bar & Oval/Donut Chart Hijau-Kuning-Merah + Toggle "Lihat Detail".
    - viewer    : Viewer (Pegawai) — Hanya melihat Data Pribadi dan sertifikatnya sendiri.
 */
-const ACCOUNTS_ADMIN = ["NID1000","NID1005"]; // Budi Santoso, Rina Wulandari
-const ACCOUNTS_STAFF = ["NID1001","NID1002"]; // Siti Aminah, Rudi Hartono
-const ACCOUNTS_MANAJEMEN = ["NID1003","NID1004"]; // Dewi Lestari, Agus Salim
+const ACCOUNTS_ADMIN = ["NID1000","NID1005","8810001A","9822545PKW"]; // Budi Santoso, Rina Wulandari, Risanto Wibowo, Rachmat Risanto
+const ACCOUNTS_STAFF = ["NID1001","NID1002","9210002B","9115172KP"]; // Siti Aminah, Rudi Hartono, Sekar Ayu, Alfania Sekar
+const ACCOUNTS_MANAJEMEN = ["NID1003","NID1004","8510003C"]; // Dewi Lestari, Agus Salim, Hendra Kusuma
 function getRoleForNid(nid){
   if(state.userRoles && state.userRoles[nid]) return state.userRoles[nid]; 
   if(ACCOUNTS_ADMIN.includes(nid)) return "admin";
