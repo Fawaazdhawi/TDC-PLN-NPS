@@ -1,0 +1,74 @@
+"""
+Controller Notifikasi Email Korporat Otomatis (H-60 & H-30) + CC Tim Perencanaan TDC
+PIC: Ahmad Dafa Salam (Dafa) — Day 3 (Sprint Selasa–Jumat)
+Referensi Diagram: diagram_aset/mvc_4_dashboard_manajemen_email.png (Alur B)
+"""
+
+from typing import Dict, Any
+from fastapi import APIRouter, Depends
+
+from services.rbac_middleware import require_admin_or_staff, require_any_authenticated
+from services.email_service import (
+    run_daily_email_reminder_scan,
+    list_email_notification_logs,
+    CC_TIM_PERENCANAAN_TDC
+)
+
+router = APIRouter(
+    prefix="/api/notifications/email",
+    tags=["3. Notifikasi Email Otomatis H-60 & H-30 + CC Tim Perencanaan TDC (Dafa - Day 3)"]
+)
+
+
+@router.post(
+    "/trigger-scan",
+    summary="Jalankan Pengecekan & Pengiriman Pengingat Email Otomatis (H-60, H-30, Expired)"
+)
+def trigger_email_reminder_scan(
+    force_resend: bool = False,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+) -> Dict[str, Any]:
+    """
+    Mengimplementasikan Alur B pada Diagram MVC 4 (mvc_4_dashboard_manajemen_email.png):
+    - Memindai tabel `sertifikasi` untuk mencari sertifikat dengan sisa masa berlaku <= 60 hari (H-60),
+      <= 30 hari (H-30), atau sudah lewat (EXPIRED).
+    - Mengirim email pengingat ke `pegawai.email_korporat` dan CC ke `perencanaan.tdc@plnnusantarapower.co.id`.
+    - Mencatat bukti pengiriman ke tabel `log_notifikasi_email` agar tidak terkirim ganda.
+    """
+    scan_result = run_daily_email_reminder_scan(force_resend=force_resend)
+    return {
+        "status": "success",
+        "message": (
+            f"Pemindaian pengingat email selesai: {scan_result['emails_triggered_count']} email dikirim "
+            f"(CC: {CC_TIM_PERENCANAAN_TDC}), {scan_result['skipped_already_notified_count']} dilewati karena sudah pernah dikirim."
+        ),
+        "result": scan_result,
+        "mvc_trace": {
+            "view_origin": "ReminderPanelView / CronScheduler (07:30 WIB)",
+            "controller": "EmailNotificationController.trigger_scan",
+            "model_queried": "SertifikasiModel -> EmailNotificationModel (log_notifikasi_email)",
+            "next_view": "EmailTemplateView & ReminderPanelView"
+        }
+    }
+
+
+@router.get(
+    "/logs",
+    summary="Lihat Riwayat Log Pengiriman Email Pengingat (log_notifikasi_email)"
+)
+def get_email_notification_logs(
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+) -> Dict[str, Any]:
+    """Mengambil seluruh daftar riwayat pengiriman notifikasi email untuk ditampilkan di ReminderPanelView."""
+    logs = list_email_notification_logs()
+    return {
+        "status": "success",
+        "total_logs": len(logs),
+        "cc_tim_perencanaan_default": CC_TIM_PERENCANAAN_TDC,
+        "logs": logs,
+        "mvc_trace": {
+            "view_target": "ReminderPanelView",
+            "controller": "EmailNotificationController.get_logs",
+            "model_queried": "EmailNotificationModel (log_notifikasi_email)"
+        }
+    }

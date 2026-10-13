@@ -1,10 +1,21 @@
-# OS files
+# Temporary Office / OS files
+~$*
+.DS_Store
 Thumbs.db
 Desktop.ini
-.DS_Store
 
-# Logs and temp
+# Node / Python / PHP / Env secrets
+node_modules/
+vendor/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+dist/
 *.log
 scratch/
-node_modules/
-dist/
+
+# Zip packages (already inside repo as markdown & assets)
+Paket_AGY_Theo.zip
+Paket_AGY_Fawwaz.zip

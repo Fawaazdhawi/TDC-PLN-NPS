@@ -207,12 +207,12 @@ INSERT INTO pegawai (nid, nama_lengkap, id_jabatan, email_korporat, unit_kerja, 
 ('8510003C', 'Hendra Kusuma (Manajemen)', 3, 'hendra.kusuma@plnnusantarapower.co.id', 'Manajemen TDC', 1),
 ('9510004D', 'Budi Santoso', 4, 'budi.santoso@plnnusantarapower.co.id', 'Unit Pembangkitan Gresik', 1);
 
--- Password default contoh hash bcrypt untuk 'pln12345'
+-- Password default untuk ke-4 akun sampel di bawah ini adalah: pln12345
 INSERT INTO users (id_pegawai, username_nid, password_hash, role, is_active) VALUES
-(1, '8810001A', '$2b$12$KIX/exampleHashForAdminTDC12345678901234567890123456', 'admin', 1),
-(2, '9210002B', '$2b$12$KIX/exampleHashForStaffTDC12345678901234567890123456', 'staff', 1),
-(3, '8510003C', '$2b$12$KIX/exampleHashForManajemen1234567890123456789012345', 'manajemen', 1),
-(4, '9510004D', '$2b$12$KIX/exampleHashForViewerPegawai123456789012345678901', 'viewer', 1);
+(1, '8810001A', '$2b$12$gDPbjRc5CzPThL1s4zourOM9jrkqM1pTkpfI/o8nmd8PAl.VKY5DO', 'admin', 1),
+(2, '9210002B', '$2b$12$gDPbjRc5CzPThL1s4zourOM9jrkqM1pTkpfI/o8nmd8PAl.VKY5DO', 'staff', 1),
+(3, '8510003C', '$2b$12$gDPbjRc5CzPThL1s4zourOM9jrkqM1pTkpfI/o8nmd8PAl.VKY5DO', 'manajemen', 1),
+(4, '9510004D', '$2b$12$gDPbjRc5CzPThL1s4zourOM9jrkqM1pTkpfI/o8nmd8PAl.VKY5DO', 'viewer', 1);
 
 INSERT INTO master_jenis_sertifikasi (kode_sertifikasi, nama_sertifikasi, masa_berlaku_tahun, lembaga_penerbit, kategori_bidang) VALUES
 ('SKT-KIT-01', 'Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3', 3, 'DJK Kementerian ESDM', 'Pembangkitan'),

@@ -1,0 +1,258 @@
+"""
+Controller Sertifikasi (3/5 Tahun), Perpanjangan & History ACID, Pelatihan Non-Expired,
+serta Dashboard Eksekutif Manajemen (Bar/Oval Chart + Toggle 'Lihat Detail')
+PIC: Ahmad Dafa Salam (Dafa) — Day 2 (Sprint Selasa–Jumat)
+Referensi Diagram:
+- diagram_aset/mvc_2_sertifikasi_perpanjangan.png
+- diagram_aset/mvc_4_dashboard_manajemen_email.png
+"""
+
+from typing import Optional, Dict, Any
+from fastapi import APIRouter, Depends, UploadFile, File, Form
+from pydantic import BaseModel, Field
+
+from services.rbac_middleware import (
+    require_any_authenticated,
+    require_admin_or_staff,
+    require_manajemen_access,
+    assert_viewer_self_access
+)
+from services.sertifikasi_service import (
+    list_all_sertifikasi,
+    create_new_sertifikasi,
+    renew_existing_sertifikasi,
+    list_riwayat_by_sertifikasi,
+    create_new_pelatihan,
+    get_executive_dashboard_summary,
+    FALLBACK_PELATIHAN_LIST,
+    FALLBACK_MASTER_SERTIFIKASI
+)
+
+router = APIRouter(prefix="/api", tags=["2. Sertifikasi 3/5 Thn, History ACID, & Dashboard Manajemen (Dafa - Day 2)"])
+
+
+class CreateSertifikasiRequest(BaseModel):
+    id_pegawai: int = Field(..., description="ID Pegawai pemilik sertifikat")
+    id_jenis_sertifikasi: int = Field(..., description="ID Master Jenis Sertifikasi (penentu masa berlaku 3 atau 5 tahun)")
+    nomor_sertifikat: str = Field(..., description="Nomor resmi sertifikat")
+    judul_sertifikasi: Optional[str] = Field(default="", description="Judul sertifikasi (kosongkan untuk otomatis dari Master)")
+    tahun_sertifikasi: int = Field(..., description="Tahun sertifikasi (4 digit)")
+    tgl_terbit: str = Field(..., description="Tanggal terbit format YYYY-MM-DD")
+    nama_file_pdf: str = Field(default="scan_sertifikat.pdf", description="Nama file PDF yang diunggah")
+
+
+class RenewSertifikasiRequest(BaseModel):
+    nomor_sertifikat_baru: str = Field(..., description="Nomor sertifikat periode perpanjangan baru")
+    tahun_sertifikasi_baru: int = Field(..., description="Tahun perpanjangan baru (4 digit)")
+    tgl_terbit_baru: str = Field(..., description="Tanggal terbit baru format YYYY-MM-DD")
+    nama_file_pdf_baru: str = Field(default="scan_perpanjangan.pdf", description="Nama file PDF sertifikat baru")
+
+
+class CreatePelatihanRequest(BaseModel):
+    id_pegawai: int = Field(..., description="ID Pegawai peserta pelatihan")
+    judul_pelatihan: str = Field(..., description="Judul pelatihan (Non-Expired)")
+    penyelenggara: str = Field(default="PLN Corporate University", description="Lembaga penyelenggara")
+    tahun_pelaksanaan: int = Field(..., description="Tahun pelaksanaan")
+    tgl_mulai: Optional[str] = Field(default=None, description="Tanggal mulai YYYY-MM-DD")
+    tgl_selesai: Optional[str] = Field(default=None, description="Tanggal selesai YYYY-MM-DD")
+
+
+# ==============================================================================
+# 1. ENDPOINT DASHBOARD EKSEKUTIF MANAJEMEN (BAR & OVAL/DONUT CHART HIJAU-KUNING-MERAH)
+# ==============================================================================
+@router.get("/dashboard/summary", summary="Statistik Bar/Oval Chart (Hijau-Kuning-Merah) & Toggle Lihat Detail (MVC 4A)")
+def get_dashboard_summary_endpoint(
+    tahun: Optional[int] = None,
+    current_user: Dict[str, Any] = Depends(require_manajemen_access)
+) -> Dict[str, Any]:
+    """
+    Menyajikan data agregasi untuk Dashboard Eksekutif Aktor Manajemen (maupun Admin/Staff):
+    - Jumlah & persentase sertifikat berstatus AKTIF (Hijau), WARNING (Kuning), dan EXPIRED (Merah).
+    - Instruksi UI agar pada tampilan Manajemen tabel rincian disembunyikan di awal dan dibuka dengan tombol 'Lihat Detail'.
+    """
+    summary = get_executive_dashboard_summary(tahun=tahun)
+    summary["mvc_trace"] = {
+        "view_target": "ManajemenDashboardView (ChartComponent + TabelRincianView)",
+        "controller": "DashboardController.get_dashboard_summary",
+        "model_queried": "SertifikasiModel.aggregate()",
+        "actor_role": current_user.get("role")
+    }
+    return summary
+
+
+# ==============================================================================
+# 2. ENDPOINT DAFTAR & INPUT SERTIFIKASI BARU (OTOMATIS DURASI 3 / 5 TAHUN DARI MASTER)
+# ==============================================================================
+@router.get("/master-sertifikasi-options", summary="Daftar Referensi Kode Sertifikasi & Durasi 3/5 Tahun")
+def get_master_sertifikasi_options(
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+) -> Dict[str, Any]:
+    """Mengembalikan pilihan Kode Sertifikasi beserta durasi masa berlakunya (3 Tahun atau 5 Tahun)."""
+    return {
+        "status": "success",
+        "data": list(FALLBACK_MASTER_SERTIFIKASI.values())
+    }
+
+
+@router.get("/sertifikasi", summary="Daftar Sertifikasi Aktif (Otomatis Filter jika Role = Viewer)")
+def get_sertifikasi_list(
+    id_pegawai: Optional[int] = None,
+    status_masa_berlaku: Optional[str] = None,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+) -> Dict[str, Any]:
+    """
+    Mengambil daftar sertifikasi aktif.
+    Jika user yang login adalah 'viewer' (Pegawai biasa), sistem otomatis memfilter
+    hanya sertifikasi milik pegawai tersebut.
+    """
+    if current_user.get("role") == "viewer":
+        id_pegawai = int(current_user["id_pegawai"])
+
+    data = list_all_sertifikasi(filter_id_pegawai=id_pegawai, filter_status=status_masa_berlaku)
+    return {
+        "status": "success",
+        "total": len(data),
+        "data": data
+    }
+
+
+@router.post("/sertifikasi", summary="Input Sertifikasi Baru + Hitung Otomatis 3/5 Tahun + Auto-Rename PDF (MVC 2)")
+def create_sertifikasi_endpoint(
+    payload: CreateSertifikasiRequest,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+) -> Dict[str, Any]:
+    """
+    Mengimplementasikan alur Input Sertifikasi Baru pada Diagram MVC 2:
+    1. Mengambil masa berlaku (3 atau 5 tahun) dari MasterSertifikasiModel.
+    2. Menghitung otomatis tgl_expired = tgl_terbit + 3/5 tahun.
+    3. Me-rename file PDF secara otomatis ke format {NID}_{Nama}_{KodeSertifikasi}_{Tahun}.pdf.
+    """
+    record = create_new_sertifikasi(
+        id_pegawai=payload.id_pegawai,
+        id_jenis_sertifikasi=payload.id_jenis_sertifikasi,
+        nomor_sertifikat=payload.nomor_sertifikat,
+        judul_sertifikasi=payload.judul_sertifikasi or "",
+        tahun_sertifikasi=payload.tahun_sertifikasi,
+        tgl_terbit=payload.tgl_terbit,
+        original_pdf_filename=payload.nama_file_pdf
+    )
+    return {
+        "status": "success",
+        "message": (
+            f"Sertifikasi berhasil disimpan dengan masa berlaku {record['masa_berlaku_tahun']} tahun "
+            f"(Expired: {record['tgl_expired']})."
+        ),
+        "data": record,
+        "mvc_trace": {
+            "view_origin": "SertifikasiModalView",
+            "controller": "SertifikasiController.create + FileIngestService",
+            "model_queried": "MasterSertifikasiModel -> SertifikasiModel",
+            "next_view": "SertifikasiTableView"
+        }
+    }
+
+
+# ==============================================================================
+# 3. ENDPOINT PERPANJANGAN SERTIFIKAT & ARSIP HISTORY LAMA (DATA LAMA TETAP STAY)
+# ==============================================================================
+@router.post(
+    "/sertifikasi/{id_sertifikasi}/renew",
+    summary="Perpanjang Sertifikat & Arsipkan Sertifikat Lama ke Tabel History (MVC 2)"
+)
+def renew_sertifikasi_endpoint(
+    id_sertifikasi: int,
+    payload: RenewSertifikasiRequest,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+) -> Dict[str, Any]:
+    """
+    Mengimplementasikan transaksi ACID Perpanjangan Sertifikasi sesuai permintaan Mas Risanto:
+    - Sertifikat & file PDF periode lama TIDAK HILANG/TERTIMPA, melainkan dipindahkan ke tabel `riwayat_sertifikasi`.
+    - Tabel `sertifikasi` diperbarui dengan nomor, tanggal terbit, tanggal expired (+3/5 tahun), dan PDF baru.
+    """
+    result = renew_existing_sertifikasi(
+        id_sertifikasi=id_sertifikasi,
+        nomor_sertifikat_baru=payload.nomor_sertifikat_baru,
+        tahun_sertifikasi_baru=payload.tahun_sertifikasi_baru,
+        tgl_terbit_baru=payload.tgl_terbit_baru,
+        archived_by_user_id=int(current_user["id_user"]),
+        original_pdf_filename=payload.nama_file_pdf_baru
+    )
+    return {
+        "status": "success",
+        "message": (
+            "Perpanjangan sertifikat berhasil! Sertifikat & berkas PDF lama telah diarsipkan "
+            "ke tabel History (riwayat_sertifikasi) dan tetap tersimpan utuh."
+        ),
+        "updated_sertifikasi": result["updated_sertifikasi"],
+        "archived_history": result["archived_history"],
+        "mvc_trace": {
+            "view_origin": "SertifikasiModalView (Mode: Perpanjangan)",
+            "controller": "SertifikasiController.renew (ACID Transaction)",
+            "model_queried": "SertifikasiModel -> INSERT RiwayatSertifikasiModel -> UPDATE SertifikasiModel",
+            "next_view": "RiwayatModalView / SertifikasiTableView"
+        }
+    }
+
+
+@router.get(
+    "/sertifikasi/{id_sertifikasi}/riwayat",
+    summary="Lihat Daftar History Sertifikat Lama yang Diarsipkan"
+)
+def get_riwayat_sertifikasi_endpoint(
+    id_sertifikasi: int,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+) -> Dict[str, Any]:
+    """Mengambil daftar sertifikat periode lama dari tabel `riwayat_sertifikasi` untuk Modal History."""
+    history_rows = list_riwayat_by_sertifikasi(id_sertifikasi)
+    if history_rows and current_user.get("role") == "viewer":
+        assert_viewer_self_access(current_user, int(history_rows[0]["id_pegawai"]))
+
+    return {
+        "status": "success",
+        "id_sertifikasi_asal": id_sertifikasi,
+        "total_history": len(history_rows),
+        "history": history_rows,
+        "mvc_trace": {
+            "view_target": "RiwayatModalView",
+            "controller": "SertifikasiController.get_riwayat",
+            "model_queried": "RiwayatSertifikasiModel (riwayat_sertifikasi)"
+        }
+    }
+
+
+# ==============================================================================
+# 4. ENDPOINT PELATIHAN BIASA (NON-EXPIRED / TANPA TANGGAL KADALUARSA)
+# ==============================================================================
+@router.get("/pelatihan", summary="Daftar Pelatihan Pegawai (Non-Expired)")
+def get_pelatihan_list(
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+) -> Dict[str, Any]:
+    rows = list(FALLBACK_PELATIHAN_LIST)
+    if current_user.get("role") == "viewer":
+        rows = [r for r in rows if int(r["id_pegawai"]) == int(current_user["id_pegawai"])]
+    return {
+        "status": "success",
+        "total": len(rows),
+        "is_non_expired_rule": True,
+        "data": rows
+    }
+
+
+@router.post("/pelatihan", summary="Input Pelatihan Baru (Tanpa Masa Expired)")
+def create_pelatihan_endpoint(
+    payload: CreatePelatihanRequest,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+) -> Dict[str, Any]:
+    record = create_new_pelatihan(
+        id_pegawai=payload.id_pegawai,
+        judul_pelatihan=payload.judul_pelatihan,
+        penyelenggara=payload.penyelenggara,
+        tahun_pelaksanaan=payload.tahun_pelaksanaan,
+        tgl_mulai=payload.tgl_mulai,
+        tgl_selesai=payload.tgl_selesai
+    )
+    return {
+        "status": "success",
+        "message": "Data pelatihan berhasil disimpan (Kategori: Non-Expired / Tanpa Masa Kadaluarsa).",
+        "data": record
+    }
