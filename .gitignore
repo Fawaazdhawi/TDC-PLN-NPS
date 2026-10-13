@@ -2,6 +2,7 @@
 ~$*
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Node / Python / PHP / Env secrets
 node_modules/
@@ -11,6 +12,9 @@ __pycache__/
 .venv/
 venv/
 .env
+dist/
+*.log
+scratch/
 
 # Zip packages (already inside repo as markdown & assets)
 Paket_AGY_Theo.zip
