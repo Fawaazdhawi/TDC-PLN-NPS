@@ -231,18 +231,18 @@ class TestDay4E2EIntegration(unittest.TestCase):
 
 def run_e2e_tests():
     print("=" * 80)
-    print("🧪 PENGUJIAN INTEGRASI END-TO-END (DAY 4): 4 ROLE AKTOR & ALUR MVC TERPADU")
+    print("[E2E TESTING] PENGUJIAN INTEGRASI END-TO-END (DAY 4): 4 ROLE AKTOR & ALUR MVC TERPADU")
     print("=" * 80)
     suite = unittest.TestLoader().loadTestsFromTestCase(TestDay4E2EIntegration)
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
     if result.wasSuccessful():
         print("\n" + "=" * 80)
-        print("🏆 SELURUH PENGUJIAN END-TO-END (DAY 4) LULUS 100% TANPA ERROR!")
+        print("[SUCCESS] SELURUH PENGUJIAN END-TO-END (DAY 4) LULUS 100% TANPA ERROR!")
         print("   Sistem terverifikasi siap dipresentasikan di hadapan Mas Risanto.")
         print("=" * 80)
     else:
-        print("\n❌ TERDAPAT PENGUJIAN YANG GAGAL PADA DAY 4.")
+        print("\n[FAILED] TERDAPAT PENGUJIAN YANG GAGAL PADA DAY 4.")
         sys.exit(1)
 
 
