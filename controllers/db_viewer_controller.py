@@ -231,6 +231,7 @@ def serve_db_viewer_html():
         data.tables.forEach(t => {
           const item = document.createElement('div');
           item.className = 'table-item' + (t.table_name === activeTable ? ' active' : '');
+          item.dataset.table = t.table_name;
           item.onclick = () => selectTable(t.table_name);
           item.innerHTML = `<span><i class="fa-solid fa-table"></i> ${t.table_name}</span> <span class="badge">${t.row_count}</span>`;
           listEl.appendChild(item);
@@ -245,7 +246,7 @@ def serve_db_viewer_html():
     function selectTable(tableName) {
       activeTable = tableName;
       document.querySelectorAll('.table-item').forEach(el => {
-        el.classList.toggle('active', el.textContent.includes(tableName));
+        el.classList.toggle('active', el.dataset.table === tableName);
       });
       document.getElementById('sqlQuery').value = `SELECT * FROM ${tableName}`;
       loadTableData(tableName);
