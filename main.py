@@ -2,14 +2,14 @@
 Entrypoint Utama Backend MVC (Python FastAPI)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
 
-Pembagian Router Controller (Agar Tidak Conflict di Git):
+Pembagian Router Controller (Terintegrasi Dafa & Theo):
 1. Dafa (dev-dafa):
-   - controllers/auth_controller.py          -> /api/auth/*
+   - controllers/auth_controller.py          -> /api/auth/* (Login, Loop-Back, & RBAC 4 Aktor)
    - controllers/sertifikasi_controller.py   -> /api/sertifikasi/*, /api/pelatihan/*, /api/dashboard/summary
-   - controllers/email_controller.py         -> /api/notifications/email/*
+   - controllers/email_controller.py         -> /api/notifications/email/* (SMTP H-60 & H-30 + CC Tim Perencanaan TDC)
    - services/file_ingest_service.py         -> Auto-rename PDF & Hook Auto-Slicer
 2. Theo (dev-theo):
-   - config/database.py & models/*           -> Koneksi MySQL 8.0 & 8 Model Tabel
+   - config/database.py & models/*           -> Koneksi MySQL 8.0 & 8 Model Tabel SQLAlchemy
    - controllers/master_controller.py        -> /api/jabatan/*, /api/pegawai/*, /api/master-sertifikasi/*
    - controllers/bulk_import_controller.py   -> /api/import/* (Template Baku & Anti-Duplikat 4 Parameter) & /api/export/*
 3. Fawwaz (dev-fawwaz):
@@ -22,9 +22,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
+from config.database import test_db_connection
 from controllers.auth_controller import router as auth_router
 from controllers.sertifikasi_controller import router as sertifikasi_router
 from controllers.email_controller import router as email_router
+from controllers.master_controller import router as master_router
+from controllers.bulk_import_controller import router as bulk_import_router
 
 app = FastAPI(
     title="Sistem Monitoring Pelatihan & Sertifikasi — PT PLN Nusantara Power Services (Divisi TDC)",
@@ -41,11 +44,13 @@ app.add_middleware(
 )
 
 # ==============================================================================
-# REGISTRASI ROUTER CONTROLLER MVC
+# REGISTRASI ROUTER CONTROLLER MVC (DAFA & THEO)
 # ==============================================================================
 app.include_router(auth_router)
 app.include_router(sertifikasi_router)
 app.include_router(email_router)
+app.include_router(master_router)
+app.include_router(bulk_import_router)
 
 # Mount folder statis & storage PDF
 if os.path.exists("public"):
@@ -56,10 +61,12 @@ if os.path.exists("storage"):
 
 @app.get("/api/health")
 def health_check():
+    db_status = test_db_connection()
     return {
         "status": "ok",
         "service": "PLN NPS Divisi TDC Monitoring System (MVC)",
-        "actors": ["admin", "staff", "manajemen", "viewer"]
+        "actors": ["admin", "staff", "manajemen", "viewer"],
+        "database": db_status
     }
 
 

@@ -1,18 +1,28 @@
-*PANDUAN KERJA BARENG (GITHUB + ANTIGRAVITY) BIAR NGGAK NUMPUK DI AKHIR* 🚀
+*LINK REPO GITHUB UTAMA & PANDUAN KERJA BARENG (ANTIGRAVITY)* 🚀
 
-Guys (Theo & Fawwaz), ini aku udah buatin **Paket Konteks Lengkap (.zip)** buat masing-masing dari kalian (`Paket_AGY_Theo.zip` & `Paket_AGY_Fawwaz.zip`) + aku lagi siapin **Repo GitHub Utama** kita.
+Guys (Theo & Fawwaz), ini **Repo GitHub Utama** kita udah jadi dan udah terisi semua dokumen Blueprint MVC, Diagram Background Putih, Database 8 Tabel (`database_schema.sql`), Prototipe HTML UNESA, struktur folder MVC, plus **Panduan & Megaprompt Khusus buat AGY kalian masing-masing**:
+
+🔗 *Link Repo GitHub Utama:*
+https://github.com/DapppMC/pln-nps-monitoring-tdc
+
+📦 *Selain itu, aku juga kirim file `.zip` khusus (`Paket_AGY_Theo.zip` & `Paket_AGY_Fawwaz.zip`) kalau kalian mau langsung buka dari folder lokal.*
 
 ⚠️ *Kenapa kita JANGAN gabungin kodingan di akhir (Kamis/Jumat) doang?*
-Kalau kita ngoding terpisah sendiri-sendiri lalu baru disatuin pas mau presentasi Jumat ke Mas Risanto, pasti bakal tabrakan parah (struktur folder beda, nama fungsi nggak nyambung, dll). Makanya kita integrasiin *tiap hari* lewat 1 Repo GitHub Utama.
+Kalau kita ngoding terpisah sendiri-sendiri lalu baru disatuin pas mau presentasi Jumat ke Mas Risanto, pasti bakal tabrakan parah (struktur folder beda, nama fungsi nggak nyambung, dll). Makanya kita integrasiin *tiap hari* lewat Repo GitHub ini. Di repo itu juga udah aku buatin 3 branch:
+• `dev-dafa` (Branch Dafa)
+• `dev-theo` (Branch Theo)
+• `dev-fawwaz` (Branch Fawwaz)
 
 Kabar baiknya: *Kalian nggak perlu pusing ketik command Git manual!* Semua perintah Git-nya bisa kalian suruh **Antigravity (AGY)** kalian yang jalanin lewat chat bahasa Indonesia biasa:
 
-*1. Langkah Awal (Begitu Link Repo GitHub & File ZIP Aku Kirim):*
-• Extract file `.zip` dari aku ke folder kerja kalian, terus **Open Folder** itu di Antigravity (AGY).
-• Di dalam zip itu udah ada file `AGENTS.md` (otomatis bikin AGY kalian langsung paham proyek PLN kita) dan file `PANDUAN_KHUSUS_..._AGY.md`.
-• Tinggal **Copy-Paste Megaprompt** yang ada di file panduan itu ke chat AGY kalian, terus suruh AGY:
-  👉 *Theo:* _"AGY, tolong hubungkan folder ini ke repo GitHub `<LINK_REPO>`, tarik branch `main`, lalu buat dan pindah ke branch `dev-theo`."_
-  👉 *Fawwaz:* _"AGY, tolong hubungkan folder ini ke repo GitHub `<LINK_REPO>`, tarik branch `main`, lalu buat dan pindah ke branch `dev-fawwaz`."_
+*1. Langkah Awal (Mulai Hari Ini):*
+• Kirim username GitHub kalian ke aku biar aku *Invite as Collaborator* (jangan lupa klik *Accept Invitation* di GitHub/email).
+• Buka aplikasi **Antigravity (AGY)** di laptop kalian di sebuah folder kosong, lalu ketik ke chat AGY kalian:
+  👉 *Buat Theo (Ketik ke AGY Theo):*
+  _"Halo AGY! Tolong jalankan `git clone https://github.com/DapppMC/pln-nps-monitoring-tdc.git .` di folder ini, pindah ke branch `dev-theo` (`git checkout dev-theo`), lalu baca file `00_KONTEKS_LENGKAP_TIM_AGY_PLN_NPS.md`, `TUTORIAL_GIT_KOLABORASI_TIM_AGY.md`, dan `PANDUAN_KHUSUS_THEO_AGY.md` untuk memahami seluruh tugas saya dari Day 1 sampai Day 4!"_
+
+  👉 *Buat Fawwaz (Ketik ke AGY Fawwaz):*
+  _"Halo AGY! Tolong jalankan `git clone https://github.com/DapppMC/pln-nps-monitoring-tdc.git .` di folder ini, pindah ke branch `dev-fawwaz` (`git checkout dev-fawwaz`), lalu baca file `00_KONTEKS_LENGKAP_TIM_AGY_PLN_NPS.md`, `TUTORIAL_GIT_KOLABORASI_TIM_AGY.md`, dan `PANDUAN_KHUSUS_FAWWAZ_AGY.md` untuk memahami seluruh tugas saya dari Day 1 sampai Day 4!"_
 
 *2. Rutinitas Tiap Pagi Sebelum Mulai Ngoding:*
 • Tinggal chat ke AGY: _"AGY, tolong jalankan `git pull origin main` dulu supaya kodinganku sinkron sama update terbaru dari Dafa dan teman-teman."_
@@ -20,6 +30,4 @@ Kabar baiknya: *Kalian nggak perlu pusing ketik command Git manual!* Semua perin
 *3. Rutinitas Tiap Selesai 1 Fitur / Sore Hari (Jangan Tunggu Hari Jumat!):*
 • Begitu 1 fitur beres (misal tabel DB beres, atau grafik/sticky header beres), langsung chat ke AGY:
   _"AGY, fitur ini udah oke. Tolong `git add`, `git commit`, dan `git push` ke branch-ku (`dev-theo` / `dev-fawwaz`) di GitHub!"_
-• Habis kalian push, kabarin di grup WA biar langsung kita *Merge* ke `main`. Jadi tiap hari progres kita bertiga langsung nyatu rapi!
-
-Detail lengkapnya juga udah aku masukin ke file `TUTORIAL_GIT_KOLABORASI_TIM_AGY.md` di dalem `.zip` kalian masing-masing ya! 🙌
+• Habis kalian push, kabarin di grup WA biar langsung kita *Merge* ke `main`. Jadi tiap hari progres kita bertiga langsung nyatu rapi! 🙌
