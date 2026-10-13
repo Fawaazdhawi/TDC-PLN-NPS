@@ -42,13 +42,67 @@ if os.path.exists("public"):
 if os.path.exists("storage"):
     app.mount("/storage", StaticFiles(directory="storage"), name="storage")
 
+# Include Router Bagian Theo (Master Data & Bulk Ingestion)
+from controllers.master_controller import router as master_router
+from controllers.bulk_import_controller import router as bulk_import_router
+from config.database import get_db, test_db_connection
+from models import Sertifikasi
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from fastapi import Depends, Query
+
+app.include_router(master_router)
+app.include_router(bulk_import_router)
+
 
 @app.get("/api/health")
 def health_check():
+    db_status = test_db_connection()
     return {
         "status": "ok",
         "service": "PLN NPS Divisi TDC Monitoring System (MVC)",
-        "actors": ["admin", "staff", "manajemen", "viewer"]
+        "actors": ["admin", "staff", "manajemen", "viewer"],
+        "database": db_status
+    }
+
+
+@app.get("/api/dashboard/summary")
+def get_dashboard_summary(
+    tahun: int = Query(default=2026, description="Tahun evaluasi rekap"),
+    db: Session = Depends(get_db)
+):
+    """
+    Format JSON Statistik Dashboard Manajemen (Kontrak Integrasi Theo/Dafa -> Fawwaz)
+    Mengembalikan: { tahun, total_sertifikasi, status_counts, status_percentages, warna_standar }
+    """
+    counts_query = (
+        db.query(Sertifikasi.status_masa_berlaku, func.count(Sertifikasi.id_sertifikasi))
+        .filter(Sertifikasi.tahun_sertifikasi == tahun)
+        .group_by(Sertifikasi.status_masa_berlaku)
+        .all()
+    )
+
+    status_counts = {"AKTIF": 0, "WARNING": 0, "EXPIRED": 0}
+    for st, count in counts_query:
+        if st in status_counts:
+            status_counts[st] = count
+
+    total = sum(status_counts.values())
+
+    return {
+        "tahun": tahun,
+        "total_sertifikasi": total,
+        "status_counts": status_counts,
+        "status_percentages": {
+            "AKTIF": round((status_counts["AKTIF"] / total * 100), 1) if total > 0 else 0.0,
+            "WARNING": round((status_counts["WARNING"] / total * 100), 1) if total > 0 else 0.0,
+            "EXPIRED": round((status_counts["EXPIRED"] / total * 100), 1) if total > 0 else 0.0,
+        },
+        "warna_standar": {
+            "AKTIF": "#16A34A",
+            "WARNING": "#EAB308",
+            "EXPIRED": "#DC2626"
+        }
     }
 
 
@@ -58,3 +112,4 @@ def serve_frontend():
     if os.path.exists("views/index.html"):
         return FileResponse("views/index.html")
     return FileResponse("Web_PLN NPS.html")
+

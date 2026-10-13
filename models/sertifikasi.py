@@ -1,0 +1,83 @@
+"""
+Model SQLAlchemy: Tabel 'sertifikasi'
+Aturan Bisnis:
+- Masa berlaku dinamis (3 atau 5 Tahun)
+- Status: AKTIF (> 60 hari), WARNING (<= 60 hari), EXPIRED (< 0 hari)
+- Unique Constraint: (id_pegawai, judul_sertifikasi, tahun_sertifikasi)
+
+Author: Theo Kawalisa Pinem (Database Engineer)
+"""
+
+from datetime import date, datetime
+from sqlalchemy import Column, Integer, String, Date, DateTime, Enum, ForeignKey, UniqueConstraint, func
+from sqlalchemy.orm import relationship
+from config.database import Base
+
+
+class Sertifikasi(Base):
+    __tablename__ = "sertifikasi"
+    __table_args__ = (
+        UniqueConstraint("id_pegawai", "judul_sertifikasi", "tahun_sertifikasi", name="uq_sertifikasi_anti_duplikat"),
+    )
+
+    id_sertifikasi = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), nullable=False)
+    id_jenis_sertifikasi = Column(Integer, ForeignKey("master_jenis_sertifikasi.id_jenis_sertifikasi"), nullable=False)
+    nomor_sertifikat = Column(String(100), nullable=False)
+    judul_sertifikasi = Column(String(200), nullable=False)
+    tahun_sertifikasi = Column(Integer, nullable=False)
+    tgl_terbit = Column(Date, nullable=False)
+    tgl_expired = Column(Date, nullable=False)
+    status_masa_berlaku = Column(Enum("AKTIF", "WARNING", "EXPIRED", name="status_sertifikasi_enum"), default="AKTIF", nullable=False)
+    file_pdf_path = Column(String(255), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    pegawai = relationship("Pegawai", back_populates="sertifikasi")
+    master_jenis = relationship("MasterJenisSertifikasi", back_populates="sertifikasi")
+    riwayat = relationship("RiwayatSertifikasi", back_populates="sertifikasi_asal", cascade="all, delete-orphan")
+
+    @staticmethod
+    def hitung_status(tgl_exp: date) -> str:
+        """
+        Hitung status masa berlaku berdasarkan sisa hari terhadap hari ini
+        """
+        today = date.today()
+        diff_days = (tgl_exp - today).days
+
+        if diff_days < 0:
+            return "EXPIRED"
+        elif diff_days <= 60:
+            return "WARNING"
+        else:
+            return "AKTIF"
+
+    def hitung_sisa_hari(self) -> int:
+        if not self.tgl_expired:
+            return 0
+        return (self.tgl_expired - date.today()).days
+
+    def to_dict(self):
+        sisa = self.hitung_sisa_hari()
+        return {
+            "id_sertifikasi": self.id_sertifikasi,
+            "id_pegawai": self.id_pegawai,
+            "nid": self.pegawai.nid if self.pegawai else None,
+            "nama_lengkap": self.pegawai.nama_lengkap if self.pegawai else None,
+            "email_korporat": self.pegawai.email_korporat if self.pegawai else None,
+            "unit_kerja": self.pegawai.unit_kerja if self.pegawai else None,
+            "id_jenis_sertifikasi": self.id_jenis_sertifikasi,
+            "kode_sertifikasi": self.master_jenis.kode_sertifikasi if self.master_jenis else None,
+            "nama_sertifikasi": self.master_jenis.nama_sertifikasi if self.master_jenis else None,
+            "masa_berlaku_tahun": self.master_jenis.masa_berlaku_tahun if self.master_jenis else None,
+            "nomor_sertifikat": self.nomor_sertifikat,
+            "judul_sertifikasi": self.judul_sertifikasi,
+            "tahun_sertifikasi": self.tahun_sertifikasi,
+            "tgl_terbit": self.tgl_terbit.isoformat() if self.tgl_terbit else None,
+            "tgl_expired": self.tgl_expired.isoformat() if self.tgl_expired else None,
+            "status_masa_berlaku": self.status_masa_berlaku,
+            "sisa_hari": sisa,
+            "file_pdf_path": self.file_pdf_path,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
