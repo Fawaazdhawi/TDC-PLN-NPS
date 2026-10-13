@@ -22,6 +22,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
+from controllers.auth_controller import router as auth_router
+
 app = FastAPI(
     title="Sistem Monitoring Pelatihan & Sertifikasi — PT PLN Nusantara Power Services (Divisi TDC)",
     version="2.0.0-MVC",
@@ -35,6 +37,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ==============================================================================
+# REGISTRASI ROUTER CONTROLLER MVC
+# ==============================================================================
+app.include_router(auth_router)
 
 # Mount folder statis & storage PDF
 if os.path.exists("public"):
