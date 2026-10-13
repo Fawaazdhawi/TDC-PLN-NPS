@@ -1,0 +1,25 @@
+*PANDUAN KERJA BARENG (GITHUB + ANTIGRAVITY) BIAR NGGAK NUMPUK DI AKHIR* 🚀
+
+Guys (Theo & Fawwaz), ini aku udah buatin **Paket Konteks Lengkap (.zip)** buat masing-masing dari kalian (`Paket_AGY_Theo.zip` & `Paket_AGY_Fawwaz.zip`) + aku lagi siapin **Repo GitHub Utama** kita.
+
+⚠️ *Kenapa kita JANGAN gabungin kodingan di akhir (Kamis/Jumat) doang?*
+Kalau kita ngoding terpisah sendiri-sendiri lalu baru disatuin pas mau presentasi Jumat ke Mas Risanto, pasti bakal tabrakan parah (struktur folder beda, nama fungsi nggak nyambung, dll). Makanya kita integrasiin *tiap hari* lewat 1 Repo GitHub Utama.
+
+Kabar baiknya: *Kalian nggak perlu pusing ketik command Git manual!* Semua perintah Git-nya bisa kalian suruh **Antigravity (AGY)** kalian yang jalanin lewat chat bahasa Indonesia biasa:
+
+*1. Langkah Awal (Begitu Link Repo GitHub & File ZIP Aku Kirim):*
+• Extract file `.zip` dari aku ke folder kerja kalian, terus **Open Folder** itu di Antigravity (AGY).
+• Di dalam zip itu udah ada file `AGENTS.md` (otomatis bikin AGY kalian langsung paham proyek PLN kita) dan file `PANDUAN_KHUSUS_..._AGY.md`.
+• Tinggal **Copy-Paste Megaprompt** yang ada di file panduan itu ke chat AGY kalian, terus suruh AGY:
+  👉 *Theo:* _"AGY, tolong hubungkan folder ini ke repo GitHub `<LINK_REPO>`, tarik branch `main`, lalu buat dan pindah ke branch `dev-theo`."_
+  👉 *Fawwaz:* _"AGY, tolong hubungkan folder ini ke repo GitHub `<LINK_REPO>`, tarik branch `main`, lalu buat dan pindah ke branch `dev-fawwaz`."_
+
+*2. Rutinitas Tiap Pagi Sebelum Mulai Ngoding:*
+• Tinggal chat ke AGY: _"AGY, tolong jalankan `git pull origin main` dulu supaya kodinganku sinkron sama update terbaru dari Dafa dan teman-teman."_
+
+*3. Rutinitas Tiap Selesai 1 Fitur / Sore Hari (Jangan Tunggu Hari Jumat!):*
+• Begitu 1 fitur beres (misal tabel DB beres, atau grafik/sticky header beres), langsung chat ke AGY:
+  _"AGY, fitur ini udah oke. Tolong `git add`, `git commit`, dan `git push` ke branch-ku (`dev-theo` / `dev-fawwaz`) di GitHub!"_
+• Habis kalian push, kabarin di grup WA biar langsung kita *Merge* ke `main`. Jadi tiap hari progres kita bertiga langsung nyatu rapi!
+
+Detail lengkapnya juga udah aku masukin ke file `TUTORIAL_GIT_KOLABORASI_TIM_AGY.md` di dalem `.zip` kalian masing-masing ya! 🙌

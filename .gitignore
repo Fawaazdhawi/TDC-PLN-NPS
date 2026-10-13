@@ -1,0 +1,17 @@
+# Temporary Office / OS files
+~$*
+.DS_Store
+Thumbs.db
+
+# Node / Python / PHP / Env secrets
+node_modules/
+vendor/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# Zip packages (already inside repo as markdown & assets)
+Paket_AGY_Theo.zip
+Paket_AGY_Fawwaz.zip
