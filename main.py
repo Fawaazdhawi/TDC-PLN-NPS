@@ -28,6 +28,7 @@ from controllers.sertifikasi_controller import router as sertifikasi_router
 from controllers.email_controller import router as email_router
 from controllers.master_controller import router as master_router
 from controllers.bulk_import_controller import router as bulk_import_router
+from controllers.db_viewer_controller import router as db_viewer_router
 
 app = FastAPI(
     title="Sistem Monitoring Pelatihan & Sertifikasi — PT PLN Nusantara Power Services (Divisi TDC)",
@@ -51,6 +52,7 @@ app.include_router(sertifikasi_router)
 app.include_router(email_router)
 app.include_router(master_router)
 app.include_router(bulk_import_router)
+app.include_router(db_viewer_router)
 
 # Mount folder statis & storage PDF
 if os.path.exists("public"):
