@@ -11,7 +11,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
 import re
-from typing import Optional
+from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -57,6 +57,11 @@ class PegawaiUpdateSchema(BaseModel):
     email_korporat: Optional[str] = None
     unit_kerja: Optional[str] = None
     status_aktif: Optional[int] = None
+
+
+class BulkDeletePegawaiSchema(BaseModel):
+    ids: List[int] = Field(..., description="Daftar ID Pegawai yang akan dihapus")
+
 
 
 class MasterSertifikasiCreateSchema(BaseModel):
@@ -301,6 +306,19 @@ def delete_pegawai(id_pegawai: int, db: Session = Depends(get_db)):
     db.delete(item)
     db.commit()
     return {"status": "success", "message": f"Pegawai '{item.nama_lengkap}' ({item.nid}) berhasil dihapus."}
+
+
+@router.post("/api/pegawai/bulk-delete")
+def bulk_delete_pegawai(payload: BulkDeletePegawaiSchema, db: Session = Depends(get_db)):
+    if not payload.ids:
+        raise HTTPException(status_code=400, detail="Daftar ID pegawai tidak boleh kosong.")
+    items = db.query(Pegawai).filter(Pegawai.id_pegawai.in_(payload.ids)).all()
+    count = len(items)
+    for item in items:
+        db.delete(item)
+    db.commit()
+    return {"status": "success", "message": f"{count} data pegawai berhasil dihapus.", "deleted_count": count}
+
 
 
 # ==============================================================================

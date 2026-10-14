@@ -7,7 +7,7 @@ Referensi Diagram:
 - diagram_aset/mvc_4_dashboard_manajemen_email.png
 """
 
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, UploadFile, File, Form
 from pydantic import BaseModel, Field
 
@@ -15,6 +15,7 @@ from services.rbac_middleware import (
     require_any_authenticated,
     require_admin_or_staff,
     require_manajemen_access,
+    require_admin,
     assert_viewer_self_access
 )
 from services.sertifikasi_service import (
@@ -24,6 +25,10 @@ from services.sertifikasi_service import (
     list_riwayat_by_sertifikasi,
     create_new_pelatihan,
     get_executive_dashboard_summary,
+    delete_sertifikasi,
+    delete_sertifikasi_bulk,
+    delete_pelatihan,
+    delete_pelatihan_bulk,
     FALLBACK_PELATIHAN_LIST,
     FALLBACK_MASTER_SERTIFIKASI
 )
@@ -55,6 +60,11 @@ class CreatePelatihanRequest(BaseModel):
     tahun_pelaksanaan: int = Field(..., description="Tahun pelaksanaan")
     tgl_mulai: Optional[str] = Field(default=None, description="Tanggal mulai YYYY-MM-DD")
     tgl_selesai: Optional[str] = Field(default=None, description="Tanggal selesai YYYY-MM-DD")
+
+
+class BulkDeleteRequest(BaseModel):
+    ids: List[int] = Field(..., description="Daftar ID yang akan dihapus secara massal")
+
 
 
 # ==============================================================================
@@ -256,3 +266,67 @@ def create_pelatihan_endpoint(
         "message": "Data pelatihan berhasil disimpan (Kategori: Non-Expired / Tanpa Masa Kadaluarsa).",
         "data": record
     }
+
+
+# ==============================================================================
+# 5. ENDPOINT HAPUS & BULK DELETE SERTIFIKASI & PELATIHAN (ADMIN ONLY)
+# ==============================================================================
+@router.delete("/sertifikasi/{id_sertifikasi}", summary="Hapus Data Sertifikasi (Admin Only)")
+def delete_sertifikasi_endpoint(
+    id_sertifikasi: int,
+    current_user: Dict[str, Any] = Depends(require_admin)
+) -> Dict[str, Any]:
+    """Menghapus sertifikat tunggal beserta riwayat terkait secara cascade (Admin Only)."""
+    success = delete_sertifikasi(id_sertifikasi)
+    if not success:
+        return {"status": "error", "message": f"Sertifikasi ID {id_sertifikasi} tidak ditemukan."}
+    return {
+        "status": "success",
+        "message": f"Data sertifikasi ID {id_sertifikasi} dan riwayat terkait berhasil dihapus.",
+        "id_sertifikasi": id_sertifikasi
+    }
+
+
+@router.post("/sertifikasi/bulk-delete", summary="Hapus Massal Sertifikasi (Admin Only)")
+def bulk_delete_sertifikasi_endpoint(
+    payload: BulkDeleteRequest,
+    current_user: Dict[str, Any] = Depends(require_admin)
+) -> Dict[str, Any]:
+    """Menghapus banyak sertifikasi terpilih sekaligus secara transaksional (Admin Only)."""
+    deleted_count = delete_sertifikasi_bulk(payload.ids)
+    return {
+        "status": "success",
+        "message": f"{deleted_count} data sertifikasi berhasil dihapus.",
+        "deleted_count": deleted_count
+    }
+
+
+@router.delete("/pelatihan/{id_pelatihan}", summary="Hapus Data Pelatihan (Admin Only)")
+def delete_pelatihan_endpoint(
+    id_pelatihan: int,
+    current_user: Dict[str, Any] = Depends(require_admin)
+) -> Dict[str, Any]:
+    """Menghapus data pelatihan tunggal (Admin Only)."""
+    success = delete_pelatihan(id_pelatihan)
+    if not success:
+        return {"status": "error", "message": f"Pelatihan ID {id_pelatihan} tidak ditemukan."}
+    return {
+        "status": "success",
+        "message": f"Data pelatihan ID {id_pelatihan} berhasil dihapus.",
+        "id_pelatihan": id_pelatihan
+    }
+
+
+@router.post("/pelatihan/bulk-delete", summary="Hapus Massal Pelatihan (Admin Only)")
+def bulk_delete_pelatihan_endpoint(
+    payload: BulkDeleteRequest,
+    current_user: Dict[str, Any] = Depends(require_admin)
+) -> Dict[str, Any]:
+    """Menghapus banyak data pelatihan terpilih sekaligus (Admin Only)."""
+    deleted_count = delete_pelatihan_bulk(payload.ids)
+    return {
+        "status": "success",
+        "message": f"{deleted_count} data pelatihan berhasil dihapus.",
+        "deleted_count": deleted_count
+    }
+

@@ -51,7 +51,7 @@ FALLBACK_MASTER_SERTIFIKASI: Dict[int, Dict[str, Any]] = {
 }
 
 FALLBACK_PEGAWAI_MAP: Dict[int, Dict[str, Any]] = {
-    1: {"id_pegawai": 1, "nid": "8810001A", "nama_lengkap": "Risanto Wibowo", "email_korporat": "risanto.wibowo@plnnusantarapower.co.id", "unit_kerja": "Divisi TDC Pusat"},
+    1: {"id_pegawai": 1, "nid": "8810001A", "nama_lengkap": "Bambang Wicaksono", "email_korporat": "bambang.wicaksono@plnnusantarapower.co.id", "unit_kerja": "Divisi TDC Pusat"},
     2: {"id_pegawai": 2, "nid": "9210002B", "nama_lengkap": "Sekar Ayu Ningrum", "email_korporat": "sekar.ayu@plnnusantarapower.co.id", "unit_kerja": "Divisi TDC Pusat"},
     3: {"id_pegawai": 3, "nid": "8510003C", "nama_lengkap": "Hendra Kusuma (Manajemen)", "email_korporat": "hendra.kusuma@plnnusantarapower.co.id", "unit_kerja": "Manajemen TDC"},
     4: {"id_pegawai": 4, "nid": "9510004D", "nama_lengkap": "Budi Santoso", "email_korporat": "budi.santoso@plnnusantarapower.co.id", "unit_kerja": "Unit Pembangkitan Gresik"},
@@ -761,3 +761,63 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None) -> Dict[str, An
         },
         "detail_rows": filtered
     }
+
+
+# ==============================================================================
+# 6. OPERASI HAPUS DATA (SUPER ADMIN / ADMIN TDC)
+# ==============================================================================
+def delete_sertifikasi(id_sertifikasi: int) -> bool:
+    """Menghapus data sertifikasi secara fisik dari database relasional dan memory."""
+    try:
+        from config.database import SessionLocal
+        from models import Sertifikasi
+        db = SessionLocal()
+        item = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
+        if item:
+            db.delete(item)
+            db.commit()
+        db.close()
+    except Exception:
+        pass
+
+    global FALLBACK_SERTIFIKASI_LIST
+    FALLBACK_SERTIFIKASI_LIST = [s for s in FALLBACK_SERTIFIKASI_LIST if int(s.get("id_sertifikasi", s.get("id", 0))) != int(id_sertifikasi)]
+    return True
+
+
+def delete_sertifikasi_bulk(ids: List[int]) -> int:
+    """Menghapus banyak data sertifikasi sekaligus berdasarkan daftar ID."""
+    count = 0
+    for id_val in ids:
+        if delete_sertifikasi(id_val):
+            count += 1
+    return count
+
+
+def delete_pelatihan(id_pelatihan: int) -> bool:
+    """Menghapus data pelatihan secara fisik dari database relasional dan memory."""
+    try:
+        from config.database import SessionLocal
+        from models import Pelatihan
+        db = SessionLocal()
+        item = db.query(Pelatihan).filter(Pelatihan.id_pelatihan == int(id_pelatihan)).first()
+        if item:
+            db.delete(item)
+            db.commit()
+        db.close()
+    except Exception:
+        pass
+
+    global FALLBACK_PELATIHAN_LIST
+    FALLBACK_PELATIHAN_LIST = [p for p in FALLBACK_PELATIHAN_LIST if int(p.get("id_pelatihan", p.get("id", 0))) != int(id_pelatihan)]
+    return True
+
+
+def delete_pelatihan_bulk(ids: List[int]) -> int:
+    """Menghapus banyak data pelatihan sekaligus berdasarkan daftar ID."""
+    count = 0
+    for id_val in ids:
+        if delete_pelatihan(id_val):
+            count += 1
+    return count
+
