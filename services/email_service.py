@@ -6,10 +6,12 @@ Referensi Diagram: diagram_aset/mvc_4_dashboard_manajemen_email.png (Alur B)
 """
 
 import os
+import time
 import smtplib
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formatdate, make_msgid
 from typing import Dict, Any, List, Optional
 from dotenv import load_dotenv
 
@@ -146,11 +148,13 @@ def is_already_sent(id_sertifikasi: int, tipe_pengingat: str) -> bool:
 def send_single_reminder_email(
     cert: Dict[str, Any],
     tipe_pengingat: str,
-    force_resend: bool = False
+    force_resend: bool = False,
+    smtp_server: Optional[Any] = None
 ) -> Dict[str, Any]:
     """
     Mengirimkan 1 email pengingat ke email_korporat pegawai + CC ke Tim Perencanaan TDC,
     menyimpan preview HTML ke storage/email_outbox/, dan mencatat hasilnya ke `log_notifikasi_email`.
+    Mendukung penggunaan sesi SMTP persisten (smtp_server) agar hemat koneksi di Vercel Serverless.
     """
     id_sert = int(cert["id_sertifikasi"])
     to_email = cert.get("email_korporat") or f"{cert['nid'].lower()}@plnnusantarapower.co.id"
@@ -185,7 +189,7 @@ def send_single_reminder_email(
     delivery_mode = "OUTBOX_SIMULATION_READY"
 
     # Jika SMTP_HOST & SMTP_USER dikonfigurasi di .env, kirim langsung lewat protokol SMTP
-    if SMTP_HOST and SMTP_USER and SMTP_PASSWORD:
+    if (SMTP_HOST and SMTP_USER and SMTP_PASSWORD) or (smtp_server is not None):
         try:
             msg = MIMEMultipart("alternative")
             msg["Subject"] = subject
@@ -193,25 +197,38 @@ def send_single_reminder_email(
             msg["To"] = to_email
             if cc_email:
                 msg["Cc"] = cc_email
+            msg["Date"] = formatdate(localtime=True)
+            msg["Message-ID"] = make_msgid(domain="plnnusantarapower.co.id")
+            msg["Reply-To"] = cc_email or SMTP_FROM_EMAIL
+            msg["Auto-Submitted"] = "auto-generated"
             msg.attach(MIMEText(html_body, "html", "utf-8"))
 
             recipients = [to_email]
             if cc_email and cc_email != to_email:
                 recipients.append(cc_email)
 
-            try:
-                with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-                    server.starttls()
-                    server.login(SMTP_USER, SMTP_PASSWORD)
-                    server.sendmail(SMTP_FROM_EMAIL, recipients, msg.as_string())
-                delivery_mode = "LIVE_SMTP_SENT"
-            except Exception as cc_err:
-                # Jika pengiriman dengan CC terkendala domain, kirim langsung ke to_email saja
-                with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-                    server.starttls()
-                    server.login(SMTP_USER, SMTP_PASSWORD)
-                    server.sendmail(SMTP_FROM_EMAIL, [to_email], msg.as_string())
-                delivery_mode = "LIVE_SMTP_SENT"
+            if smtp_server is not None:
+                try:
+                    smtp_server.sendmail(SMTP_FROM_EMAIL, recipients, msg.as_string())
+                    delivery_mode = "LIVE_SMTP_SENT"
+                except Exception:
+                    # Fallback jika CC terkendala
+                    smtp_server.sendmail(SMTP_FROM_EMAIL, [to_email], msg.as_string())
+                    delivery_mode = "LIVE_SMTP_SENT"
+            else:
+                try:
+                    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+                        server.starttls()
+                        server.login(SMTP_USER, SMTP_PASSWORD)
+                        server.sendmail(SMTP_FROM_EMAIL, recipients, msg.as_string())
+                    delivery_mode = "LIVE_SMTP_SENT"
+                except Exception as cc_err:
+                    # Jika pengiriman dengan CC terkendala domain, kirim langsung ke to_email saja
+                    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+                        server.starttls()
+                        server.login(SMTP_USER, SMTP_PASSWORD)
+                        server.sendmail(SMTP_FROM_EMAIL, [to_email], msg.as_string())
+                    delivery_mode = "LIVE_SMTP_SENT"
         except Exception as smtp_err:
             status_kirim = "FAILED"
             pesan_error = str(smtp_err)
@@ -279,25 +296,49 @@ def send_single_reminder_email(
     return {"skipped": False, "log": log_entry}
 
 
-def run_daily_email_reminder_scan(force_resend: bool = False) -> Dict[str, Any]:
+def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: int = 20) -> Dict[str, Any]:
     """
     [Scheduler Harian 07:30 WIB — Diagram MVC 4B (mvc_4_dashboard_manajemen_email.png)]
     Memindai seluruh sertifikasi yang masuk kategori H-60, H-30, atau EXPIRED,
-    mengirimkan email ke pegawai + CC Tim Perencanaan TDC, dan mencatat lognya.
+    mengirimkan email ke pegawai + CC Tim Perencanaan TDC menggunakan sesi SMTP tunggal persisten,
+    dan mencatat lognya secara teratur dan anti-timeout di Vercel.
     """
     all_certs = list_all_sertifikasi()
     sent_logs: List[Dict[str, Any]] = []
     skipped_count = 0
+    candidates = []
 
     for cert in all_certs:
         tier = classify_reminder_tier(int(cert["sisa_hari"]))
-        if tier is None:
-            continue
-        res = send_single_reminder_email(cert, tier, force_resend=force_resend)
-        if res.get("skipped"):
-            skipped_count += 1
-        else:
-            sent_logs.append(res["log"])
+        if tier is not None:
+            candidates.append((cert, tier))
+
+    batch = candidates[:max_batch]
+
+    shared_smtp = None
+    if SMTP_HOST and SMTP_USER and SMTP_PASSWORD and batch:
+        try:
+            shared_smtp = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15)
+            shared_smtp.starttls()
+            shared_smtp.login(SMTP_USER, SMTP_PASSWORD)
+        except Exception:
+            shared_smtp = None
+
+    try:
+        for idx, (cert, tier) in enumerate(batch):
+            res = send_single_reminder_email(cert, tier, force_resend=force_resend, smtp_server=shared_smtp)
+            if res.get("skipped"):
+                skipped_count += 1
+            else:
+                sent_logs.append(res["log"])
+                if shared_smtp and idx < len(batch) - 1:
+                    time.sleep(0.4)
+    finally:
+        if shared_smtp:
+            try:
+                shared_smtp.quit()
+            except Exception:
+                pass
 
     return {
         "scan_timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
