@@ -20,7 +20,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 from config.database import test_db_connection
 from controllers.auth_controller import router as auth_router
@@ -90,9 +90,10 @@ def serve_bg_login():
 @app.get("/api/index.py")
 def serve_frontend():
     # Menyajikan halaman utama
-    idx_path = os.path.join(BASE_DIR, "views", "index.html")
-    if os.path.exists(idx_path):
-        return FileResponse(idx_path, media_type="text/html")
-    fallback = os.path.join(BASE_DIR, "Web_PLN NPS.html")
-    return FileResponse(fallback, media_type="text/html")
+    for fname in ["index.html", "views/index.html", "Web_PLN NPS.html"]:
+        fpath = os.path.join(BASE_DIR, fname)
+        if os.path.exists(fpath):
+            with open(fpath, "r", encoding="utf-8") as f:
+                return HTMLResponse(content=f.read())
+    return HTMLResponse("<h1>PLN NPS TDC Monitoring System</h1>")
 
