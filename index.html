@@ -1774,10 +1774,23 @@ const ROLE_LABEL = {
   viewer: "Viewer (Pegawai)"
 };
 
+/* Helper Header Autentikasi Bearer Token untuk Seluruh Permintaan API */
+function getAuthHeaders(includeJson = true) {
+  const token = localStorage.getItem('token') || (state.token || '');
+  const headers = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return headers;
+}
+
 /* Simulasi Role Pengguna */
 function switchRoleDemo(newRole){
   state.role = newRole;
-  let mockNid = newRole==='admin' ? "NID1000" : newRole==='staff' ? "NID1001" : newRole==='manajemen' ? "NID1003" : "NID1006";
+  let mockNid = newRole==='admin' ? "NID1000" : newRole==='staff' ? "9210002B" : newRole==='manajemen' ? "8510003C" : "9510004D";
   const p = state.pegawai.find(x=>x.nid===mockNid) || state.pegawai[0];
   state.currentUser = p;
   document.getElementById('sbUserName').textContent = p.nama+' ('+p.nid+')';
@@ -1786,15 +1799,52 @@ function switchRoleDemo(newRole){
   if(demoSel) demoSel.value = newRole;
   applyRole();
   recordAuditTrail("UBAH_ROLE", "RBAC", `Beralih peran login ke ${ROLE_LABEL[newRole]||newRole}`);
+
+  // Sinkronisasi token backend untuk role demo jika API FastAPI aktif
+  try {
+    fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username_nid: mockNid,
+        password: newRole==='admin' ? 'admin123' : newRole==='staff' ? 'staff123' : newRole==='manajemen' ? 'manajemen123' : 'viewer123'
+      })
+    }).then(r => r.json()).then(data => {
+      if(data && data.access_token){
+        localStorage.setItem('token', data.access_token);
+        state.token = data.access_token;
+      }
+    }).catch(()=>{});
+  } catch(e) {}
 }
 
-function doLogin(){
+async function doLogin(){
   const nid = document.getElementById('loginNid').value.trim();
+  const pass = document.getElementById('loginPass').value;
   const errEl = document.getElementById('loginError');
   if(!nid){ errEl.textContent = 'Silakan masukkan NID.'; return; }
   const p = state.pegawai.find(x=>x.nid.toLowerCase()===nid.toLowerCase());
   if(!p){ errEl.textContent = 'NID tidak ditemukan pada master Pegawai.'; return; }
   errEl.textContent = '';
+
+  // Autentikasi ke FastAPI backend untuk memperoleh access token JWT resmi
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username_nid: nid, password: pass || 'admin123' })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.access_token) {
+        localStorage.setItem('token', data.access_token);
+        state.token = data.access_token;
+      }
+    }
+  } catch (err) {
+    console.warn('Backend Auth offline, menggunakan sesi frontend lokal:', err);
+  }
+
   state.currentUser = p;
   state.role = getRoleForNid(p.nid);
   document.getElementById('loginScreen').style.display='none';
@@ -1806,6 +1856,8 @@ function doLogin(){
 
 function doLogout(){
   state.currentUser = null;
+  state.token = null;
+  localStorage.removeItem('token');
   document.getElementById('loginScreen').style.display='flex';
   document.getElementById('appRoot').style.display='none';
   document.getElementById('loginNid').value=''; document.getElementById('loginPass').value='';
@@ -2811,9 +2863,10 @@ function openPerpanjangModal(id){
     </div>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
       <div style="grid-column:1/-1;">
-        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload Sertifikat Baru (PDF)</span>
-        <input type="file" id="fPerpanjangFile" accept="application/pdf" style="width:100%;padding:6px;margin-top:4px;">
-        <div class="note">Nama file akan otomatis disimpan sebagai: <b>${buildFileName(s.nid, s.nama, baseJudul(s.judul), (s.perpanjangan_ke||0)+1)}</b></div>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload Sertifikat Baru (PDF / Foto Scan)</span>
+        <input type="file" id="fPerpanjangFile" accept="application/pdf,image/jpeg,image/png" style="width:100%;padding:6px;margin-top:4px;" onchange="handleStagedModalFile(this.files[0], 'fPerpanjangFile', 'telemetryPerpanjang', 'btnSavePerpanjang')">
+        <div id="telemetryPerpanjang" style="display:none;margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--badge-aktif-bg);color:var(--badge-aktif-text);font-size:11.5px;font-weight:600;"></div>
+        <div class="note">Nama file akan otomatis disimpan sebagai: <b>${buildFileName(s.nid, s.nama, baseJudul(s.judul), (s.perpanjangan_ke||0)+1)}</b> (Otomatis dikompresi &le; 250 KB)</div>
       </div>
       <div>
         <span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Terbit Baru</span>
@@ -2834,7 +2887,7 @@ function openPerpanjangModal(id){
         <input type="date" id="fPerpanjangBerlaku" value="${defBerlaku}" style="width:100%;padding:6px;margin-top:4px;" readonly>
       </div>
     </div>
-    <button class="btn btn-primary" onclick="savePerpanjangan('${id}')" style="margin-top:14px;"> Simpan &amp; Perpanjang Sertifikat</button>
+    <button class="btn btn-primary" id="btnSavePerpanjang" onclick="savePerpanjangan('${id}')" style="margin-top:14px;"> Simpan &amp; Perpanjang Sertifikat</button>
   `;
   document.getElementById('overlay').classList.add('show');
 }
@@ -2859,7 +2912,8 @@ function savePerpanjangan(oldId){
   const old = state.sertifikasi.find(x=>x.id===oldId);
   if(!old) return;
   const fileEl = document.getElementById('fPerpanjangFile');
-  if(!fileEl.files[0]){ alert('Silakan upload file sertifikat baru terlebih dahulu.'); return; }
+  const fileToSave = (_stagedModalFiles && _stagedModalFiles['fPerpanjangFile']) || (fileEl ? fileEl.files[0] : null);
+  if(!fileToSave){ alert('Silakan upload file sertifikat baru terlebih dahulu.'); return; }
   const tgl = document.getElementById('fPerpanjangTgl').value;
   const berlaku = document.getElementById('fPerpanjangBerlaku').value;
   if(!tgl||!berlaku){ alert('Tanggal kegiatan dan tanggal berlaku wajib diisi.'); return; }
@@ -2874,8 +2928,9 @@ function savePerpanjangan(oldId){
     tanggal_kegiatan:new Date(tgl), tanggal_berlaku:new Date(berlaku),
     is_history:false, diperbaharui_dari:oldId, perpanjangan_ke:perpanjanganKe,
     uploaded_at:new Date(), file_pdf:true,
-    file_name: fname, file_blob: fileEl.files[0]
+    file_name: fname, file_blob: fileToSave
   });
+  if(_stagedModalFiles) delete _stagedModalFiles['fPerpanjangFile'];
   syncKodeJabatanForNid(old.nid);
   closeModal(); renderSertTable(); renderKode(); renderDashboard();
 }
@@ -3093,14 +3148,39 @@ async function compressPdfClientSide(inputFile, onProgress = () => {}) {
   await ensurePdfCompressionLibs();
   const { jsPDF } = window.jspdf;
 
-  // 2. Jika input berupa Gambar (JPG/PNG), konversi & kompres langsung ke PDF A4
+  // 2. Jika input berupa Gambar (JPG/PNG), konversi & kompres langsung ke PDF A4 (menjaga orientasi & aspect ratio)
   if (inputFile.type.startsWith('image/')) {
     onProgress('Mengonversi & mengompresi gambar sertifikat ke PDF...');
-    const imgDataUrl = await _compressImageFileToJpeg(inputFile, 1600, 0.72);
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
-    pdf.addImage(imgDataUrl, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+    const imgInfo = await _compressImageFileToJpeg(inputFile, 1600, 0.72);
+    const isLandscape = imgInfo.width >= imgInfo.height;
+    const orientation = isLandscape ? 'landscape' : 'portrait';
+
+    // Standar dimensi A4: Portrait (210 x 297 mm), Landscape (297 x 210 mm)
+    const pageWidth = isLandscape ? 297 : 210;
+    const pageHeight = isLandscape ? 210 : 297;
+
+    // Menghitung aspect ratio agar foto smartphone tidak gepeng/terdistorsi
+    const imgRatio = imgInfo.width / imgInfo.height;
+    const pageRatio = pageWidth / pageHeight;
+    let renderW = pageWidth;
+    let renderH = pageHeight;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (imgRatio > pageRatio) {
+      renderW = pageWidth;
+      renderH = pageWidth / imgRatio;
+      offsetY = (pageHeight - renderH) / 2;
+    } else {
+      renderH = pageHeight;
+      renderW = pageHeight * imgRatio;
+      offsetX = (pageWidth - renderW) / 2;
+    }
+
+    const pdf = new jsPDF({ orientation, unit: 'mm', format: 'a4', compress: true });
+    pdf.addImage(imgInfo.dataUrl, 'JPEG', offsetX, offsetY, renderW, renderH, undefined, 'FAST');
     const pdfBlob = pdf.output('blob');
-    const newName = inputFile.name.replace(/\.[^/.]+\$/, '') + '.pdf';
+    const newName = inputFile.name.replace(/\.[^/.]+$/, '') + '.pdf';
     const outFile = new File([pdfBlob], newName, { type: 'application/pdf' });
     return _buildCompressionResult(outFile, originalSize, inputFile);
   }
@@ -3158,7 +3238,7 @@ async function compressPdfClientSide(inputFile, onProgress = () => {}) {
 
   const compressedBlob = outPdf.output('blob');
   const finalBlob = compressedBlob.size < originalSize ? compressedBlob : inputFile;
-  const finalFile = new File([finalBlob], inputFile.name.replace(/\.[^/.]+\$/, '') + '.pdf', { type: 'application/pdf' });
+  const finalFile = new File([finalBlob], inputFile.name.replace(/\.[^/.]+$/, '') + '.pdf', { type: 'application/pdf' });
 
   return _buildCompressionResult(finalFile, originalSize, inputFile);
 }
@@ -3178,7 +3258,9 @@ function _buildCompressionResult(finalFile, originalSize, fallbackFile) {
 function _compressImageFileToJpeg(file, maxDim = 1600, quality = 0.72) {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
     img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
       let w = img.width, h = img.height;
       if (Math.max(w, h) > maxDim) {
         const ratio = maxDim / Math.max(w, h);
@@ -3192,16 +3274,22 @@ function _compressImageFileToJpeg(file, maxDim = 1600, quality = 0.72) {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
-      resolve(canvas.toDataURL('image/jpeg', quality));
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      resolve({ dataUrl, width: w, height: h });
     };
-    img.onerror = reject;
-    img.src = URL.createObjectURL(file);
+    img.onerror = (err) => {
+      URL.revokeObjectURL(objectUrl);
+      reject(err);
+    };
+    img.src = objectUrl;
   });
 }
 
 /* ==============================================================================
    MODAL PRATINJAU (QUICK-LOOK PREVIEW) PDF DI DALAM BROWSER
    ============================================================================== */
+let _currentPreviewBlobUrl = null;
+
 function openPdfPreviewModal(id, kind = 'sertifikasi') {
   const isSert = kind === 'sertifikasi';
   const item = isSert
@@ -3214,9 +3302,15 @@ function openPdfPreviewModal(id, kind = 'sertifikasi') {
     : buildFileName(item.nid, item.nama, item.judul));
   const canEdit = canManage();
 
+  if (_currentPreviewBlobUrl) {
+    URL.revokeObjectURL(_currentPreviewBlobUrl);
+    _currentPreviewBlobUrl = null;
+  }
+
   let previewUrl = '';
   if (item.file_blob) {
-    previewUrl = URL.createObjectURL(item.file_blob);
+    _currentPreviewBlobUrl = URL.createObjectURL(item.file_blob);
+    previewUrl = _currentPreviewBlobUrl;
   } else if (item.file_pdf_path && (item.file_pdf_path.startsWith('http') || item.file_pdf_path.startsWith('/storage/'))) {
     previewUrl = item.file_pdf_path;
   }
@@ -3263,6 +3357,44 @@ function openPdfPreviewModal(id, kind = 'sertifikasi') {
    MODAL EDIT / GANTI SCAN DENGAN CLIENT-SIDE COMPRESSION & TELEMETRI UKURAN
    ============================================================================== */
 let _stagedCompressedFile = null;
+let _stagedModalFiles = {};
+
+async function handleStagedModalFile(rawFile, inputKey, telemetryId, btnSubmitId) {
+  if (!rawFile) return;
+  const telemetryEl = document.getElementById(telemetryId);
+  const btnSubmit = btnSubmitId ? document.getElementById(btnSubmitId) : null;
+  if (telemetryEl) {
+    telemetryEl.style.display = 'block';
+    telemetryEl.textContent = 'Memproses & mengompresi dokumen ke standar <= 250 KB...';
+  }
+  if (btnSubmit) btnSubmit.disabled = true;
+
+  try {
+    const res = await compressPdfClientSide(rawFile, (msg) => {
+      if (telemetryEl) telemetryEl.textContent = msg;
+    });
+    _stagedModalFiles[inputKey] = res.file;
+    if (inputKey === 'fEditScanFile') {
+      _stagedCompressedFile = res.file;
+    }
+    const origKB = (res.originalSize / 1024).toFixed(1);
+    const compKB = (res.compressedSize / 1024).toFixed(1);
+    if (telemetryEl) {
+      telemetryEl.innerHTML = `✓ Dokumen Optimal: <b>${escapeHtml(res.file.name)}</b> &nbsp;|&nbsp; Ukuran: <b>${origKB} KB &rarr; ${compKB} KB</b> (Hemat ${res.savedPct}%)`;
+    }
+    if (btnSubmit) btnSubmit.disabled = false;
+  } catch (err) {
+    console.error('Compression error:', err);
+    _stagedModalFiles[inputKey] = rawFile;
+    if (inputKey === 'fEditScanFile') _stagedCompressedFile = rawFile;
+    if (telemetryEl) telemetryEl.textContent = `Berkas dipilih: ${rawFile.name} (${(rawFile.size / 1024).toFixed(1)} KB)`;
+    if (btnSubmit) btnSubmit.disabled = false;
+  }
+}
+
+async function handleStagedScanFile(rawFile) {
+  return handleStagedModalFile(rawFile, 'fEditScanFile', 'compressionTelemetryBox', 'btnCommitEditScan');
+}
 
 function openEditScanModal(id, kind){
   if(!canManage()) return;
@@ -3301,35 +3433,6 @@ function openEditScanModal(id, kind){
   document.getElementById('overlay').classList.add('show');
 }
 
-async function handleStagedScanFile(rawFile) {
-  if (!rawFile) return;
-  const telemetryEl = document.getElementById('compressionTelemetryBox');
-  const btnCommit = document.getElementById('btnCommitEditScan');
-  if (telemetryEl) {
-    telemetryEl.style.display = 'block';
-    telemetryEl.textContent = 'Memproses & mengompresi dokumen...';
-  }
-  if (btnCommit) btnCommit.disabled = true;
-
-  try {
-    const res = await compressPdfClientSide(rawFile, (msg) => {
-      if (telemetryEl) telemetryEl.textContent = msg;
-    });
-    _stagedCompressedFile = res.file;
-    const origKB = (res.originalSize / 1024).toFixed(1);
-    const compKB = (res.compressedSize / 1024).toFixed(1);
-    if (telemetryEl) {
-      telemetryEl.innerHTML = `✓ Dokumen Optimal: <b>${escapeHtml(res.file.name)}</b> &nbsp;|&nbsp; Ukuran: <b>${origKB} KB &rarr; ${compKB} KB</b> (Hemat ${res.savedPct}%)`;
-    }
-    if (btnCommit) btnCommit.disabled = false;
-  } catch (err) {
-    console.error('Compression error:', err);
-    _stagedCompressedFile = rawFile;
-    if (telemetryEl) telemetryEl.textContent = `Berkas dipilih: ${rawFile.name} (${(rawFile.size / 1024).toFixed(1)} KB)`;
-    if (btnCommit) btnCommit.disabled = false;
-  }
-}
-
 async function saveEditScan(id, kind) {
   const isSert = kind === 'sertifikasi';
   const item = isSert ? state.sertifikasi.find(x => x.id === id) : state.pelatihan.find(x => x.id === id);
@@ -3357,8 +3460,7 @@ async function saveEditScan(id, kind) {
     fd.append('tahun', tahunVal);
     fd.append('file', _stagedCompressedFile, standardizedName);
 
-    const token = localStorage.getItem('token') || (state.token || '');
-    const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+    const headers = getAuthHeaders(false);
 
     const resp = await fetch(`/api/sertifikasi/${numId}/upload-pdf`, {
       method: 'POST',
@@ -3607,7 +3709,15 @@ function exportPegawaiExcel(nid){
   XLSX.utils.book_append_sheet(wb, wsLat, 'Pelatihan');
   XLSX.writeFile(wb, 'Data_'+p.nama.replace(/\s+/g,'_')+'_'+p.nid+'.xlsx');
 }
-function closeModal(){ document.getElementById('overlay').classList.remove('show'); }
+function closeModal(){
+  if (_currentPreviewBlobUrl) {
+    URL.revokeObjectURL(_currentPreviewBlobUrl);
+    _currentPreviewBlobUrl = null;
+  }
+  _stagedModalFiles = {};
+  _stagedCompressedFile = null;
+  document.getElementById('overlay').classList.remove('show');
+}
 document.getElementById('overlay').addEventListener('click',e=>{ if(e.target.id==='overlay') closeModal(); });
 
 /* Upload */
@@ -3694,13 +3804,14 @@ function openUploadModal(type){
       <div><span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Selesai</span><input type="date" id="fBerlaku" style="width:100%;padding:6px;margin-top:4px;"></div>
       `}
       <div style="grid-column:1/-1;">
-        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload File PDF ${isSert?'Sertifikat':'Sertifikat/Bukti Pelatihan'}</span>
-        <input type="file" id="fPdfFile" accept="application/pdf" style="width:100%;padding:6px;margin-top:4px;">
-        <div class="note">Nama file akan otomatis disimpan dengan format <b style="text-transform:none;">NID_NAMA_JUDUL</b>: <span id="fNamePreview" style="color:var(--midblue);font-weight:600;text-transform:none;">—</span></div>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Upload File PDF / Foto Scan ${isSert?'Sertifikat':'Sertifikat/Bukti Pelatihan'}</span>
+        <input type="file" id="fPdfFile" accept="application/pdf,image/jpeg,image/png" style="width:100%;padding:6px;margin-top:4px;" onchange="handleStagedModalFile(this.files[0], 'fPdfFile', 'telemetryTambah', 'btnSaveManual')">
+        <div id="telemetryTambah" style="display:none;margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--badge-aktif-bg);color:var(--badge-aktif-text);font-size:11.5px;font-weight:600;"></div>
+        <div class="note">Nama file akan otomatis disimpan dengan format <b style="text-transform:none;">NID_NAMA_JUDUL</b>: <span id="fNamePreview" style="color:var(--midblue);font-weight:600;text-transform:none;">—</span> (Otomatis dikompresi &le; 250 KB)</div>
       </div>
     </div>
     <datalist id="nidList">${state.pegawai.map(p=>`<option value="${p.nid}">${p.nama}</option>`).join('')}</datalist>
-    <button class="btn btn-primary" onclick="saveManual('${type}')" style="margin-top:14px;"> Simpan Data</button>
+    <button class="btn btn-primary" id="btnSaveManual" onclick="saveManual('${type}')" style="margin-top:14px;"> Simpan Data</button>
   `;
   document.getElementById('overlay').classList.add('show');
 }
@@ -3755,7 +3866,8 @@ function saveManual(type){
   const p = state.pegawai.find(x=>x.nid===nid);
   if(!p){ alert('NID tidak ditemukan pada master pegawai.'); return; }
   const fileEl = document.getElementById('fPdfFile');
-  if(!fileEl.files[0]){ alert('Silakan upload file PDF terlebih dahulu.'); return; }
+  const fileToSave = (_stagedModalFiles && _stagedModalFiles['fPdfFile']) || (fileEl ? fileEl.files[0] : null);
+  if(!fileToSave){ alert('Silakan upload file PDF atau foto scan terlebih dahulu.'); return; }
   const judulVal = document.getElementById('fJudul').value||'(Tanpa Judul)';
   const fname = buildFileName(p.nid, p.nama, judulVal);
   if(type==='sertifikasi'){
@@ -3773,8 +3885,9 @@ function saveManual(type){
       tanggal_berlaku:new Date(document.getElementById('fBerlaku').value||Date.now()),
       is_history:false, diperbaharui_dari:null,
       uploaded_at:new Date(), file_pdf:true,
-      file_name: fname, file_blob: fileEl.files[0]
+      file_name: fname, file_blob: fileToSave
     });
+    if(_stagedModalFiles) delete _stagedModalFiles['fPdfFile'];
     syncKodeJabatanForNid(p.nid);
     renderSertTable();
     renderKode();
@@ -3788,9 +3901,10 @@ function saveManual(type){
       tanggal_selesai:new Date(document.getElementById('fBerlaku').value||Date.now()),
       status:"Selesai",
       is_non_expired: 1,
-      file_name: fname, file_blob: fileEl.files[0],
+      file_name: fname, file_blob: fileToSave,
       uploaded_at:new Date(), sertifikat_pdf:true
     });
+    if(_stagedModalFiles) delete _stagedModalFiles['fPdfFile'];
     renderLatTable();
   }
   closeModal(); renderDashboard();
@@ -4111,6 +4225,7 @@ async function commitImport(){
         fd.append('file', file);
         const res = await fetch('/api/import/excel', {
           method: 'POST',
+          headers: getAuthHeaders(false),
           body: fd
         });
         if(res.ok){
@@ -4247,7 +4362,7 @@ async function triggerEmailScanManual(){
     try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
+        headers: getAuthHeaders(true)
       });
       if(res.ok){
         const data = await res.json();
@@ -4359,7 +4474,9 @@ async function renderEmailLogs(){
     ];
     for(const u of endpoints){
       try {
-        const res = await fetch(u);
+        const res = await fetch(u, {
+          headers: getAuthHeaders(false)
+        });
         if(res.ok){
           const data = await res.json();
           if(Array.isArray(data.logs) && data.logs.length > 0){
@@ -4815,18 +4932,50 @@ function exportFilteredLatExcel(){
     alert('Tidak ada data pelatihan yang cocok dengan filter saat ini.');
     return;
   }
-  if(state.selectedLat.size === 0){
-    alert('Silakan pilih data pelatihan yang ingin diexport terlebih dahulu (centang kotak yang diinginkan atau gunakan "Select All" pada judul kolom tabel).');
-    return;
+
+  let exportData = [];
+  let modeLabel = "Selektif";
+
+  if(state.selectedLat.size > 0){
+    exportData = filtered.filter(l => state.selectedLat.has(l.id));
+    modeLabel = `Terseleksi (${exportData.length} baris)`;
+  } else {
+    const lanjutSemua = confirm(
+      `Anda belum mencentang baris tertentu.\n\n` +
+      `Klik OK untuk langsung mengekspor SELURUH data sesuai filter aktif saat ini (${filtered.length} pelatihan) ` +
+      `lengkap dengan Sheet Ringkasan Pelatihan Unit Kerja.`
+    );
+    if (!lanjutSemua) return;
+    exportData = filtered;
+    modeLabel = `Semua Filter Aktif (${exportData.length} baris)`;
   }
-  const exportData = filtered.filter(l => state.selectedLat.has(l.id));
-  if(!exportData.length){
-    alert('Tidak ada data terpilih yang cocok dengan filter saat ini.');
-    return;
-  }
-  const exportRows = exportData.map(l => ({
+
+  const pegMap = Object.fromEntries(state.pegawai.map(p=>[p.nid,p]));
+
+  // Sheet 1: Ringkasan Pelatihan per Unit Kerja
+  const unitStats = {};
+  exportData.forEach(l => {
+    const u = pegMap[l.nid]?.unit || "Kantor Pusat / Belum Terpetakan";
+    if (!unitStats[u]) {
+      unitStats[u] = { unit: u, totalPelatihan: 0, pesertaSet: new Set() };
+    }
+    unitStats[u].totalPelatihan++;
+    unitStats[u].pesertaSet.add(l.nid);
+  });
+
+  const matrixRows = Object.values(unitStats).map(u => ({
+    "Unit Kerja PLN NPS": u.unit,
+    "Jumlah Personil Terlatih": u.pesertaSet.size,
+    "Total Pelatihan Terlaksana": u.totalPelatihan,
+    "Rata-rata Pelatihan per Pegawai": (u.totalPelatihan / (u.pesertaSet.size || 1)).toFixed(1)
+  }));
+
+  // Sheet 2: Data Pelatihan Lengkap
+  const detailRows = exportData.map(l => ({
     "NID": l.nid,
     "Nama Pegawai": l.nama,
+    "Unit Kerja": pegMap[l.nid]?.unit || "-",
+    "Kode Jabatan": pegMap[l.nid]?.kode_jabatan || "-",
     "Judul Pelatihan": l.judul,
     "Jenis Kompetensi": l.jenis_kompetensi || "-",
     "Penyelenggara / Provider": l.provider,
@@ -4834,11 +4983,17 @@ function exportFilteredLatExcel(){
     "Tanggal Selesai": fmt(l.tanggal_selesai),
     "Status Pelatihan": l.status
   }));
-  const ws = XLSX.utils.json_to_sheet(exportRows);
+
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Pelatihan");
-  XLSX.writeFile(wb, `Laporan_Pelatihan_TDC_PLN_${new Date().toISOString().slice(0,10)}.xlsx`);
-  recordAuditTrail("EXPORT_EXCEL", "Pelatihan", `Mengekspor laporan Pelatihan Excel (${exportData.length} baris)`);
+  const wsSummary = XLSX.utils.json_to_sheet(matrixRows.length ? matrixRows : [{ "Status": "Tidak ada data pelatihan" }]);
+  const wsDetail = XLSX.utils.json_to_sheet(detailRows);
+
+  XLSX.utils.book_append_sheet(wb, wsSummary, "Ringkasan_Pelatihan_Unit");
+  XLSX.utils.book_append_sheet(wb, wsDetail, "Data_Pelatihan");
+
+  const fileDate = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Laporan_Eksekutif_Pelatihan_TDC_PLN_${fileDate}.xlsx`);
+  recordAuditTrail("EXPORT_EXCEL", "Pelatihan", `Mengekspor laporan Pelatihan Excel Multi-Sheet (${modeLabel})`);
 }
 
 /* ==========================================================================
@@ -4853,10 +5008,13 @@ async function hapusSertifikasi(id){
   if(!s) return;
   if(!confirm(`Apakah Anda yakin ingin menghapus data sertifikasi "${s.judul}" milik ${s.nama} (${s.nid})? Data ini beserta riwayatnya akan dihapus permanen.`)) return;
 
-  const numId = parseInt(id, 10);
-  if(!isNaN(numId)){
+  const numId = (s && s.id_sertifikasi) ? Number(s.id_sertifikasi) : parseInt(String(id).replace(/\D/g, ''), 10);
+  if(!isNaN(numId) && numId > 0){
     try {
-      await fetch(`/api/sertifikasi/${numId}`, { method: 'DELETE' });
+      await fetch(`/api/sertifikasi/${numId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(true)
+      });
     } catch(err){
       console.warn('API DELETE /api/sertifikasi offline, menghapus di state lokal:', err);
     }
@@ -4882,12 +5040,18 @@ async function hapusSertifikasiTerpilih(){
   if(!confirm(`${count} data sertifikasi terpilih akan dihapus permanen. Lanjutkan?`)) return;
 
   const idsToDelete = Array.from(state.selected);
-  const numIds = idsToDelete.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
+  const numIds = idsToDelete.map(id => {
+    const s = state.sertifikasi.find(x => x.id === id);
+    if(s && s.id_sertifikasi) return Number(s.id_sertifikasi);
+    const parsed = parseInt(String(id).replace(/\D/g, ''), 10);
+    return isNaN(parsed) ? null : parsed;
+  }).filter(id => id != null && !isNaN(id));
+
   if(numIds.length){
     try {
       await fetch('/api/sertifikasi/bulk-delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ ids: numIds })
       });
     } catch(err){
@@ -4914,10 +5078,13 @@ async function hapusPelatihan(id){
   if(!l) return;
   if(!confirm(`Apakah Anda yakin ingin menghapus data pelatihan "${l.judul}" milik ${l.nama} (${l.nid})? Data akan dihapus permanen.`)) return;
 
-  const numId = parseInt(id, 10);
-  if(!isNaN(numId)){
+  const numId = (l && l.id_pelatihan) ? Number(l.id_pelatihan) : parseInt(String(id).replace(/\D/g, ''), 10);
+  if(!isNaN(numId) && numId > 0){
     try {
-      await fetch(`/api/pelatihan/${numId}`, { method: 'DELETE' });
+      await fetch(`/api/pelatihan/${numId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(true)
+      });
     } catch(err){
       console.warn('API DELETE /api/pelatihan offline, menghapus di state lokal:', err);
     }
@@ -4942,12 +5109,18 @@ async function hapusPelatihanTerpilih(){
   if(!confirm(`${count} data pelatihan terpilih akan dihapus permanen. Lanjutkan?`)) return;
 
   const idsToDelete = Array.from(state.selectedLat);
-  const numIds = idsToDelete.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
+  const numIds = idsToDelete.map(id => {
+    const l = state.pelatihan.find(x => x.id === id);
+    if(l && l.id_pelatihan) return Number(l.id_pelatihan);
+    const parsed = parseInt(String(id).replace(/\D/g, ''), 10);
+    return isNaN(parsed) ? null : parsed;
+  }).filter(id => id != null && !isNaN(id));
+
   if(numIds.length){
     try {
       await fetch('/api/pelatihan/bulk-delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ ids: numIds })
       });
     } catch(err){
@@ -4975,7 +5148,10 @@ async function hapusPegawai(nid){
 
   if(p.id_pegawai){
     try {
-      await fetch(`/api/pegawai/${p.id_pegawai}`, { method: 'DELETE' });
+      await fetch(`/api/pegawai/${p.id_pegawai}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(true)
+      });
     } catch(err){
       console.warn('API DELETE /api/pegawai offline, menghapus di state lokal:', err);
     }
@@ -5011,7 +5187,7 @@ async function hapusPegawaiTerpilih(){
     try {
       await fetch('/api/pegawai/bulk-delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ ids: idsToDelete })
       });
     } catch(err){

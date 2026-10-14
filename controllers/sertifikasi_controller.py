@@ -281,7 +281,10 @@ def delete_sertifikasi_endpoint(
     """Menghapus sertifikat tunggal beserta riwayat terkait secara cascade (Admin Only)."""
     success = delete_sertifikasi(id_sertifikasi)
     if not success:
-        return {"status": "error", "message": f"Sertifikasi ID {id_sertifikasi} tidak ditemukan."}
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Sertifikasi ID {id_sertifikasi} tidak ditemukan."
+        )
     return {
         "status": "success",
         "message": f"Data sertifikasi ID {id_sertifikasi} dan riwayat terkait berhasil dihapus.",
@@ -311,7 +314,10 @@ def delete_pelatihan_endpoint(
     """Menghapus data pelatihan tunggal (Admin Only)."""
     success = delete_pelatihan(id_pelatihan)
     if not success:
-        return {"status": "error", "message": f"Pelatihan ID {id_pelatihan} tidak ditemukan."}
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Pelatihan ID {id_pelatihan} tidak ditemukan."
+        )
     return {
         "status": "success",
         "message": f"Data pelatihan ID {id_pelatihan} berhasil dihapus.",
@@ -350,10 +356,15 @@ async def upload_sertifikasi_pdf_endpoint(
             detail="Hanya berkas berformat PDF (application/pdf) yang diizinkan."
         )
     file_bytes = await file.read()
-    if len(file_bytes) > 5 * 1024 * 1024:  # Batas aman 5 MB
+    if not file_bytes.startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Berkas bukan dokumen PDF yang valid (magic bytes mismatch)."
+        )
+    if len(file_bytes) > 4 * 1024 * 1024:  # Batas aman 4 MB untuk Vercel Serverless (maks 4.5 MB)
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Ukuran berkas PDF maksimal adalah 5 MB."
+            detail="Ukuran berkas PDF maksimal adalah 4 MB (batas Serverless)."
         )
 
     storage_res = upload_pdf_binary(
