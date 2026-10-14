@@ -46,12 +46,16 @@ app.add_middleware(
 
 @app.middleware("http")
 async def vercel_path_rewrite_middleware(request: Request, call_next):
-    # Di Vercel Serverless, x-matched-path atau x-forwarded-uri memuat path asli sebelum di-rewrite
-    matched_path = request.headers.get("x-matched-path") or request.headers.get("x-forwarded-uri")
-    if matched_path:
-        real_path = matched_path.split("?")[0]
-        request.scope["path"] = real_path
+    # Prioritaskan query param __path dari vercel.json rewrite
+    orig_path = request.query_params.get("__path")
+    if orig_path:
+        request.scope["path"] = orig_path
+    else:
+        matched_path = request.headers.get("x-matched-path") or request.headers.get("x-forwarded-uri")
+        if matched_path and matched_path != "/":
+            request.scope["path"] = matched_path.split("?")[0]
     return await call_next(request)
+
 
 
 # ==============================================================================
@@ -63,6 +67,14 @@ app.include_router(email_router)
 app.include_router(master_router)
 app.include_router(bulk_import_router)
 app.include_router(db_viewer_router)
+
+@app.api_route("/debug-headers", methods=["GET", "POST"])
+def debug_headers(request: Request):
+    return {
+        "headers": dict(request.headers),
+        "scope_path": request.scope.get("path"),
+        "raw_path": request.scope.get("raw_path", b"").decode("latin1", errors="ignore")
+    }
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 

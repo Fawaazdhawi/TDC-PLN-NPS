@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/api/$1"
     },
     {
       "source": "/db-viewer",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/db-viewer"
     }
   ]
 }
