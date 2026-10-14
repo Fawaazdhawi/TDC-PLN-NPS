@@ -81,3 +81,31 @@ def get_email_notification_logs(
             "model_queried": "EmailNotificationModel (log_notifikasi_email)"
         }
     }
+
+
+@router.get(
+    "/cron-daily",
+    summary="Vercel Cron Trigger Otomatis Harian (07:30 WIB / 00:30 UTC)"
+)
+def cron_daily_email_reminder(force_resend: bool = False) -> Dict[str, Any]:
+    """
+    Endpoint khusus yang dipanggil secara terjadwal oleh Vercel Cron setiap hari jam 07:30 WIB (00:30 UTC).
+    Menjalankan pemindaian sertifikasi H-60 dan H-30 otomatis tanpa perlu otentikasi interaktif.
+    """
+    scan_result = run_daily_email_reminder_scan(force_resend=force_resend)
+    return {
+        "status": "success",
+        "message": (
+            f"Vercel Cron harian sukses: {scan_result['emails_triggered_count']} email dikirim "
+            f"(CC: {CC_TIM_PERENCANAAN_TDC}), {scan_result['skipped_already_notified_count']} dilewati (idempotent)."
+        ),
+        "result": scan_result,
+        "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)",
+        "mvc_trace": {
+            "view_origin": "Vercel Cron Scheduler (30 0 * * *)",
+            "controller": "EmailNotificationController.cron_daily_email_reminder",
+            "model_queried": "SertifikasiModel -> EmailNotificationModel (log_notifikasi_email)",
+            "next_view": "EmailTemplateView & ReminderPanelView"
+        }
+    }
+

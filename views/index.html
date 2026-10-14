@@ -753,6 +753,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <select id="demoRoleSwitch" onchange="switchRoleDemo(this.value)">
             <option value="admin">Admin TDC (Super Admin)</option>
             <option value="staff">Staff TDC (Operasional)</option>
+            <option value="manajemen">Manajemen (Executive View)</option>
             <option value="viewer">Viewer (Pegawai Biasa)</option>
           </select>
         </div>
@@ -2187,15 +2188,15 @@ function renderMainDetailTable(){
 
   const theadHtml = `<thead><tr><th>Nama Pegawai</th><th>NID</th><th>Judul Sertifikasi</th><th>Jenis</th><th>Kode Sertifikasi</th><th>Tgl Terbit</th><th>Tgl Expired</th><th>Status</th><th>Aksi</th></tr></thead>`;
   const tbodyHtml = rows.length ? `<tbody>${rows.map(s=>`
-    <tr class="row-click" onclick="openPersonil('${s.nid}')">
-      <td><b>${s.nama}</b></td>
-      <td><code>${s.nid}</code></td>
-      <td>${s.judul}</td>
-      <td>${s.provider}</td>
-      <td><span class="ellipsis-cell">${s.kode_sertifikasi||'-'}</span></td>
+    <tr class="row-click" onclick="openPersonil('${escapeHtml(s.nid)}')">
+      <td><b>${escapeHtml(s.nama)}</b></td>
+      <td><code>${escapeHtml(s.nid)}</code></td>
+      <td>${escapeHtml(s.judul)}</td>
+      <td>${escapeHtml(s.provider)}</td>
+      <td><span class="ellipsis-cell">${escapeHtml(s.kode_sertifikasi||'-')}</span></td>
       <td>${fmt(s.tanggal_kegiatan)}</td>
       <td>${fmt(s.tanggal_berlaku)}</td>
-      <td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
+      <td><span class="status ${statusClass(s.st)}">${escapeHtml(s.st)}</span></td>
       <td>
         <button class="icon-btn" title="Lihat Riwayat / History" onclick="event.stopPropagation();openRiwayatModal('${s.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></button>
         <button class="icon-btn pdf" title="Unduh PDF" onclick="event.stopPropagation();downloadCertPdf('${s.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button>
@@ -2209,8 +2210,8 @@ function renderMainDetailTable(){
 /* Dashboard */
 function renderDashboard(){
   renderMainExecutiveCharts();
-  const isPerson = state.role==='person';
-  // Person hanya boleh melihat datanya sendiri; Admin & Staff melihat data seluruh perusahaan.
+  const isPerson = state.role==='viewer' || state.role==='person';
+  // Person & Viewer hanya boleh melihat datanya sendiri; Admin & Staff melihat data seluruh perusahaan.
   const active = isPerson && state.currentUser
     ? state.sertifikasi.filter(s=>!s.is_history && s.nid===state.currentUser.nid)
     : state.sertifikasi.filter(s=>!s.is_history);
@@ -2220,40 +2221,51 @@ function renderDashboard(){
   const statusCounts = {Aktif:0,"Akan Expired":0,Expired:0};
   active.forEach(s=> statusCounts[certStatus(s)]++ );
 
-  const kpis = isPerson ? [
-    {label:"Sertifikasi Saya", num:active.length, cls:""},
-    {label:"Pelatihan Saya", num:pelatihanScope.length, cls:""},
-    {label:"Sertifikasi Akan/Sudah Expired", num:statusCounts["Akan Expired"]+statusCounts["Expired"], cls:"warn"},
-    {label:"Kode Jabatan", num: state.currentUser?.kode_jabatan || 'Kosong', cls: state.currentUser?.kode_jabatan?'':'danger'},
-  ] : [
-    {label:"Total Pegawai", num:state.pegawai.length, cls:""},
-    {label:"Total Sertifikasi", num:active.length, cls:""},
-    {label:"Total Pelatihan", num:pelatihanScope.length, cls:""},
-    {label:"Sertifikasi Akan/Sudah Expired", num:statusCounts["Akan Expired"]+statusCounts["Expired"], cls:"warn"},
-    {label:"Kode Jabatan Kosong", num:state.pegawai.filter(p=>!p.kode_jabatan).length, cls: state.pegawai.filter(p=>!p.kode_jabatan).length>0?"danger":""},
-  ];
-  document.getElementById('kpiGrid').innerHTML = kpis.map(k=>`
-    <div class="kpi ${k.cls}"><div class="num">${k.num}</div><div class="label">${k.label}</div></div>
-  `).join('');
+  const kpiEl = document.getElementById('kpiGrid');
+  if(kpiEl){
+    const kpis = isPerson ? [
+      {label:"Sertifikasi Saya", num:active.length, cls:""},
+      {label:"Pelatihan Saya", num:pelatihanScope.length, cls:""},
+      {label:"Sertifikasi Akan/Sudah Expired", num:statusCounts["Akan Expired"]+statusCounts["Expired"], cls:"warn"},
+      {label:"Kode Jabatan", num: state.currentUser?.kode_jabatan || 'Kosong', cls: state.currentUser?.kode_jabatan?'':'danger'},
+    ] : [
+      {label:"Total Pegawai", num:state.pegawai.length, cls:""},
+      {label:"Total Sertifikasi", num:active.length, cls:""},
+      {label:"Total Pelatihan", num:pelatihanScope.length, cls:""},
+      {label:"Sertifikasi Akan/Sudah Expired", num:statusCounts["Akan Expired"]+statusCounts["Expired"], cls:"warn"},
+      {label:"Kode Jabatan Kosong", num:state.pegawai.filter(p=>!p.kode_jabatan).length, cls: state.pegawai.filter(p=>!p.kode_jabatan).length>0?"danger":""},
+    ];
+    kpiEl.innerHTML = kpis.map(k=>`
+      <div class="kpi ${k.cls}"><div class="num">${k.num}</div><div class="label">${k.label}</div></div>
+    `).join('');
+  }
 
   // chart jenis kompetensi - sertifikasi
-  document.getElementById('chartJenis').innerHTML = renderBarChart(active,'jenis_kompetensi');
+  const chartJenisEl = document.getElementById('chartJenis');
+  if(chartJenisEl) chartJenisEl.innerHTML = renderBarChart(active,'jenis_kompetensi');
   // chart jenis kompetensi - pelatihan
-  document.getElementById('chartJenisLat').innerHTML = renderBarChart(pelatihanScope,'jenis_kompetensi');
+  const chartJenisLatEl = document.getElementById('chartJenisLat');
+  if(chartJenisLatEl) chartJenisLatEl.innerHTML = renderBarChart(pelatihanScope,'jenis_kompetensi');
 
   // status donut-ish via stacked bar
-  const total = active.length||1;
-  document.getElementById('chartStatus').innerHTML = `
-    <div style="display:flex;height:22px;border-radius:8px;overflow:hidden;margin-bottom:10px;">
-      <div style="width:${statusCounts.Aktif/total*100}%;background:var(--ok)"></div>
-      <div style="width:${statusCounts["Akan Expired"]/total*100}%;background:var(--warn)"></div>
-      <div style="width:${statusCounts.Expired/total*100}%;background:var(--danger)"></div>
-    </div>
-    <div style="font-size:13px;">Aktif: <b>${statusCounts.Aktif}</b> · Akan Expired: <b>${statusCounts["Akan Expired"]}</b> · Expired: <b>${statusCounts.Expired}</b></div>
-  `;
+  const chartStatusEl = document.getElementById('chartStatus');
+  if(chartStatusEl){
+    const total = active.length||1;
+    chartStatusEl.innerHTML = `
+      <div style="display:flex;height:22px;border-radius:8px;overflow:hidden;margin-bottom:10px;">
+        <div style="width:${statusCounts.Aktif/total*100}%;background:var(--ok)"></div>
+        <div style="width:${statusCounts["Akan Expired"]/total*100}%;background:var(--warn)"></div>
+        <div style="width:${statusCounts.Expired/total*100}%;background:var(--danger)"></div>
+      </div>
+      <div style="font-size:13px;">Aktif: <b>${statusCounts.Aktif}</b> · Akan Expired: <b>${statusCounts["Akan Expired"]}</b> · Expired: <b>${statusCounts.Expired}</b></div>
+    `;
+  }
 
-  document.getElementById('chartTrendSert').innerHTML = renderTrendLineChart('sertifikasi');
-  document.getElementById('chartTrendLat').innerHTML = renderTrendLineChart('pelatihan');
+  const chartTrendSertEl = document.getElementById('chartTrendSert');
+  if(chartTrendSertEl) chartTrendSertEl.innerHTML = renderTrendLineChart('sertifikasi');
+  const chartTrendLatEl = document.getElementById('chartTrendLat');
+  if(chartTrendLatEl) chartTrendLatEl.innerHTML = renderTrendLineChart('pelatihan');
+
   renderReminderTable();
   renderDashUploadTables();
   renderKpiSert();
@@ -2279,7 +2291,7 @@ function renderTrendLineChart(kind){
   const isSert = kind==='sertifikasi';
   const dateField = isSert ? 'tanggal_kegiatan' : 'tanggal_mulai';
   let dataArrAll = isSert ? state.sertifikasi.filter(s=>!s.is_history) : state.pelatihan.filter(l=>!l.is_history);
-  if(state.role==='person' && state.currentUser) dataArrAll = dataArrAll.filter(d=>d.nid===state.currentUser.nid);
+  if((state.role==='viewer' || state.role==='person') && state.currentUser) dataArrAll = dataArrAll.filter(d=>d.nid===state.currentUser.nid);
   const currentYear = new Date().getFullYear();
   const years = [currentYear-1, currentYear]; // 2 tahun terakhir
   const dataArr = dataArrAll.filter(d=> years.includes(d[dateField].getFullYear()));
@@ -2365,14 +2377,14 @@ function renderDashUploadTables(){
 
   const sertRows = [...sertBase].sort((a,b)=>b.uploaded_at-a.uploaded_at).slice(0,10);
   const theadSert = `<thead><tr><th>Nama</th><th>Judul Sertifikasi</th><th>Diupload</th></tr></thead>`;
-  const tbodySert = sertRows.length ? `<tbody>${sertRows.map(s=>`<tr class="row-click" onclick="openPersonil('${s.nid}')">
-      <td>${s.nama}</td><td>${s.judul}</td><td>${fmtDT(s.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--text-muted)">Belum ada data.</td></tr></tbody>`;
+  const tbodySert = sertRows.length ? `<tbody>${sertRows.map(s=>`<tr class="row-click" onclick="openPersonil('${escapeHtml(s.nid)}')">
+      <td>${escapeHtml(s.nama)}</td><td>${escapeHtml(s.judul)}</td><td>${fmtDT(s.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--text-muted)">Belum ada data.</td></tr></tbody>`;
   document.getElementById('dashSertHistTable').innerHTML = theadSert + tbodySert;
 
   const latRows = [...latBase].sort((a,b)=>b.uploaded_at-a.uploaded_at).slice(0,10);
   const theadLat = `<thead><tr><th>Nama</th><th>Judul Pelatihan</th><th>Diupload</th></tr></thead>`;
-  const tbodyLat = latRows.length ? `<tbody>${latRows.map(l=>`<tr class="row-click" onclick="openPersonil('${l.nid}')">
-      <td>${l.nama}</td><td>${l.judul}</td><td>${fmtDT(l.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--text-muted)">Belum ada data.</td></tr></tbody>`;
+  const tbodyLat = latRows.length ? `<tbody>${latRows.map(l=>`<tr class="row-click" onclick="openPersonil('${escapeHtml(l.nid)}')">
+      <td>${escapeHtml(l.nama)}</td><td>${escapeHtml(l.judul)}</td><td>${fmtDT(l.uploaded_at)}</td></tr>`).join('')}</tbody>` : `<tbody><tr><td colspan="3" style="padding:12px;color:var(--text-muted)">Belum ada data.</td></tr></tbody>`;
   document.getElementById('dashLatHistTable').innerHTML = theadLat + tbodyLat;
 }
 
@@ -2442,10 +2454,10 @@ function renderReminderTable(){
   const theadHtml = `<thead><tr><th>Nama</th><th>NID</th><th>Judul Sertifikasi</th><th>Tanggal Expired</th><th>Sisa Hari</th><th>Status</th></tr></thead>`;
   const tbodyHtml = `<tbody>${rows.map(s=>{
     const days = Math.ceil((s.tanggal_berlaku-new Date())/86400000);
-    return `<tr class="row-click" onclick="openPersonil('${s.nid}')">
-      <td>${s.nama}</td><td>${s.nid}</td><td>${s.judul}</td><td>${fmt(s.tanggal_berlaku)}</td>
+    return `<tr class="row-click" onclick="openPersonil('${escapeHtml(s.nid)}')">
+      <td>${escapeHtml(s.nama)}</td><td>${escapeHtml(s.nid)}</td><td>${escapeHtml(s.judul)}</td><td>${fmt(s.tanggal_berlaku)}</td>
       <td>${days<0? days+' hari (lewat)':days+' hari'}</td>
-      <td><span class="status ${statusClass(s.st)}">${s.st}</span></td></tr>`;
+      <td><span class="status ${statusClass(s.st)}">${escapeHtml(s.st)}</span></td></tr>`;
   }).join('')}</tbody>`;
   tbl.innerHTML = theadHtml + tbodyHtml;
 }
@@ -2489,7 +2501,7 @@ function renderSertTable(){
   const jF = document.getElementById('sertJenisFilter').value;
   const yF = document.getElementById('sertYearFilter').value;
   const judF = document.getElementById('sertJudulFilter') ? document.getElementById('sertJudulFilter').value : '';
-  const isPerson = state.role==='person';
+  const isPerson = state.role==='viewer' || state.role==='person';
   const adaFilter = !!(q || stF || jF || yF || judF); // hanya tampilkan tabel jika sudah dicari/difilter
 
   let rows = baseAll; // riwayat/history tidak lagi ditampilkan di sini
@@ -2519,13 +2531,13 @@ function renderSertTable(){
      const kodeTooltip = master ? `${master.kode} — ${master.nama} (No. Reg: ${master.nid_sertifikasi})` : (s.kode_sertifikasi||'-');
      return `<tr>
       <td class="sel-col" style="text-align:center;"><input type="checkbox" onclick="event.stopPropagation();toggleSelect('${s.id}',this.checked)" ${checked}></td>
-      <td class="row-click" onclick="openPersonil('${s.nid}')"><b>${s.nama}</b></td><td>${s.nid}</td>
-      <td>${kj? kj : '<span class="kode-missing">Kosong</span>'}</td>
-      <td>${s.judul}</td><td>${s.jenis_kompetensi}</td><td>${s.provider}</td>
+      <td class="row-click" onclick="openPersonil('${escapeHtml(s.nid)}')"><b>${escapeHtml(s.nama)}</b></td><td>${escapeHtml(s.nid)}</td>
+      <td>${kj? escapeHtml(kj) : '<span class="kode-missing">Kosong</span>'}</td>
+      <td>${escapeHtml(s.judul)}</td><td>${escapeHtml(s.jenis_kompetensi)}</td><td>${escapeHtml(s.provider)}</td>
       <td><span class="ellipsis-cell" title="${escapeHtml(kodeTooltip)}">${escapeHtml(s.kode_sertifikasi||'-')}</span></td>
       <td>${fmt(s.tanggal_kegiatan)}</td><td>${fmt(s.tanggal_berlaku)}</td>
       <td style="text-align:center;">${perp}</td>
-      <td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
+      <td><span class="status ${statusClass(s.st)}">${escapeHtml(s.st)}</span></td>
       <td style="white-space:nowrap;">
         <button class="icon-btn renew" title="Perpanjang Sertifikasi" onclick="event.stopPropagation();openPerpanjangModal('${s.id}')" ${canEdit?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg></button>
         <button class="icon-btn" title="Lihat Riwayat / History Sertifikat Lama" onclick="event.stopPropagation();openRiwayatModal('${s.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></button>
@@ -2759,7 +2771,7 @@ function renderLatTable(){
   const q = document.getElementById('latSearch').value.toLowerCase();
   const yF = document.getElementById('latYearFilter').value;
   const canEdit = canManage();
-  const isPerson = state.role==='person';
+  const isPerson = state.role==='viewer' || state.role==='person';
   const adaFilter = !!(q || yF);
 
   let rows = baseAll;
@@ -2780,8 +2792,8 @@ function renderLatTable(){
       const hasPdf = !!l.sertifikat_pdf;
       return `<tr>
       <td class="sel-col" style="text-align:center;"><input type="checkbox" onclick="event.stopPropagation();toggleSelectLat('${l.id}',this.checked)" ${checked}></td>
-      <td class="row-click" onclick="openPersonil('${l.nid}')"><b>${l.nama}</b></td><td>${l.nid}</td><td>${l.judul}</td><td>${l.jenis_kompetensi}</td><td>${l.provider}</td>
-      <td>${fmt(l.tanggal_mulai)}</td><td>${fmt(l.tanggal_selesai)}</td><td>${l.status}</td>
+      <td class="row-click" onclick="openPersonil('${escapeHtml(l.nid)}')"><b>${escapeHtml(l.nama)}</b></td><td>${escapeHtml(l.nid)}</td><td>${escapeHtml(l.judul)}</td><td>${escapeHtml(l.jenis_kompetensi)}</td><td>${escapeHtml(l.provider)}</td>
+      <td>${fmt(l.tanggal_mulai)}</td><td>${fmt(l.tanggal_selesai)}</td><td>${escapeHtml(l.status)}</td>
       <td style="white-space:nowrap;">
         <button class="icon-btn renew" title="Perbarui Pelatihan" onclick="event.stopPropagation();openPerpanjangLatModal('${l.id}')" ${canEdit?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg></button>
         <button class="icon-btn" title="Edit / Ganti Scan Bukti Pelatihan (jika salah upload)" onclick="event.stopPropagation();openEditScanModal('${l.id}','pelatihan')" ${canEdit?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
@@ -2949,12 +2961,12 @@ function renderPegTable(){
   const tbodyHtml = rows.length ? `<tbody>${rows.map(p=>{
       const checked = selected.has(p.nid) ? 'checked' : '';
       return `<tr>
-      <td class="sel-col" style="text-align:center;"><input type="checkbox" onchange="toggleSelectPeg('${p.nid}',this.checked)" ${checked}></td>
-      <td class="row-click" onclick="openPersonil('${p.nid}')"><b>${p.nama}</b></td><td>${p.nid}</td>
-      <td>${p.unit}</td>
-      <td>${p.kode_jabatan ? p.kode_jabatan : '<span class="kode-missing">Kosong</span>'}</td>
+      <td class="sel-col" style="text-align:center;"><input type="checkbox" onchange="toggleSelectPeg('${escapeHtml(p.nid)}',this.checked)" ${checked}></td>
+      <td class="row-click" onclick="openPersonil('${escapeHtml(p.nid)}')"><b>${escapeHtml(p.nama)}</b></td><td>${escapeHtml(p.nid)}</td>
+      <td>${escapeHtml(p.unit)}</td>
+      <td>${p.kode_jabatan ? escapeHtml(p.kode_jabatan) : '<span class="kode-missing">Kosong</span>'}</td>
       <td style="white-space:nowrap;">
-        <button class="btn btn-outline" style="padding:4px 8px;font-size:11px;" onclick="openPersonil('${p.nid}')">Lihat Detail →</button>
+        <button class="btn btn-outline" style="padding:4px 8px;font-size:11px;" onclick="openPersonil('${escapeHtml(p.nid)}')">Lihat Detail →</button>
         <button class="icon-btn danger" title="Hapus Pegawai (Super Admin)" onclick="event.stopPropagation();hapusPegawai('${p.nid}')" ${isAdmin?'':'style="display:none;"'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
       </td></tr>`;
   }).join('')}</tbody>` : `<tbody><tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text-muted);">Tidak ada data pegawai yang cocok.</td></tr></tbody>`;
@@ -3031,7 +3043,7 @@ function saveTambahPegawai(){
 
 /* Detail Per Karyawan */
 function openPersonil(nid){
-  if(state.role==='person' && state.currentUser && state.currentUser.nid!==nid){
+  if((state.role==='viewer' || state.role==='person') && state.currentUser && state.currentUser.nid!==nid){
     alert('Anda hanya dapat melihat data Anda sendiri.');
     return;
   }
@@ -3047,37 +3059,37 @@ function openPersonil(nid){
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()"></button>
     <div class="panel-header" style="margin-bottom:4px;">
-      <h3 style="margin:0;">${p.nama} <span style="font-weight:400;font-size:13px;color:var(--text-muted)">(${p.nid})</span></h3>
-      <button class="btn btn-primary" onclick="exportPegawaiExcel('${p.nid}')">⬇ Export Excel</button>
+      <h3 style="margin:0;">${escapeHtml(p.nama)} <span style="font-weight:400;font-size:13px;color:var(--text-muted)">(${escapeHtml(p.nid)})</span></h3>
+      <button class="btn btn-primary" onclick="exportPegawaiExcel('${escapeHtml(p.nid)}')">⬇ Export Excel</button>
     </div>
     <div class="detail-grid">
-      <div><span>Jabatan</span>${p.jabatan}</div>
-      <div><span>Kode Jabatan</span>${p.kode_jabatan||'<span class="kode-missing">Kosong — perlu dilengkapi</span>'}</div>
-      <div><span>Unit</span>${p.unit}</div>
+      <div><span>Jabatan</span>${escapeHtml(p.jabatan)}</div>
+      <div><span>Kode Jabatan</span>${p.kode_jabatan? escapeHtml(p.kode_jabatan) : '<span class="kode-missing">Kosong — perlu dilengkapi</span>'}</div>
+      <div><span>Unit</span>${escapeHtml(p.unit)}</div>
       <div><span>Total Sertifikasi Aktif</span>${active.length}</div>
     </div>
     <h4 style="margin-bottom:6px;"> Sertifikasi Berjalan</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Jenis</th><th>Tgl Berlaku</th><th>Status</th><th>PDF</th></tr></thead>
-      <tbody>${active.map(s=>`<tr><td>${s.judul}</td><td>${s.jenis_kompetensi}</td><td>${fmt(s.tanggal_berlaku)}</td><td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
+      <tbody>${active.map(s=>`<tr><td>${escapeHtml(s.judul)}</td><td>${escapeHtml(s.jenis_kompetensi)}</td><td>${fmt(s.tanggal_berlaku)}</td><td><span class="status ${statusClass(s.st)}">${escapeHtml(s.st)}</span></td>
         <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadCertPdf('${s.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Riwayat Sertifikasi (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Berlaku s/d</th><th>Keterangan</th><th>PDF</th></tr></thead>
-      <tbody>${hist.map(s=>`<tr><td>${s.judul}</td><td>${fmt(s.tanggal_berlaku)}</td><td>Sudah diperbaharui</td>
+      <tbody>${hist.map(s=>`<tr><td>${escapeHtml(s.judul)}</td><td>${fmt(s.tanggal_berlaku)}</td><td>Sudah diperbaharui</td>
         <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadCertPdf('${s.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Pelatihan Berjalan/Diikuti</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Tanggal</th><th>Status</th><th>PDF</th></tr></thead>
-      <tbody>${latsActive.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)}</td><td>${l.status}</td>
+      <tbody>${latsActive.map(l=>`<tr><td>${escapeHtml(l.judul)}</td><td>${fmt(l.tanggal_mulai)}</td><td>${escapeHtml(l.status)}</td>
         <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadLatPdf('${l.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Riwayat Pelatihan (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Periode</th><th>Keterangan</th><th>PDF</th></tr></thead>
-      <tbody>${latsHist.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}</td><td>Sudah diperbaharui</td>
+      <tbody>${latsHist.map(l=>`<tr><td>${escapeHtml(l.judul)}</td><td>${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}</td><td>Sudah diperbaharui</td>
         <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadLatPdf('${l.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
   `;
@@ -4226,7 +4238,7 @@ function getFilteredSertifikasiData(){
   const jF = document.getElementById('sertJenisFilter')?.value || '';
   const yF = document.getElementById('sertYearFilter')?.value || '';
   const judF = document.getElementById('sertJudulFilter')?.value || '';
-  const isPerson = state.role==='person';
+  const isPerson = state.role==='viewer' || state.role==='person';
   let rows = baseAll;
   if(isPerson && state.currentUser) rows = rows.filter(s=>s.nid===state.currentUser.nid);
   rows = rows.map(s=>({...s, st: certStatus(s)}));
@@ -4275,7 +4287,7 @@ function getFilteredPelatihanData(){
   const baseAll = state.pelatihan.filter(l=>!l.is_history);
   const q = (document.getElementById('latSearch')?.value||'').toLowerCase();
   const yF = document.getElementById('latYearFilter')?.value || '';
-  const isPerson = state.role==='person';
+  const isPerson = state.role==='viewer' || state.role==='person';
   let rows = baseAll;
   if(isPerson && state.currentUser) rows = rows.filter(l=>l.nid===state.currentUser.nid);
   return rows.filter(l=> (l.nama.toLowerCase().includes(q)||l.nid.toLowerCase().includes(q)||l.judul.toLowerCase().includes(q)) &&
