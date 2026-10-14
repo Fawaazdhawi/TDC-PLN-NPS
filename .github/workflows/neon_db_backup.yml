@@ -1,0 +1,74 @@
+name: "Automated Neon PostgreSQL Backup (PLN NPS TDC)"
+
+on:
+  schedule:
+    # Berjalan otomatis setiap hari pukul 23:30 WIB (16:30 UTC)
+    - cron: "30 16 * * *"
+  workflow_dispatch: # Memungkinkan trigger backup manual kapan saja dari tab Actions
+
+permissions:
+  contents: write
+
+jobs:
+  backup-neon-postgres:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL Client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Execute pg_dump & Compress Snapshot
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "ERROR: Secret NEON_DATABASE_URL belum dikonfigurasi di GitHub Repository Secrets."
+            exit 1
+          fi
+          mkdir -p backups
+          TIMESTAMP=$(TZ="Asia/Jakarta" date +"%Y%m%d_%H%M%S")
+          BACKUP_FILE="backups/pln_tdc_neon_${TIMESTAMP}.sql.gz"
+          
+          echo "Mengambil snapshot penuh dari Neon PostgreSQL..."
+          pg_dump "$DATABASE_URL" \
+            --clean \
+            --if-exists \
+            --no-owner \
+            --no-privileges \
+            | gzip -9 > "$BACKUP_FILE"
+          
+          # Validasi bahwa hasil dump tidak kosong
+          if [ ! -s "$BACKUP_FILE" ]; then
+            echo "ERROR: Berkas backup kosong!"
+            exit 1
+          fi
+          echo "Backup berhasil dibuat: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
+
+      - name: Upload ke GitHub Actions Artifact (Retensi 30 Hari)
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-postgresql-backup-${{ github.run_number }}
+          path: backups/*.sql.gz
+          retention-days: 30
+
+      - name: Simpan ke Branch Khusus (db-backups) dengan Rotasi 30 Hari
+        run: |
+          git config --global user.name "pln-tdc-backup-bot"
+          git config --global user.email "backup-bot@plnnusantarapower.co.id"
+          
+          git fetch origin db-backups:db-backups || git checkout --orphan db-backups
+          git checkout db-backups || true
+          
+          mkdir -p snapshots
+          mv backups/*.sql.gz snapshots/
+          
+          # Hapus file backup yang lebih tua dari 30 hari agar repo tetap ringan
+          find snapshots/ -name "*.sql.gz" -type f -mtime +30 -delete
+          
+          git add snapshots/
+          git commit -m "chore(backup): auto-snapshot Neon DB $(TZ='Asia/Jakarta' date +'%Y-%m-%d %H:%M WIB')" || echo "Tidak ada perubahan"
+          git push origin db-backups

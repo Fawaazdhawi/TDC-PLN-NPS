@@ -821,3 +821,26 @@ def delete_pelatihan_bulk(ids: List[int]) -> int:
             count += 1
     return count
 
+
+def update_sertifikasi_pdf_path(id_sertifikasi: int, file_pdf_path: str) -> bool:
+    """Memperbarui path file PDF pada data sertifikasi di database relasional dan memory fallback."""
+    try:
+        from config.database import SessionLocal
+        from models import Sertifikasi
+        db = SessionLocal()
+        item = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
+        if item:
+            item.file_pdf_path = file_pdf_path
+            db.commit()
+        db.close()
+    except Exception:
+        pass
+
+    global FALLBACK_SERTIFIKASI_LIST
+    for s in FALLBACK_SERTIFIKASI_LIST:
+        if int(s.get("id_sertifikasi", s.get("id", 0))) == int(id_sertifikasi):
+            s["file_pdf_path"] = file_pdf_path
+            break
+    return True
+
+

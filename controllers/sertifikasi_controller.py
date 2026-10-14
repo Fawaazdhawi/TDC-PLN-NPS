@@ -8,7 +8,7 @@ Referensi Diagram:
 """
 
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, UploadFile, File, Form
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, status
 from pydantic import BaseModel, Field
 
 from services.rbac_middleware import (
@@ -29,9 +29,11 @@ from services.sertifikasi_service import (
     delete_sertifikasi_bulk,
     delete_pelatihan,
     delete_pelatihan_bulk,
+    update_sertifikasi_pdf_path,
     FALLBACK_PELATIHAN_LIST,
     FALLBACK_MASTER_SERTIFIKASI
 )
+from services.pdf_storage_service import upload_pdf_binary
 
 router = APIRouter(prefix="/api", tags=["2. Sertifikasi 3/5 Thn, History ACID, & Dashboard Manajemen (Dafa - Day 2)"])
 
@@ -329,4 +331,47 @@ def bulk_delete_pelatihan_endpoint(
         "message": f"{deleted_count} data pelatihan berhasil dihapus.",
         "deleted_count": deleted_count
     }
+
+
+@router.post("/sertifikasi/{id_sertifikasi}/upload-pdf", summary="Unggah Berkas Scan PDF Sertifikat ke Cloud Gratis")
+async def upload_sertifikasi_pdf_endpoint(
+    id_sertifikasi: int,
+    nid: str = Form(...),
+    nama: str = Form(...),
+    kode_sertifikasi: str = Form(...),
+    tahun: int = Form(...),
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+) -> Dict[str, Any]:
+    """Mengunggah berkas PDF scan sertifikat asli ke Cloud Storage $0 (Supabase/GitHub Vault)."""
+    if file.content_type != "application/pdf":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Hanya berkas berformat PDF (application/pdf) yang diizinkan."
+        )
+    file_bytes = await file.read()
+    if len(file_bytes) > 5 * 1024 * 1024:  # Batas aman 5 MB
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Ukuran berkas PDF maksimal adalah 5 MB."
+        )
+
+    storage_res = upload_pdf_binary(
+        file_bytes=file_bytes,
+        nid=nid,
+        nama=nama,
+        kode_atau_judul=kode_sertifikasi,
+        tahun=tahun
+    )
+
+    pdf_url = storage_res.get("file_pdf_path")
+    if pdf_url:
+        update_sertifikasi_pdf_path(id_sertifikasi, pdf_url)
+
+    return {
+        "status": "success",
+        "message": f"Berkas PDF berhasil disimpan sebagai {storage_res['filename']}",
+        "storage": storage_res
+    }
+
 

@@ -807,6 +807,17 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           </div>
         </div>
 
+        <!-- Matriks Kesiapan Kompetensi per Unit Kerja (SLO Risk Radar) - Main Dashboard -->
+        <div class="panel" style="margin-bottom:20px;">
+          <div class="panel-title-block" style="margin-bottom:14px;">
+            <h3> Matriks Kesiapan Kompetensi per Unit Kerja (SLO Risk Radar)</h3>
+            <div class="panel-subtitle">Pemetaan tingkat kepatuhan sertifikat kompetensi pegawai per Unit Kerja Pembangkit / Kantor PT PLN NPS</div>
+          </div>
+          <div class="table-scroll-container">
+            <table id="mainUnitReadinessTable"></table>
+          </div>
+        </div>
+
         <!-- Toggle Kontrol Sembunyikan/Tampilkan Tabel Detail -->
         <div class="panel" style="padding:14px 20px;background:var(--bg-subtle);border:1px dashed var(--gray-l);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
           <div>
@@ -2063,8 +2074,9 @@ function getUnitReadinessMatrix() {
 }
 
 function renderUnitReadinessTable(){
-  const tbl = document.getElementById('unitReadinessTable');
-  if(!tbl) return;
+  const tblManajemen = document.getElementById('unitReadinessTable');
+  const tblMain = document.getElementById('mainUnitReadinessTable');
+  if(!tblManajemen && !tblMain) return;
   const matrix = getUnitReadinessMatrix();
   const theadHtml = `<thead><tr>
     <th>Unit Kerja PLN NPS</th>
@@ -2093,7 +2105,9 @@ function renderUnitReadinessTable(){
     </tr>`;
   }).join('')}</tbody>` : `<tbody><tr><td colspan="8" style="text-align:center;padding:16px;color:var(--text-muted);">Belum ada data unit kerja.</td></tr></tbody>`;
 
-  tbl.innerHTML = theadHtml + tbodyHtml;
+  const fullHtml = theadHtml + tbodyHtml;
+  if(tblManajemen) tblManajemen.innerHTML = fullHtml;
+  if(tblMain) tblMain.innerHTML = fullHtml;
 }
 
 function renderAuditTrailTable(){
@@ -2426,6 +2440,7 @@ function renderDashboard(){
   if(chartTrendLatEl) chartTrendLatEl.innerHTML = renderTrendLineChart('pelatihan');
 
   renderReminderTable();
+  renderUnitReadinessTable();
   renderDashUploadTables();
   renderKpiSert();
   renderKpiLat();
