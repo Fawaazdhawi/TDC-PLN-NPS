@@ -54,11 +54,15 @@ app.include_router(master_router)
 app.include_router(bulk_import_router)
 app.include_router(db_viewer_router)
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 # Mount folder statis & storage PDF
-if os.path.exists("public"):
-    app.mount("/public", StaticFiles(directory="public"), name="public")
-if os.path.exists("storage"):
-    app.mount("/storage", StaticFiles(directory="storage"), name="storage")
+pub_dir = os.path.join(BASE_DIR, "public")
+if os.path.exists(pub_dir):
+    app.mount("/public", StaticFiles(directory=pub_dir), name="public")
+storage_dir = os.path.join(BASE_DIR, "storage")
+if os.path.exists(storage_dir):
+    app.mount("/storage", StaticFiles(directory=storage_dir), name="storage")
 
 
 @app.get("/api/health")
@@ -74,17 +78,21 @@ def health_check():
 
 @app.get("/bg_login.jpg")
 def serve_bg_login():
-    if os.path.exists("bg_login.jpg"):
-        return FileResponse("bg_login.jpg")
-    elif os.path.exists("public/bg_login.jpg"):
-        return FileResponse("public/bg_login.jpg")
-    return FileResponse("BG login page.jpg")
+    for p in ["bg_login.jpg", "public/bg_login.jpg", "BG login page.jpg"]:
+        full = os.path.join(BASE_DIR, p)
+        if os.path.exists(full):
+            return FileResponse(full)
+    return FileResponse(os.path.join(BASE_DIR, "public", "pln_logo.png"))
 
 
 @app.get("/")
+@app.get("/api/index")
+@app.get("/api/index.py")
 def serve_frontend():
-    # Menyajikan halaman utama (views/index.html jika sudah di-refactor Fawwaz, atau fallback ke Web_PLN NPS.html)
-    if os.path.exists("views/index.html"):
-        return FileResponse("views/index.html")
-    return FileResponse("Web_PLN NPS.html")
+    # Menyajikan halaman utama
+    idx_path = os.path.join(BASE_DIR, "views", "index.html")
+    if os.path.exists(idx_path):
+        return FileResponse(idx_path, media_type="text/html")
+    fallback = os.path.join(BASE_DIR, "Web_PLN NPS.html")
+    return FileResponse(fallback, media_type="text/html")
 
