@@ -17,7 +17,7 @@ Pembagian Router Controller (Terintegrasi Dafa & Theo):
 """
 
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse
@@ -43,6 +43,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def vercel_path_rewrite_middleware(request: Request, call_next):
+    # Di Vercel Serverless, x-matched-path atau x-forwarded-uri memuat path asli sebelum di-rewrite
+    matched_path = request.headers.get("x-matched-path") or request.headers.get("x-forwarded-uri")
+    if matched_path:
+        real_path = matched_path.split("?")[0]
+        request.scope["path"] = real_path
+    return await call_next(request)
+
 
 # ==============================================================================
 # REGISTRASI ROUTER CONTROLLER MVC (DAFA & THEO)
@@ -86,8 +96,6 @@ def serve_bg_login():
 
 
 @app.get("/")
-@app.get("/api/index")
-@app.get("/api/index.py")
 def serve_frontend():
     # Menyajikan halaman utama
     for fname in ["index.html", "views/index.html", "Web_PLN NPS.html"]:
@@ -96,4 +104,5 @@ def serve_frontend():
             with open(fpath, "r", encoding="utf-8") as f:
                 return HTMLResponse(content=f.read())
     return HTMLResponse("<h1>PLN NPS TDC Monitoring System</h1>")
+
 
