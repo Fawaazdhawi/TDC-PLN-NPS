@@ -1,5 +1,5 @@
 -- ============================================================================
--- SKEMA DATABASE RELASIONAL MYSQL 8.0 (REVISI EVALUASI MAS RISANTO - DIVISI TDC)
+-- SKEMA DATABASE RELASIONAL MYSQL 8.0 (DIVISI TDC)
 -- Proyek : Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai
 -- Instansi: PT PLN Nusantara Power Services (Divisi TDC)
 -- Tim ITS : Ahmad Dafa Salam (Dafa), Theo Kawalisa Pinem (Theo), Muhammad Fawwaz Dhawi (Fawwaz)
@@ -202,7 +202,7 @@ INSERT INTO kode_jabatan (kode_jabatan, nama_jabatan, divisi_unit, level_struktu
 ('JBT-KIT-01', 'Teknisi Pemeliharaan Turbin & Generator', 'Unit Pemeliharaan Pembangkitan', 'Staf');
 
 INSERT INTO pegawai (nid, nama_lengkap, id_jabatan, email_korporat, unit_kerja, status_aktif) VALUES
-('8810001A', 'Risanto Wibowo', 1, 'risanto.wibowo@plnnusantarapower.co.id', 'Divisi TDC Pusat', 1),
+('8810001A', 'Bambang Wicaksono', 1, 'bambang.wicaksono@plnnusantarapower.co.id', 'Divisi TDC Pusat', 1),
 ('9210002B', 'Sekar Ayu Ningrum', 2, 'sekar.ayu@plnnusantarapower.co.id', 'Divisi TDC Pusat', 1),
 ('8510003C', 'Hendra Kusuma (Manajemen)', 3, 'hendra.kusuma@plnnusantarapower.co.id', 'Manajemen TDC', 1),
 ('9510004D', 'Budi Santoso', 4, 'budi.santoso@plnnusantarapower.co.id', 'Unit Pembangkitan Gresik', 1);

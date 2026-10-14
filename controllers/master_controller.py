@@ -2,7 +2,7 @@
 Controller: Master Data Management (Kode Jabatan, Pegawai, Master Kode Sertifikasi)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
 
-Aturan Bisnis Mas Risanto:
+Aturan Bisnis Standar Divisi TDC:
 1. CRUD Kode Jabatan HANYA boleh diakses oleh Role 'admin' (Admin TDC).
 2. email_korporat pada Pegawai bersifat WAJIB (NOT NULL UNIQUE) untuk notifikasi email.
 3. masa_berlaku_tahun pada Master Jenis Sertifikasi WAJIB bernilai 3 atau 5 Tahun.

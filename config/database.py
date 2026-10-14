@@ -28,11 +28,26 @@ Base = declarative_base()
 
 def _build_active_engine():
     """
-    Mencoba terkoneksi ke MySQL 8.0 terlebih dahulu.
-    Jika di laptop yang sedang dipakai belum diset password MySQL-nya (atau database belum di-import),
-    otomatis beralih ke database lokal permanen (storage/db_monitoring_tdc_pln.sqlite) agar presentasi
-    di laptop Dafa/Theo/Fawwaz selalu jalan 100% tanpa error koneksi.
+    1. Mencoba terkoneksi ke DATABASE_URL (Cloud PostgreSQL / Supabase / Neon / Render / Railway).
+    2. Mencoba terkoneksi ke MySQL 8.0 lokal.
+    3. Jika keduanya belum diset, otomatis beralih ke database lokal permanen (storage/db_monitoring_tdc_pln.sqlite)
+       agar sistem selalu siap dijalankan di laptop tim maupun saat di-deploy online internasional.
     """
+    raw_db_url = os.getenv("DATABASE_URL")
+    if raw_db_url:
+        if raw_db_url.startswith("postgres://"):
+            raw_db_url = raw_db_url.replace("postgres://", "postgresql://", 1)
+        try:
+            cloud_eng = create_engine(
+                raw_db_url,
+                pool_pre_ping=True
+            )
+            with cloud_eng.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            return cloud_eng, "CLOUD_POSTGRESQL"
+        except Exception:
+            pass
+
     try:
         mysql_eng = create_engine(
             MYSQL_URL,
@@ -76,7 +91,7 @@ def ensure_tables_and_seed():
             db.add_all([j1, j2, j3, j4])
             db.flush()
 
-            p1 = Pegawai(nid="8810001A", nama_lengkap="Risanto Wibowo", id_jabatan=j1.id_jabatan, email_korporat="risanto.wibowo@plnnusantarapower.co.id", unit_kerja="Divisi TDC Pusat", status_aktif=1)
+            p1 = Pegawai(nid="8810001A", nama_lengkap="Bambang Wicaksono", id_jabatan=j1.id_jabatan, email_korporat="bambang.wicaksono@plnnusantarapower.co.id", unit_kerja="Divisi TDC Pusat", status_aktif=1)
             p2 = Pegawai(nid="9210002B", nama_lengkap="Sekar Ayu Ningrum", id_jabatan=j2.id_jabatan, email_korporat="sekar.ayu@plnnusantarapower.co.id", unit_kerja="Divisi TDC Pusat", status_aktif=1)
             p3 = Pegawai(nid="8510003C", nama_lengkap="Hendra Kusuma (Manajemen)", id_jabatan=j3.id_jabatan, email_korporat="hendra.kusuma@plnnusantarapower.co.id", unit_kerja="Manajemen TDC", status_aktif=1)
             p4 = Pegawai(nid="9510004D", nama_lengkap="Budi Santoso", id_jabatan=j4.id_jabatan, email_korporat="budi.santoso@plnnusantarapower.co.id", unit_kerja="Unit Pembangkitan Gresik", status_aktif=1)

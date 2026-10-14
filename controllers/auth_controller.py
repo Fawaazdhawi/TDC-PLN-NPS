@@ -167,7 +167,7 @@ def get_my_session(current_user: Dict[str, Any] = Depends(get_current_user)) -> 
 
 @router.get("/rbac-matrix", summary="Lihat Matriks Hak Akses 4 Role Aktor (Before vs After UNESA)")
 def get_rbac_matrix() -> Dict[str, Any]:
-    """Mengembalikan matriks lengkap 4 role aktor untuk kebutuhan UI dinamis & evaluasi Mas Risanto."""
+    """Mengembalikan matriks lengkap 4 role aktor untuk kebutuhan UI dinamis & tata kelola RBAC Divisi TDC."""
     return {
         "status": "success",
         "total_actors": 4,
@@ -178,7 +178,7 @@ def get_rbac_matrix() -> Dict[str, Any]:
 @router.post("/verify-jabatan-access", summary="Verifikasi Hak Eksklusif Admin untuk Kelola Kode Jabatan")
 def verify_kode_jabatan_permission(current_user: Dict[str, Any] = Depends(require_admin)) -> Dict[str, Any]:
     """
-    Endpoint guard khusus sesuai keputusan Mas Risanto:
+    Endpoint guard khusus sesuai tata kelola Divisi TDC:
     Hanya Admin TDC (role == 'admin') yang berhak menambah/mengubah/menghapus Kode Jabatan.
     Jika diakses oleh Staff, Manajemen, atau Viewer, otomatis ditolak (403 Forbidden).
     """

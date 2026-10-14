@@ -72,9 +72,19 @@ def health_check():
     }
 
 
+@app.get("/bg_login.jpg")
+def serve_bg_login():
+    if os.path.exists("bg_login.jpg"):
+        return FileResponse("bg_login.jpg")
+    elif os.path.exists("public/bg_login.jpg"):
+        return FileResponse("public/bg_login.jpg")
+    return FileResponse("BG login page.jpg")
+
+
 @app.get("/")
 def serve_frontend():
     # Menyajikan halaman utama (views/index.html jika sudah di-refactor Fawwaz, atau fallback ke Web_PLN NPS.html)
     if os.path.exists("views/index.html"):
         return FileResponse("views/index.html")
     return FileResponse("Web_PLN NPS.html")
+

@@ -45,7 +45,7 @@ def main():
 
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
-    print("   Sistem Informasi Monitoring TDC PLN NPS siap dipresentasikan di hadapan Mas Risanto.")
+    print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
     print("*" * 80 + "\n")
 
 

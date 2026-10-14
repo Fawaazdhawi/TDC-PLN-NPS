@@ -56,6 +56,8 @@
   --radius: 12px;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 
+  --cyan: #0284C7;
+  --cyan-light: #E0F2FE;
   --teal: #0A3A60;
   --midblue: #0078C1;
   --gray-m: #64748B;
@@ -119,6 +121,101 @@
 body { margin: 0; font-family: 'Segoe UI', Inter, -apple-system, sans-serif; background: var(--bg-app); color: var(--text-main); transition: background-color 0.2s ease, color 0.2s ease; overflow-x: hidden; }
 a { color: inherit; }
 
+
+/* High-end Highlighted Text/Badge Link (No Clunky Button) */
+.link-highlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pln-blue);
+  background: rgba(0, 162, 232, 0.1);
+  padding: 4px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  border: 1px solid rgba(0, 162, 232, 0.2);
+}
+.link-highlight:hover {
+  background: var(--pln-blue);
+  color: #ffffff;
+  transform: translateX(2px);
+}
+[data-theme="dark"] .link-highlight {
+  background: rgba(0, 162, 232, 0.18);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.3);
+}
+[data-theme="dark"] .link-highlight:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+/* Crisp Action Icon Buttons (Zero Emojis, Zero Tofu Boxes) */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+  margin: 0 2px;
+}
+.icon-btn:hover:not(:disabled) {
+  color: var(--pln-blue);
+  border-color: var(--pln-blue);
+  background: rgba(0, 162, 232, 0.08);
+}
+.icon-btn.pdf {
+  color: #dc2626;
+}
+.icon-btn.pdf:hover:not(:disabled) {
+  color: #b91c1c;
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+.icon-btn.renew:hover:not(:disabled) {
+  color: #16a34a;
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.08);
+}
+.icon-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  border-color: transparent;
+  background: transparent;
+}
+[data-theme="dark"] .icon-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #94a3b8;
+}
+[data-theme="dark"] .icon-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+[data-theme="dark"] .icon-btn.pdf {
+  color: #f87171;
+}
+[data-theme="dark"] .icon-btn.pdf:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+  border-color: #ef4444;
+}
+.modal .close::before {
+  content: '×';
+  display: block;
+}
+
 /* Layout: Fixed Stay Sidebar */
 .app { display: flex; min-height: 100vh; }
 .sidebar { 
@@ -145,20 +242,23 @@ a { color: inherit; }
 .sidebar.collapsed .nav button span,
 .sidebar.collapsed .profile-box .p-text,
 .sidebar.collapsed .profile-box .p-role { display: none !important; }
-.sidebar.collapsed .brand { justify-content: center; padding: 18px 10px; }
+.sidebar.collapsed .brand { justify-content: center; padding: 14px 8px; flex-direction: column; gap: 8px; }
+.sidebar.collapsed .brand-left { justify-content: center; width: 100%; }
+.sidebar.collapsed .sidebar-toggle-btn { margin: 0 auto; }
 .sidebar.collapsed .workspace-card { padding: 8px; justify-content: center; }
 .sidebar.collapsed .nav button { justify-content: center; padding: 10px; width: 44px; margin: 4px auto; }
 .sidebar.collapsed .profile-box { padding: 12px 8px; text-align: center; }
 .sidebar.collapsed .profile-box button { padding: 6px; }
 
-.brand { padding: 18px 16px 14px; border-bottom: 1px solid var(--sidebar-border); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.brand .logo-img { width: 34px; height: 34px; border-radius: 8px; background: #fff; padding: 2px; object-fit: contain; flex-shrink: 0; }
-.brand h1 { font-size: 13px; margin: 0 0 2px; font-weight: 700; letter-spacing: .2px; color: #fff; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand p { font-size: 11px; color: var(--sidebar-text-muted); margin: 0; white-space: nowrap; }
+.brand { padding: 16px 14px 14px; border-bottom: 1px solid var(--sidebar-border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.brand .logo-img { width: 32px; height: 32px; border-radius: 6px; background: #fff; padding: 2px; object-fit: contain; flex-shrink: 0; }
+.brand-text { min-width: 0; flex: 1; }
+.brand h1 { font-size: 13px; margin: 0; font-weight: 700; color: #fff; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand p { font-size: 11px; color: var(--sidebar-text-muted); margin: 2px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.sidebar-toggle-btn { background: none; border: none; color: var(--sidebar-text-muted); padding: 5px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s ease; flex-shrink: 0; }
-.sidebar-toggle-btn:hover { background: var(--bg-sidebar-hover); color: #fff; }
+.sidebar-toggle-btn { width: 28px; height: 28px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); color: var(--sidebar-text-muted); border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s ease; flex-shrink: 0; }
+.sidebar-toggle-btn:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
 
 .workspace-card { margin: 10px 12px 4px; padding: 9px 11px; background: rgba(255, 255, 255, 0.08); border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); display: flex; align-items: center; gap: 8px; }
 .workspace-card .ws-badge { width: 24px; height: 24px; border-radius: 6px; background: var(--pln-blue); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; flex-shrink: 0; }
@@ -191,14 +291,200 @@ a { color: inherit; }
 [data-theme="dark"] .theme-toggle-btn .sun-icon { display: inline; }
 [data-theme="dark"] .theme-toggle-btn .moon-icon { display: none; }
 
-.badge-role { background: var(--pln-blue); color: #fff; font-size: 11px; padding: 5px 12px; border-radius: 20px; font-weight: 600; }
-.role-switcher-bar { display: flex; align-items: center; background: var(--input-bg); padding: 4px 12px; border-radius: 20px; border: 1px solid var(--input-border); font-size: 12px; }
-.role-switcher-bar select { border: none; background: transparent; font-size: 12px; font-weight: 700; color: var(--text-heading); cursor: pointer; outline: none; }
+/* Consolidated badge-role below */
+.role-switcher-bar {
+  display: inline-flex;
+  align-items: center;
+  background: var(--input-bg);
+  padding: 4px 12px;
+  border-radius: 20px;
+  border: 1px solid var(--input-border);
+  font-size: 12px;
+}
+.role-switcher-bar select, #demoRoleSwitch {
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  padding: 2px 20px 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-heading);
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%230078C1' stroke-width='2.5'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 2px center;
+}
+.role-switcher-bar select:focus, #demoRoleSwitch:focus {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
 
 .content { padding: 22px 26px 60px; flex: 1; }
 .view { display: none; }
 .view.active { display: block; animation: fade .2s ease; }
 @keyframes fade { from { opacity: 0; transform: translateY(3px) } to { opacity: 1; transform: translateY(0) } }
+
+
+/* Reminder Control Bar (SS 3 Refinement) */
+.reminder-control-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--bg-subtle);
+  border-radius: 20px;
+  border: 1px solid var(--border-color);
+  font-size: 12.5px;
+  color: var(--text-main);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.reminder-sel {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.2s ease;
+}
+.reminder-sel:hover, .reminder-sel:focus {
+  border-color: var(--pln-blue);
+  box-shadow: 0 0 0 2px rgba(0, 120, 193, 0.15);
+}
+
+/* Modal Layout & Horizontal Scroll Isolation (SS 5 Fix) */
+.modal {
+  background: var(--modal-bg);
+  border-radius: 14px;
+  max-width: 720px;
+  width: 92%;
+  max-height: 88vh;
+  overflow-y: auto;
+  overflow-x: hidden !important; /* Mencegah seluruh isi modal bergeser ke samping */
+  padding: 24px 28px;
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow);
+  color: var(--text-main);
+  position: relative;
+}
+.table-scroll-container-sm {
+  max-height: 380px;
+  overflow-y: auto;
+  overflow-x: auto !important; /* HANYA tabel di dalam container yang bergeser ke samping */
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+  margin-top: 8px;
+  width: 100%;
+}
+.mini-table {
+  width: 100%;
+  min-width: 580px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+
+/* User Management Inline Role Selector & Badges (SS 2 Fix) */
+.role-sel-inline {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+.role-sel-inline:focus {
+  border-color: var(--pln-blue);
+}
+/* Distinct Role Badges & Colors (Admin Royal Blue vs Staff Emerald/Teal) */
+.badge-role {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+.badge-role.role-admin {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+[data-theme="dark"] .badge-role.role-admin {
+  background: #172554;
+  color: #93C5FD;
+  border: 1px solid #1E40AF;
+}
+.badge-role.role-staff {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+[data-theme="dark"] .badge-role.role-staff {
+  background: #064E3B;
+  color: #34D399;
+  border: 1px solid #059669;
+}
+.badge-role.role-manajemen {
+  background: #F5F3FF;
+  color: #6D28D9;
+  border: 1px solid #DDD6FE;
+}
+[data-theme="dark"] .badge-role.role-manajemen {
+  background: #2E1065;
+  color: #C4B5FD;
+  border: 1px solid #7C3AED;
+}
+.badge-role.role-viewer {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+[data-theme="dark"] .badge-role.role-viewer {
+  background: #1E2024;
+  color: #94A3B8;
+  border: 1px solid #333740;
+}
+
+/* Dark Mode Contrast for Topbar & Controls */
+[data-theme="dark"] .role-switcher-bar {
+  background: #1A1B20;
+  border-color: #2F313D;
+  color: #F3F4F6;
+}
+[data-theme="dark"] .role-switcher-bar select {
+  color: #F3F4F6;
+}
+[data-theme="dark"] .role-switcher-bar select option {
+  background: #1A1B20;
+  color: #F3F4F6;
+}
+[data-theme="dark"] .theme-toggle-btn {
+  background: #1A1B20;
+  border-color: #2F313D;
+  color: #F3F4F6;
+}
+[data-theme="dark"] .reminder-control-bar {
+  background: #1A1B20;
+  border-color: #2F313D;
+}
 
 /* Cards & KPI Grid (Refrensi UI) */
 .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
@@ -275,8 +561,47 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 .donut-hole { fill: var(--bg-card); transition: fill 0.2s ease; }
 
 /* Login Dialog */
-.login-wrap { position: fixed; inset: 0; background: var(--modal-overlay); display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(4px); }
-.login-card { background: var(--modal-bg); border-radius: 16px; padding: 32px 30px; width: 380px; max-width: 90%; box-shadow: 0 20px 50px rgba(0,0,0,.3); border: 1px solid var(--border-color); color: var(--text-main); }
+/* Login Dialog with Premium Corporate BG Image */
+.login-wrap {
+  position: fixed;
+  inset: 0;
+  background-color: #0c1a2e;
+  background-image: linear-gradient(135deg, rgba(11, 44, 77, 0.85) 0%, rgba(15, 23, 42, 0.90) 100%),
+                    url('bg_login.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.login-card {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: 20px;
+  padding: 36px 34px;
+  width: 410px;
+  max-width: 92%;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: var(--text-main);
+  animation: fade .25s ease;
+}
+[data-theme="dark"] .login-wrap {
+  background-image: linear-gradient(135deg, rgba(8, 20, 36, 0.90) 0%, rgba(11, 15, 25, 0.95) 100%),
+                    url('bg_login.jpg');
+  background-size: cover;
+  background-position: center;
+}
+[data-theme="dark"] .login-card {
+  background: rgba(20, 24, 33, 0.94);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+}
 .login-card h2 { margin: 0 0 4px; color: var(--text-heading); font-size: 20px; font-weight: 700; }
 .login-card p.sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 20px; }
 .login-card label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 5px; font-weight: 600; }
@@ -298,6 +623,13 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 <!-- LOGIN SCREEN -->
 <div class="login-wrap" id="loginScreen">
   <div class="login-card">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;">
+      <img src="/public/pln_logo.png" alt="PLN Logo" onerror="this.src='public/pln_logo.png'" style="height:36px;object-fit:contain;">
+      <div>
+        <div style="font-size:15px;font-weight:800;color:var(--text-heading);line-height:1.2;">PLN NPS TDC</div>
+        <div style="font-size:11px;color:var(--text-muted);font-weight:600;">Sistem Monitoring Terpadu</div>
+      </div>
+    </div>
     <h2>Masuk ke Sistem</h2>
     <p class="sub">Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services</p>
     <label for="loginNid">NID Pegawai</label>
@@ -323,12 +655,12 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <div class="brand-left">
         <img src="/public/pln_logo.png" alt="PLN Logo" class="logo-img" onerror="this.src='public/pln_logo.png'">
         <div class="brand-text">
-          <h1>PLN Nusantara Power Services</h1>
-          <p>Monitoring Pelatihan & Sertifikasi</p>
+          <h1>PLN NPS TDC</h1>
+          <p>Monitoring Sertifikasi</p>
         </div>
       </div>
       <button class="sidebar-toggle-btn" onclick="toggleSidebar()" title="Kecilkan / Lebarkan Sidebar">
-        <svg id="sbToggleIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+        <svg id="sbToggleIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
       </button>
     </div>
     <div class="workspace-card">
@@ -371,6 +703,10 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
         <span>Kelola User & Role</span>
       </button>
+      <button onclick="window.open('/db-viewer', '_blank')" id="nav-dbviewer" title="Database Explorer & ERD (Theo)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+        <span>Database Explorer (Theo)</span>
+      </button>
 
       <div class="section-label" id="sec-pribadi" style="display:none;">Akun Saya</div>
       <button data-view="dataPribadi" id="nav-dataPribadi" style="display:none;" title="Data Pribadi">
@@ -401,7 +737,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <svg class="moon-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           <span id="themeToggleLabel">Gelap</span>
         </button>
-        <!-- Demo Role Switcher untuk Evaluasi bersama Mas Risanto -->
+        <!-- Role Switcher Cepat -->
         <div class="role-switcher-bar">
           <span style="color:var(--text-muted);font-size:11px;font-weight:600;margin-right:6px;">Role:</span>
           <select id="demoRoleSwitch" onchange="switchRoleDemo(this.value)">
@@ -410,7 +746,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
             <option value="viewer">Viewer (Pegawai Biasa)</option>
           </select>
         </div>
-        <div class="badge-role" id="roleBadge">Admin TDC</div>
+        <div class="badge-role role-admin" id="roleBadge">Admin TDC (Super Admin)</div>
       </div>
     </div>
 
@@ -441,12 +777,12 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         <!-- 4 Kartu KPI Eksekutif (Total, Hijau Aktif, Kuning Warning, Merah Expired) -->
         <div class="kpi-grid" id="mainDashKpiGrid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px;"></div>
 
-        <!-- Diagram Batang (Bar Chart) & Diagram Oval (Donut Chart) Sesuai Arahan Mas Risanto -->
+        <!-- Diagram Batang & Oval (Executive Summary) -->
         <div class="chart-row" style="margin-bottom:20px;">
           <div class="panel">
             <div class="panel-title-block">
               <h3> Perbandingan Status Sertifikasi (Diagram Batang / Bar Chart)</h3>
-              <div class="panel-subtitle">Jumlah sertifikat: <span class="dot-indicator aktif"></span> Aktif (#16A34A), <span class="dot-indicator warn"></span> Warning (#EAB308), <span class="dot-indicator danger"></span> Expired (#DC2626)</div>
+              <div class="panel-subtitle">Status masa berlaku: <span class="dot-indicator aktif"></span> Aktif &nbsp;|&nbsp; <span class="dot-indicator warn"></span> Mendekati Expired &nbsp;|&nbsp; <span class="dot-indicator danger"></span> Kadaluarsa</div>
             </div>
             <div id="mainDashBarChartWrap" style="min-height:220px;display:flex;align-items:center;justify-content:center;"></div>
           </div>
@@ -460,7 +796,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           </div>
         </div>
 
-        <!-- Tombol Toggle 'Lihat Detail' untuk Menyembunyikan/Membuka Tabel Rincian (Arahan Mas Risanto) -->
+        <!-- Toggle Kontrol Sembunyikan/Tampilkan Tabel Detail -->
         <div class="panel" style="padding:14px 20px;background:var(--bg-subtle);border:1px dashed var(--gray-l);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
           <div>
             <h4 style="margin:0 0 2px;color:var(--text-heading);font-size:14px;"> Rincian Data Pegawai &amp; Sertifikat</h4>
@@ -493,15 +829,16 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <div class="panel-header">
             <h3> Reminder Sertifikasi Akan Expired</h3>
           </div>
-          <div style="margin-bottom:10px;font-size:12px;">
-            Ingatkan
-            <select class="reminder-sel" id="reminderMonths">
-              <option value="1">H-1 bulan</option>
-              <option value="2" selected>H-2 bulan</option>
-              <option value="3">H-3 bulan</option>
-              <option value="6">H-6 bulan</option>
+          <div class="reminder-control-bar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span>Tampilkan sertifikat yang akan kadaluarsa dalam:</span>
+            <select class="reminder-sel" id="reminderMonths" onchange="renderReminderTable()">
+              <option value="1">H-1 Bulan (Mendesak)</option>
+              <option value="2" selected>H-2 Bulan (Standar)</option>
+              <option value="3">H-3 Bulan (Perencanaan)</option>
+              <option value="6">H-6 Bulan (Awal)</option>
             </select>
-            sebelum expired
+            <span style="color:var(--text-muted);font-size:11.5px;">sebelum masa berlaku habis</span>
           </div>
           <div class="table-scroll-container-sm">
             <table id="reminderTable"></table>
@@ -511,7 +848,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <div class="panel">
             <div class="panel-header">
               <h3> History Sertifikasi Baru Diupload</h3>
-              <button class="see-more" onclick="goToHistory()">Lihat selengkapnya →</button>
+              <a href="javascript:void(0)" class="link-highlight" onclick="goToHistory()">Lihat selengkapnya &rarr;</a>
             </div>
             <div class="table-scroll-container-sm">
               <table id="dashSertHistTable"></table>
@@ -521,7 +858,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <div class="panel">
             <div class="panel-header">
               <h3> History Pelatihan Diupload</h3>
-              <button class="see-more" onclick="goToHistory()">Lihat selengkapnya →</button>
+              <a href="javascript:void(0)" class="link-highlight" onclick="goToHistory()">Lihat selengkapnya &rarr;</a>
             </div>
             <div class="table-scroll-container-sm">
               <table id="dashLatHistTable"></table>
@@ -531,7 +868,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         </div>
       </div>
 
-      <!-- EXECUTIVE DASHBOARD MANAJEMEN (AKTOR KE-4: MANAJEMEN - ARAHAN MAS RISANTO) -->
+      <!-- EXECUTIVE DASHBOARD MANAJEMEN -->
       <div class="view" id="view-dashboardManajemen">
         <div class="panel" style="background:var(--bg-banner);color:var(--text-banner);border:1px solid var(--border-color);margin-bottom:20px;padding:22px 26px;border-radius:var(--radius);box-shadow:0 4px 15px rgba(3,91,113,0.15);">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
@@ -555,7 +892,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         <!-- 3 KPI Kartu Status Baku (Hijau, Kuning, Merah) -->
         <div class="kpi-grid" id="manajemenKpiGrid" style="grid-template-columns:repeat(4,1fr);margin-bottom:22px;"></div>
 
-        <!-- Grafik Batang & Oval/Donut (Sesuai Permintaan Mas Risanto) -->
+        <!-- Grafik Batang & Oval (Executive Overview) -->
         <div class="chart-row" style="margin-bottom:22px;">
           <div class="panel">
             <div class="panel-title-block">
@@ -574,7 +911,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           </div>
         </div>
 
-        <!-- Toggle Kontrol Sembunyikan/Tampilkan Tabel Detail (Permintaan Khusus Mas Risanto) -->
+        <!-- Toggle Kontrol Sembunyikan/Tampilkan Tabel Detail -->
         <div class="panel" style="padding:16px 20px;background:var(--bg-subtle);border:1px dashed var(--gray-l);margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
           <div>
             <h4 style="margin:0 0 2px;color:var(--text-heading);font-size:14px;"> Rincian Data Pegawai & Masa Berlaku</h4>
@@ -610,9 +947,9 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
     <!-- Segmented Sub-Navigation: Monitoring Hub -->
     <div class="segmented-tab-nav">
       <div class="tab-pill-group">
-        <button class="tab-pill-btn active" class="tab-pill-btn active" onclick="activateView('sertifikasi')">Sertifikasi Pegawai</button>
-        <button class="tab-pill-btn" onclick="activateView('pelatihan')">Pelatihan Pegawai</button>
-        <button class="tab-pill-btn" onclick="activateView('history')">Riwayat Perpanjangan (ACID)</button>
+        <button class="tab-pill-btn active" onclick="activateView('sertifikasi')">Data Sertifikasi</button>
+        <button class="tab-pill-btn" onclick="activateView('pelatihan')">Data Pelatihan</button>
+        <button class="tab-pill-btn" onclick="activateView('history')">Riwayat & Arsip</button>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-outline" onclick="activateView('import')">
@@ -638,7 +975,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <select id="sertJenisFilter"><option value="">Semua Jenis Sertifikasi</option></select>
           <select id="sertYearFilter"><option value="">Semua Tahun</option></select>
           <select id="sertJudulFilter"><option value="">Semua Judul</option></select>
-          <button class="btn btn-outline" onclick="exportExcel(state.sertifikasi.filter(s=>!s.is_history),'sertifikasi','Sertifikasi')">⬇ Export Excel</button>
+          <button class="btn btn-outline" onclick="exportFilteredSertExcel()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Export Excel</button>
           <button class="btn btn-primary" id="btnUploadSert" onclick="openUploadModal('sertifikasi')">+ Upload Sertifikat Baru</button>
           <button class="btn btn-outline" id="btnTogglePilih" onclick="toggleSelMode()"> Pilih Sertifikat</button>
           <button class="btn btn-primary" id="btnExportPdf" onclick="exportSelectedPdf()" disabled>⬇ Export PDF</button>
@@ -655,11 +992,11 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <div class="view" id="view-uploadSert">
         <div class="panel" id="sertMassalDropdown">
           <h3> Upload Data Sertifikasi (Excel)</h3>
-          <p class="note">Gunakan ini untuk memasukkan banyak data sertifikasi sekaligus. <b>File sertifikat sertifikasi tidak wajib diisi sekarang.</b> Data tetap bisa disimpan dan PDF dapat dilengkapi belakangan lewat tombol ️ pada tabel Sertifikasi.<br>
+          <p class="note">Gunakan ini untuk memasukkan banyak data sertifikasi sekaligus. <b>File sertifikat sertifikasi tidak wajib diisi sekarang.</b> Data tetap bisa disimpan dan PDF dapat dilengkapi belakangan lewat tombol Edit pada tabel Sertifikasi.<br>
           Format kolom Excel: <b>nid</b>, <b>judul</b>, <b>jenis_kompetensi</b>, <b>jenis_sertifikasi</b> (BNSP/Kemnaker/DJK ESDM/Lainnya), <b>kode_sertifikasi</b>, <b>tanggal_kegiatan</b> (YYYY-MM-DD), <b>tanggal_berlaku</b> (YYYY-MM-DD).</p>
           <div class="upload-box" id="dropZoneSertMassal">
              Tarik & letakkan file Excel di sini, atau
-            <br><input type="file" id="fileInputSertMassal" accept=".xlsx,.xls">
+            <br><input type="file" id="fileInputSertMassal" multiple accept=".xlsx,.xls">
           </div>
           <div id="sertMassalPreviewWrap" style="display:none;margin-top:16px;">
             <h4>Preview Data (<span id="sertMassalCount">0</span> baris)</h4>
@@ -680,9 +1017,9 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
     <!-- Segmented Sub-Navigation: Monitoring Hub -->
     <div class="segmented-tab-nav">
       <div class="tab-pill-group">
-        <button class="tab-pill-btn" onclick="activateView('sertifikasi')">Sertifikasi Pegawai</button>
-        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('pelatihan')">Pelatihan Pegawai</button>
-        <button class="tab-pill-btn" onclick="activateView('history')">Riwayat Perpanjangan (ACID)</button>
+        <button class="tab-pill-btn" onclick="activateView('sertifikasi')">Data Sertifikasi</button>
+        <button class="tab-pill-btn active" onclick="activateView('pelatihan')">Data Pelatihan</button>
+        <button class="tab-pill-btn" onclick="activateView('history')">Riwayat & Arsip</button>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-outline" onclick="activateView('import')">
@@ -700,7 +1037,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         <div class="toolbar">
           <input type="text" id="latSearch" placeholder="Cari nama / NID / judul pelatihan...">
           <select id="latYearFilter"><option value="">Semua Tahun</option></select>
-          <button class="btn btn-outline" onclick="exportExcel(state.pelatihan.filter(l=>!l.is_history),'pelatihan','Pelatihan')">⬇ Export Excel</button>
+          <button class="btn btn-outline" onclick="exportFilteredLatExcel()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Export Excel</button>
           <button class="btn btn-primary" id="btnUploadLat" onclick="openUploadModal('pelatihan')">+ Tambah Data Pelatihan</button>
           <button class="btn btn-outline" id="btnTogglePilihLat" onclick="toggleSelModeLat()"> Pilih Pelatihan</button>
           <button class="btn btn-primary" id="btnExportPdfLat" onclick="exportSelectedPdfLat()" disabled>⬇ Export PDF</button>
@@ -717,11 +1054,11 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <div class="view" id="view-uploadLat">
         <div class="panel" id="latMassalDropdown">
           <h3> Upload Banyak Data Pelatihan (Excel)</h3>
-          <p class="note">Gunakan ini untuk memasukkan banyak data pelatihan sekaligus. <b>File sertifikat pelatihan tidak wajib diisi sekarang.</b> Data tetap bisa disimpan dan file dapat dilengkapi belakangan lewat tombol ️ pada tabel Pelatihan.<br>
+          <p class="note">Gunakan ini untuk memasukkan banyak data pelatihan sekaligus. <b>File sertifikat pelatihan tidak wajib diisi sekarang.</b> Data tetap bisa disimpan dan file dapat dilengkapi belakangan lewat tombol Edit pada tabel Pelatihan.<br>
           Format kolom Excel: <b>nid</b>, <b>judul</b>, <b>jenis_kompetensi</b>, <b>provider</b> (penyelenggara), <b>tanggal_mulai</b> (YYYY-MM-DD), <b>tanggal_selesai</b> (YYYY-MM-DD), <b>status</b> (opsional, default "Selesai").</p>
           <div class="upload-box" id="dropZoneLatMassal">
              Tarik & letakkan file Excel di sini, atau
-            <br><input type="file" id="fileInputLatMassal" accept=".xlsx,.xls">
+            <br><input type="file" id="fileInputLatMassal" multiple accept=".xlsx,.xls">
           </div>
           <div id="latMassalPreviewWrap" style="display:none;margin-top:16px;">
             <h4>Preview Data (<span id="latMassalCount">0</span> baris)</h4>
@@ -739,18 +1076,10 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <!-- PEGAWAI -->
       <div class="view" id="view-pegawai">
 
-    <!-- Segmented Sub-Navigation: Master Data Hub -->
-    <div class="segmented-tab-nav">
-      <div class="tab-pill-group">
-        <button class="tab-pill-btn active" onclick="activateView('pegawai')">Data Master Pegawai</button>
-        <button class="tab-pill-btn" onclick="activateView('kode')">Kelola Kode Jabatan (Admin)</button>
-        <button class="tab-pill-btn" onclick="activateView('import')">Bulk Import Excel</button>
-      </div>
-    </div>
 
         <div class="toolbar">
           <input type="text" id="pegSearch" placeholder="Cari nama / NID...">
-          <button class="btn btn-primary" id="btnTambahPegawai" onclick="openTambahPegawaiModal()">+ Tambah Data Karyawan</button>
+          <button class="btn btn-primary" id="btnTambahPegawai" onclick="openTambahPegawaiModal()">+ Tambah Pegawai</button>
         </div>
         <div class="panel">
           <div class="table-scroll-container">
@@ -762,20 +1091,12 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <!-- BULK IMPORT EXCEL (THEO & FAWWAZ DAY 3) -->
       <div class="view" id="view-import">
 
-    <!-- Segmented Sub-Navigation: Master Data Hub -->
-    <div class="segmented-tab-nav">
-      <div class="tab-pill-group">
-        <button class="tab-pill-btn" onclick="activateView('pegawai')">Data Master Pegawai</button>
-        <button class="tab-pill-btn" onclick="activateView('kode')">Kelola Kode Jabatan (Admin)</button>
-        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('import')">Bulk Import Excel</button>
-      </div>
-    </div>
 
         <div class="panel" id="importPanel">
           <div class="panel-header" style="flex-wrap:wrap;gap:12px;margin-bottom:14px;">
             <div>
               <h3 style="margin:0;color:var(--text-heading);"> Bulk Import Ingestion Excel (Anti-Duplikat 4 Parameter)</h3>
-              <p class="note" style="margin:4px 0 0;">Ingestion masal data Pegawai, Sertifikasi (3/5 Tahun), dan Pelatihan (Non-Expired). Sesuai aturan Mas Risanto, sistem mengecek 4 parameter: <b>[Nama + NID + Judul + Tahun]</b>. Baris kembar otomatis di-skip.</p>
+              <p class="note" style="margin:4px 0 0;">Ingestion masal data Pegawai, Sertifikasi (3/5 Tahun), dan Pelatihan (Non-Expired). Mengacu pada standar tata kelola data TDC PLN NPS, sistem mengecek 4 parameter: <b>[Nama + NID + Judul + Tahun]</b>. Baris kembar otomatis di-skip.</p>
             </div>
             <!-- Tombol Download Template Excel Baku (GET /api/import/template) -->
             <button class="btn btn-primary" onclick="downloadBakuTemplateExcel()" style="background:var(--pln-blue);display:flex;align-items:center;gap:8px;font-weight:700;">
@@ -787,7 +1108,11 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
             <div style="font-size:32px;margin-bottom:8px;"></div>
             <div style="font-size:14px;font-weight:700;color:var(--text-heading);">Tarik &amp; letakkan file spreadsheet Excel (.xlsx) di sini</div>
             <div style="font-size:12px;color:var(--text-muted);margin:4px 0 12px;">atau klik tombol telusuri untuk memilih berkas dari komputer</div>
-            <input type="file" id="fileInput" accept=".xlsx,.xls" style="font-size:12px;">
+            <input type="file" id="fileInput" multiple accept=".xlsx,.xls" style="font-size:12px;">
+            <div id="fileQueueWrap" style="display:none;margin-top:14px;text-align:left;">
+              <div style="font-size:12px;font-weight:700;color:var(--text-heading);margin-bottom:6px;">Berkas Terpilih (<span id="queueFileCount">0</span> berkas):</div>
+              <div class="file-queue-list" id="queueList"></div>
+            </div>
             <div class="note" style="margin-top:12px;">Menggunakan template 10 kolom standar PLN NPS TDC: <code>NID, Nama_Pegawai, Email_Korporat, Kode_Jabatan, Kategori_Data, Kode_Sertifikasi, Nomor_Sertifikat, Judul_Sertifikasi_Atau_Pelatihan, Tahun, Tanggal_Terbit_Atau_Mulai</code></div>
           </div>
 
@@ -830,26 +1155,31 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <!-- MONITORING NOTIFIKASI EMAIL (DAFA & FAWWAZ DAY 3) -->
       <div class="view" id="view-email">
         <div class="panel">
-          <div class="panel-header" style="flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+          <div class="panel-header" style="flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:18px;">
             <div>
-              <h3 style="margin:0;color:var(--text-heading);"> Panel Monitoring Notifikasi Email Korporat (H-60 &amp; H-30)</h3>
-              <p class="note" style="margin:4px 0 0;">Pengingat otomatis dikirim ke <b>Email Resmi Pegawai (@plnnusantarapower.co.id)</b> dan di-CC ke <b>Tim Perencanaan TDC (perencanaan.tdc@plnnusantarapower.co.id)</b> sebagai dasar penganggaran pelatihan ulang.</p>
+              <h3 style="margin:0;color:var(--text-heading);">Panel Monitoring Notifikasi Email Korporat</h3>
+              <p class="note" style="margin:6px 0 0;line-height:1.6;">
+                Pengingat otomatis berjenjang dikirimkan ke <b>Email Resmi Pegawai</b> dan ditembuskan (CC) ke <b>Tim Perencanaan TDC (perencanaan.tdc@plnnusantarapower.co.id)</b> sebagai dasar tindak lanjut perpanjangan dan penganggaran diklat.
+              </p>
             </div>
-            <!-- Trigger Scan Button (POST /api/notifications/email/trigger-scan) -->
-            <button class="btn btn-primary" onclick="triggerEmailScanManual()" style="background:#0078C1;display:flex;align-items:center;gap:8px;font-weight:700;">
-               Jalankan Pengecekan &amp; Trigger Email Sekarang
-            </button>
+            <!-- Trigger Scan Button dengan Spacing yang Lega & Jelas (SS 4 Fix) -->
+            <div>
+              <button class="btn btn-primary" id="btnTriggerScan" onclick="triggerEmailScanManual()" style="background:#0078C1;display:inline-flex;align-items:center;gap:8px;font-weight:700;padding:10px 20px;border-radius:8px;box-shadow:0 2px 6px rgba(0,120,193,0.3);">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"></path><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                Jalankan Pengecekan &amp; Trigger Email Sekarang
+              </button>
+            </div>
           </div>
 
-          <!-- Stat Cards Monitoring Email -->
+          <!-- Stat Cards Monitoring Email (SS 3 Generalization) -->
           <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px;">
             <div class="kpi" style="border-left-color:var(--text-heading);">
-              <div class="num" id="emailStatTotal">3</div>
+              <div class="num" id="emailStatTotal">5</div>
               <div class="label">Total Pengingat Terkirim</div>
             </div>
             <div class="kpi warn" style="border-left-color:#EAB308;">
-              <div class="num" id="emailStatWarning" style="color:#D97706;">1</div>
-              <div class="label">Pengingat H-60 &amp; H-30</div>
+              <div class="num" id="emailStatWarning" style="color:#D97706;">3</div>
+              <div class="label">Pengingat Aktif (Harian &amp; Mingguan)</div>
             </div>
             <div class="kpi danger" style="border-left-color:#DC2626;">
               <div class="num" id="emailStatExpired" style="color:#DC2626;">2</div>
@@ -877,14 +1207,6 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
       <!-- KODE JABATAN -->
       <div class="view" id="view-kode">
 
-    <!-- Segmented Sub-Navigation: Master Data Hub -->
-    <div class="segmented-tab-nav">
-      <div class="tab-pill-group">
-        <button class="tab-pill-btn" onclick="activateView('pegawai')">Data Master Pegawai</button>
-        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('kode')">Kelola Kode Jabatan (Admin)</button>
-        <button class="tab-pill-btn" onclick="activateView('import')">Bulk Import Excel</button>
-      </div>
-    </div>
 
         <div class="panel" id="kodePanel">
           <div class="panel-header">
@@ -934,9 +1256,9 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
     <!-- Segmented Sub-Navigation: Monitoring Hub -->
     <div class="segmented-tab-nav">
       <div class="tab-pill-group">
-        <button class="tab-pill-btn" onclick="activateView('sertifikasi')">Sertifikasi Pegawai</button>
-        <button class="tab-pill-btn" onclick="activateView('pelatihan')">Pelatihan Pegawai</button>
-        <button class="tab-pill-btn" class="tab-pill-btn active" onclick="activateView('history')">Riwayat Perpanjangan (ACID)</button>
+        <button class="tab-pill-btn" onclick="activateView('sertifikasi')">Data Sertifikasi</button>
+        <button class="tab-pill-btn" onclick="activateView('pelatihan')">Data Pelatihan</button>
+        <button class="tab-pill-btn active" onclick="activateView('history')">Riwayat & Arsip</button>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-outline" onclick="activateView('import')">
@@ -970,8 +1292,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
 
     </div>
-    <div class="footer-note">Program Studi Sains Data, Universitas Negeri Surabaya · Magang PT PLN Nusantara Power Services</div>
-  </div>
+    </div>
 </div>
 
 <div class="overlay" id="overlay">
@@ -1096,12 +1417,12 @@ const VIEW_TITLES = {
   dataPribadi:"Data Pribadi Pegawai",
   sertifikasi:"Data Sertifikasi Pegawai",
   uploadSert:"Upload Data Sertifikasi",
-  pelatihan:"Data Pelatihan Pegawai (Non-Expired)",
+  pelatihan:"Data Pelatihan Pegawai",
   uploadLat:"Upload Data Pelatihan",
   pegawai:"Data Pegawai & Karyawan",
-  history:"Riwayat & Arsip Sertifikasi (Stay History)",
-  import:"Bulk Import Ingestion Excel (Anti-Duplikat)",
-  email:"Monitoring Notifikasi Email Korporat (H-60 / H-30)",
+  history:"Riwayat & Arsip Sertifikasi",
+  import:"Bulk Import Excel",
+  email:"Monitoring Notifikasi Email Korporat",
   kode:"Kelola Master Kode Jabatan (Khusus Admin)",
   user:"Kelola User & Hak Akses"
 };
@@ -1114,14 +1435,17 @@ let pegawai = NAMA.map((nm,i)=>({
   kode_jabatan: "", // otomatis disesuaikan dari sertifikasi yang diambil
   unit:"PLN NPS - Unit "+((i%4)+1)
 }));
-// Sinkronisasi Akun Riil PLN NPS (Mas Risanto, Mbak Sekar, & Database Seeder)
+// Sinkronisasi Akun Pegawai PLN NPS
 pegawai.push(
   { nid: "8810001A", nama: "Risanto Wibowo", jabatan: "Supervisor Administrasi TDC", kode_jabatan: "JBT-TDC-01", unit: "Divisi TDC Pusat" },
   { nid: "9822545PKW", nama: "RACHMAT RISANTO TIESA", jabatan: "Junior Officer TDC Supporting", kode_jabatan: "KPN2EC2CF", unit: "Kantor Pusat" },
   { nid: "9210002B", nama: "Sekar Ayu Ningrum", jabatan: "Officer Operasional Diklat", kode_jabatan: "JBT-TDC-02", unit: "Divisi TDC Pusat" },
   { nid: "9115172KP", nama: "ALFANIA SEKAR FATMIKARINA", jabatan: "Officer HSE", kode_jabatan: "KPM2IB0AF", unit: "Kantor Pusat" },
   { nid: "8510003C", nama: "Hendra Kusuma", jabatan: "Manajer Perencanaan & Diklat", kode_jabatan: "JBT-MGT-01", unit: "Manajemen TDC" },
-  { nid: "9510004D", nama: "Budi Santoso", jabatan: "Teknisi Pemeliharaan Turbin", kode_jabatan: "JBT-KIT-01", unit: "Unit Pembangkitan Gresik" }
+  { nid: "9510004D", nama: "Budi Santoso", jabatan: "Teknisi Pemeliharaan Turbin", kode_jabatan: "JBT-KIT-01", unit: "Unit Pembangkitan Gresik" },
+  { nid: "9924001A", nama: "Ahmad Dafa Salam", jabatan: "Lead Core Engineer TDC", kode_jabatan: "SKT-KIT-01", unit: "Divisi TDC Pusat" },
+  { nid: "9924002B", nama: "Muhammad Fawwaz Dhawi", jabatan: "Frontend UI/UX & QA Engineer", kode_jabatan: "SKT-KIT-02", unit: "Divisi TDC Pusat" },
+  { nid: "9924003C", nama: "Theo Kawalisa Pinem", jabatan: "Database & Backend Engineer", kode_jabatan: "SKT-KIT-03", unit: "Divisi TDC Pusat" }
 );
 
 /* Pengaturan Kode Jabatan */
@@ -1268,6 +1592,9 @@ const state = {
   selectedLat:new Set(),
   kodeSelected:new Set(),
   emailLogs: [
+    { id: 101, nid: "9924001A", nama: "Ahmad Dafa Salam", email: "ahmaddafa1017@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan", jenis_notifikasi: "H-7 (Mendesak - 5 Hari)", tanggal_kirim: new Date(), status: "TERKIRIM" },
+    { id: 102, nid: "9924002B", nama: "Muhammad Fawwaz Dhawi", email: "fawaazdhawi@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit", jenis_notifikasi: "H-7 (Mendesak - 5 Hari)", tanggal_kirim: new Date(), status: "TERKIRIM" },
+    { id: 103, nid: "9924003C", nama: "Theo Kawalisa Pinem", email: "nanomushinkakaopage@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Database Administrator & MySQL Enterprise", jenis_notifikasi: "H-30 (Mingguan - 14 Hari)", tanggal_kirim: new Date(), status: "TERKIRIM" },
     {id:1, nid:"9510004D", nama:"Budi Santoso", email:"budi.santoso@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Sertifikasi Pemeliharaan Turbin Uap Level 3", jenis_notifikasi:"H-60", tanggal_kirim:new Date(Date.now()-2*86400000), status:"TERKIRIM"},
     {id:2, nid:"9210002B", nama:"Sekar Ayu Ningrum", email:"sekar.ayu@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Sertifikasi Pengoperasian Generator Pembangkit", jenis_notifikasi:"H-30", tanggal_kirim:new Date(Date.now()-86400000), status:"TERKIRIM"},
     {id:3, nid:"8810001A", nama:"Risanto Wibowo", email:"risanto.wibowo@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Ahli K3 Umum & Keselamatan Ketenagalistrikan", jenis_notifikasi:"EXPIRED", tanggal_kirim:new Date(), status:"TERKIRIM"}
@@ -1304,13 +1631,26 @@ function buildFileName(nid,nama,judul,perpanjanganKe){
 document.getElementById('todayDate').textContent = fmt(new Date());
 
 function activateView(v){
+  // Pemetaan grup menu: 'pelatihan' dan 'history' adalah sub-bagian dari 'sertifikasi' (Monitoring Sertifikasi)
+  const parentNavView = (v === 'pelatihan' || v === 'history') ? 'sertifikasi' : v;
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));
-  const btn = document.querySelector(`.nav button[data-view="${v}"]`);
+  const btn = document.querySelector(`.nav button[data-view="${parentNavView}"]`);
   if(btn) btn.classList.add('active');
   document.querySelectorAll('.view').forEach(viewEl=>viewEl.classList.remove('active'));
   const targetView = document.getElementById('view-'+v);
   if(targetView) targetView.classList.add('active');
   document.getElementById('pageTitle').textContent = VIEW_TITLES[v] || (btn ? btn.textContent.trim() : v);
+
+  // Sinkronisasi dinamis pill sub-navigasi (Data Sertifikasi, Data Pelatihan, Riwayat & Arsip)
+  document.querySelectorAll('.tab-pill-btn').forEach(pb => {
+    const fnStr = pb.getAttribute('onclick') || '';
+    if (fnStr.includes(`'${v}'`) || fnStr.includes(`"${v}"`)) {
+      pb.classList.add('active');
+    } else {
+      pb.classList.remove('active');
+    }
+  });
+
   if(v==='dashboard') renderDashboard();
   if(v==='dashboardManajemen') renderManajemenDashboard();
   if(v==='sertifikasi') renderSertTable();
@@ -1334,7 +1674,7 @@ function goToHistory(){
   activateView('history');
 }
 
-/* Login Multiuser: 4 Role Aktor (Sesuai Arahan Mas Risanto & Blueprint MVC)
+/* Login Multiuser: 4 Role Aktor (Sesuai Blueprint MVC TDC)
    - admin     : Admin TDC (Super Admin) — Full akses, satu-satunya yang berhak CRUD Kode Jabatan & Kelola User.
    - staff     : Staff TDC (Operasional) — Input sertifikasi, pelatihan, pegawai, bulk import, reminder. Menu Kode Jabatan & Kelola User disembunyikan.
    - manajemen : Manajemen (Executive View) — Executive Dashboard dengan Bar & Oval/Donut Chart Hijau-Kuning-Merah + Toggle "Lihat Detail".
@@ -1357,7 +1697,7 @@ const ROLE_LABEL = {
   viewer: "Viewer (Pegawai)"
 };
 
-/* Simulasi Role Demo Interaktif (Fitur Khusus Fawwaz untuk Demo Bersama Mas Risanto) */
+/* Simulasi Role Pengguna */
 function switchRoleDemo(newRole){
   state.role = newRole;
   let mockNid = newRole==='admin' ? "NID1000" : newRole==='staff' ? "NID1001" : newRole==='manajemen' ? "NID1003" : "NID1006";
@@ -1404,7 +1744,9 @@ function applyRole(){
   const badgeEl = document.getElementById('roleBadge');
   if(badgeEl){
     badgeEl.textContent = ROLE_LABEL[state.role] || state.role;
-    badgeEl.style.background = isAdmin ? "var(--midblue)" : isStaff ? "var(--cyan)" : isManajemen ? "#8B5CF6" : "var(--gray-m)";
+    badgeEl.className = 'badge-role role-' + (state.role || 'viewer');
+    badgeEl.style.background = '';
+    badgeEl.style.color = '';
   }
   const demoSel = document.getElementById('demoRoleSwitch');
   if(demoSel) demoSel.value = state.role;
@@ -1415,7 +1757,7 @@ function applyRole(){
   });
 
   // Fitur yang hanya untuk admin (hapus master/kode jabatan, import massal pegawai, kelola user)
-  const importPanel = document.getElementById('importPanel'); if(importPanel) importPanel.classList.toggle('locked', !isAdmin);
+  const importPanel = document.getElementById('importPanel'); if(importPanel) importPanel.classList.toggle('locked', !canManage);
   const kodePanel = document.getElementById('kodePanel'); if(kodePanel) kodePanel.classList.toggle('locked', !isAdmin);
   const userPanel = document.getElementById('userPanel'); if(userPanel) userPanel.classList.toggle('locked', !isAdmin);
 
@@ -1424,7 +1766,7 @@ function applyRole(){
   const latMassalDropdown = document.getElementById('latMassalDropdown'); if(latMassalDropdown) latMassalDropdown.classList.toggle('locked', !canManage);
 
   // Aturan RBAC Menu Navigasi sesuai 4 Role Aktor:
-  // 1. Menu Kelola Kode Jabatan: HANYA muncul dan bisa diakses oleh Admin TDC! (Aturan Mutlak Mas Risanto)
+  // 1. Menu Kelola Kode Jabatan: HANYA muncul dan bisa diakses oleh Admin TDC (RBAC Guard)
   const navKode = document.getElementById('nav-kode');
   if(navKode) navKode.style.display = isAdmin ? '' : 'none';
 
@@ -1484,7 +1826,7 @@ function applyRole(){
   renderManajemenDashboard();
 }
 
-/* Executive Dashboard Manajemen (Aktor ke-4 - Arahan Mas Risanto) */
+/* Executive Dashboard Manajemen */
 function renderManajemenDashboard(){
   const yearFilterVal = document.getElementById('manajemenYearFilter')?.value || '2026';
   let certs = state.sertifikasi.filter(s=>!s.is_history);
@@ -1845,8 +2187,8 @@ function renderMainDetailTable(){
       <td>${fmt(s.tanggal_berlaku)}</td>
       <td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
       <td>
-        <button class="icon-btn" title="Lihat Riwayat / History" onclick="event.stopPropagation();openRiwayatModal('${s.id}')"></button>
-        <button class="icon-btn pdf" title="Unduh PDF" onclick="event.stopPropagation();downloadCertPdf('${s.id}')"></button>
+        <button class="icon-btn" title="Lihat Riwayat / History" onclick="event.stopPropagation();openRiwayatModal('${s.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></button>
+        <button class="icon-btn pdf" title="Unduh PDF" onclick="event.stopPropagation();downloadCertPdf('${s.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button>
       </td>
     </tr>
   `).join('')}</tbody>` : `<tbody><tr><td colspan="9" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada data sertifikasi yang cocok.</td></tr></tbody>`;
@@ -2170,10 +2512,10 @@ function renderSertTable(){
       <td style="text-align:center;">${perp}</td>
       <td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
       <td>
-        <button class="icon-btn" title="Perpanjang Sertifikasi" onclick="event.stopPropagation();openPerpanjangModal('${s.id}')" ${canEdit?'':'disabled'}>️</button>
-        <button class="icon-btn" title="Lihat Riwayat / History Sertifikat Lama" onclick="event.stopPropagation();openRiwayatModal('${s.id}')"></button>
-        <button class="icon-btn" title="Edit / Ganti Scan Sertifikat (jika salah upload)" onclick="event.stopPropagation();openEditScanModal('${s.id}','sertifikasi')" ${canEdit?'':'disabled'}>️</button>
-        <button class="icon-btn pdf" title="${hasPdf?'Download PDF Sertifikat':'Belum ada file PDF'}" onclick="event.stopPropagation();downloadCertPdf('${s.id}')" ${hasPdf?'':'disabled'}></button>
+        <button class="icon-btn renew" title="Perpanjang Sertifikasi" onclick="event.stopPropagation();openPerpanjangModal('${s.id}')" ${canEdit?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg></button>
+        <button class="icon-btn" title="Lihat Riwayat / History Sertifikat Lama" onclick="event.stopPropagation();openRiwayatModal('${s.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></button>
+        <button class="icon-btn" title="Edit / Ganti Scan Sertifikat (jika salah upload)" onclick="event.stopPropagation();openEditScanModal('${s.id}','sertifikasi')" ${canEdit?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
+        <button class="icon-btn pdf" title="${hasPdf?'Download PDF Sertifikat':'Belum ada file PDF'}" onclick="event.stopPropagation();downloadCertPdf('${s.id}')" ${hasPdf?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button>
       </td></tr>`;
    }).join('')}</tbody>` : `<tbody><tr><td colspan="13" style="text-align:center;color:var(--text-muted);padding:16px;">Tidak ada data yang cocok.</td></tr></tbody>`;
 
@@ -2226,7 +2568,7 @@ function openPerpanjangModal(id){
     <button class="close" onclick="closeModal()"></button>
     <h3>Perpanjang Sertifikasi: ${escapeHtml(s.nama)}</h3>
     <div style="background:var(--bg-subtle);border-left:4px solid var(--pln-blue);padding:8px 12px;border-radius:6px;margin:8px 0 14px;font-size:12px;">
-      <strong> Aturan Kearsipan (Mas Risanto):</strong> Data lama (<b>${escapeHtml(s.judul)}</b>, berlaku s/d ${fmt(s.tanggal_berlaku)}) <b>TETAP STAY</b> di tabel <code>riwayat_sertifikasi</code> dan tidak akan hilang/tertimpa.
+      <strong> Standar Kearsipan Korporat:</strong> Data lama (<b>${escapeHtml(s.judul)}</b>, berlaku s/d ${fmt(s.tanggal_berlaku)}) tersimpan permanen di tabel <code>riwayat_sertifikasi</code> dan tidak akan terhapus/tertimpa.
     </div>
     <div style="margin-bottom:12px;">
       <span class="badge" style="background:var(--pln-blue);color:#fff;padding:5px 12px;border-radius:8px;font-size:11.5px;font-weight:700;">
@@ -2305,7 +2647,7 @@ function savePerpanjangan(oldId){
 }
 
 /* Modal Riwayat / History Sertifikat Lama (GET /api/sertifikasi/{id}/riwayat)
-   Membuktikan ke Mas Risanto bahwa sertifikat periode lama TETAP STAY di riwayat_sertifikasi dan tidak hilang */
+   Arsip history sertifikat periode lama tetap tersimpan di riwayat_sertifikasi. */
 function openRiwayatModal(sertId){
   const curr = state.sertifikasi.find(x=>x.id===sertId);
   if(!curr) return;
@@ -2339,7 +2681,7 @@ function openRiwayatModal(sertId){
       <td>${fmt(h.tanggal_kegiatan)}</td>
       <td>${fmt(h.tanggal_berlaku)}</td>
       <td><span class="badge" style="background:var(--pln-blue);color:#fff;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;"> Stay di History (Tersimpan)</span></td>
-      <td><button class="icon-btn pdf" title="Unduh Arsip PDF Lama" onclick="downloadCertPdf('${h.id}')" ${hasPdf?'':'disabled'}> PDF Lama</button></td>
+      <td><button class="icon-btn pdf" title="Unduh Arsip PDF Lama" onclick="downloadCertPdf('${h.id}')" ${hasPdf?'':'disabled'}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td>
     </tr>`;
   }).join('') + `</tbody>` : `<tbody><tr><td colspan="6" style="padding:16px;text-align:center;color:var(--text-muted);">Belum ada perpanjangan terdahulu. Sertifikat ini adalah data aktif awal.</td></tr></tbody>`;
 
@@ -2347,7 +2689,7 @@ function openRiwayatModal(sertId){
     <button class="close" onclick="closeModal()"></button>
     <h3> Riwayat &amp; Arsip Sertifikat: ${escapeHtml(curr.nama)}</h3>
     <div style="background:var(--bg-subtle);border-left:4px solid var(--pln-blue);padding:10px 14px;border-radius:6px;margin:10px 0 16px;font-size:12.5px;">
-      <strong> Bukti Integritas Data (Evaluasi Mas Risanto):</strong> Data sertifikat periode sebelumnya <b>TIDAK PERNAH HILANG</b> atau tertimpa saat dilakukan perpanjangan. Rekam jejak tetap tersimpan secara permanen pada tabel <code>riwayat_sertifikasi</code>.
+      <strong> Integritas Arsip Data (Standar Tata Kelola TDC):</strong> Data sertifikat periode sebelumnya <b>tersimpan utuh dan permanen</b> saat dilakukan perpanjangan. Rekam jejak kearsipan tersimpan pada tabel <code>riwayat_sertifikasi</code>.
     </div>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
       <div><span style="font-size:11px;color:var(--text-muted)">Sertifikat Aktif Saat Ini:</span><b>${escapeHtml(curr.judul)}</b></div>
@@ -2392,9 +2734,9 @@ function renderLatTable(){
       <td class="row-click" onclick="openPersonil('${l.nid}')"><b>${l.nama}</b></td><td>${l.nid}</td><td>${l.judul}</td><td>${l.jenis_kompetensi}</td><td>${l.provider}</td>
       <td>${fmt(l.tanggal_mulai)}</td><td>${fmt(l.tanggal_selesai)}</td><td>${l.status}</td>
       <td>
-        <button class="icon-btn" title="Perbarui Pelatihan" onclick="event.stopPropagation();openPerpanjangLatModal('${l.id}')" ${canEdit?'':'disabled'}>️</button>
-        <button class="icon-btn" title="Edit / Ganti Scan Bukti Pelatihan (jika salah upload)" onclick="event.stopPropagation();openEditScanModal('${l.id}','pelatihan')" ${canEdit?'':'disabled'}>️</button>
-        <button class="icon-btn pdf" title="${hasPdf?'Download Sertifikat PDF':'Belum ada file PDF'}" onclick="event.stopPropagation();downloadLatPdf('${l.id}')" ${hasPdf?'':'disabled'}></button>
+        <button class="icon-btn renew" title="Perbarui Pelatihan" onclick="event.stopPropagation();openPerpanjangLatModal('${l.id}')" ${canEdit?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg></button>
+        <button class="icon-btn" title="Edit / Ganti Scan Bukti Pelatihan (jika salah upload)" onclick="event.stopPropagation();openEditScanModal('${l.id}','pelatihan')" ${canEdit?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
+        <button class="icon-btn pdf" title="${hasPdf?'Download Sertifikat PDF':'Belum ada file PDF'}" onclick="event.stopPropagation();downloadLatPdf('${l.id}')" ${hasPdf?'':'disabled'}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button>
       </td>
       </tr>`;
     }).join('')}</tbody>` : `<tbody><tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:16px;">Tidak ada data yang cocok.</td></tr></tbody>`;
@@ -2590,25 +2932,25 @@ function openPersonil(nid){
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Jenis</th><th>Tgl Berlaku</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${active.map(s=>`<tr><td>${s.judul}</td><td>${s.jenis_kompetensi}</td><td>${fmt(s.tanggal_berlaku)}</td><td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')"></button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadCertPdf('${s.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Riwayat Sertifikasi (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Berlaku s/d</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${hist.map(s=>`<tr><td>${s.judul}</td><td>${fmt(s.tanggal_berlaku)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')"></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadCertPdf('${s.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Pelatihan Berjalan/Diikuti</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Tanggal</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${latsActive.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)}</td><td>${l.status}</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')"></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadLatPdf('${l.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Riwayat Pelatihan (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Periode</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${latsHist.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')"></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadLatPdf('${l.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
   `;
   document.getElementById('overlay').classList.add('show');
@@ -2699,7 +3041,7 @@ function openUploadModal(type){
     ${!isSert ? `
     <div style="margin-bottom:12px;">
       <span class="badge" style="background:#E0F2FE;color:#0369A1;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:700;">
-        ️ Kategori: Pelatihan Biasa (Non-Expired / Tanpa Masa Kadaluarsa Sesuai Arahan Mas Risanto)
+        Kategori: Pelatihan Pegawai (Non-Expired / Berlaku Seumur Hidup)
       </span>
     </div>
     ` : ''}
@@ -2923,172 +3265,237 @@ const dropZone = document.getElementById('dropZone');
 ['dragover','dragleave','drop'].forEach(ev=>dropZone.addEventListener(ev, e=>{
   e.preventDefault();
   dropZone.classList.toggle('drag', ev==='dragover');
-  if(ev==='drop' && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  if(ev==='drop' && e.dataTransfer.files && e.dataTransfer.files.length) {
+    handleFiles(Array.from(e.dataTransfer.files));
+  }
 }));
-document.getElementById('fileInput').addEventListener('change', e=>{ if(e.target.files[0]) handleFile(e.target.files[0]); });
+document.getElementById('fileInput').addEventListener('change', e=>{ 
+  if(e.target.files && e.target.files.length) {
+    handleFiles(Array.from(e.target.files));
+  }
+});
 
-function handleFile(file){
+async function handleFiles(filesList){
   if(!canManage()){
     alert('Akses Ditolak: Hanya Admin TDC dan Staff yang dapat melakukan Bulk Import.');
     return;
   }
-  state.importRawFile = file;
-  const reader = new FileReader();
-  reader.onload = (e)=>{
-    const wb = XLSX.read(e.target.result, { type:'array' });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const rawData = XLSX.utils.sheet_to_json(sheet, { defval:'' });
-    if(!rawData.length){
-      alert('File Excel kosong atau tidak memiliki baris data.');
+  const validFiles = filesList.filter(f => f.name.toLowerCase().endsWith('.xlsx') || f.name.toLowerCase().endsWith('.xls'));
+  if(!validFiles.length){
+    alert('Format berkas tidak didukung. Harap pilih satu atau beberapa berkas spreadsheet Excel (.xlsx atau .xls).');
+    return;
+  }
+
+  state.importRawFiles = validFiles;
+
+  // Render Queue List UI
+  const queueWrap = document.getElementById('fileQueueWrap');
+  const queueCount = document.getElementById('queueFileCount');
+  const queueList = document.getElementById('queueList');
+  if(queueWrap && queueCount && queueList){
+    queueWrap.style.display = 'block';
+    queueCount.textContent = validFiles.length;
+    queueList.innerHTML = validFiles.map((f, idx) => `
+      <div class="file-queue-item">
+        <div class="f-name">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          ${escapeHtml(f.name)} (${(f.size/1024).toFixed(1)} KB)
+        </div>
+        <span class="f-badge">Berkas #${idx+1} Siap Diproses</span>
+      </div>
+    `).join('');
+  }
+
+  // Baca seluruh file secara asynchronous
+  const allParsed = [];
+  for(const file of validFiles){
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          try {
+            const wb = XLSX.read(e.target.result, { type: 'array' });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+            resolve(json.map((row, rIdx) => ({ ...row, _sourceFile: file.name, _fileRow: rIdx + 2 })));
+          } catch(err) {
+            reject(err);
+          }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+      });
+      allParsed.push(...data);
+    } catch(err) {
+      console.error('Gagal membaca berkas Excel:', file.name, err);
+    }
+  }
+
+  if(!allParsed.length){
+    alert('Semua berkas Excel kosong atau tidak memiliki baris data.');
+    return;
+  }
+
+  // Deduplikasi 4 Parameter: [Nama Pegawai + NID + Judul + Tahun]
+  const validRows = [];
+  const skippedDetails = [];
+  const batchSeenKeys = new Set();
+
+  allParsed.forEach((r, idx)=>{
+    const nid = String(r.NID || r.nid || '').trim().toUpperCase();
+    const nama = String(r.Nama_Pegawai || r.nama || r.Nama || '').trim();
+    const email = String(r.Email_Korporat || r.email || (nid ? `${nama.toLowerCase().replace(/[^a-z]/g,'_')}@plnnusantarapower.co.id` : '')).trim();
+    const kodeJbt = String(r.Kode_Jabatan || r.kode_jabatan || '').trim();
+    const kategori = String(r.Kategori_Data || r.kategori || (r.Kode_Sertifikasi ? 'SERTIFIKASI' : 'PELATIHAN')).trim().toUpperCase();
+    const kodeSert = String(r.Kode_Sertifikasi || r.kode_sertifikasi || '').trim();
+    const nomorSert = String(r.Nomor_Sertifikat || r.nomor_sertifikat || '').trim();
+    const judul = String(r.Judul_Sertifikasi_Atau_Pelatihan || r.judul || r.Judul || '').trim();
+    
+    let tglRaw = r.Tanggal_Terbit_Atau_Mulai || r.tanggal || r.tgl;
+    let tahun = parseInt(r.Tahun || r.tahun);
+    if(!tahun){
+      if(tglRaw){
+        const parsedD = new Date(tglRaw);
+        tahun = isNaN(parsedD.getTime()) ? new Date().getFullYear() : parsedD.getFullYear();
+      } else {
+        tahun = new Date().getFullYear();
+      }
+    }
+
+    if(!nid || !nama || !judul){
+      return; // Lewati baris tidak lengkap
+    }
+
+    const dedupeKey = `${nama.toLowerCase()}|${nid.toLowerCase()}|${judul.toLowerCase()}|${tahun}`;
+
+    // Pengecekan 1: Duplikat antar berkas / dalam batch
+    if(batchSeenKeys.has(dedupeKey)){
+      skippedDetails.push({
+        row: idx + 2,
+        file: r._sourceFile,
+        nid, nama, judul, tahun,
+        reason: `Duplikat antar berkas/baris (${r._sourceFile}) [Nama + NID + Judul + Tahun]`
+      });
       return;
     }
 
-    // Parsing & Deduplikasi 4 Parameter: [Nama Pegawai + NID + Judul + Tahun]
-    const validRows = [];
-    const skippedDetails = [];
-    const batchSeenKeys = new Set();
+    // Pengecekan 2: Duplikat terhadap data Sertifikasi yang sudah ada
+    const isDupeSert = state.sertifikasi.some(s => 
+      s.nid.toUpperCase() === nid &&
+      s.nama.toLowerCase() === nama.toLowerCase() &&
+      (s.judul.toLowerCase() === judul.toLowerCase() || baseJudul(s.judul).toLowerCase() === baseJudul(judul).toLowerCase()) &&
+      s.tanggal_kegiatan.getFullYear() === tahun
+    );
 
-    rawData.forEach((r, idx)=>{
-      const nid = String(r.NID || r.nid || '').trim().toUpperCase();
-      const nama = String(r.Nama_Pegawai || r.nama || r.Nama || '').trim();
-      const email = String(r.Email_Korporat || r.email || (nid ? `${nama.toLowerCase().replace(/[^a-z]/g,'_')}@plnnusantarapower.co.id` : '')).trim();
-      const kodeJbt = String(r.Kode_Jabatan || r.kode_jabatan || '').trim();
-      const kategori = String(r.Kategori_Data || r.kategori || (r.Kode_Sertifikasi ? 'SERTIFIKASI' : 'PELATIHAN')).trim().toUpperCase();
-      const kodeSert = String(r.Kode_Sertifikasi || r.kode_sertifikasi || '').trim();
-      const nomorSert = String(r.Nomor_Sertifikat || r.nomor_sertifikat || '').trim();
-      const judul = String(r.Judul_Sertifikasi_Atau_Pelatihan || r.judul || r.Judul || '').trim();
-      
-      let tglRaw = r.Tanggal_Terbit_Atau_Mulai || r.tanggal || r.tgl;
-      let tahun = parseInt(r.Tahun || r.tahun);
-      if(!tahun){
-        if(tglRaw){
-          const parsedD = new Date(tglRaw);
-          tahun = isNaN(parsedD.getTime()) ? new Date().getFullYear() : parsedD.getFullYear();
-        } else {
-          tahun = new Date().getFullYear();
-        }
-      }
+    // Pengecekan 3: Duplikat terhadap data Pelatihan yang sudah ada
+    const isDupeLat = state.pelatihan.some(l =>
+      l.nid.toUpperCase() === nid &&
+      l.nama.toLowerCase() === nama.toLowerCase() &&
+      l.judul.toLowerCase() === judul.toLowerCase() &&
+      (l.tanggal_mulai ? l.tanggal_mulai.getFullYear() : tahun) === tahun
+    );
 
-      if(!nid || !nama || !judul){
-        return; // Lewati baris yang tidak lengkap data wajibnya
-      }
-
-      const dedupeKey = `${nama.toLowerCase()}|${nid.toLowerCase()}|${judul.toLowerCase()}|${tahun}`;
-
-      // Pengecekan 1: Duplikat di dalam batch file Excel itu sendiri
-      if(batchSeenKeys.has(dedupeKey)){
-        skippedDetails.push({
-          row: idx + 2, nid, nama, judul, tahun,
-          reason: 'Duplikat berulang dalam berkas Excel [Nama + NID + Judul + Tahun]'
-        });
-        return;
-      }
-
-      // Pengecekan 2: Duplikat terhadap data Sertifikasi yang sudah ada di database/state
-      const isDupeSert = state.sertifikasi.some(s => 
-        s.nid.toUpperCase() === nid &&
-        s.nama.toLowerCase() === nama.toLowerCase() &&
-        (s.judul.toLowerCase() === judul.toLowerCase() || baseJudul(s.judul).toLowerCase() === baseJudul(judul).toLowerCase()) &&
-        s.tanggal_kegiatan.getFullYear() === tahun
-      );
-
-      // Pengecekan 3: Duplikat terhadap data Pelatihan yang sudah ada
-      const isDupeLat = state.pelatihan.some(l =>
-        l.nid.toUpperCase() === nid &&
-        l.nama.toLowerCase() === nama.toLowerCase() &&
-        l.judul.toLowerCase() === judul.toLowerCase() &&
-        (l.tanggal_mulai ? l.tanggal_mulai.getFullYear() : tahun) === tahun
-      );
-
-      if(isDupeSert || isDupeLat){
-        skippedDetails.push({
-          row: idx + 2, nid, nama, judul, tahun,
-          reason: `Duplikat dengan data tersimpan [Nama + NID + Judul + Tahun = ${tahun}]`
-        });
-      } else {
-        batchSeenKeys.add(dedupeKey);
-        validRows.push({
-          row: idx + 2,
-          nid, nama, email, kodeJbt,
-          kategori: kategori.includes('LAT') ? 'PELATIHAN' : 'SERTIFIKASI',
-          kodeSert, nomorSert, judul, tahun,
-          tgl: tglRaw || `${tahun}-01-15`
-        });
-      }
-    });
-
-    state.importValidRows = validRows;
-    state.importSkippedRows = skippedDetails;
-    state.importPreview = rawData;
-
-    // Update KPI Card Ringkasan Hasil Import
-    const summaryCard = document.getElementById('importSummaryCard');
-    const sumTotalEl = document.getElementById('sumTotalRows');
-    const sumInsertedEl = document.getElementById('sumInsertedRows');
-    const sumSkippedEl = document.getElementById('sumSkippedRows');
-    const skippedAlert = document.getElementById('skippedDetailsAlert');
-    const skippedList = document.getElementById('skippedDetailsList');
-
-    if(summaryCard){
-      summaryCard.style.display = 'block';
-      if(sumTotalEl) sumTotalEl.textContent = validRows.length + skippedDetails.length;
-      if(sumInsertedEl) sumInsertedEl.textContent = validRows.length;
-      if(sumSkippedEl) sumSkippedEl.textContent = skippedDetails.length;
-
-      if(skippedDetails.length > 0 && skippedAlert && skippedList){
-        skippedAlert.style.display = 'block';
-        skippedList.innerHTML = skippedDetails.map(d => 
-          `<li>Baris #${d.row}: <b>${escapeHtml(d.nama)}</b> (<code>${escapeHtml(d.nid)}</code>) — <em>${escapeHtml(d.judul)}</em> [Tahun ${d.tahun}]  <span style="color:#DC2626;font-weight:600;">Otomatis Di-skip (${escapeHtml(d.reason)})</span></li>`
-        ).join('');
-      } else if(skippedAlert){
-        skippedAlert.style.display = 'none';
-      }
+    if(isDupeSert || isDupeLat){
+      skippedDetails.push({
+        row: idx + 2,
+        file: r._sourceFile,
+        nid, nama, judul, tahun,
+        reason: `Duplikat dengan data tersimpan di sistem [Nama + NID + Judul + Tahun = ${tahun}]`
+      });
+    } else {
+      batchSeenKeys.add(dedupeKey);
+      validRows.push({
+        row: idx + 2,
+        file: r._sourceFile,
+        nid, nama, email, kodeJbt,
+        kategori: kategori.includes('LAT') ? 'PELATIHAN' : 'SERTIFIKASI',
+        kodeSert, nomorSert, judul, tahun,
+        tgl: tglRaw || `${tahun}-01-15`
+      });
     }
+  });
 
-    // Render Preview Table
-    const countEl = document.getElementById('importCount');
-    if(countEl) countEl.textContent = rawData.length;
-    const cols = Object.keys(rawData[0]);
-    document.getElementById('importPreviewTable').innerHTML = 
-      '<thead><tr><th>Status Ingestion</th>' + cols.map(c=>`<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
-      rawData.slice(0, 30).map((r, i)=>{
-        const isSkipped = skippedDetails.some(d => d.row === (i + 2));
-        const badge = isSkipped 
-          ? `<span class="badge" style="background:#FEF2F2;color:#DC2626;font-weight:700;">️ Di-skip</span>`
-          : `<span class="badge" style="background:#ECFDF5;color:#16A34A;font-weight:700;"> Masuk</span>`;
-        return `<tr><td>${badge}</td>` + cols.map(c=>`<td>${escapeHtml(r[c])}</td>`).join('') + '</tr>';
-      }).join('') + '</tbody>';
+  state.importValidRows = validRows;
+  state.importSkippedRows = skippedDetails;
+  state.importPreview = allParsed;
 
-    document.getElementById('importPreviewWrap').style.display = 'block';
-  };
-  reader.readAsArrayBuffer(file);
+  // Update KPI Card Ringkasan Hasil Import
+  const summaryCard = document.getElementById('importSummaryCard');
+  const sumTotalEl = document.getElementById('sumTotalRows');
+  const sumInsertedEl = document.getElementById('sumInsertedRows');
+  const sumSkippedEl = document.getElementById('sumSkippedRows');
+  const skippedAlert = document.getElementById('skippedDetailsAlert');
+  const skippedList = document.getElementById('skippedDetailsList');
+
+  if(summaryCard){
+    summaryCard.style.display = 'block';
+    if(sumTotalEl) sumTotalEl.textContent = validRows.length + skippedDetails.length;
+    if(sumInsertedEl) sumInsertedEl.textContent = validRows.length;
+    if(sumSkippedEl) sumSkippedEl.textContent = skippedDetails.length;
+
+    if(skippedDetails.length > 0 && skippedAlert && skippedList){
+      skippedAlert.style.display = 'block';
+      skippedList.innerHTML = skippedDetails.map(d => 
+        `<li>[${escapeHtml(d.file)}] Baris #${d.row}: <b>${escapeHtml(d.nama)}</b> (<code>${escapeHtml(d.nid)}</code>) — <em>${escapeHtml(d.judul)}</em> [Tahun ${d.tahun}] <span style="color:#DC2626;font-weight:600;">Otomatis Di-skip (${escapeHtml(d.reason)})</span></li>`
+      ).join('');
+    } else if(skippedAlert){
+      skippedAlert.style.display = 'none';
+    }
+  }
+
+  // Render Preview Table
+  const countEl = document.getElementById('importCount');
+  if(countEl) countEl.textContent = allParsed.length;
+
+  const sampleRow = allParsed[0] || {};
+  const standardCols = ['NID', 'Nama_Pegawai', 'Email_Korporat', 'Kode_Jabatan', 'Kategori_Data', 'Kode_Sertifikasi', 'Nomor_Sertifikat', 'Judul_Sertifikasi_Atau_Pelatihan', 'Tahun', 'Tanggal_Terbit_Atau_Mulai'];
+  const displayCols = Object.keys(sampleRow).filter(k => !k.startsWith('_')).slice(0, 10);
+  if(!displayCols.length) displayCols.push(...standardCols);
+
+  document.getElementById('importPreviewTable').innerHTML = 
+    '<thead><tr><th>Status Ingestion</th><th>Asal Berkas</th>' + displayCols.map(c=>`<th>${escapeHtml(c)}</th>`).join('') + '</tr></thead><tbody>' +
+    allParsed.slice(0, 50).map((r, i)=>{
+      const isSkipped = skippedDetails.some(d => d.file === r._sourceFile && d.nid === (r.NID||r.nid||'').toUpperCase() && d.judul === (r.Judul_Sertifikasi_Atau_Pelatihan||r.judul||''));
+      const badge = isSkipped 
+        ? `<span class="status expired" style="font-size:10.5px;">Di-skip</span>`
+        : `<span class="status aktif" style="font-size:10.5px;">Masuk</span>`;
+      return `<tr><td>${badge}</td><td><small style="color:var(--text-muted);">${escapeHtml(r._sourceFile)}</small></td>` + displayCols.map(c=>`<td>${escapeHtml(r[c]||'-')}</td>`).join('') + '</tr>';
+    }).join('') + '</tbody>';
+
+  document.getElementById('importPreviewWrap').style.display = 'block';
+}
+
+function handleFile(file){
+  handleFiles([file]);
 }
 
 async function commitImport(){
   if(!state.importValidRows || !state.importValidRows.length){
     if(state.importSkippedRows && state.importSkippedRows.length){
-      alert('Semua baris dalam file terdeteksi sebagai duplikat dan di-skip.');
+      alert('Semua baris dalam berkas terdeteksi sebagai duplikat dan di-skip.');
       return;
     }
     alert('Tidak ada data baru yang dapat diimpor.');
     return;
   }
 
-  // Coba kirimkan ke backend FastAPI jika service aktif
-  if(state.importRawFile){
-    try {
-      const fd = new FormData();
-      fd.append('file', state.importRawFile);
-      const res = await fetch('/api/import/excel', {
-        method: 'POST',
-        body: fd
-      });
-      if(res.ok){
-        const resData = await res.json();
-        console.log('Bulk import API response:', resData);
+  // Coba kirimkan setiap berkas ke backend FastAPI jika service aktif
+  if(state.importRawFiles && state.importRawFiles.length){
+    for(const file of state.importRawFiles){
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch('/api/import/excel', {
+          method: 'POST',
+          body: fd
+        });
+        if(res.ok){
+          const resData = await res.json();
+          console.log('Bulk import API response for', file.name, resData);
+        }
+      } catch(err){
+        console.warn('API /api/import/excel offline, menerapkan ingestion ke state klien:', err);
       }
-    } catch(err){
-      console.warn('API /api/import/excel offline, menerapkan ingestion ke memori state klien:', err);
     }
   }
 
@@ -3128,47 +3535,42 @@ async function commitImport(){
         judul: item.judul,
         jenis_kompetensi: '',
         provider: master ? master.penerbit : 'DJK / LSP',
-        kode_sertifikasi: item.kodeSert || (master ? master.kode : 'SKT-KIT-01'),
+        kode_sertifikasi: item.kodeSert || (master ? master.kode : ''),
+        nomor_sertifikat: item.nomorSert || `SERT/${item.tahun}/${Math.floor(100+Math.random()*900)}`,
         tanggal_kegiatan: tglMulai,
         tanggal_berlaku: tglExp,
-        is_history: false,
-        diperbaharui_dari: null,
-        uploaded_at: new Date(),
-        file_pdf: false,
-        file_name: `${item.nid}_${item.nama.replace(/\s+/g,'_')}_${item.kodeSert||'SERT'}_${item.tahun}.pdf`
+        status: 'AKTIF',
+        perpanjangan_ke: 0,
+        is_history: 0,
+        sertifikat_pdf: ''
       });
       addedSert++;
     } else {
+      const tglMulai = new Date(item.tgl);
       state.pelatihan.push({
-        id: "PLT" + Date.now() + Math.floor(Math.random()*1000),
+        id: "LAT" + Date.now() + Math.floor(Math.random()*1000),
         nid: item.nid,
         nama: item.nama,
         judul: item.judul,
-        jenis_kompetensi: 'Teknik Ketenagalistrikan',
-        provider: 'PLN Corporate University / TDC',
-        tanggal_mulai: new Date(item.tgl),
-        tanggal_selesai: new Date(item.tgl),
-        status: "Selesai",
+        jenis_kompetensi: '',
+        provider: 'PLN Pusdiklat / Internal',
+        tanggal_mulai: tglMulai,
+        tanggal_selesai: tglMulai,
+        status: 'SELESAI',
         is_non_expired: 1,
-        file_name: `${item.nid}_${item.nama.replace(/\s+/g,'_')}_PLT_${item.tahun}.pdf`,
-        uploaded_at: new Date(),
-        sertifikat_pdf: false
+        is_history: 0,
+        sertifikat_pdf: ''
       });
       addedLat++;
     }
   });
 
-  const totalMasuk = addedSert + addedLat;
-  const totalSkip = state.importSkippedRows.length;
-
-  alert(
-    ` Ingestion Excel Selesai!\n` +
-    `==========================================\n` +
-    ` Berhasil Masuk: ${totalMasuk} Data (${addedSert} Sertifikasi [3/5 Tahun], ${addedLat} Pelatihan [Non-Expired])\n` +
-    ` Pegawai Baru Ditambahkan: ${addedPegawai}\n` +
-    `️ Duplikat Di-skip [4 Parameter]: ${totalSkip} Baris\n` +
-    `Data lama tetap aman dan tidak tertimpa.`
-  );
+  const numFiles = (state.importRawFiles && state.importRawFiles.length) || 1;
+  alert(`Bulk Ingestion Sukses dari ${numFiles} berkas!
+- Sertifikasi Baru: ${addedSert}
+- Pelatihan Baru: ${addedLat}
+- Pegawai Baru Terdaftar: ${addedPegawai}
+- Baris Duplikat Otomatis Di-skip: ${state.importSkippedRows.length}`);
 
   cancelImport();
   renderPegTable();
@@ -3183,8 +3585,13 @@ function cancelImport(){
   state.importValidRows = null;
   state.importSkippedRows = null;
   state.importRawFile = null;
+  state.importRawFiles = null;
   const wrap = document.getElementById('importPreviewWrap');
   if(wrap) wrap.style.display = 'none';
+  const summaryCard = document.getElementById('importSummaryCard');
+  if(summaryCard) summaryCard.style.display = 'none';
+  const queueWrap = document.getElementById('fileQueueWrap');
+  if(queueWrap) queueWrap.style.display = 'none';
   const fi = document.getElementById('fileInput');
   if(fi) fi.value = '';
 }
@@ -3198,85 +3605,191 @@ function cancelImport(){
    ========================================================================== */
 
 async function triggerEmailScanManual(){
-  try {
-    const res = await fetch('/api/notifications/email/trigger-scan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' }
-    });
-    if(res.ok){
-      const data = await res.json();
-      alert(' ' + (data.message || 'Trigger scan notifikasi email berhasil dijalankan!'));
-      await renderEmailLogs();
-      return;
-    }
-  } catch(e){
-    console.warn('API /api/notifications/email/trigger-scan offline, menjalankan simulasi in-memory:', e);
+  const btn = document.getElementById('btnTriggerScan');
+  const origHtml = btn ? btn.innerHTML : '';
+  if(btn){
+    btn.disabled = true;
+    btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="spin"><circle cx="12" cy="12" r="10"></circle><path d="M12 2a10 10 0 0 1 10 10"></path></svg> Memindai &amp; Mengirim Email via SMTP...`;
   }
 
-  // Fallback In-Memory Scan
+  let serverSuccess = false;
+  let serverMsg = '';
+  const endpoints = [
+    '/api/notifications/email/trigger-scan?force_resend=true',
+    'http://localhost:8000/api/notifications/email/trigger-scan?force_resend=true'
+  ];
+
+  for(const url of endpoints){
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if(res.ok){
+        const data = await res.json();
+        serverSuccess = true;
+        serverMsg = data.message || 'Pemindaian selesai dan notifikasi email berhasil diproses!';
+        
+        if(data.result && Array.isArray(data.result.sent_details) && data.result.sent_details.length > 0){
+          // Bersihkan seed lama jika baru pertama kali trigger dari server
+          const newItems = data.result.sent_details.map(item => {
+            const rawJenis = item.tipe_pengingat || item.jenis_notifikasi || 'PENGINGAT';
+            let displayJenis = rawJenis;
+            if(rawJenis === 'H-7') displayJenis = 'Pengingat Mendesak (H-7)';
+            else if(rawJenis === 'H-30') displayJenis = 'Pengingat Mingguan (H-30)';
+            else if(rawJenis === 'H-60') displayJenis = 'Pemberitahuan Awal (H-60)';
+            else if(rawJenis === 'EXPIRED') displayJenis = 'Peringatan Kedaluwarsa';
+
+            return {
+              id: item.id_notifikasi || Date.now() + Math.random(),
+              nid: item.nid || '',
+              nama: item.nama_lengkap || item.nama || '',
+              email: item.email_tujuan || item.email || '',
+              cc: item.cc_tim_perencanaan || item.cc_email || item.cc || 'perencanaan.tdc@plnnusantarapower.co.id',
+              judul: item.judul_sertifikasi || item.judul || '',
+              jenis_notifikasi: displayJenis,
+              raw_jenis: rawJenis,
+              tanggal_kirim: new Date(item.waktu_kirim || Date.now()),
+              status: item.status_kirim || 'SENT'
+            };
+          });
+          state.emailLogs = [...newItems, ...state.emailLogs.filter(x => !newItems.some(n => n.nid === x.nid && n.judul === x.judul))];
+        }
+        break;
+      }
+    } catch(err){
+      // Mencoba fallback endpoint
+    }
+  }
+
+  if(serverSuccess){
+    alert(`Sukses Mengirim Email!\n----------------------------------------\n${serverMsg}\n\nSilakan periksa kotak masuk (inbox) Gmail penerima.`);
+  } else {
+    // Fallback in-memory jika server backend tidak aktif
+    runInMemoryEmailScan();
+  }
+
+  if(btn){
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+  }
+
+  await renderEmailLogs();
+}
+
+function runInMemoryEmailScan(){
   let newlyTriggered = 0;
+  const pegMap = Object.fromEntries(state.pegawai.map(p=>[p.nid,p]));
   state.sertifikasi.forEach(s => {
     if(s.is_history) return;
-    const st = certStatus(s);
-    if(st === 'Akan Expired' || st === 'Expired'){
-      const jns = st === 'Akan Expired' ? 'H-60 / H-30' : 'EXPIRED';
-      const already = state.emailLogs.some(l => l.nid === s.nid && l.judul === s.judul && l.jenis_notifikasi === jns);
-      if(!already){
-        const cleanName = s.nama.toLowerCase().replace(/[^a-z]/g,'_');
-        state.emailLogs.unshift({
-          id: Date.now() + Math.floor(Math.random()*1000),
-          nid: s.nid,
-          nama: s.nama,
-          email: `${cleanName}@plnnusantarapower.co.id`,
-          cc: "perencanaan.tdc@plnnusantarapower.co.id",
-          judul: s.judul,
-          jenis_notifikasi: jns,
-          tanggal_kirim: new Date(),
-          status: "TERKIRIM"
-        });
-        newlyTriggered++;
-      }
+    const sisaHari = Math.ceil((new Date(s.tanggal_berlaku).getTime() - Date.now()) / (1000*60*60*24));
+    let jns = null;
+    let rawJns = null;
+    if(sisaHari < 0){
+      jns = "Peringatan Kedaluwarsa";
+      rawJns = "EXPIRED";
+    } else if(sisaHari <= 7){
+      jns = "Pengingat Mendesak (H-7)";
+      rawJns = "H-7";
+    } else if(sisaHari <= 30){
+      jns = "Pengingat Mingguan (H-30)";
+      rawJns = "H-30";
+    } else if(sisaHari <= 60){
+      jns = "Pemberitahuan Awal (H-60)";
+      rawJns = "H-60";
+    }
+
+    if(jns){
+      const targetEmail = s.email || pegMap[s.nid]?.email || `${s.nama.toLowerCase().replace(/[^a-z]/g,'_')}@plnnusantarapower.co.id`;
+      state.emailLogs.unshift({
+        id: Date.now() + Math.floor(Math.random()*1000),
+        nid: s.nid,
+        nama: s.nama,
+        email: targetEmail,
+        cc: "perencanaan.tdc@plnnusantarapower.co.id",
+        judul: s.judul,
+        jenis_notifikasi: jns,
+        raw_jenis: rawJns,
+        tanggal_kirim: new Date(),
+        status: "TERKIRIM",
+        sisa_hari: sisaHari
+      });
+      newlyTriggered++;
     }
   });
 
   alert(
-    ` Pengecekan & Pengiriman Notifikasi Selesai!\n` +
+    `Pengecekan Notifikasi Selesai!\n` +
     `--------------------------------------------------\n` +
-    `${newlyTriggered > 0 ? newlyTriggered + ' pengingat email baru berhasil dikirim.' : 'Semua sertifikat warning & expired sudah terkirim sebelumnya.'}\n` +
-    `Tujuan: Email Korporat Pegawai (@plnnusantarapower.co.id)\n` +
+    `${newlyTriggered} pengingat email berhasil diproses dan dicatat ke log.\n` +
+    `Tujuan: Email Korporat Pegawai\n` +
     `CC Tim Perencanaan TDC: perencanaan.tdc@plnnusantarapower.co.id`
   );
-
-  renderEmailLogs();
 }
 
 async function renderEmailLogs(){
   try {
-    const res = await fetch('/api/notifications/email/logs');
-    if(res.ok){
-      const data = await res.json();
-      if(Array.isArray(data.logs)){
-        state.emailLogs = data.logs.map(l => ({
-          id: l.id_log || l.id,
-          nid: l.nid,
-          nama: l.nama_lengkap || l.nama,
-          email: l.email_tujuan || l.email,
-          cc: l.cc_email || l.cc || "perencanaan.tdc@plnnusantarapower.co.id",
-          judul: l.judul_sertifikasi || l.judul,
-          jenis_notifikasi: l.jenis_notifikasi,
-          tanggal_kirim: new Date(l.waktu_kirim || l.tanggal_kirim || Date.now()),
-          status: l.status_pengiriman || l.status || "TERKIRIM"
-        }));
-      }
+    const endpoints = [
+      '/api/notifications/email/logs',
+      'http://localhost:8000/api/notifications/email/logs'
+    ];
+    for(const u of endpoints){
+      try {
+        const res = await fetch(u);
+        if(res.ok){
+          const data = await res.json();
+          if(Array.isArray(data.logs) && data.logs.length > 0){
+            state.emailLogs = data.logs.map(l => {
+              const rawJenis = l.tipe_pengingat || l.jenis_notifikasi || 'PENGINGAT';
+              let displayJenis = rawJenis;
+              if(rawJenis === 'H-7' || rawJenis.includes('H-7')) displayJenis = 'Pengingat Mendesak (H-7)';
+              else if(rawJenis === 'H-30' || rawJenis.includes('H-30')) displayJenis = 'Pengingat Mingguan (H-30)';
+              else if(rawJenis === 'H-60' || rawJenis.includes('H-60')) displayJenis = 'Pemberitahuan Awal (H-60)';
+              else if(rawJenis === 'EXPIRED' || rawJenis.includes('EXP')) displayJenis = 'Peringatan Kedaluwarsa';
+
+              return {
+                id: l.id_log || l.id_notifikasi || l.id || Math.random(),
+                nid: l.nid || '',
+                nama: l.nama_lengkap || l.nama || '',
+                email: l.email_tujuan || l.email || '',
+                cc: l.cc_tim_perencanaan || l.cc_email || l.cc || 'perencanaan.tdc@plnnusantarapower.co.id',
+                judul: l.judul_sertifikasi || l.judul || '',
+                jenis_notifikasi: displayJenis,
+                raw_jenis: rawJenis,
+                tanggal_kirim: new Date(l.waktu_kirim || l.tanggal_kirim || Date.now()),
+                status: l.status_kirim || l.status_pengiriman || l.status || 'TERKIRIM'
+              };
+            });
+            break;
+          }
+        }
+      } catch(err){}
     }
   } catch(e){
-    // In-memory fallback
+    console.warn('Fallback ke state.emailLogs lokal:', e);
+  }
+
+  // Jika state.emailLogs kosong, sediakan seed data awal
+  if(!state.emailLogs || state.emailLogs.length === 0){
+    state.emailLogs = [
+      { id: 101, nid: "9924001A", nama: "Ahmad Dafa Salam", email: "ahmaddafa1017@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan", jenis_notifikasi: "Pengingat Mendesak (H-7)", raw_jenis: "H-7", tanggal_kirim: new Date(), status: "TERKIRIM" },
+      { id: 102, nid: "9924002B", nama: "Muhammad Fawwaz Dhawi", email: "fawaazdhawi@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit", jenis_notifikasi: "Pengingat Mendesak (H-7)", raw_jenis: "H-7", tanggal_kirim: new Date(), status: "TERKIRIM" },
+      { id: 103, nid: "9924003C", nama: "Theo Kawalisa Pinem", email: "nanomushinkakaopage@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Database Administrator & MySQL Enterprise Ketenagalistrikan", jenis_notifikasi: "Pengingat Mingguan (H-30)", raw_jenis: "H-30", tanggal_kirim: new Date(), status: "TERKIRIM" },
+      { id: 1, nid: "9510004D", nama: "Budi Santoso", email: "budi.santoso@plnnusantarapower.co.id", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", jenis_notifikasi: "Pemberitahuan Awal (H-60)", raw_jenis: "H-60", tanggal_kirim: new Date(Date.now() - 2*86400000), status: "TERKIRIM" },
+      { id: 2, nid: "9210002B", nama: "Sekar Ayu Ningrum", email: "sekar.ayu@plnnusantarapower.co.id", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit", jenis_notifikasi: "Peringatan Kedaluwarsa", raw_jenis: "EXPIRED", tanggal_kirim: new Date(Date.now() - 86400000), status: "TERKIRIM" }
+    ];
   }
 
   const logs = state.emailLogs || [];
   const total = logs.length;
-  const warningCount = logs.filter(l => l.jenis_notifikasi.includes('H-60') || l.jenis_notifikasi.includes('H-30') || l.jenis_notifikasi.includes('WARN')).length;
-  const expiredCount = logs.filter(l => l.jenis_notifikasi.includes('EXP')).length;
+  const warningCount = logs.filter(l => {
+    const s = String(l.raw_jenis || l.jenis_notifikasi || '').toUpperCase();
+    return s.includes('H-60') || s.includes('H-30') || s.includes('H-7') || s.includes('WARN') || s.includes('MENDESAK') || s.includes('MINGGUAN') || s.includes('AWAL');
+  }).length;
+  const expiredCount = logs.filter(l => {
+    const s = String(l.raw_jenis || l.jenis_notifikasi || '').toUpperCase();
+    return s.includes('EXP') || s.includes('KEDALUARSA') || s.includes('MATI');
+  }).length;
 
   const statTotal = document.getElementById('emailStatTotal');
   const statWarn = document.getElementById('emailStatWarning');
@@ -3300,17 +3813,19 @@ async function renderEmailLogs(){
   </tr></thead>`;
 
   const tbodyHtml = logs.length ? `<tbody>` + logs.map((l, idx) => {
-    const badgeColor = l.jenis_notifikasi.includes('EXP') ? '#DC2626' : '#D97706';
-    const badgeBg = l.jenis_notifikasi.includes('EXP') ? '#FEE2E2' : '#FEF3C7';
+    const s = String(l.raw_jenis || l.jenis_notifikasi || '').toUpperCase();
+    const isExp = s.includes('EXP') || s.includes('KEDALUARSA');
+    const badgeColor = isExp ? '#DC2626' : '#0284C7';
+    const badgeBg = isExp ? 'rgba(239, 68, 68, 0.12)' : 'rgba(2, 132, 199, 0.12)';
     return `<tr>
       <td>${idx + 1}</td>
       <td><b>${escapeHtml(l.nama)}</b><br><small><code>${escapeHtml(l.nid)}</code></small></td>
-      <td><span style="color:var(--midblue);font-weight:600;">${escapeHtml(l.email)}</span></td>
+      <td><span style="color:var(--pln-blue);font-weight:600;">${escapeHtml(l.email)}</span></td>
       <td><span style="font-size:11.5px;color:var(--text-muted);"><code>${escapeHtml(l.cc)}</code></span></td>
       <td>${escapeHtml(l.judul)}</td>
-      <td><span class="badge" style="background:${badgeBg};color:${badgeColor};font-weight:700;padding:4px 8px;border-radius:12px;">${escapeHtml(l.jenis_notifikasi)}</span></td>
+      <td><span class="badge" style="background:${badgeBg};color:${badgeColor};font-weight:700;padding:4px 10px;border-radius:12px;font-size:11.5px;">${escapeHtml(l.jenis_notifikasi)}</span></td>
       <td>${fmt(l.tanggal_kirim)}</td>
-      <td><span class="status ok"> ${escapeHtml(l.status)}</span></td>
+      <td><span class="status aktif"><span class="dot-indicator"></span> ${escapeHtml(l.status)}</span></td>
     </tr>`;
   }).join('') + `</tbody>` : `<tbody><tr><td colspan="8" style="padding:18px;text-align:center;color:var(--text-muted);">Belum ada log notifikasi email yang tercatat.</td></tr></tbody>`;
 
@@ -3365,7 +3880,7 @@ function commitSertMassal(){
     added++;
   });
   syncKodeJabatanSemua();
-  alert(added+' data sertifikasi berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol ️ Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
+  alert(added+' data sertifikasi berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
   cancelSertMassal();
   renderSertTable(); renderKode(); renderDashboard();
 }
@@ -3422,7 +3937,7 @@ function commitLatMassal(){
     });
     added++;
   });
-  alert(added+' data pelatihan berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol ️ Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
+  alert(added+' data pelatihan berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
   cancelLatMassal();
   renderLatTable(); renderDashboard();
 }
@@ -3516,25 +4031,25 @@ function renderDataPribadi(){
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Jenis</th><th>Tgl Berlaku</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${active.map(s=>`<tr><td>${s.judul}</td><td>${s.jenis_kompetensi}</td><td>${fmt(s.tanggal_berlaku)}</td><td><span class="status ${statusClass(s.st)}">${s.st}</span></td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')"></button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadCertPdf('${s.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=5 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Riwayat Sertifikasi (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Berlaku s/d</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${hist.map(s=>`<tr><td>${s.judul}</td><td>${fmt(s.tanggal_berlaku)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadCertPdf('${s.id}')"></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadCertPdf('${s.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Pelatihan Berjalan/Diikuti</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Tanggal</th><th>Status</th><th>PDF</th></tr></thead>
       <tbody>${latsActive.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)}</td><td>${l.status}</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')"></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadLatPdf('${l.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Belum ada</td></tr>'}</tbody>
     </table>
     <h4 style="margin:14px 0 6px;"> Riwayat Pelatihan (History)</h4>
     <table class="mini-table">
       <thead><tr><th>Judul</th><th>Periode</th><th>Keterangan</th><th>PDF</th></tr></thead>
       <tbody>${latsHist.map(l=>`<tr><td>${l.judul}</td><td>${fmt(l.tanggal_mulai)} - ${fmt(l.tanggal_selesai)}</td><td>Sudah diperbaharui</td>
-        <td><button class="icon-btn pdf" title="Download PDF" onclick="downloadLatPdf('${l.id}')"></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
+        <td><button class="icon-btn pdf" title="Unduh PDF" onclick="downloadLatPdf('${l.id}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></button></td></tr>`).join('') || '<tr><td colspan=4 style="color:var(--text-muted)">Tidak ada riwayat</td></tr>'}</tbody>
     </table>
   `;
 }
@@ -3550,10 +4065,9 @@ function renderUserMgmt(){
   const tbodyHtml = rows.length ? `<tbody>` +
     rows.map(p=>{
       const role = getRoleForNid(p.nid);
-      const roleColor = role==='admin'?'var(--midblue)':role==='manajemen'?'#8B5CF6':role==='staff'?'var(--cyan)':'var(--gray-m)';
       return `<tr>
         <td><strong>${p.nama}</strong></td><td><code>${p.nid}</code></td>
-        <td><span class="badge-role" style="background:${roleColor}">${ROLE_LABEL[role]||role}</span></td>
+        <td><span class="badge-role role-${role}">${ROLE_LABEL[role]||role}</span></td>
         <td><select class="role-sel-inline" onchange="setUserRole('${p.nid}',this.value)" ${isAdmin?'':'disabled'}>
           <option value="viewer" ${role==='viewer'?'selected':''}>Viewer (Pegawai)</option>
           <option value="manajemen" ${role==='manajemen'?'selected':''}>Manajemen (Executive View)</option>
@@ -3573,6 +4087,84 @@ function setUserRole(nid, role){
     applyRole();
   }
   renderUserMgmt();
+}
+
+
+/* Filtered Export Excel: Sesuai Kombinasi Filter Aktif (SS 4) */
+function getFilteredSertifikasiData(){
+  const baseAll = state.sertifikasi.filter(s=>!s.is_history);
+  const q = (document.getElementById('sertSearch')?.value||'').toLowerCase();
+  const stF = document.getElementById('sertStatusFilter')?.value || '';
+  const jF = document.getElementById('sertJenisFilter')?.value || '';
+  const yF = document.getElementById('sertYearFilter')?.value || '';
+  const judF = document.getElementById('sertJudulFilter')?.value || '';
+  const isPerson = state.role==='person';
+  let rows = baseAll;
+  if(isPerson && state.currentUser) rows = rows.filter(s=>s.nid===state.currentUser.nid);
+  rows = rows.map(s=>({...s, st: certStatus(s)}));
+  return rows.filter(s=> (s.nama.toLowerCase().includes(q)||s.nid.toLowerCase().includes(q)) &&
+    (!stF || s.st===stF) && (!jF || s.provider===jF) && (!yF || s.tanggal_kegiatan.getFullYear()===Number(yF)) &&
+    (!judF || s.judul===judF));
+}
+
+function exportFilteredSertExcel(){
+  const filtered = getFilteredSertifikasiData();
+  if(!filtered.length){
+    alert('Tidak ada data sertifikasi yang cocok dengan filter aktif saat ini.');
+    return;
+  }
+  const pegMap = Object.fromEntries(state.pegawai.map(p=>[p.nid,p]));
+  const exportRows = filtered.map(s => ({
+    "NID": s.nid,
+    "Nama Pegawai": s.nama,
+    "Kode Jabatan": pegMap[s.nid]?.kode_jabatan || "-",
+    "Judul Sertifikasi": s.judul,
+    "Jenis Kompetensi": s.jenis_kompetensi || "-",
+    "Lembaga / Provider": s.provider,
+    "Kode Sertifikasi": s.kode_sertifikasi || "-",
+    "Nomor Sertifikat": s.nomor_sertifikat || "-",
+    "Tanggal Kegiatan": fmt(s.tanggal_kegiatan),
+    "Tanggal Berlaku": fmt(s.tanggal_berlaku),
+    "Perpanjangan Ke": s.perpanjangan_ke || 0,
+    "Status Masa Berlaku": s.st
+  }));
+  const ws = XLSX.utils.json_to_sheet(exportRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Sertifikasi");
+  XLSX.writeFile(wb, `Laporan_Sertifikasi_TDC_PLN_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+function getFilteredPelatihanData(){
+  const baseAll = state.pelatihan.filter(l=>!l.is_history);
+  const q = (document.getElementById('latSearch')?.value||'').toLowerCase();
+  const yF = document.getElementById('latYearFilter')?.value || '';
+  const isPerson = state.role==='person';
+  let rows = baseAll;
+  if(isPerson && state.currentUser) rows = rows.filter(l=>l.nid===state.currentUser.nid);
+  return rows.filter(l=> (l.nama.toLowerCase().includes(q)||l.nid.toLowerCase().includes(q)||l.judul.toLowerCase().includes(q)) &&
+    (!yF || (l.tanggal_mulai && l.tanggal_mulai.getFullYear()===Number(yF))));
+}
+
+function exportFilteredLatExcel(){
+  const filtered = getFilteredPelatihanData();
+  if(!filtered.length){
+    alert('Tidak ada data pelatihan yang cocok dengan filter saat ini.');
+    return;
+  }
+  const exportRows = filtered.map(l => ({
+    "NID": l.nid,
+    "Nama Pegawai": l.nama,
+    "Judul Pelatihan": l.judul,
+    "Jenis Kompetensi": l.jenis_kompetensi || "-",
+    "Penyelenggara / Provider": l.provider,
+    "Tanggal Mulai": fmt(l.tanggal_mulai),
+    "Tanggal Selesai": fmt(l.tanggal_selesai),
+    "Status Pelatihan": l.status
+  }));
+  const ws = XLSX.utils.json_to_sheet(exportRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Pelatihan");
+  XLSX.writeFile(wb, `Laporan_Pelatihan_TDC_PLN_${new Date().toISOString().slice(0,10)}.xlsx`);
 }
 
 /* Export Excel */
@@ -3601,6 +4193,7 @@ renderHistory();
 renderKode();
 renderDataPribadi();
 renderUserMgmt();
+renderEmailLogs();
 </script>
 </body>
 </html>

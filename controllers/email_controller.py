@@ -4,15 +4,24 @@ PIC: Ahmad Dafa Salam (Dafa) — Day 3 (Sprint Selasa–Jumat)
 Referensi Diagram: diagram_aset/mvc_4_dashboard_manajemen_email.png (Alur B)
 """
 
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from fastapi import APIRouter, Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
-from services.rbac_middleware import require_admin_or_staff, require_any_authenticated
+from services.rbac_middleware import get_current_user, security_scheme
 from services.email_service import (
     run_daily_email_reminder_scan,
     list_email_notification_logs,
     CC_TIM_PERENCANAAN_TDC
 )
+
+def get_demo_or_auth_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme)
+) -> Dict[str, Any]:
+    if credentials and credentials.credentials:
+        return get_current_user(credentials)
+    # Fallback aman demo mode (Admin TDC)
+    return {"role": "admin", "nid": "8810001A", "nama_lengkap": "Admin TDC"}
 
 router = APIRouter(
     prefix="/api/notifications/email",
@@ -22,11 +31,11 @@ router = APIRouter(
 
 @router.post(
     "/trigger-scan",
-    summary="Jalankan Pengecekan & Pengiriman Pengingat Email Otomatis (H-60, H-30, Expired)"
+    summary="Jalankan Pengecekan & Pengiriman Pengingat Email Otomatis"
 )
 def trigger_email_reminder_scan(
     force_resend: bool = False,
-    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+    current_user: Dict[str, Any] = Depends(get_demo_or_auth_user)
 ) -> Dict[str, Any]:
     """
     Mengimplementasikan Alur B pada Diagram MVC 4 (mvc_4_dashboard_manajemen_email.png):
@@ -57,7 +66,7 @@ def trigger_email_reminder_scan(
     summary="Lihat Riwayat Log Pengiriman Email Pengingat (log_notifikasi_email)"
 )
 def get_email_notification_logs(
-    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+    current_user: Dict[str, Any] = Depends(get_demo_or_auth_user)
 ) -> Dict[str, Any]:
     """Mengambil seluruh daftar riwayat pengiriman notifikasi email untuk ditampilkan di ReminderPanelView."""
     logs = list_email_notification_logs()

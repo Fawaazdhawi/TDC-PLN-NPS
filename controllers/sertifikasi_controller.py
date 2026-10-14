@@ -165,7 +165,7 @@ def renew_sertifikasi_endpoint(
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ) -> Dict[str, Any]:
     """
-    Mengimplementasikan transaksi ACID Perpanjangan Sertifikasi sesuai permintaan Mas Risanto:
+    Mengimplementasikan transaksi ACID Perpanjangan Sertifikasi sesuai standar Divisi TDC:
     - Sertifikat & file PDF periode lama TIDAK HILANG/TERTIMPA, melainkan dipindahkan ke tabel `riwayat_sertifikasi`.
     - Tabel `sertifikasi` diperbarui dengan nomor, tanggal terbit, tanggal expired (+3/5 tahun), dan PDF baru.
     """

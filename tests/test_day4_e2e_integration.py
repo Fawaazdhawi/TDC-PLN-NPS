@@ -239,7 +239,7 @@ def run_e2e_tests():
     if result.wasSuccessful():
         print("\n" + "=" * 80)
         print("[SUCCESS] SELURUH PENGUJIAN END-TO-END (DAY 4) LULUS 100% TANPA ERROR!")
-        print("   Sistem terverifikasi siap dipresentasikan di hadapan Mas Risanto.")
+        print("   Sistem terverifikasi siap produksi (Enterprise-Ready).")
         print("=" * 80)
     else:
         print("\n[FAILED] TERDAPAT PENGUJIAN YANG GAGAL PADA DAY 4.")

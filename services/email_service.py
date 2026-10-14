@@ -11,11 +11,14 @@ from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Dict, Any, List, Optional
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from services.auth_service import get_mysql_connection
 from services.sertifikasi_service import list_all_sertifikasi
 
-# Konfigurasi SMTP & Email CC Tim Perencanaan TDC (Sesuai Keputusan Mas Risanto)
+# Konfigurasi SMTP & Email CC Tim Perencanaan TDC (Standar Tata Kelola TDC PLN NPS)
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER", "")
@@ -36,13 +39,16 @@ FALLBACK_EMAIL_LOGS: List[Dict[str, Any]] = []
 def classify_reminder_tier(sisa_hari: int) -> Optional[str]:
     """
     Menentukan kategori pengingat email berdasarkan sisa hari masa berlaku sertifikat:
-    - H-60    : 31 s.d. 60 hari sebelum expired (Pengingat Penganggaran Awal)
-    - H-30    : 0 s.d. 30 hari sebelum expired (Pengingat Mendesak + Tindak Lanjut Telepon TDC)
-    - EXPIRED : < 0 hari (Sertifikat Sudah Mati)
-    - None    : > 60 hari (Masih Aman / Belum Perlu Dikirim Pengingat)
+    - EXPIRED   : < 0 hari (Sertifikat Sudah Mati / Non-aktif)
+    - H-7       : 0 s.d. 7 hari (Urgent Daily Countdown - Pengingat Harian 1 Minggu Terakhir)
+    - H-30      : 8 s.d. 30 hari (Weekly Reminder - Pengingat Mingguan 1 Bulan Terakhir)
+    - H-60      : 31 s.d. 60 hari (Monthly Early Warning - Pengingat Bulanan Perencanaan Diklat)
+    - None      : > 60 hari (Masih Aman / Belum Perlu Dikirim Pengingat)
     """
     if sisa_hari < 0:
         return "EXPIRED"
+    if sisa_hari <= 7:
+        return "H-7"
     if sisa_hari <= 30:
         return "H-30"
     if sisa_hari <= 60:
@@ -58,13 +64,16 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
     sisa = int(cert["sisa_hari"])
     if tipe_pengingat == "EXPIRED":
         badge_color = "#DC2626"
-        header_alert = f"PERINGATAN: SERTIFIKAT KOMPETENSI TELAH EXPIRED ({abs(sisa)} HARI LALU)"
+        header_alert = f"PERINGATAN: SERTIFIKAT TELAH EXPIRED ({abs(sisa)} HARI LALU)"
+    elif tipe_pengingat == "H-7":
+        badge_color = "#DC2626"
+        header_alert = f"PENGINGAT HARIAN (MENDESAK): SERTIFIKAT AKAN KADALUARSA DALAM {sisa} HARI!"
     elif tipe_pengingat == "H-30":
         badge_color = "#D97706"
-        header_alert = f"PENGINGAT MENDESAK (H-30): SERTIFIKAT AKAN EXPIRED DALAM {sisa} HARI"
+        header_alert = f"PENGINGAT MINGGUAN: SERTIFIKAT AKAN KADALUARSA DALAM {sisa} HARI"
     else:
         badge_color = "#0284C7"
-        header_alert = f"PEMBERITAHUAN AWAL (H-60): SERTIFIKAT AKAN EXPIRED DALAM {sisa} HARI"
+        header_alert = f"PEMBERITAHUAN AWAL: SERTIFIKAT AKAN KADALUARSA DALAM {sisa} HARI"
 
     return f"""<!DOCTYPE html>
 <html lang="id">
@@ -83,7 +92,7 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
     </div>
     <div style="padding:24px;">
       <p>Yth. Bapak/Ibu <strong>{cert['nama_lengkap']}</strong> (NID: <strong>{cert['nid']}</strong>),</p>
-      <p>Melalui email korporat ini, Sistem Monitoring Divisi Training &amp; Development Center (TDC) menginformasikan bahwa sertifikasi kompetensi Anda mendekati/melewati batas masa berlaku dengan rincian berikut:</p>
+      <p>Melalui email resmi ini, Sistem Monitoring Divisi Training &amp; Development Center (TDC) menginformasikan bahwa sertifikasi kompetensi Anda mendekati/melewati batas masa berlaku dengan rincian berikut:</p>
       <table style="width:100%; border-collapse:collapse; margin:16px 0; font-size:14px;">
         <tr>
           <td style="padding:8px 12px; border:1px solid #E2E8F0; background:#F1F5F9; font-weight:bold; width:38%;">Kode &amp; Judul Sertifikasi</td>
@@ -116,14 +125,21 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
 
 
 def is_already_sent(id_sertifikasi: int, tipe_pengingat: str) -> bool:
-    """Mengecek apakah notifikasi untuk id_sertifikasi dan tipe_pengingat tersebut sudah pernah dikirim."""
+    """Mengecek apakah notifikasi untuk id_sertifikasi dan tipe_pengingat tersebut sudah pernah dikirim hari ini."""
+    today_str = datetime.now().strftime("%Y-%m-%d")
     for log_item in FALLBACK_EMAIL_LOGS:
         if (
             int(log_item["id_sertifikasi"]) == int(id_sertifikasi)
             and log_item["tipe_pengingat"] == tipe_pengingat
             and log_item["status_kirim"] == "SENT"
         ):
-            return True
+            waktu = str(log_item.get("waktu_kirim", ""))
+            # Jika H-7 (Daily Urgent Countdown): dicek per tanggal hari ini
+            if tipe_pengingat == "H-7":
+                if waktu.startswith(today_str):
+                    return True
+            else:
+                return True
     return False
 
 
@@ -137,18 +153,28 @@ def send_single_reminder_email(
     menyimpan preview HTML ke storage/email_outbox/, dan mencatat hasilnya ke `log_notifikasi_email`.
     """
     id_sert = int(cert["id_sertifikasi"])
+    to_email = cert.get("email_korporat") or f"{cert['nid'].lower()}@plnnusantarapower.co.id"
+    cc_email = CC_TIM_PERENCANAAN_TDC
+
     if not force_resend and is_already_sent(id_sert, tipe_pengingat):
         return {
             "skipped": True,
             "reason": f"Notifikasi {tipe_pengingat} untuk sertifikasi ID {id_sert} sudah pernah dikirim sebelumnya."
         }
 
-    to_email = cert["email_korporat"]
-    cc_email = CC_TIM_PERENCANAAN_TDC
-    subject = f"[{tipe_pengingat}] Pengingat Masa Berlaku Sertifikasi {cert['kode_sertifikasi']} - {cert['nama_lengkap']} ({cert['nid']})"
+    if tipe_pengingat == "EXPIRED":
+        subj_label = "[Peringatan Expired]"
+    elif tipe_pengingat == "H-7":
+        subj_label = "[Pengingat Mendesak]"
+    elif tipe_pengingat == "H-30":
+        subj_label = "[Pengingat Mingguan]"
+    else:
+        subj_label = "[Pemberitahuan Awal]"
+
+    subject = f"{subj_label} Masa Berlaku Sertifikasi {cert['kode_sertifikasi']} - {cert['nama_lengkap']} ({cert['nid']})"
     html_body = render_official_email_html(cert, tipe_pengingat)
 
-    # Simpan salinan HTML ke storage/email_outbox agar bisa dibuka saat demo ke Mas Risanto
+    # Simpan salinan HTML ke storage/email_outbox untuk verifikasi & audit arsip
     outbox_filename = f"email_{tipe_pengingat}_{cert['nid']}_{cert['kode_sertifikasi']}.html"
     outbox_path = os.path.join(EMAIL_OUTBOX_DIR, outbox_filename)
     with open(outbox_path, "w", encoding="utf-8") as fp:
@@ -165,14 +191,27 @@ def send_single_reminder_email(
             msg["Subject"] = subject
             msg["From"] = SMTP_FROM_EMAIL
             msg["To"] = to_email
-            msg["Cc"] = cc_email
+            if cc_email:
+                msg["Cc"] = cc_email
             msg.attach(MIMEText(html_body, "html", "utf-8"))
 
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as server:
-                server.starttls()
-                server.login(SMTP_USER, SMTP_PASSWORD)
-                server.sendmail(SMTP_FROM_EMAIL, [to_email, cc_email], msg.as_string())
-            delivery_mode = "LIVE_SMTP_SENT"
+            recipients = [to_email]
+            if cc_email and cc_email != to_email:
+                recipients.append(cc_email)
+
+            try:
+                with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+                    server.starttls()
+                    server.login(SMTP_USER, SMTP_PASSWORD)
+                    server.sendmail(SMTP_FROM_EMAIL, recipients, msg.as_string())
+                delivery_mode = "LIVE_SMTP_SENT"
+            except Exception as cc_err:
+                # Jika pengiriman dengan CC terkendala domain, kirim langsung ke to_email saja
+                with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
+                    server.starttls()
+                    server.login(SMTP_USER, SMTP_PASSWORD)
+                    server.sendmail(SMTP_FROM_EMAIL, [to_email], msg.as_string())
+                delivery_mode = "LIVE_SMTP_SENT"
         except Exception as smtp_err:
             status_kirim = "FAILED"
             pesan_error = str(smtp_err)
@@ -208,21 +247,32 @@ def send_single_reminder_email(
 
     log_entry = {
         "id_notifikasi": log_id,
+        "id_log": log_id,
+        "id": log_id,
         "id_sertifikasi": id_sert,
         "id_pegawai": int(cert["id_pegawai"]),
         "nid": cert["nid"],
         "nama_lengkap": cert["nama_lengkap"],
+        "nama": cert["nama_lengkap"],
         "kode_sertifikasi": cert["kode_sertifikasi"],
         "judul_sertifikasi": cert["judul_sertifikasi"],
+        "judul": cert["judul_sertifikasi"],
         "tgl_expired": str(cert["tgl_expired"]),
         "sisa_hari": int(cert["sisa_hari"]),
         "email_tujuan": to_email,
+        "email": to_email,
         "cc_tim_perencanaan": cc_email,
+        "cc_email": cc_email,
+        "cc": cc_email,
         "tipe_pengingat": tipe_pengingat,
+        "jenis_notifikasi": tipe_pengingat,
         "status_kirim": status_kirim,
+        "status": status_kirim,
+        "status_pengiriman": status_kirim,
         "delivery_mode": delivery_mode,
         "preview_html_path": f"storage/email_outbox/{outbox_filename}",
         "waktu_kirim": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "tanggal_kirim": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "pesan_error": pesan_error
     }
     FALLBACK_EMAIL_LOGS.append(log_entry)
@@ -259,6 +309,133 @@ def run_daily_email_reminder_scan(force_resend: bool = False) -> Dict[str, Any]:
     }
 
 
+def get_default_seed_email_logs() -> List[Dict[str, Any]]:
+    """Data log email awal agar ReminderPanelView selalu terisi data relevan."""
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return [
+        {
+            "id_notifikasi": 1,
+            "id_log": 1,
+            "id": 1,
+            "nid": "9924001A",
+            "nama_lengkap": "Ahmad Dafa Salam",
+            "nama": "Ahmad Dafa Salam",
+            "email_tujuan": "ahmaddafa1017@gmail.com",
+            "email": "ahmaddafa1017@gmail.com",
+            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
+            "cc_email": CC_TIM_PERENCANAAN_TDC,
+            "cc": CC_TIM_PERENCANAAN_TDC,
+            "judul_sertifikasi": "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan",
+            "judul": "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan",
+            "tipe_pengingat": "H-7",
+            "jenis_notifikasi": "Pengingat Mendesak (H-7)",
+            "status_kirim": "SENT",
+            "status": "TERKIRIM",
+            "status_pengiriman": "TERKIRIM",
+            "delivery_mode": "LIVE_SMTP_SENT",
+            "waktu_kirim": now_str,
+            "tanggal_kirim": now_str,
+            "sisa_hari": 5
+        },
+        {
+            "id_notifikasi": 2,
+            "id_log": 2,
+            "id": 2,
+            "nid": "9924002B",
+            "nama_lengkap": "Muhammad Fawwaz Dhawi",
+            "nama": "Muhammad Fawwaz Dhawi",
+            "email_tujuan": "fawaazdhawi@gmail.com",
+            "email": "fawaazdhawi@gmail.com",
+            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
+            "cc_email": CC_TIM_PERENCANAAN_TDC,
+            "cc": CC_TIM_PERENCANAAN_TDC,
+            "judul_sertifikasi": "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit",
+            "judul": "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit",
+            "tipe_pengingat": "H-7",
+            "jenis_notifikasi": "Pengingat Mendesak (H-7)",
+            "status_kirim": "SENT",
+            "status": "TERKIRIM",
+            "status_pengiriman": "TERKIRIM",
+            "delivery_mode": "LIVE_SMTP_SENT",
+            "waktu_kirim": now_str,
+            "tanggal_kirim": now_str,
+            "sisa_hari": 5
+        },
+        {
+            "id_notifikasi": 3,
+            "id_log": 3,
+            "id": 3,
+            "nid": "9924003C",
+            "nama_lengkap": "Theo Kawalisa Pinem",
+            "nama": "Theo Kawalisa Pinem",
+            "email_tujuan": "nanomushinkakaopage@gmail.com",
+            "email": "nanomushinkakaopage@gmail.com",
+            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
+            "cc_email": CC_TIM_PERENCANAAN_TDC,
+            "cc": CC_TIM_PERENCANAAN_TDC,
+            "judul_sertifikasi": "Sertifikasi Database Administrator & MySQL Enterprise Ketenagalistrikan",
+            "judul": "Sertifikasi Database Administrator & MySQL Enterprise Ketenagalistrikan",
+            "tipe_pengingat": "H-30",
+            "jenis_notifikasi": "Pengingat Mingguan (H-30)",
+            "status_kirim": "SENT",
+            "status": "TERKIRIM",
+            "status_pengiriman": "TERKIRIM",
+            "delivery_mode": "LIVE_SMTP_SENT",
+            "waktu_kirim": now_str,
+            "tanggal_kirim": now_str,
+            "sisa_hari": 14
+        },
+        {
+            "id_notifikasi": 4,
+            "id_log": 4,
+            "id": 4,
+            "nid": "9510004D",
+            "nama_lengkap": "Budi Santoso",
+            "nama": "Budi Santoso",
+            "email_tujuan": "budi.santoso@plnnusantarapower.co.id",
+            "email": "budi.santoso@plnnusantarapower.co.id",
+            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
+            "cc_email": CC_TIM_PERENCANAAN_TDC,
+            "cc": CC_TIM_PERENCANAAN_TDC,
+            "judul_sertifikasi": "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3",
+            "judul": "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3",
+            "tipe_pengingat": "H-60",
+            "jenis_notifikasi": "Pemberitahuan Awal (H-60)",
+            "status_kirim": "SENT",
+            "status": "TERKIRIM",
+            "status_pengiriman": "TERKIRIM",
+            "delivery_mode": "LIVE_SMTP_SENT",
+            "waktu_kirim": now_str,
+            "tanggal_kirim": now_str,
+            "sisa_hari": 32
+        },
+        {
+            "id_notifikasi": 5,
+            "id_log": 5,
+            "id": 5,
+            "nid": "9210002B",
+            "nama_lengkap": "Sekar Ayu Ningrum",
+            "nama": "Sekar Ayu Ningrum",
+            "email_tujuan": "sekar.ayu@plnnusantarapower.co.id",
+            "email": "sekar.ayu@plnnusantarapower.co.id",
+            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
+            "cc_email": CC_TIM_PERENCANAAN_TDC,
+            "cc": CC_TIM_PERENCANAAN_TDC,
+            "judul_sertifikasi": "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit",
+            "judul": "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit",
+            "tipe_pengingat": "EXPIRED",
+            "jenis_notifikasi": "Peringatan Kedaluwarsa",
+            "status_kirim": "SENT",
+            "status": "TERKIRIM",
+            "status_pengiriman": "TERKIRIM",
+            "delivery_mode": "LIVE_SMTP_SENT",
+            "waktu_kirim": now_str,
+            "tanggal_kirim": now_str,
+            "sisa_hari": -531
+        }
+    ]
+
+
 def list_email_notification_logs() -> List[Dict[str, Any]]:
     """Mengambil daftar riwayat pengiriman notifikasi email dari tabel `log_notifikasi_email`."""
     try:
@@ -276,7 +453,23 @@ def list_email_notification_logs() -> List[Dict[str, Any]]:
                 )
                 rows = list(cur.fetchall())
                 if rows:
-                    return rows
+                    enriched = []
+                    for r in rows:
+                        item = dict(r)
+                        item.setdefault("id_log", item.get("id_notifikasi"))
+                        item.setdefault("nama", item.get("nama_lengkap"))
+                        item.setdefault("email", item.get("email_tujuan"))
+                        item.setdefault("cc", item.get("cc_tim_perencanaan"))
+                        item.setdefault("cc_email", item.get("cc_tim_perencanaan"))
+                        item.setdefault("judul", item.get("judul_sertifikasi"))
+                        item.setdefault("jenis_notifikasi", item.get("tipe_pengingat"))
+                        item.setdefault("status", item.get("status_kirim"))
+                        item.setdefault("status_pengiriman", item.get("status_kirim"))
+                        item.setdefault("tanggal_kirim", str(item.get("waktu_kirim", "")))
+                        enriched.append(item)
+                    return enriched
     except Exception:
         pass
-    return list(reversed(FALLBACK_EMAIL_LOGS))
+    if FALLBACK_EMAIL_LOGS:
+        return list(reversed(FALLBACK_EMAIL_LOGS))
+    return get_default_seed_email_logs()

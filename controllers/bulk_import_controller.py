@@ -2,7 +2,7 @@
 Controller: Bulk Import & Export Controller (Excel Ingestion Engine)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
 
-Aturan Bisnis Mas Risanto:
+Aturan Bisnis Standar Divisi TDC:
 1. Endpoint GET /api/import/template mengunduh Format Template Excel Baku (.xlsx) dengan 10 Header Resmi.
 2. Endpoint POST /api/import/excel memvalidasi Anti-Duplikat 4 Parameter: [Nama Pegawai + NID + Judul + Tahun].
 3. Baris duplikat otomatis di-skip (tidak boleh menimpa data yang sudah ada).
@@ -40,7 +40,7 @@ REGULAR_FONT = Font(name="Segoe UI", size=10)
 def download_template():
     """
     Mengunduh Template Excel Baku (.xlsx) untuk Ingestion Masal TDC
-    Header 10 Kolom Wajib Mas Risanto:
+    Header 10 Kolom Wajib Standar TDC:
     1. NID | 2. Nama_Pegawai | 3. Email_Korporat | 4. Kode_Jabatan | 5. Kategori_Data
     6. Kode_Sertifikasi | 7. Nomor_Sertifikat | 8. Judul_Sertifikasi_Atau_Pelatihan | 9. Tahun | 10. Tanggal_Terbit_Atau_Mulai
     """

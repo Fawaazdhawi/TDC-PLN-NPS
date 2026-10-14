@@ -4,17 +4,14 @@ Pelatihan Non-Expired, & Agregasi Statistik Dashboard Eksekutif Manajemen
 PIC: Ahmad Dafa Salam (Dafa) — Day 2 (Sprint Selasa–Jumat)
 Referensi Diagram:
 - diagram_aset/mvc_2_sertifikasi_perpanjangan.png
-- diagram_aset/mvc_4_dashboard_manajemen_email.png
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional
 from fastapi import HTTPException, status
 
 from services.auth_service import get_mysql_connection
 from services.file_ingest_service import validate_and_store_single_pdf
-
-# ==============================================================================
 # DATA MASTER & TRANSAKSI CADANGAN (SINKRON DENGAN database_schema.sql)
 # Memastikan aplikasi berjalan 100% baik dengan MySQL aktif maupun saat pengembangan lokal
 # ==============================================================================
@@ -58,6 +55,9 @@ FALLBACK_PEGAWAI_MAP: Dict[int, Dict[str, Any]] = {
     2: {"id_pegawai": 2, "nid": "9210002B", "nama_lengkap": "Sekar Ayu Ningrum", "email_korporat": "sekar.ayu@plnnusantarapower.co.id", "unit_kerja": "Divisi TDC Pusat"},
     3: {"id_pegawai": 3, "nid": "8510003C", "nama_lengkap": "Hendra Kusuma (Manajemen)", "email_korporat": "hendra.kusuma@plnnusantarapower.co.id", "unit_kerja": "Manajemen TDC"},
     4: {"id_pegawai": 4, "nid": "9510004D", "nama_lengkap": "Budi Santoso", "email_korporat": "budi.santoso@plnnusantarapower.co.id", "unit_kerja": "Unit Pembangkitan Gresik"},
+    5: {"id_pegawai": 5, "nid": "9924001A", "nama_lengkap": "Ahmad Dafa Salam", "email_korporat": "ahmaddafa1017@gmail.com", "unit_kerja": "Divisi TDC Pusat"},
+    6: {"id_pegawai": 6, "nid": "9924002B", "nama_lengkap": "Muhammad Fawwaz Dhawi", "email_korporat": "fawaazdhawi@gmail.com", "unit_kerja": "Divisi TDC Pusat"},
+    7: {"id_pegawai": 7, "nid": "9924003C", "nama_lengkap": "Theo Kawalisa Pinem", "email_korporat": "nanomushinkakaopage@gmail.com", "unit_kerja": "Divisi TDC Pusat"},
 }
 
 # State memori cadangan untuk pengujian lokal tanpa MySQL daemon
@@ -112,6 +112,57 @@ FALLBACK_SERTIFIKASI_LIST: List[Dict[str, Any]] = [
         "tgl_expired": "2025-05-01",
         "status_masa_berlaku": "EXPIRED",
         "file_pdf_path": "storage/sertifikat/9210002B_Sekar_Ayu_Ningrum_SKT-KIT-02_2022.pdf"
+    },
+    {
+        "id_sertifikasi": 4,
+        "id_pegawai": 5,
+        "nid": "9924001A",
+        "nama_lengkap": "Ahmad Dafa Salam",
+        "email_korporat": "ahmaddafa1017@gmail.com",
+        "id_jenis_sertifikasi": 1,
+        "kode_sertifikasi": "SKT-KIT-01",
+        "masa_berlaku_tahun": 3,
+        "nomor_sertifikat": "No. 772/DJK-LISTRIK/2023",
+        "judul_sertifikasi": "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan",
+        "tahun_sertifikasi": 2023,
+        "tgl_terbit": (date.today() - timedelta(days=3*365-5)).strftime("%Y-%m-%d"),
+        "tgl_expired": (date.today() + timedelta(days=5)).strftime("%Y-%m-%d"),
+        "status_masa_berlaku": "WARNING",
+        "file_pdf_path": "storage/sertifikat/9924001A_Ahmad_Dafa_Salam_SKT-KIT-01_2023.pdf"
+    },
+    {
+        "id_sertifikasi": 5,
+        "id_pegawai": 6,
+        "nid": "9924002B",
+        "nama_lengkap": "Muhammad Fawwaz Dhawi",
+        "email_korporat": "fawaazdhawi@gmail.com",
+        "id_jenis_sertifikasi": 1,
+        "kode_sertifikasi": "SKT-KIT-02",
+        "masa_berlaku_tahun": 3,
+        "nomor_sertifikat": "No. 883/DJK-LISTRIK/2023",
+        "judul_sertifikasi": "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit",
+        "tahun_sertifikasi": 2023,
+        "tgl_terbit": (date.today() - timedelta(days=3*365-5)).strftime("%Y-%m-%d"),
+        "tgl_expired": (date.today() + timedelta(days=5)).strftime("%Y-%m-%d"),
+        "status_masa_berlaku": "WARNING",
+        "file_pdf_path": "storage/sertifikat/9924002B_Muhammad_Fawwaz_Dhawi_SKT-KIT-02_2023.pdf"
+    },
+    {
+        "id_sertifikasi": 6,
+        "id_pegawai": 7,
+        "nid": "9924003C",
+        "nama_lengkap": "Theo Kawalisa Pinem",
+        "email_korporat": "nanomushinkakaopage@gmail.com",
+        "id_jenis_sertifikasi": 1,
+        "kode_sertifikasi": "SKT-KIT-03",
+        "masa_berlaku_tahun": 3,
+        "nomor_sertifikat": "No. 914/DJK-LISTRIK/2023",
+        "judul_sertifikasi": "Sertifikasi Database Administrator & MySQL Enterprise Ketenagalistrikan",
+        "tahun_sertifikasi": 2023,
+        "tgl_terbit": (date.today() - timedelta(days=3*365-14)).strftime("%Y-%m-%d"),
+        "tgl_expired": (date.today() + timedelta(days=14)).strftime("%Y-%m-%d"),
+        "status_masa_berlaku": "WARNING",
+        "file_pdf_path": "storage/sertifikat/9924003C_Theo_Kawalisa_Pinem_SKT-KIT-03_2023.pdf"
     }
 ]
 
