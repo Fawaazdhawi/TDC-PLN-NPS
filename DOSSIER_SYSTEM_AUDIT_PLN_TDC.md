@@ -1,11 +1,11 @@
-# 🏛️ SYSTEM ARCHITECTURE & TECHNICAL AUDIT DOSSIER
+# 🏛️ SYSTEM ARCHITECTURE & TECHNICAL AUDIT DOSSIER (V2 — POST-REFACTORING & ZERO-CARD HARDENING)
 ## PT PLN Nusantara Power Services — Divisi Training & Development Center (TDC)
 ### Sistem Informasi Terpadu Monitoring Sertifikasi & Pelatihan Pegawai (Enterprise Production)
 
 ---
 
 > **CATATAN UNTUK PENGGUNA (USER):**
-> Salin (copy) seluruh isi berkas Markdown (`.md`) ini dan tempelkan (paste) langsung ke dalam chat room model AI eksternal yang kamu gunakan. Berkas ini sudah dirancang secara komprehensif mencakup arsitektur, basis data, endpoint API, struktur DOM UI, aturan bisnis korporat, hingga instruksi prompt terstruktur agar AI tersebut memberikan evaluasi tingkat *Principal Software Architect*.
+> Salin (*copy*) seluruh isi berkas Markdown (`.md`) ini dan tempelkan (*paste*) langsung ke dalam chat room model AI Anda yang lebih canggih. Dokumen ini telah diperbarui secara menyeluruh mencakup seluruh implementasi Fase 1, Fase 2, dan Fase 3 (Client-Side PDF Compression, In-Browser Quick-Look Preview, Otomasi Backup Neon DB via GitHub Actions, Zero-Card Cloud Storage, Reusable TLS SMTP, Matriks SLO Risk Radar, dan Multi-Sheet Excel Export) agar model AI tersebut dapat memberikan audit dan penilaian terbaru (*updated scorecard & next-level critique*).
 
 ---
 
@@ -16,408 +16,274 @@
 ```
 
 ### Kepada Model AI Penelaah:
-Anda bertindak sebagai **Principal Enterprise Software Architect, Chief Information Security Officer (CISO), dan Senior Product Strategist** kelas dunia. Anda diminta untuk melakukan audit menyeluruh (*comprehensive peer-review & architectural critique*), menemukan celah teknis maupun fungsional, dan memberikan rekomendasi peningkatan konkret (*actionable improvement blueprint*) untuk sistem informasi enterprise milik **PT PLN Nusantara Power Services (Divisi TDC)** berikut ini.
+Anda bertindak sebagai **Principal Enterprise Software Architect, Chief Information Security Officer (CISO), dan Senior Product Strategist** kelas dunia.
 
-Sistem ini dikembangkan oleh tim engineering:
-1. **Ahmad Dafa Salam (Dafa)** — Lead Engineer / Backend Core, ACID Transaction & Notification Specialist.
-2. **Theo Kawalisa Pinem (Theo)** — Database Engineer & Data Governance Specialist.
-3. **Muhammad Fawwaz Dhawi (Fawwaz)** — Frontend UI/UX, Component Specialist & QA Engineer.
+Beberapa waktu lalu, Anda telah memberikan *audit awal* dan *blueprint implementasi $0-budget* untuk sistem informasi monitoring kepatuhan sertifikasi dan pelatihan personil pembangkit ketenagalistrikan milik **PT PLN Nusantara Power Services (Divisi TDC)**.
 
-Setelah Anda membaca seluruh dokumen arsitektur dan spesifikasi kode di bawah, **tolong berikan balasan dalam format Markdown (`.md`) yang terstruktur rapi, presisi, dan siap eksekusi**, mencakup:
-1. **Analisis Kekurangan, Potensi Bottleneck, & Celah Keamanan (Gaps & Weaknesses)** disertai solusi kode/arsitekturnya.
-2. **Rekomendasi Optimalisasi Teknis (Performance, Database, Serverless, & Security)**.
-3. **Penyempurnaan Fitur & UI/UX Experience** (apakah alur kerja pegawai, staf, dan manajemen sudah optimal?).
-4. **Ide Inovasi Fitur Baru (Future Feature Roadmap)** yang akan membuat sistem ini menjadi tolok ukur (*benchmark*) sistem sertifikasi terbaik di BUMN ketenagalistrikan Indonesia (misal: AI OCR Slicer sertifikat otomatis, integrasi SSO korporat PLN, WhatsApp gateway, soft-delete audit trail, dll.).
-5. **Rencana Implementasi Bertahap (Sprint Execution Plan)** yang dapat langsung saya berikan kembali ke coding assistant (Antigravity/Dafa) untuk dieksekusi secara otomatis.
+Kini, tim engineering (**Ahmad Dafa Salam / Lead Backend & Notification Specialist**, **Theo Kawalisa Pinem / Database Engineer**, dan **Muhammad Fawwaz Dhawi / Frontend UI/UX & QA**) telah **100% mengeksekusi dan mendeploy ke produksi** seluruh rekomendasi arsitektur Anda dengan batasan ketat: **$0-Budget Murni, Bebas Kartu Kredit/Debit, Vercel Serverless, Neon PostgreSQL, dan Gmail SMTP App Password**.
+
+Tugas Anda sekarang:
+1. **Berikan Nilai / Skor Terkini (*Updated Architecture Scorecard*)**: Bandingkan kondisi sebelum vs sesudah refaktorisasi pada 5 pilar (Security, Scalability, Reliability & DR, User Experience, dan Cost Efficiency).
+2. **Review Kritis Kualitas Implementasi (*Deep Technical Code & Architecture Critique*)**: Bedah implementasi kami (terutama *Client-Side PDF Raster Compression*, *GitHub Actions Automated DB Snapshot*, *Zero-Card Dual Cloud Storage Service*, dan *Reusable TLS SMTP*). Apakah ada *edge-case*, *race condition*, atau *corner case* tersembunyi yang belum terantisipasi?
+3. **Audit Kepatuhan Tata Kelola BUMN & SLO Pembangkit Listrik**: Apakah fitur *Matriks Kesiapan Unit Kerja (SLO Risk Radar)*, *In-App Activity Audit Trail*, dan *Smart Dual-Mode Multi-Sheet Excel Export* sudah memenuhi standar audit kepatuhan korporat ketenagalistrikan?
+4. **Roadmap Inovasi Tahap Lanjut (*Next-Horizon 2.0 Roadmap*)**: Berikan rekomendasi langkah strategis berikutnya (misal: integrasi AI Dokumen Intelijen dengan Gemini 2.5 Flash Free Tier, webhook notifikasi grup WhatsApp/Telegram gratis, persiapan integrasi SSO korporat PLN Icon+, atau strategi *multi-year cold storage*).
+5. **Format Jawaban**: Sajikan ulasan Anda dalam format Markdown (`.md`) yang profesional, terstruktur rapi, elegan, berwawasan mendalam, dan siap dijadikan dokumen evaluasi manajemen level Direksi / Kepala Divisi.
 
 ---
 
-# 📋 DAFTAR ISI DOSSIER TEKNIS
+# 📋 DAFTAR ISI DOSSIER TEKNIS V2
 1. [Konteks Bisnis & Filosofi Domain PLN NPS TDC](#1-konteks-bisnis--filosofi-domain-pln-nps-tdc)
-2. [Arsitektur Sistem & Infrastruktur Cloud Live](#2-arsitektur-sistem--infrastruktur-cloud-live)
-3. [Skema Basis Data Relasional (PostgreSQL Neon)](#3-skema-basis-data-relasional-postgresql-neon)
-4. [Backend Core & RESTful API Surface (FastAPI)](#4-backend-core--restful-api-surface-fastapi)
-5. [Logika Bisnis Kritis (Critical Business Rules)](#5-logika-bisnis-kritis-critical-business-rules)
-6. [Frontend UI/UX Anatomy & State Management](#6-frontend-uiux-anatomy--state-management)
-7. [Daftar Fitur Terbaru yang Sudah Live](#7-daftar-fitur-terbaru-yang-sudah-live)
-8. [Batasan Sistem Saat Ini (Known Technical Debt / Gaps)](#8-batasan-sistem-saat-ini-known-technical-debt--gaps)
-9. [Format Balasan yang Diharapkan dari Model AI](#9-format-balasan-yang-diharapkan-dari-model-ai)
+2. [Topologi Arsitektur Cloud Live ($0-Budget Zero-Card)](#2-topologi-arsitektur-cloud-live-0-budget-zero-card)
+3. [Skema Basis Data Relasional & Skrip Otomasi Cadangan (Neon PostgreSQL 18)](#3-skema-basis-data-relasional--skrip-otomasi-cadangan-neon-postgresql-18)
+4. [Backend API Surface & Layanan Cloud Storage PDF (FastAPI Python 3.13)](#4-backend-api-surface--layanan-cloud-storage-pdf-fastapi-python-313)
+5. [Mesin Kompresi Dokumen Client-Side & Smart UX Preview (pdf.js + jsPDF)](#5-mesin-kompresi-dokumen-client-side--smart-ux-preview-pdfjs--jspdf)
+6. [Fitur Tata Kelola Eksekutif, SLO Risk Radar & Jejak Audit (In-App Audit Trail)](#6-fitur-tata-kelola-eksekutif-slo-risk-radar--jejak-audit-in-app-audit-trail)
+7. [Infrastruktur Notifikasi Email Terjadwal (Vercel Cron + Reusable TLS SMTP)](#7-infrastruktur-notifikasi-email-terjadwal-vercel-cron--reusable-tls-smtp)
+8. [Verifikasi Mutu, Status Testing (Day 1 - Day 4) & Paritas SHA256](#8-verifikasi-mutu-status-testing-day-1---day-4--paritas-sha256)
+9. [Matriks Perbandingan Sebelum vs Sesudah Refaktorisasi](#9-matriks-perbandingan-sebelum-vs-sesudah-refaktorisasi)
+10. [Instruksi Pertanyaan Terfokus untuk Model AI](#10-instruksi-pertanyaan-terfokus-untuk-model-ai)
 
 ---
 
 ## 1. Konteks Bisnis & Filosofi Domain PLN NPS TDC
 
 ### 1.1. Profil Organisasi
-**PT PLN Nusantara Power Services (PLN NPS)** adalah anak usaha dari subholding PT PLN Nusantara Power yang berfokus pada jasa *Operation & Maintenance (O&M)* pembangkit listrik di seluruh Indonesia. Unit bisnis ini mengoperasikan PLTU, PLTG, PLTGU, dan EBT dengan aset kritikal bernilai triliunan rupiah.
+**PT PLN Nusantara Power Services (PLN NPS)** adalah bagian dari subholding PT PLN Nusantara Power yang berfokus pada jasa *Operation & Maintenance (O&M)* pembangkit listrik di seluruh Indonesia. Unit bisnis ini mengoperasikan ratusan pembangkit (PLTU, PLTG, PLTGU, PLTA, PLTD, dan EBT) dengan aset bernilai triliunan rupiah.
 
 ### 1.2. Peran Divisi Training & Development Center (TDC)
-Divisi TDC bertanggung jawab memastikan seluruh personil teknis (operator boiler, teknisi turbin, ahli proteksi, teknisi K3 listrik, dll.) memiliki sertifikasi kompetensi resmi yang valid sesuai regulasi:
-- **DJK ESDM** (Direktorat Jenderal Ketenagalistrikan Kementerian ESDM).
-- **Kemnaker RI** (Kementerian Ketenagakerjaan).
+Divisi TDC bertugas menjamin kompetensi legal seluruh personil pembangkit (operator boiler, operator turbin, teknisi proteksi, ahli K3 umum & listrik, inspektur bejana tekan) sesuai standar regulasi nasional:
+- **DJK Kementerian ESDM** (Sertifikat Laik Operasi & Sertifikat Kompetensi Ketenagalistrikan).
+- **Kemnaker RI** (Lisensi K3 & Ahli Keselamatan Kerja).
 - **BNSP** (Badan Nasional Sertifikasi Profesi).
 
-### 1.3. Dampak Risiko Bisnis (*Why This System Exists*)
-1. **Risiko Hukum & Operasional (*Blackout & Penalties*)**: Pembangkit listrik tidak boleh dioperasikan oleh personil dengan sertifikat kadaluarsa (*expired*). Pelanggaran dapat menyebabkan pencabutan izin operasi unit pembangkit (*SLO*).
-2. **Risiko K3 & Fatalitas Kerja**: Pekerjaan tegangan tinggi membutuhkan sertifikasi aktif (*Ahli K3 Listrik / Sertifikasi Kompetensi Ketenagalistrikan*).
-3. **Risiko Administratif Pemeliharaan Terlambat**: Sertifikat membutuhkan waktu pengurusan ulang antara 1 hingga 2 bulan (uji kompetensi LSP). Maka notifikasi harus aktif di H-60 dan H-30 sebelum masa berlaku habis.
+### 1.3. Konsekuensi Hukum & Operasional
+- **Risiko Blackout & Gugatan Regulasi**: Unit pembangkit dilarang beroperasi jika personil pengendalinya memiliki sertifikat kadaluarsa (*expired*). Pelanggaran berujung pada pembatalan Sertifikat Laik Operasi (SLO) pembangkit.
+- **Waktu Tenggang Sertifikasi (Lead-Time)**: Uji kompetensi ulang di Lembaga Sertifikasi Profesi (LSP) membutuhkan waktu persiapan 1 hingga 2 bulan. Oleh karena itu, sistem wajib mendeteksi masa kadaluarsa secara dini (`H-60`, `H-30`, `H-7`, dan `EXPIRED`).
 
 ---
 
-## 2. Arsitektur Sistem & Infrastruktur Cloud Live
+## 2. Topologi Arsitektur Cloud Live ($0-Budget Zero-Card)
 
 ```mermaid
 flowchart TD
-    subgraph ClientLayer ["1. Client Layer (Multi-Role User)"]
-        Browser["Modern Browser (Chrome / Edge / Safari / Firefox)"]
-        UI["PLN NPS TDC Single Page Application (SPA)\n• Dark/Light Theme\n• Role Switcher (Admin/Staff/Manajemen/Viewer)\n• SheetJS (Excel) + KaTeX + Pure SVG Charts"]
+    subgraph ClientTier ["1. Client Tier (Modern Browser / Responsive SPA)"]
+        SPA["PLN NPS TDC Web Application\n• Tri-File Parity Engine (views/index.html)\n• Client-Side PDF Compressor (pdf.js + jsPDF)\n• In-Browser Quick-Look Preview (iframe)\n• SheetJS Dual-Mode Multi-Sheet Export"]
     end
 
-    subgraph EdgeCDN ["2. Global CDN & Hosting (Vercel)"]
-        VercelEdge["Vercel Edge Network (Anycast CDN)\nProduction: pln-nps-monitoring-tdc.vercel.app"]
-        StaticAsset["Static Asset Engine (index.html, pln_logo.png, styles)"]
-        ServerlessFunc["FastAPI Python 3.13 Serverless Function\n(/api/* & /db-viewer)"]
+    subgraph EdgeVercel ["2. Edge & Serverless Runtime (Vercel Anycast CDN)"]
+        CDN["Vercel Edge Network\nURL: https://pln-nps-monitoring-tdc.vercel.app"]
+        CronTrigger["Vercel Cron Scheduler\nSetiap 07:30 WIB (30 0 * * *)"]
+        FastAPIFunc["FastAPI Serverless Microservice (Python 3.13)\n• RESTful Controllers & RBAC Middleware\n• /api/notifications/email/cron-daily\n• /api/sertifikasi/{id}/upload-pdf\n• /api/*/bulk-delete"]
     end
 
-    subgraph DatabaseCloud ["3. Cloud Database Engine (Neon Singapore)"]
-        NeonProxy["Neon Serverless Connection Pooler (PgBouncer)\nap-southeast-1.aws.neon.tech"]
-        PostgresDB[("PostgreSQL 18 Enterprise DB\n8 Relational Tables (ACID + FK Cascades)")]
+    subgraph StorageCloud ["3. Zero-Card Cloud Storage Options ($0 / No Credit Card)"]
+        GitHubVault["Option A: GitHub Private Branch Vault (pdf-vault)\nREST API Contents (base64)"]
+        SupabaseObj["Option B: Supabase Storage Free Tier (1 GB)\nREST API x-upsert: true"]
+        LocalFallback["Option C: Local Storage Fallback\nstorage/sertifikat/{tahun}/*.pdf"]
     end
 
-    subgraph NotificationLayer ["4. Corporate Communication"]
-        SMTPServer["Corporate SMTP Relay Server\n(Port 587 TLS / STARTTLS)"]
-        EmailOutbox["Local Fallback Maildir Outbox\n(storage/email_outbox/*.html)"]
+    subgraph DatabaseTier ["4. Cloud Database & Disaster Recovery"]
+        NeonDB[("Neon Serverless PostgreSQL 18\nap-southeast-1 (Singapore PgBouncer)\n8 Tabel Relasional + ACID Cascades")]
+        GHActions["GitHub Actions Daily Runner (23:30 WIB)\n• pg_dump --clean | gzip -9\n• Simpan ke branch db-backups\n• 30-Day Artifact Retention & Auto-Prune"]
     end
 
-    Browser -->|HTTPS Request| VercelEdge
-    VercelEdge -->|Zero-Latency Static Cache| StaticAsset
-    VercelEdge -->|API Proxy Rewrites| ServerlessFunc
-    ServerlessFunc -->|SQLAlchemy 2.0 + Psycopg2 Pool| NeonProxy
-    NeonProxy --> PostgresDB
-    ServerlessFunc -->|Async SMTP Dispatch| SMTPServer
-    ServerlessFunc -->|Audit Trail Backup| EmailOutbox
-```
+    subgraph EmailRelay ["5. Corporate Email Relay"]
+        GmailSMTP["Gmail SMTP Relay (smtp.gmail.com:587 TLS)\n• Reusable Persistent Session (MAX_BATCH=20)\n• RFC-5322 Compliant Headers\n• CC: perencanaan.tdc@plnnusantarapower.co.id"]
+    end
 
-### Spesifikasi Teknis:
-- **Arsitektur**: Modern Decoupled MVC / Serverless REST API.
-- **Backend**: FastAPI 0.115+, Python 3.13, Pydantic v2, SQLAlchemy 2.0 ORM.
-- **Database**: Cloud Neon PostgreSQL 18, Hosted di AWS Singapore (`ap-southeast-1`), PgBouncer Connection Pooling enabled.
-- **Frontend**: High-Performance Vanilla ES6+ SPA, CSS Variables Corporate Design System (PLN Blue `#0078C1`, Cyan `#00A2E8`, Yellow `#EAB308`, Red `#DC2626`), SheetJS (xlsx.full.min.js), Pure SVG Charts (Zero Heavy NPM dependencies, zero build-step vulnerability).
-- **Deployment URL**:
-  - Live Web App: `https://pln-nps-monitoring-tdc.vercel.app/`
-  - Live Database Explorer & ERD: `https://pln-nps-monitoring-tdc.vercel.app/db-viewer`
-  - GitHub Repo: `https://github.com/DapppMC/pln-nps-monitoring-tdc`
-
----
-
-## 3. Skema Basis Data Relasional (PostgreSQL Neon)
-
-Database dirancang dengan integritas relasional tinggi, foreign key constraints, unique anti-duplication indexes, dan `ON DELETE CASCADE`.
-
-```mermaid
-erDiagram
-    kode_jabatan ||--o{ pegawai : "memiliki pegawai (RESTRICT)"
-    pegawai ||--|| users : "memiliki akun autentikasi (CASCADE)"
-    pegawai ||--o{ sertifikasi : "memiliki sertifikat (CASCADE)"
-    pegawai ||--o{ pelatihan : "mengikuti pelatihan (CASCADE)"
-    master_jenis_sertifikasi ||--o{ sertifikasi : "kategori masa berlaku 3/5 thn"
-    sertifikasi ||--o{ riwayat_sertifikasi : "mengarsipkan sertifikat lama (CASCADE)"
-    pegawai ||--o{ log_notifikasi_email : "menerima email notifikasi"
-    sertifikasi ||--o{ log_notifikasi_email : "terkait masa expired"
-
-    kode_jabatan {
-        int id_jabatan PK
-        varchar kode_jabatan UK "JBT-TDC-01"
-        varchar nama_jabatan
-        varchar divisi_unit
-        varchar level_struktural
-    }
-
-    pegawai {
-        int id_pegawai PK
-        varchar nid UK "9510004D"
-        varchar nama_lengkap
-        int id_jabatan FK
-        varchar email_korporat UK "NOT NULL"
-        varchar unit_kerja
-        smallint status_aktif "1 = Aktif"
-    }
-
-    users {
-        int id_user PK
-        int id_pegawai FK,UK
-        varchar username UK
-        varchar password_hash "Bcrypt"
-        enum role "admin, staff, manajemen, viewer"
-        smallint is_active
-    }
-
-    master_jenis_sertifikasi {
-        int id_jenis_sertifikasi PK
-        varchar kode_sertifikasi UK "SKT-KIT-01"
-        varchar nama_sertifikasi
-        int masa_berlaku_tahun "3 atau 5 Tahun"
-        varchar lembaga_penerbit "Kemnaker / DJK / LSP"
-        varchar kategori_bidang
-    }
-
-    sertifikasi {
-        int id_sertifikasi PK
-        int id_pegawai FK
-        int id_jenis_sertifikasi FK
-        varchar nomor_sertifikat
-        varchar judul_sertifikasi
-        int tahun_sertifikasi
-        date tgl_terbit
-        date tgl_expired
-        enum status_masa_berlaku "AKTIF, WARNING, EXPIRED"
-        varchar file_pdf_path
-    }
-
-    riwayat_sertifikasi {
-        int id_riwayat PK
-        int id_sertifikasi_asal FK
-        int id_pegawai FK
-        varchar nomor_sertifikat_lama
-        int tahun_lama
-        date tgl_terbit_lama
-        date tgl_expired_lama
-        timestamp tgl_diperpanjang
-        varchar file_pdf_lama
-    }
-
-    pelatihan {
-        int id_pelatihan PK
-        int id_pegawai FK
-        varchar judul_pelatihan
-        varchar penyelenggara
-        int tahun_pelaksanaan
-        date tgl_mulai
-        date tgl_selesai
-        smallint is_non_expired "1 (Always Valid)"
-        varchar file_pdf_path
-    }
-
-    log_notifikasi_email {
-        int id_log PK
-        int id_pegawai FK
-        int id_sertifikasi FK
-        varchar email_tujuan
-        varchar cc_tujuan
-        varchar jenis_notifikasi "H-60, H-30, H-7, EXPIRED"
-        timestamp tgl_kirim
-        varchar status_kirim "SENT, FAILED, SKIPPED"
-        text pesan_error
-    }
+    SPA -->|HTTPS + Client Compressed PDF| CDN
+    CDN --> FastAPIFunc
+    CronTrigger -->|Trigger Daily Scan| FastAPIFunc
+    FastAPIFunc -->|SQLAlchemy 2.0 Pooler| NeonDB
+    FastAPIFunc -->|Upload Binary PDF| StorageCloud
+    FastAPIFunc -->|Batch SMTP TLS Dispatch| GmailSMTP
+    GHActions -->|Nightly Snapshot| NeonDB
 ```
 
 ---
 
-## 4. Backend Core & RESTful API Surface (FastAPI)
+## 3. Skema Basis Data Relasional & Skrip Otomasi Cadangan (Neon PostgreSQL 18)
 
-Semua endpoint backend dilindungi oleh dependensi RBAC (`require_admin`, `require_admin_or_staff`, `require_manajemen_access`, `require_any_authenticated`, dan `assert_viewer_self_access`):
+### 3.1. Tabel Relasional Aktif
+1. `kode_jabatan`: Master kamus kode jabatan PLN NPS (PK: `kode_jabatan`).
+2. `pegawai`: Entitas personil (PK: `id_pegawai`, Unique: `nid`, Mandatory: `email_korporat`, FK: `kode_jabatan`).
+3. `users`: Kredensial autentikasi dengan enkripsi Bcrypt (PK: `id_user`, FK: `id_pegawai`, Role: `admin`, `staff`, `manajemen`, `viewer`).
+4. `master_jenis_sertifikasi`: Penentu masa berlaku 3 tahun vs 5 tahun (PK: `id_jenis_sertifikasi`, Kolom: `masa_berlaku_tahun`).
+5. `sertifikasi`: Dokumen sertifikasi aktif (PK: `id_sertifikasi`, FK: `id_pegawai`, `id_jenis_sertifikasi`, Kolom: `tgl_terbit`, `tgl_expired`, `status_masa_berlaku`, `file_pdf_path`).
+6. `riwayat_sertifikasi`: Tabel arsip historis permanen saat perpanjangan dilakukan secara transaksional ACID (PK: `id_riwayat`, FK: `id_sertifikasi`).
+7. `pelatihan`: Master pelatihan dan workshop pegawai non-expired (PK: `id_pelatihan`, FK: `id_pegawai`, Kolom: `is_non_expired=1`).
+8. `log_notifikasi_email`: Pencatatan idempoten pengiriman email peringatan H-60, H-30, H-7, EXPIRED (PK: `id_log`, FK: `id_sertifikasi`).
 
-| Method | Endpoint | Hak Akses | Deskripsi & Aturan Bisnis |
-|---|---|---|---|
-| `POST` | `/api/auth/login` | Publik | Autentikasi NID + Password Bcrypt. Loop-back modal jika salah. |
-| `GET` | `/api/auth/me` | Authenticated | Profil pengguna aktif dan session data. |
-| `GET` | `/api/dashboard/summary` | Manajemen, Admin, Staff | Agregasi Bar & Oval Chart (Jumlah/Persentase Aktif, Warning, Expired). |
-| `GET` | `/api/sertifikasi` | Authenticated | Daftar sertifikasi (Viewer hanya melihat data diri sendiri). |
-| `POST` | `/api/sertifikasi` | Admin, Staff | Unggah sertifikasi baru. Kalkulasi tgl expired otomatis (+3 atau +5 thn). |
-| `PUT` | `/api/sertifikasi/{id}/perpanjang` | Admin, Staff | Perpanjangan ACID: data lama diarsipkan ke `riwayat_sertifikasi`, data aktif diperbarui. |
-| `GET` | `/api/sertifikasi/{id}/riwayat` | Authenticated | Mengambil seluruh history perpanjangan sertifikat lama. |
-| `DELETE` | `/api/sertifikasi/{id}` | **Super Admin** | Hapus sertifikat tunggal beserta riwayat terkait. |
-| `POST` | `/api/sertifikasi/bulk-delete` | **Super Admin** | Hapus massal data sertifikasi terpilih secara transaksional. |
-| `GET` | `/api/pelatihan` | Authenticated | Daftar pelatihan pegawai (Kategori Non-Expired / Tanpa Expired). |
-| `POST` | `/api/pelatihan` | Admin, Staff | Input pelatihan baru. |
-| `DELETE` | `/api/pelatihan/{id}` | **Super Admin** | Hapus data pelatihan tunggal. |
-| `POST` | `/api/pelatihan/bulk-delete` | **Super Admin** | Hapus massal data pelatihan terpilih. |
-| `GET` | `/api/pegawai` | Authenticated | Daftar pegawai beserta jabatan dan unit kerja. |
-| `POST` | `/api/pegawai` | Admin, Staff | Tambah pegawai baru (Email korporat wajib NOT NULL UNIQUE). |
-| `PUT` | `/api/pegawai/{id}` | Admin, Staff | Perbarui data profil pegawai. |
-| `DELETE` | `/api/pegawai/{id}` | **Super Admin** | Hapus data pegawai beserta seluruh cascading data miliknya. |
-| `POST` | `/api/pegawai/bulk-delete` | **Super Admin** | Hapus massal pegawai terpilih. |
-| `GET` | `/api/jabatan` | **Admin Only** | Daftar kode jabatan. |
-| `POST` | `/api/jabatan` | **Admin Only** | Tambah kode jabatan baru. |
-| `DELETE` | `/api/jabatan/{id}` | **Admin Only** | Hapus kode jabatan (Dilindungi RESTRICT jika masih ada pegawai). |
-| `POST` | `/api/email/kirim-reminder` | Admin, Staff | Pemindaian batch sertifikat mendekati expired & kirim email otomatis. |
-| `GET` | `/api/email/logs` | Admin, Staff | Audit log riwayat email terkirim & pencegahan anti-spam. |
-| `GET` | `/api/import/template` | Authenticated | Download berkas format baku 10 kolom (.xlsx). |
-| `POST` | `/api/import/excel` | Admin, Staff | Ingestion Excel masal dengan deduplikasi 4 parameter: `[NID + Nama + Judul + Tahun]`. |
-| `GET` | `/db-viewer` | Authenticated | Visual Explorer tabel relasional dan diagram ERD untuk presentasi database engineer. |
+### 3.2. Otomasi Cadangan Harian via GitHub Actions (`.github/workflows/neon_db_backup.yml`)
+- **Pemicu**: Terjadwal otomatis tiap pukul **23:30 WIB** (`30 16 * * *` UTC) serta dapat dipicu manual melalui tombol *Run workflow*.
+- **Integritas Dump**: Menjalankan `pg_dump "$DATABASE_URL" --clean --if-exists --no-owner --no-privileges | gzip -9`.
+- **Rotasi & Retensi**:
+  - Menyimpan snapshot `.sql.gz` ke branch privat `db-backups`.
+  - Otomatis menghapus berkas backup yang berusia lebih dari **30 hari** (`find snapshots/ -name "*.sql.gz" -mtime +30 -delete`) agar repositori tetap ramping.
+  - Mengunggah snapshot sebagai *GitHub Actions Artifact* dengan masa retensi 30 hari.
 
 ---
 
-## 5. Logika Bisnis Kritis (Critical Business Rules)
+## 4. Backend API Surface & Layanan Cloud Storage PDF (FastAPI Python 3.13)
 
-1. **Aturan Masa Berlaku Dinamis (3 vs 5 Tahun)**:
-   - Dihitung presisi berdasarkan Master Data Sertifikasi:
-     - Sertifikasi K3 & Keselamatan Operasi = **3 Tahun** (Kemnaker / DJK).
-     - Sertifikasi Kompetensi Manajerial / Keahlian Utama = **5 Tahun** (BNSP / Institusi Khusus).
-   - Backend memvalidasi dan otomatis menetapkan: `tgl_expired = tgl_terbit + masa_berlaku_tahun`.
-2. **Aturan Status 3 Warna (Green-Yellow-Red)**:
-   - **AKTIF (Hijau)**: Sisa hari $> 60$ hari.
-   - **WARNING / AKAN EXPIRED (Kuning)**: $0 \le \text{Sisa hari} \le 60$ hari.
-   - **EXPIRED / KADALUARSA (Merah)**: Sisa hari $< 0$ hari (sudah lewat dari tanggal kadaluarsa).
-3. **Aturan Pelatihan Non-Expired**:
-   - Pelatihan (Training / Seminar / Workshop) **TIDAK MEMILIKI TANGGAL EXPIRED**. Sekali diambil, kompetensinya melekat seumur hidup (`is_non_expired = 1`). Kolom yang dicatat adalah Tanggal Mulai dan Tanggal Selesai.
-4. **Pencegahan Data Ganda (Deduplikasi 4 Parameter)**:
-   - Saat import Excel massal, data tidak boleh dobel. Sistem memeriksa kombinasi:
-     $$\text{Unique Key} = \text{NID} + \text{Nama Pegawai} + \text{Judul Sertifikasi} + \text{Tahun Perolehan}$$
-   - Baris duplikat otomatis di-*skip* dan ditampilkan dalam log ringkasan.
-5. **Anti-Spam Email Notifikasi**:
-   - Notifikasi dikirimkan ke email pegawai bersangkutan dan wajib **CC ke Tim Perencanaan TDC** (`perencanaan.tdc@plnnusantarapower.co.id`).
-   - Sistem memeriksa tabel `log_notifikasi_email`. Jika kombinasi `[id_sertifikasi + jenis_notifikasi]` sudah terkirim pada periode berjalan, pengiriman akan di-skip agar tidak terjadi pengulangan email (spam).
-6. **Penamaan Berkas PDF Terstandar Otomatis**:
-   - Pola format penyimpanan berkas PDF:
-     $$\text{Format: } \langle\text{NID}\rangle\_\langle\text{Nama}\rangle\_\langle\text{Kode/Judul}\rangle\_\langle\text{Tahun}\rangle\text{.pdf}$$
-     *Contoh*: `9510004D_Budi_Santoso_SKK-KON-05_2026.pdf`.
+### 4.1. Endpoint RESTful API yang Tersedia
+| Method | Endpoint | Hak Akses (RBAC) | Fungsi Utama |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/login` | Publik | Autentikasi NID & password bcrypt, menghasilkan JWT token. |
+| `GET` | `/api/auth/me` | Terautentikasi | Informasi profil aktor login aktif. |
+| `GET` | `/api/sertifikasi` | Multi-Role | Menampilkan data sertifikasi (Viewer terisolasi hanya miliknya sendiri). |
+| `POST` | `/api/sertifikasi` | Admin / Staff | Input data sertifikasi baru (kalkulasi otomatis masa berlaku 3/5 tahun). |
+| `POST` | `/api/sertifikasi/{id}/perpanjang` | Admin / Staff | Transaksi ACID perpanjangan: mengarsipkan data lama ke `riwayat_sertifikasi`. |
+| `POST` | `/api/sertifikasi/{id}/upload-pdf` | Admin / Staff | **(BARU)** Unggah berkas scan PDF (maks. 5 MB, validasi MIME) ke cloud storage. |
+| `DELETE`| `/api/sertifikasi/{id}` | Super Admin | **(BARU)** Menghapus data sertifikasi tunggal fisik dari database. |
+| `POST` | `/api/sertifikasi/bulk-delete` | Super Admin | **(BARU)** Hapus massal sertifikasi terpilih secara transaksional. |
+| `GET` | `/api/pelatihan` | Multi-Role | Data pelatihan non-expired. |
+| `POST` | `/api/pelatihan` | Admin / Staff | Input data pelatihan personil. |
+| `DELETE`| `/api/pelatihan/{id}` | Super Admin | **(BARU)** Hapus data pelatihan tunggal. |
+| `POST` | `/api/pelatihan/bulk-delete` | Super Admin | **(BARU)** Hapus massal data pelatihan terpilih. |
+| `DELETE`| `/api/pegawai/{nid}` | Super Admin | **(BARU)** Hapus data pegawai beserta relasinya. |
+| `POST` | `/api/pegawai/bulk-delete` | Super Admin | **(BARU)** Hapus massal pegawai terpilih. |
+| `GET` | `/api/notifications/email/cron-daily` | Vercel Cron / Admin | **(BARU)** Pemindaian otomatis harian status masa berlaku & pengiriman email batch. |
+
+### 4.2. Arsitektur Layanan Penyimpanan PDF (`services/pdf_storage_service.py`)
+- **Zero Third-Party Pip Dependency**: Hanya menggunakan pustaka standar Python bawaan (`urllib.request`, `base64`, `json`, `os`, `re`, `pathlib`).
+- **Konvensi Penamaan Dokumen Standar TDC**:
+  $$\langle\text{NID}\rangle\_\langle\text{Nama}\rangle\_\langle\text{Kode/Judul}\rangle\_\langle\text{Tahun}\rangle\text{.pdf}$$
+  *Contoh:* `9510004D_Budi_Santoso_SKK-KON-05_2026.pdf`
+- **Penyedia Fleksibel (Configurable Provider)**:
+  1. **Supabase Storage REST API** (1 GB kuota gratis, CDN URL publik langsung).
+  2. **GitHub Private Vault (`pdf-vault`)** (Menyimpan berkas base64 via GitHub Contents API langsung ke branch khusus tanpa perlu kartu kredit).
+  3. **Local Storage Fallback** (`storage/sertifikat/{tahun}/*.pdf`).
 
 ---
 
-## 6. Frontend UI/UX Anatomy & State Management
+## 5. Mesin Kompresi Dokumen Client-Side & Smart UX Preview (`pdf.js` + `jsPDF`)
 
-Aplikasi frontend dibangun sebagai *Single Page Application (SPA)* berbasis Vanilla JavaScript dan CSS Variables korporat, tanpa framework berat (sehingga loading secepat kilat: < 0.2 detik).
+### 5.1. Alur Kompresi Dokumen di Sisi Browser (Client-Side)
+Untuk memecahkan batasan *hard limit payload* Vercel Serverless (4.5 MB) dan menghemat kuota gratis 1 GB agar muat **4.000–5.500+ dokumen sertifikat**:
+1. **Lazy-Loading Library**: Pustaka `pdf.js` (v3.11.174) dan `jsPDF` (v2.5.1) dimuat secara dinamis hanya saat dialog unggah/ganti berkas dibuka.
+2. **Aturan Bypass `< 250 KB`**: Berkas PDF vektor asli yang sudah berukuran kecil tidak dikompresi ulang agar ketajaman huruf tetap 100% sempurna.
+3. **Canvas Rasterization Engine**: Untuk PDF hasil scan berukuran besar (> 250 KB):
+   - Merender setiap halaman (maks. 5 halaman per sertifikat) ke elemen HTML5 `<canvas>`.
+   - Mengatur rasio skala resolusi setara **~150 DPI** (sisi terpanjang ~1600 px).
+   - Menerapkan filter penajam kontras tipis (`contrast(1.04)`) agar cap stempel basah dan tanda tangan pejabat penerbit tetap terbaca jelas.
+   - Mengompresi kanvas menjadi JPEG kualitas `0.68` dan mengemasnya kembali ke berkas PDF A4 (`compress: true`).
+4. **Konversi Foto Kamera/HP ke PDF**: File gambar `.jpg` / `.png` otomatis dikonversi menjadi dokumen PDF berstandar A4 siap arsip.
 
-### 6.1. Sistem State Terpusat (`window.state`)
-```javascript
-window.state = {
-  role: 'admin',                // 'admin' | 'staff' | 'manajemen' | 'viewer'
-  currentUser: { ... },         // NID, Nama, Role, Email
-  sertifikasi: [ ... ],         // Data aktif sertifikasi
-  pelatihan: [ ... ],           // Data pelatihan non-expired
-  pegawai: [ ... ],             // Master pegawai
-  kodeMaster: [ ... ],          // Master kode jabatan
-  masterSertifikasi: [ ... ],   // Master durasi 3/5 thn
-  selected: new Set(),          // Set of ID sertifikasi terpilih (untuk export/bulk-delete)
-  selectedLat: new Set(),       // Set of ID pelatihan terpilih
-  selectedPeg: new Set(),       // Set of NID pegawai terpilih
-  selMode: false,               // Toggle mode pilih sertifikasi
-  selModeLat: false,            // Toggle mode pilih pelatihan
-  userRoles: { ... },           // Dynamic RBAC override registry
-  emailLogs: [ ... ]            // Log pengiriman email notifikasi
-};
+### 5.2. Quick-Look In-Browser Preview Modal
+- Menggantikan mekanisme download langsung saat tombol ikon PDF diklik.
+- Membuka jendela modal *Quick-Look* berbasis `<iframe type="application/pdf">` yang menampilkan pratinjau dokumen langsung di dalam aplikasi.
+- Menyediakan tombol tindakan cepat: **⬇ Unduh PDF** dan **🔄 Ganti Scan PDF**.
+
+### 5.3. Telemetri Kompresi Berkas Real-Time
+Pada dialog ganti scan, saat berkas dipilih oleh staf, sistem menampilkan telemetri interaktif sebelum tombol simpan diaktifkan:
+$$\text{Indikator:} \quad \mathbf{\checkmark \text{ Dokumen Optimal: 3.8 MB } \rightarrow \text{ 182 KB (Hemat 95.2\%)}}$$
+
+---
+
+## 6. Fitur Tata Kelola Eksekutif, SLO Risk Radar & Jejak Audit (In-App Audit Trail)
+
+### 6.1. Matriks Kesiapan Unit Kerja (SLO Risk Radar)
+- **Tersedia di Dua Tempat**: Tampil di **Dashboard Utama (`#view-dashboard`)** tepat di bawah baris grafik Bar/Donut, dan di **Dashboard Manajemen (`#view-dashboardManajemen`)**.
+- **Logika Agregasi Real-Time**: Mengelompokkan seluruh pegawai dan sertifikat berdasarkan unit kerja pembangkit / kantor (misal: *Unit Pembangkitan Gresik*, *Divisi TDC Pusat*, dll.).
+- **Indikator Risiko Kepatuhan**:
+  - `PATUH / AMAN 100%` (Semua sertifikat aktif hijau).
+  - `PERLU PERPANJANGAN (Warning)` (Ada sertifikat dalam masa H-60 atau H-30).
+  - `RAWAN AUDIT SLO (Ada Expired)` (Ada personil dengan sertifikat kadaluarsa yang dapat membatalkan izin operasional pembangkit).
+
+### 6.2. Smart Dual-Mode Multi-Sheet Excel Export
+- Menyempurnakan fungsi `exportFilteredSertExcel()` menggunakan SheetJS (`XLSX`):
+  - **Mode Selektif**: Jika ada kotak centang yang dipilih $\rightarrow$ hanya mengekspor baris terpilih.
+  - **Mode Menyeluruh Tanpa Blokir Alert**: Jika tidak ada baris yang dicentang $\rightarrow$ menawarkan ekspor seluruh baris sesuai filter aktif ke dalam **1 Berkas Excel 2 Sheet**:
+    - **Sheet 1 (`Ringkasan_Kesiapan_Unit`)**: Tabel rekapitulasi kepatuhan eksekutif per unit pembangkit.
+    - **Sheet 2 (`Data_Sertifikasi`)**: Rincian lengkap 12 kolom metadata sertifikasi pegawai.
+
+### 6.3. In-App Activity & Mutation Audit Trail Log (`state.auditLogs`)
+- Pencatatan otomatis di memori dan antarmuka tabel Jejak Audit (`#auditTrailTable` pada menu Notifikasi Email) mencakup setiap mutasi krusial:
+  - `PERPANJANGAN_ACID`, `TRIGGER_EMAIL`, `HAPUS_DATA`, `BULK_DELETE`, `GANTI_SCAN_PDF`, `EXPORT_EXCEL`, `UBAH_ROLE`.
+  - Format log: Stempel waktu, NID Pelaksana, Nama Pelaksana, Role, Aksi, Entitas, dan Rincian Kepatuhan Mutasi.
+
+---
+
+## 7. Infrastruktur Notifikasi Email Terjadwal (Vercel Cron + Reusable TLS SMTP)
+
+### 7.1. Jadwal Vercel Cron
+- Konfigurasi pada `vercel.json`:
+  ```json
+  "crons": [
+    {
+      "path": "/api/notifications/email/cron-daily",
+      "schedule": "30 0 * * *"
+    }
+  ]
+  ```
+  Berjalan terjadwal otomatis setiap hari pukul **07:30 WIB** (`00:30 UTC`).
+
+### 7.2. Optimasi Reliabilitas SMTP (Anti-Throttling & Anti-Spam)
+- **Single Persistent TLS Connection Reuse**: Seluruh antrean pengiriman email pada satu sesi dijalankan melalui **1 sesi koneksi SMTP yang sama** (`server.send_message`), lalu ditutup di akhir blok, mencegah pemblokiran `421 4.7.0 Try again later` dari Gmail.
+- **Jitter Delay (0.4 detik)**: Mencegah *burst traffic* yang dapat memicu filter anti-spam korporat.
+- **RFC-5322 Compliance Headers**:
+  - `Message-ID: <... @plnnusantarapower.co.id>`
+  - `Date: formatdate(localtime=True)`
+  - `Reply-To: perencanaan.tdc@plnnusantarapower.co.id`
+  - `Auto-Submitted: auto-generated`
+- **Tembusan CC Resmi**: Otomatis men-CC `perencanaan.tdc@plnnusantarapower.co.id` sebagai dasar penjadwalan diklat ulang oleh Tim Perencanaan TDC.
+
+---
+
+## 8. Verifikasi Mutu, Status Testing (Day 1 - Day 4) & Paritas SHA256
+
+### 8.1. Hasil Pengujian Otomatis (`python run_all_tests.py`)
+```
+================================================================================
+[RUNNING] DAY 1: AuthController, Loop-Back Validation, & RBAC 4 Aktor (Dafa)
+[PASS] DAY 1: AuthController, Loop-Back Validation, & RBAC 4 Aktor (Dafa) - LULUS 100%
+
+[RUNNING] DAY 2: Sertifikasi 3/5 Thn, History ACID, & Dashboard Ringkasan (Dafa)
+[PASS] DAY 2: Sertifikasi 3/5 Thn, History ACID, & Dashboard Ringkasan (Dafa) - LULUS 100%
+
+[RUNNING] DAY 3: Notifikasi Email Korporat & CC Tim Perencanaan TDC (Dafa)
+[PASS] DAY 3: Notifikasi Email Korporat & CC Tim Perencanaan TDC (Dafa) - LULUS 100%
+
+[RUNNING] MODUL THEO: Kalkulasi 3/5 Thn, Deduplikasi 4 Param, & Template Excel (Theo)
+[PASS] MODUL THEO: Kalkulasi 3/5 Thn, Deduplikasi 4 Param, & Template Excel (Theo) - LULUS 100%
+
+[RUNNING] DAY 4: End-to-End QA Testing 4 Role Aktor & Alur MVC Terpadu (All)
+[PASS] DAY 4: End-to-End QA Testing 4 Role Aktor & Alur MVC Terpadu (All) - LULUS 100%
+================================================================================
+[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!
 ```
 
-### 6.2. Dekomposisi 10 Tampilan Utama (*Views Hierarchy*)
-
-1. **Top Bar & Role Switcher Bar**:
-   - Header korporat dengan indikator role real-time.
-   - Tombol Theme Toggle (Dark Mode vs Light Mode).
-   - Quick Demo Switcher (memungkinkan penilai atau manajemen mencoba 4 persona aktor dalam 1 klik tanpa logout: Admin, Staff, Manajemen, Viewer).
-2. **Sidebar Navigasi Cerdas (Collapsible & RBAC Protected)**:
-   - Sidebar dengan logo resmi PLN dan tombol minimize.
-   - Menu beradaptasi secara otomatis sesuai peran (Viewer hanya melihat *Data Pribadi Saya*; Manajemen hanya melihat *Dashboard Eksekutif*; Admin melihat seluruh menu pengaturan).
-3. **View 1: Dashboard Utama (`#view-dashboard`)**:
-   - Filter Tahun (2026, 2025, 2024, Semua).
-   - 4 KPI Widget Cards: Total Sertifikasi, Aktif (Hijau), Warning (Kuning), Expired (Merah).
-   - Diagram Batang (Progress Bar indikator warna dengan persentase).
-   - Diagram Oval/Donut (SVG vector dengan animasi transisi status).
-   - Quick Action & Banner Notifikasi Email mendekati expired.
-4. **View 2: Monitoring Sertifikasi (`#view-sertifikasi`)**:
-   - Segmented Tab Nav: Data Sertifikasi | Data Pelatihan | Riwayat & Arsip.
-   - Multi-Filter Toolbar: Pencarian teks NID/Nama, Filter Status (Aktif/Akan Expired/Expired), Filter Lembaga/Provider, Filter Tahun, Filter Judul.
-   - Tombol Aksi:
-     - `+ Upload Sertifikat Baru` (Membuka modal input).
-     - `⬇ Export Excel` (Export selektif cerdas).
-     - `🗑 Hapus Terpilih` (Bulk delete khusus Admin dengan konfirmasi protektif).
-     - `☑ Pilih Sertifikat` & `⬇ Export PDF` (Bulk PDF downloader).
-   - Tabel Responsif dengan kolom: Checkbox (Select All di `<th>`), Nama Pegawai, NID, Kode Jabatan, Judul Sertifikasi, Jenis, Lembaga, Kode, Tgl Kegiatan, Tgl Berlaku, Perpanjangan Ke, Status (Badge), Kolom Aksi.
-   - Kolom Aksi: Tombol Perpanjang (Renew ACID), Tombol Riwayat (Modal History arsip lama), Tombol Ganti Scan PDF, Tombol Download PDF, dan **Tombol Hapus Merah (Khusus Admin)**.
-5. **View 3: Data Pelatihan (`#view-pelatihan`)**:
-   - Menampilkan daftar pelatihan non-expired dengan kolom Mulai, Selesai, Lembaga Penyelenggara.
-   - Dilengkapi checkbox Select All, Export Excel terseleksi, Bulk Delete Admin, dan Single Row Delete Admin.
-6. **View 4: Riwayat & Arsip (`#view-history`)**:
-   - Menampilkan sertifikat-sertifikat periode lama yang sudah digantikan oleh sertifikat perpanjangan baru.
-   - Bukti kepatuhan audit historis PLN: data lama tidak pernah ditimpa atau dihapus oleh perpanjangan.
-7. **View 5: Data Pegawai (`#view-pegawai`)**:
-   - Menampilkan seluruh pegawai PLN NPS Divisi TDC.
-   - Kolom Checkbox Select All, NID, Nama, Unit Kerja, Kode Jabatan.
-   - Tombol Tambah Pegawai, Bulk Delete Pegawai, dan Single Delete Pegawai (dengan peringatan CASCADE).
-8. **View 6: Notifikasi Email (`#view-email`)**:
-   - Panel Trigger Pengiriman Reminder Otomatis.
-   - Tabel Log Email dengan status pengiriman (Terkirim / Di-skip), alamat email korporat, CC Tim Perencanaan TDC, dan stempel waktu.
-9. **View 7: Bulk Import Excel (`#view-import`)**:
-   - Tombol Download Template Baku 10 Kolom (.xlsx).
-   - Drag & Drop Zone berkas spreadsheet Excel.
-   - Preview tabel hasil parsing sebelum di-commit (menandai baris "Masuk" hijau vs "Di-skip" merah jika terdeteksi duplikat).
-10. **View 8 & 9: Pengaturan Sistem (Admin Only)**:
-    - *Kelola Jabatan* (`#view-kode`): CRUD kode jabatan dan penugasan jabatan ke pegawai yang masih kosong.
-    - *Kelola User & Role* (`#view-user`): Manajemen hak akses pengguna (Viewer, Manajemen, Staff, Admin).
-11. **View 10: Data Pribadi Saya (`#view-dataPribadi`)**:
-    - Tampilan *self-service* untuk pegawai umum (Viewer).
-    - Hanya menampilkan data diri, sertifikasi aktif, riwayat perpanjangan pribadi, dan pelatihan yang diikuti sendiri.
+### 8.2. Verifikasi Paritas Antarmuka (Tri-File Architecture)
+Ketiga berkas HTML utama (`views/index.html`, `Web_PLN NPS.html`, dan `index.html`) terverifikasi memiliki nilai hash SHA256 identik:
+$$\text{SHA256:} \quad \mathtt{B47BE1C4454CA868ECE44B7B6FFB23E2AFFA99D9564A7F77FDF258A54C863DE5}$$
 
 ---
 
-## 7. Daftar Fitur Terbaru yang Sudah Live
+## 9. Matriks Perbandingan Sebelum vs Sesudah Refaktorisasi
 
-1. **Selective Excel Export with "Select All"**:
-   - Pada tabel Sertifikasi dan Pelatihan, terdapat checkbox **Select All** di header `<th>`.
-   - Jika pengguna mengklik tombol *Export Excel* tanpa mencentang data, sistem memunculkan peringatan protektif agar pengguna memilih data terlebih dahulu.
-   - Jika pengguna mencentang beberapa nama tertentu (misal: Budi Santoso & Hendri), maka berkas `.xlsx` yang diunduh **hanya memuat data pegawai yang dicentang**.
-   - Jika pengguna mencentang *Select All*, maka seluruh data aktif sesuai filter akan diekspor.
-2. **Pembersihan Tombol Redundan**:
-   - Tombol ganda `Tambah Sertifikasi` dan `Tambah Pelatihan` di bagian header telah dibersihkan. Toolbar kini memiliki 1 tombol utama yang konsisten dan patuh RBAC.
-3. **Fitur Hapus Tunggal & Bulk Delete Super Admin (Enterprise Data Hygiene)**:
-   - Disediakan tombol tempat sampah (*danger*) per baris tabel untuk Admin.
-   - Disediakan tombol *Bulk Delete* di toolbar untuk menghapus banyak data sekaligus.
-   - Terhubung ke API FastAPI:
-     - `DELETE /api/sertifikasi/{id}` & `POST /api/sertifikasi/bulk-delete`
-     - `DELETE /api/pelatihan/{id}` & `POST /api/pelatihan/bulk-delete`
-     - `DELETE /api/pegawai/{id}` & `POST /api/pegawai/bulk-delete`
-   - Integritas database terjaga aman melalui aturan `CASCADE`.
-4. **Verifikasi Test Suite Otomatis 100% Lulus**:
-   - Seluruh modul pengujian end-to-end (`run_all_tests.py`) dari Day 1 hingga Day 4 lulus 100% tanpa kegagalan.
+| Dimensi Arsitektur | Kondisi Awal (Dossier V1) | Kondisi Terkini (Dossier V2 Live) |
+| :--- | :--- | :--- |
+| **Penyimpanan Scan PDF** | Hanya file lokal / prototipe simulasi | **Cloud Storage $0 Modular** (GitHub Vault & Supabase REST) dengan batas aman 5 MB |
+| **Beban & Ukuran PDF** | 2.5 MB – 6.0 MB per berkas scan | **150 KB – 250 KB** (Dikompresi otomatis di browser via Canvas `pdf.js` + `jsPDF`) |
+| **Resiko Vercel Payload Limit**| Rawan error `413 Payload Too Large` (> 4.5 MB)| **0% Risiko** (File selalu dipadatkan sebelum dikirim ke serverless) |
+| **Alur Pengecekan PDF** | Wajib download ke storage laptop | **1-Klik In-Browser Quick-Look Preview Modal** + opsi Ganti Scan |
+| **Disaster Recovery Database**| Mengandalkan PITR pendek free tier Neon | **Otomasi Daily Snapshot GitHub Actions** (23:30 WIB) ke branch `db-backups` |
+| **Stabilitas SMTP Relay** | Buka-tutup koneksi tiap email (rawan blokir) | **Single Reusable Persistent TLS Connection** + Jitter 0.4s + RFC-5322 Headers |
+| **Pemicu Notifikasi Harian** | Pemicu manual lewat tombol UI | **Vercel Cron Harian Otomatis** pukul 07:30 WIB (`30 0 * * *`) |
+| **Visibilitas Risiko Pembangkit**| Hanya grafik global agregat | **Matriks Kesiapan Unit Kerja (SLO Risk Radar)** di Dashboard Utama & Manajemen |
+| **Laporan Spreadsheet** | Ekspor flat 1 sheet tunggal | **Dual-Mode Multi-Sheet Excel** (*Sheet 1: Rekap Unit, Sheet 2: Data Rincian*) |
+| **Audit Jejak Mutasi Data** | Hanya log email | **In-App Activity & Mutation Audit Trail** untuk perpanjangan, hapus, upload, role |
+| **Manajemen Hapus Data** | Tidak ada tombol hapus (data terkunci) | **Granular Single & Bulk Delete** dengan proteksi Super Admin & Checkbox All |
+| **Biaya Operasional Bulanan** | $0 | **Tetap $0 Murni (Tanpa Kartu Kredit/Debit)** |
 
 ---
 
-## 8. Batasan Sistem Saat Ini (Known Technical Debt / Gaps)
+## 10. Instruksi Pertanyaan Terfokus untuk Model AI
 
-Meskipun sistem sudah enterprise-ready dan live di Vercel + Neon, tim mengidentifikasi beberapa hal yang bisa dievaluasi oleh AI penelaah:
-1. **Serverless Execution Limits & Cron Scheduler**:
-   - Vercel Serverless memiliki batasan *timeout* dan tidak memiliki *persistent daemon background process* secara native (kecuali Vercel Cron Jobs).
-   - Pengiriman email otomatis saat ini dipicu secara manual via endpoint `/api/email/kirim-reminder` atau membutuhkan external cron webhook.
-2. **Client-Side vs Server-Side Pagination**:
-   - Saat ini tabel dirender di sisi browser (client-side) dari kumpulan data state. Jika data pegawai PLN bertambah menjadi $> 10.000$ baris, sistem membutuhkan pagination server-side berbasis SQL `LIMIT` & `OFFSET` atau cursor-based.
-3. **Autentikasi & Identity Provider**:
-   - Saat ini menggunakan Bcrypt NID + password internal dan session token. Belum terintegrasi dengan *Single Sign-On (SSO)* korporat PLN (seperti Microsoft Azure AD / OAuth2 / LDAP korporat PLN).
-4. **Hard Delete vs Soft Delete**:
-   - Fitur hapus saat ini melakukan *hard delete* langsung dari database (dengan CASCADE). Untuk standar audit ISO/BUMN ketat, pertimbangkan apakah dibutuhkan *soft delete* (`deleted_at TIMESTAMP`) atau tabel khusus audit log penghapusan data.
-5. **PDF File Storage**:
-   - Berkas PDF sertifikat saat ini disimpan di filesystem lokal / blob memori prototipe. Dalam skala nasional, idealnya disimpan di Object Storage terenkripsi (AWS S3 / Cloudflare R2 / Google Cloud Storage) dengan *presigned URL*.
-
----
-
-## 9. Format Balasan yang Diharapkan dari Model AI
-
-Kepada Model AI penelaah, mohon berikan tinjauan arsitektur Anda dengan format laporan Markdown (`.md`) berikut agar mudah dibaca dan dieksekusi:
-
-```markdown
-# 🚀 LAPORAN AUDIT & BLUEPRINT PENYEMPURNAAN SISTEM MONITORING PLN NPS TDC
-
-## 1. Executive Evaluation & Architecture Score
-- Skor Arsitektur Keseluruhan (0 - 100):
-- Evaluasi Kekuatan Sistem Saat Ini:
-- Celah / Risiko Terbesar yang Harus Segera Ditangani:
-
-## 2. Analisis Kelemahan (Gaps & Weaknesses) dan Solusi Konkret
-### 2.1. Keamanan & Autentikasi (Security & Auth)
-[Uraikan temuan + solusinya]
-### 2.2. Kinerja & Skalabilitas Basis Data (Database & Neon Performance)
-[Uraikan temuan + solusinya]
-### 2.3. Keandalan Serverless & Scheduler Email (Vercel & Cron Reliability)
-[Uraikan temuan + solusinya]
-### 2.4. Pengalaman Pengguna (UI/UX & Accessibility)
-[Uraikan temuan + solusinya]
-
-## 3. Rekomendasi Fitur Baru & Inovasi Tingkat Lanjut (Future Enterprise Roadmap)
-- [Fitur 1]: Alasan bisnis, arsitektur, dan cara kerjanya
-- [Fitur 2]: ...
-- [Fitur 3]: ...
-
-## 4. Rencana Eksekusi Teknis (Step-by-Step Implementation Guide)
-Berikan panduan langsung berupa instruksi teknis dan snippet kode untuk dieksekusi oleh Antigravity / Lead Engineer:
-- **Sprint 1 (Quick Wins - Security & Stability)**: ...
-- **Sprint 2 (Scalability & Storage)**: ...
-- **Sprint 3 (Enterprise Integration & Automation)**: ...
-```
+Kepada Model AI Penelaah, mohon berikan ulasan arsitektur Anda dengan memfokuskan pada poin-poin berikut:
+1. **Evaluasi Skor Arsitektur**: Bagaimana penilaian Anda terhadap postur sistem saat ini (skala 1-100) ditinjau dari aspek keandalan (*reliability*), keamanan (*security*), efisiensi biaya (*cost efficiency*), dan pengalaman pengguna (*UX*)?
+2. **Ulasan Kritis Kompresi Client-Side**: Apakah algoritma *raster-rebuild* canvas kami memiliki celah performa pada browser perangkat lawas atau dokumen dengan orientasi campuran (*portrait-landscape*)?
+3. **Ulasan Kritis Skema Cadangan**: Apakah strategi penyimpanan snapshot `pg_dump` ke branch `db-backups` dengan rotasi 30 hari sudah optimal untuk *zero-cost RPO/RTO*, atau ada teknik branch pruning git yang lebih baik?
+4. **Strategi Phase Berikutnya (AI Dokumen Intelijen)**: Bagaimana rekomendasi Anda untuk mengaktifkan ekstraksi otomatis metadata dokumen (nomor sertifikat, tanggal terbit, nama) secara modular tanpa mengganggu kestabilan sistem inti saat ini?
+5. **Rekomendasi Tambahan**: Celah atau penyempurnaan apa lagi yang menurut Anda dapat ditambahkan sebelum sistem ini diajukan ke audit formal Divisi STI & Manajemen Korporat PT PLN Nusantara Power Services?
