@@ -437,9 +437,13 @@ async def upload_sertifikasi_pdf_endpoint(
 
 
 @router.get("/sertifikasi/{id_sertifikasi}/download-pdf", summary="Unduh / Pratinjau Berkas Scan PDF Asli dari Cloud Neon DB")
+@router.get("/sertifikasi/{id_sertifikasi}/{filename}", summary="Unduh Berkas dengan URL Berakhiran Nama File Standar")
 def download_sertifikasi_pdf_endpoint(
-    id_sertifikasi: int
+    id_sertifikasi: int,
+    filename: Optional[str] = None,
+    download: Optional[bool] = False
 ):
+    import urllib.parse
     from fastapi.responses import Response
     from services.pdf_storage_service import get_pdf_from_neon
     doc = get_pdf_from_neon(id_sertifikasi)
@@ -448,11 +452,19 @@ def download_sertifikasi_pdf_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Berkas fisik PDF belum tersedia di database cloud untuk sertifikat ini."
         )
+    out_filename = filename or doc["file_name"] or f"sertifikat_{id_sertifikasi}.pdf"
+    if not out_filename.endswith(".pdf"):
+        out_filename += ".pdf"
+
+    disp_mode = "attachment" if download else "inline"
+    clean_fn = out_filename.replace('"', '').replace('\n', '').replace('\r', '')
+    encoded_fn = urllib.parse.quote(clean_fn)
+
     return Response(
         content=doc["bytes"],
         media_type=doc["mime_type"],
         headers={
-            "Content-Disposition": f'inline; filename="{doc["file_name"]}"',
+            "Content-Disposition": f'{disp_mode}; filename="{clean_fn}"; filename*=UTF-8\'\'{encoded_fn}',
             "Cache-Control": "public, max-age=86400"
         }
     )
@@ -481,9 +493,13 @@ async def upload_pelatihan_pdf_endpoint(
 
 
 @router.get("/pelatihan/{id_pelatihan}/download-pdf", summary="Unduh / Pratinjau Berkas Scan PDF Pelatihan dari Cloud")
+@router.get("/pelatihan/{id_pelatihan}/{filename}", summary="Unduh Berkas Pelatihan dengan URL Berakhiran Nama File Standar")
 def download_pelatihan_pdf_endpoint(
-    id_pelatihan: int
+    id_pelatihan: int,
+    filename: Optional[str] = None,
+    download: Optional[bool] = False
 ):
+    import urllib.parse
     from fastapi.responses import Response
     from services.pdf_storage_service import get_pelatihan_pdf_from_neon
     doc = get_pelatihan_pdf_from_neon(id_pelatihan)
@@ -492,14 +508,23 @@ def download_pelatihan_pdf_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Berkas fisik PDF belum tersedia di database cloud untuk pelatihan ini."
         )
+    out_filename = filename or doc["file_name"] or f"pelatihan_{id_pelatihan}.pdf"
+    if not out_filename.endswith(".pdf"):
+        out_filename += ".pdf"
+
+    disp_mode = "attachment" if download else "inline"
+    clean_fn = out_filename.replace('"', '').replace('\n', '').replace('\r', '')
+    encoded_fn = urllib.parse.quote(clean_fn)
+
     return Response(
         content=doc["bytes"],
         media_type=doc["mime_type"],
         headers={
-            "Content-Disposition": f'inline; filename="{doc["file_name"]}"',
+            "Content-Disposition": f'{disp_mode}; filename="{clean_fn}"; filename*=UTF-8\'\'{encoded_fn}',
             "Cache-Control": "public, max-age=86400"
         }
     )
+
 
 
 

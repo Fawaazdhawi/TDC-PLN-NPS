@@ -42,6 +42,11 @@ class Pelatihan(Base):
             "tgl_mulai": self.tgl_mulai.isoformat() if self.tgl_mulai else None,
             "tgl_selesai": self.tgl_selesai.isoformat() if self.tgl_selesai else None,
             "file_sertifikat_path": self.file_sertifikat_path,
+            "file_pdf_path": self.file_sertifikat_path,
+            "file_name": (
+                f"{self.pegawai.nid}_{self.pegawai.nama_lengkap}_{self.judul_pelatihan}_{self.tahun_pelaksanaan}.pdf"
+                if self.file_sertifikat_path and self.pegawai else None
+            ),
             "is_non_expired": self.is_non_expired,
             "status_masa_berlaku": "NON-EXPIRED",
             "created_at": self.created_at.isoformat() if self.created_at else None,
