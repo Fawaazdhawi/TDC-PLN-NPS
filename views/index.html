@@ -1864,10 +1864,10 @@ function genPelatihan(){
 /* Detail Sertifikasi (Sesuai Tabel master_jenis_sertifikasi di database_schema.sql: 3 Tahun vs 5 Tahun) */
 function seedMasterSertifikasi(){
   const arr=[
-    {kode:"SKT-KIT-01", nama:"Pemeliharaan Turbin Uap Level 3", judul:"Sertifikasi Pemeliharaan Turbin Uap Level 3", penerbit:"DJK ESDM", masa_berlaku_tahun:3, nid_sertifikasi:"REG/DJK/SKT-KIT-01/2026-101"},
-    {kode:"SKT-KIT-02", nama:"Pengoperasian Generator Pembangkit", judul:"Sertifikasi Pengoperasian Generator Pembangkit", penerbit:"LSP PLN", masa_berlaku_tahun:3, nid_sertifikasi:"REG/LSP/SKT-KIT-02/2026-102"},
-    {kode:"AK3-UMUM-05", nama:"Ahli K3 Umum & Keselamatan Ketenagalistrikan", judul:"Ahli K3 Umum & Keselamatan", penerbit:"Kemnaker", masa_berlaku_tahun:5, nid_sertifikasi:"REG/KMN/AK3-UMUM-05/2026-103"},
-    {kode:"SKK-KON-05", nama:"Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", judul:"Konstruksi Ketenagalistrikan", penerbit:"BNSP", masa_berlaku_tahun:5, nid_sertifikasi:"REG/BNSP/SKK-KON-05/2026-104"}
+    {id:1, kode:"SKT-KIT-01", nama:"Pemeliharaan Turbin Uap Level 3", judul:"Sertifikasi Pemeliharaan Turbin Uap Level 3", penerbit:"DJK ESDM", masa_berlaku_tahun:3, nid_sertifikasi:"REG/DJK/SKT-KIT-01/2026-101"},
+    {id:2, kode:"SKT-KIT-02", nama:"Pengoperasian Generator Pembangkit", judul:"Sertifikasi Pengoperasian Generator Pembangkit", penerbit:"LSP PLN", masa_berlaku_tahun:3, nid_sertifikasi:"REG/LSP/SKT-KIT-02/2026-102"},
+    {id:3, kode:"AK3-UMUM-05", nama:"Ahli K3 Umum & Keselamatan Ketenagalistrikan", judul:"Ahli K3 Umum & Keselamatan", penerbit:"Kemnaker", masa_berlaku_tahun:5, nid_sertifikasi:"REG/KMN/AK3-UMUM-05/2026-103"},
+    {id:4, kode:"SKK-KON-05", nama:"Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", judul:"Konstruksi Ketenagalistrikan", penerbit:"BNSP", masa_berlaku_tahun:5, nid_sertifikasi:"REG/BNSP/SKK-KON-05/2026-104"}
   ];
   Object.entries(KODE_BY_JENIS).forEach(([jenis,list])=>{
     list.forEach(k=>{
@@ -4335,8 +4335,30 @@ async function saveManual(type){
     if(!kodeSert){ alert('Silakan pilih Kode Sertifikasi/Jabatan sesuai penerbit yang dipilih.'); return; }
 
     const masterObj = (state.masterSertifikasi || []).find(m => m.kode === kodeSert) || {};
-    const idJenisSert = masterObj.id || (kodeSert.includes('05') ? 2 : 1);
-    const idPeg = p.id_pegawai || 1;
+    let idJenisSert = masterObj.id;
+    if(!idJenisSert){
+      if(kodeSert === 'SKK-KON-05') idJenisSert = 4;
+      else if(kodeSert === 'AK3-UMUM-05') idJenisSert = 3;
+      else if(kodeSert === 'SKT-KIT-02') idJenisSert = 2;
+      else idJenisSert = 1;
+    }
+
+    let idPeg = p.id_pegawai;
+    if(!idPeg){
+      try {
+        const respP = await fetch('/api/pegawai', { headers: getAuthHeaders(false) });
+        if(respP.ok){
+          const jsonP = await respP.json();
+          const pList = Array.isArray(jsonP) ? jsonP : (jsonP.data || []);
+          const matched = pList.find(x => x.nid.toUpperCase() === nid.toUpperCase());
+          if(matched && matched.id_pegawai){
+            idPeg = matched.id_pegawai;
+            p.id_pegawai = idPeg;
+          }
+        }
+      } catch(e) {}
+    }
+    idPeg = idPeg || 1;
 
     const noSertInput = (document.getElementById('fNoSert')?.value || '').trim();
     const noSertVal = noSertInput || `SRT/${thnVal}/${Math.floor(100+Math.random()*900)}`;
@@ -4356,8 +4378,14 @@ async function saveManual(type){
         })
       });
       if(!res.ok){
-        const errJson = await res.json().catch(()=>({}));
-        const msg = errJson.detail?.message || errJson.detail || res.statusText || 'Gagal simpan ke server';
+        let msg = '';
+        try {
+          const errJson = await res.json();
+          msg = errJson.detail?.message || (typeof errJson.detail === 'string' ? errJson.detail : null) || errJson.message;
+        } catch(e){
+          msg = await res.text().catch(()=>'');
+        }
+        msg = msg || res.statusText || `HTTP ${res.status} Gagal simpan ke server`;
         alert(`Gagal menyimpan sertifikasi ke database cloud: ${msg}`);
         return;
       }
