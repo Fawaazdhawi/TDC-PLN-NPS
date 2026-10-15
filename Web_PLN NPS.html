@@ -1115,9 +1115,9 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 
           <div class="upload-box" id="dropZone" style="border:2px dashed var(--midblue);padding:26px 20px;text-align:center;border-radius:12px;background:var(--bg-subtle);">
             <div style="font-size:32px;margin-bottom:8px;"></div>
-            <div style="font-size:14px;font-weight:700;color:var(--text-heading);">Tarik &amp; letakkan file spreadsheet Excel (.xlsx) di sini</div>
+            <div style="font-size:14px;font-weight:700;color:var(--text-heading);">Tarik &amp; letakkan file spreadsheet Excel (.xlsx, .xls) atau CSV (.csv) di sini</div>
             <div style="font-size:12px;color:var(--text-muted);margin:4px 0 12px;">atau klik tombol telusuri untuk memilih berkas dari komputer</div>
-            <input type="file" id="fileInput" multiple accept=".xlsx,.xls" style="font-size:12px;">
+            <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv" style="font-size:12px;">
             <div id="fileQueueWrap" style="display:none;margin-top:14px;text-align:left;">
               <div style="font-size:12px;font-weight:700;color:var(--text-heading);margin-bottom:6px;">Berkas Terpilih (<span id="queueFileCount">0</span> berkas):</div>
               <div class="file-queue-list" id="queueList"></div>
@@ -4042,7 +4042,7 @@ async function saveManual(type){
     const noSertVal = noSertInput || `SRT/${thnVal}/${Math.floor(100+Math.random()*900)}`;
 
     try {
-      await fetch('/api/sertifikasi', {
+      const res = await fetch('/api/sertifikasi', {
         method: 'POST',
         headers: getAuthHeaders(true),
         body: JSON.stringify({
@@ -4055,6 +4055,12 @@ async function saveManual(type){
           nama_file_pdf: fname
         })
       });
+      if(!res.ok){
+        const errJson = await res.json().catch(()=>({}));
+        const msg = errJson.detail?.message || errJson.detail || res.statusText || 'Gagal simpan ke server';
+        alert(`Gagal menyimpan sertifikasi ke database cloud: ${msg}`);
+        return;
+      }
     } catch(err){
       console.warn('API POST /api/sertifikasi offline:', err);
     }
@@ -4083,7 +4089,7 @@ async function saveManual(type){
     const tglSelesai = document.getElementById('fBerlaku').value || tglVal;
 
     try {
-      await fetch('/api/pelatihan', {
+      const res = await fetch('/api/pelatihan', {
         method: 'POST',
         headers: getAuthHeaders(true),
         body: JSON.stringify({
@@ -4095,6 +4101,12 @@ async function saveManual(type){
           tgl_selesai: tglSelesai
         })
       });
+      if(!res.ok){
+        const errJson = await res.json().catch(()=>({}));
+        const msg = errJson.detail?.message || errJson.detail || res.statusText || 'Gagal simpan ke server';
+        alert(`Gagal menyimpan pelatihan ke database cloud: ${msg}`);
+        return;
+      }
     } catch(err){
       console.warn('API POST /api/pelatihan offline:', err);
     }
@@ -4227,9 +4239,9 @@ async function handleFiles(filesList){
     alert('Akses Ditolak: Hanya Admin TDC dan Staff yang dapat melakukan Bulk Import.');
     return;
   }
-  const validFiles = filesList.filter(f => f.name.toLowerCase().endsWith('.xlsx') || f.name.toLowerCase().endsWith('.xls'));
+  const validFiles = filesList.filter(f => f.name.toLowerCase().endsWith('.xlsx') || f.name.toLowerCase().endsWith('.xls') || f.name.toLowerCase().endsWith('.csv'));
   if(!validFiles.length){
-    alert('Format berkas tidak didukung. Harap pilih satu atau beberapa berkas spreadsheet Excel (.xlsx atau .xls).');
+    alert('Format berkas tidak didukung. Harap pilih satu atau beberapa berkas spreadsheet Excel (.xlsx, .xls) atau CSV (.csv).');
     return;
   }
 
@@ -4279,7 +4291,7 @@ async function handleFiles(filesList){
   }
 
   if(!allParsed.length){
-    alert('Semua berkas Excel kosong atau tidak memiliki baris data.');
+    alert('Semua berkas kosong atau tidak memiliki baris data.');
     return;
   }
 
@@ -4466,6 +4478,7 @@ async function commitImport(){
       addedPegawai++;
     } else {
       if(item.kodeJbt && !peg.kode_jabatan) peg.kode_jabatan = item.kodeJbt;
+      if(item.nama) peg.nama = item.nama;
       if(item.email) peg.email = item.email;
     }
 

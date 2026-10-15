@@ -134,17 +134,26 @@ async def import_excel(
     Parser Bulk Ingestion Excel dengan Validasi Anti-Duplikat 4 Parameter:
     [Nama Pegawai + NID + Judul + Tahun]
     """
-    if not file.filename.endswith((".xlsx", ".xls")):
+    if not file.filename.lower().endswith((".xlsx", ".xls", ".csv")):
         raise HTTPException(
             status_code=400,
-            detail="Berkas tidak valid. Harap mengunggah file spreadsheet Excel (.xlsx)."
+            detail="Berkas tidak valid. Harap mengunggah file spreadsheet Excel (.xlsx) atau CSV (.csv)."
         )
 
     content = await file.read()
-    try:
-        wb = load_workbook(filename=io.BytesIO(content), data_only=True)
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Gagal membaca file Excel: {str(e)}")
+    if file.filename.lower().endswith(".csv"):
+        import csv
+        text_content = content.decode("utf-8-sig", errors="replace")
+        csv_reader = list(csv.reader(io.StringIO(text_content)))
+        wb = Workbook()
+        ws = wb.active
+        for r_row in csv_reader:
+            ws.append(r_row)
+    else:
+        try:
+            wb = load_workbook(filename=io.BytesIO(content), data_only=True)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Gagal membaca file Excel: {str(e)}")
 
     ws = wb.active
     if not ws:
@@ -227,6 +236,17 @@ async def import_excel(
             db.add(pegawai)
             db.commit()
             db.refresh(pegawai)
+        else:
+            updated = False
+            if nama_val and pegawai.nama_lengkap != nama_val:
+                pegawai.nama_lengkap = nama_val
+                updated = True
+            if email_val and pegawai.email_korporat != email_val.lower():
+                pegawai.email_korporat = email_val.lower()
+                updated = True
+            if updated:
+                db.commit()
+                db.refresh(pegawai)
 
         id_pegawai = pegawai.id_pegawai
 

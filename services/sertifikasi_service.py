@@ -256,6 +256,19 @@ def get_master_jenis_sertifikasi(id_jenis_sertifikasi: int) -> Dict[str, Any]:
     Mengambil Kode Sertifikasi & Masa Berlaku (3 atau 5 Tahun) dari database.
     """
     try:
+        from config.database import SessionLocal
+        from models import MasterJenisSertifikasi
+        db = SessionLocal()
+        try:
+            m = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.id_jenis_sertifikasi == int(id_jenis_sertifikasi)).first()
+            if m:
+                return m.to_dict()
+        finally:
+            db.close()
+    except Exception:
+        pass
+
+    try:
         conn = get_mysql_connection()
         with conn:
             with conn.cursor() as cur:
@@ -290,6 +303,19 @@ def get_master_jenis_sertifikasi(id_jenis_sertifikasi: int) -> Dict[str, Any]:
 
 def get_pegawai_by_id(id_pegawai: int) -> Dict[str, Any]:
     """Mengambil data pegawai (NID, Nama Lengkap, Email Korporat) berdasarkan id_pegawai."""
+    try:
+        from config.database import SessionLocal
+        from models import Pegawai
+        db = SessionLocal()
+        try:
+            p = db.query(Pegawai).filter(Pegawai.id_pegawai == int(id_pegawai)).first()
+            if p:
+                return p.to_dict()
+        finally:
+            db.close()
+    except Exception:
+        pass
+
     try:
         conn = get_mysql_connection()
         with conn:
