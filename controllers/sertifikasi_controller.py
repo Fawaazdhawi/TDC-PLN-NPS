@@ -232,6 +232,33 @@ def get_riwayat_sertifikasi_endpoint(
     }
 
 
+@router.get("/riwayat", summary="Daftar Seluruh Riwayat / Arsip Sertifikasi")
+def get_all_riwayat_endpoint(
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+) -> Dict[str, Any]:
+    """Mengambil seluruh riwayat arsip perpanjangan sertifikasi dari database."""
+    rows = []
+    try:
+        from config.database import SessionLocal
+        from models import RiwayatSertifikasi
+        db = SessionLocal()
+        try:
+            items = db.query(RiwayatSertifikasi).order_by(RiwayatSertifikasi.id_riwayat.desc()).all()
+            rows = [item.to_dict() for item in items]
+        finally:
+            db.close()
+    except Exception:
+        pass
+    if not rows:
+        from services.sertifikasi_service import FALLBACK_RIWAYAT_LIST
+        rows = list(FALLBACK_RIWAYAT_LIST)
+    return {
+        "status": "success",
+        "total": len(rows),
+        "data": rows
+    }
+
+
 # ==============================================================================
 # 4. ENDPOINT PELATIHAN BIASA (NON-EXPIRED / TANPA TANGGAL KADALUARSA)
 # ==============================================================================
@@ -239,9 +266,26 @@ def get_riwayat_sertifikasi_endpoint(
 def get_pelatihan_list(
     current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ) -> Dict[str, Any]:
-    rows = list(FALLBACK_PELATIHAN_LIST)
+    rows = []
+    try:
+        from config.database import SessionLocal
+        from models import Pelatihan
+        db = SessionLocal()
+        try:
+            items = db.query(Pelatihan).order_by(Pelatihan.id_pelatihan.desc()).all()
+            for item in items:
+                rows.append(item.to_dict())
+        finally:
+            db.close()
+    except Exception:
+        pass
+
+    if not rows:
+        rows = list(FALLBACK_PELATIHAN_LIST)
+
     if current_user.get("role") == "viewer":
-        rows = [r for r in rows if int(r["id_pegawai"]) == int(current_user["id_pegawai"])]
+        rows = [r for r in rows if int(r.get("id_pegawai", 0)) == int(current_user.get("id_pegawai", -1))]
+
     return {
         "status": "success",
         "total": len(rows),

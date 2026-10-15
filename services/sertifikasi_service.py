@@ -330,26 +330,31 @@ def list_all_sertifikasi(
     """Mengambil daftar sertifikasi aktif beserta kalkulasi sisa hari real-time."""
     rows: List[Dict[str, Any]] = []
     try:
-        conn = get_mysql_connection()
-        with conn:
-            with conn.cursor() as cur:
-                sql = """
-                    SELECT
-                        s.*,
-                        p.nid,
-                        p.nama_lengkap,
-                        p.email_korporat,
-                        m.kode_sertifikasi,
-                        m.masa_berlaku_tahun
-                    FROM sertifikasi s
-                    INNER JOIN pegawai p ON s.id_pegawai = p.id_pegawai
-                    INNER JOIN master_jenis_sertifikasi m ON s.id_jenis_sertifikasi = m.id_jenis_sertifikasi
-                    ORDER BY s.tgl_expired ASC
-                """
-                cur.execute(sql)
-                rows = list(cur.fetchall())
+        from config.database import SessionLocal
+        from models import Sertifikasi
+        db = SessionLocal()
+        try:
+            query = db.query(Sertifikasi)
+            if filter_id_pegawai is not None:
+                query = query.filter(Sertifikasi.id_pegawai == int(filter_id_pegawai))
+            items = query.order_by(Sertifikasi.tgl_expired.asc()).all()
+            for item in items:
+                d = item.to_dict()
+                calc = calculate_expiry_and_status(d["tgl_terbit"], int(d["masa_berlaku_tahun"] or 3))
+                d["status_masa_berlaku"] = calc["status_masa_berlaku"]
+                d["sisa_hari"] = calc["sisa_hari"]
+                d["warna_indikator"] = calc["warna_indikator"]
+                if filter_status and d["status_masa_berlaku"].upper() != filter_status.upper():
+                    continue
+                rows.append(d)
+            if rows:
+                return rows
+        finally:
+            db.close()
     except Exception:
-        rows = [dict(item) for item in FALLBACK_SERTIFIKASI_LIST]
+        pass
+
+    rows = [dict(item) for item in FALLBACK_SERTIFIKASI_LIST]
 
     enriched: List[Dict[str, Any]] = []
     for r in rows:
@@ -427,32 +432,27 @@ def create_new_sertifikasi(
 
     new_id = len(FALLBACK_SERTIFIKASI_LIST) + 1
     try:
-        conn = get_mysql_connection()
-        with conn:
-            with conn.cursor() as cur:
-                sql = """
-                    INSERT INTO sertifikasi (
-                        id_pegawai, id_jenis_sertifikasi, nomor_sertifikat,
-                        judul_sertifikasi, tahun_sertifikasi, tgl_terbit,
-                        tgl_expired, status_masa_berlaku, file_pdf_path
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """
-                cur.execute(
-                    sql,
-                    (
-                        id_pegawai,
-                        id_jenis_sertifikasi,
-                        nomor_sertifikat.strip(),
-                        judul_final,
-                        int(tahun_sertifikasi),
-                        calc["tgl_terbit"],
-                        calc["tgl_expired"],
-                        calc["status_masa_berlaku"],
-                        pdf_info["file_pdf_path"]
-                    )
-                )
-                new_id = cur.lastrowid
-                conn.commit()
+        from config.database import SessionLocal
+        from models import Sertifikasi
+        db = SessionLocal()
+        try:
+            sert_db = Sertifikasi(
+                id_pegawai=int(id_pegawai),
+                id_jenis_sertifikasi=int(id_jenis_sertifikasi),
+                nomor_sertifikat=nomor_sertifikat.strip(),
+                judul_sertifikasi=judul_final,
+                tahun_sertifikasi=int(tahun_sertifikasi),
+                tgl_terbit=datetime.strptime(calc["tgl_terbit"], "%Y-%m-%d").date(),
+                tgl_expired=datetime.strptime(calc["tgl_expired"], "%Y-%m-%d").date(),
+                status_masa_berlaku=calc["status_masa_berlaku"],
+                file_pdf_path=pdf_info["file_pdf_path"]
+            )
+            db.add(sert_db)
+            db.commit()
+            db.refresh(sert_db)
+            new_id = sert_db.id_sertifikasi
+        finally:
+            db.close()
     except Exception:
         pass
 
@@ -552,65 +552,41 @@ def renew_existing_sertifikasi(
         "archived_by_user": archived_by_user_id
     }
 
-    # Eksekusi Transaksi ACID ke MySQL jika service aktif
+    # Eksekusi Transaksi ACID ke Neon PostgreSQL via SQLAlchemy
     try:
-        conn = get_mysql_connection()
-        with conn:
-            conn.begin()
-            try:
-                with conn.cursor() as cur:
-                    # Step A: INSERT sertifikat lama ke riwayat_sertifikasi
-                    sql_archive = """
-                        INSERT INTO riwayat_sertifikasi (
-                            id_sertifikasi_asal, id_pegawai, id_jenis_sertifikasi,
-                            nomor_sertifikat_lama, judul_sertifikasi_lama, tahun_sertifikasi_lama,
-                            tgl_terbit_lama, tgl_expired_lama, file_pdf_lama_path, archived_by_user
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """
-                    cur.execute(
-                        sql_archive,
-                        (
-                            id_sertifikasi,
-                            target_record["id_pegawai"],
-                            target_record["id_jenis_sertifikasi"],
-                            target_record["nomor_sertifikat"],
-                            target_record["judul_sertifikasi"],
-                            target_record["tahun_sertifikasi"],
-                            target_record["tgl_terbit"],
-                            target_record["tgl_expired"],
-                            target_record["file_pdf_path"],
-                            archived_by_user_id
-                        )
-                    )
-                    archived_entry["id_riwayat"] = cur.lastrowid
+        from config.database import SessionLocal
+        from models import Sertifikasi, RiwayatSertifikasi
+        db = SessionLocal()
+        try:
+            sert_db = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
+            if sert_db:
+                # Step A: INSERT sertifikat lama ke riwayat_sertifikasi
+                riwayat_db = RiwayatSertifikasi(
+                    id_sertifikasi_asal=sert_db.id_sertifikasi,
+                    id_pegawai=sert_db.id_pegawai,
+                    id_jenis_sertifikasi=sert_db.id_jenis_sertifikasi,
+                    nomor_sertifikat_lama=sert_db.nomor_sertifikat,
+                    judul_sertifikasi_lama=sert_db.judul_sertifikasi,
+                    tahun_sertifikasi_lama=sert_db.tahun_sertifikasi,
+                    tgl_terbit_lama=sert_db.tgl_terbit,
+                    tgl_expired_lama=sert_db.tgl_expired,
+                    file_pdf_lama_path=sert_db.file_pdf_path,
+                    archived_by_user=archived_by_user_id
+                )
+                db.add(riwayat_db)
 
-                    # Step B: UPDATE sertifikasi dengan data periode baru
-                    sql_update = """
-                        UPDATE sertifikasi
-                        SET nomor_sertifikat = %s,
-                            tahun_sertifikasi = %s,
-                            tgl_terbit = %s,
-                            tgl_expired = %s,
-                            status_masa_berlaku = %s,
-                            file_pdf_path = %s
-                        WHERE id_sertifikasi = %s
-                    """
-                    cur.execute(
-                        sql_update,
-                        (
-                            nomor_sertifikat_baru.strip(),
-                            int(tahun_sertifikasi_baru),
-                            calc_baru["tgl_terbit"],
-                            calc_baru["tgl_expired"],
-                            calc_baru["status_masa_berlaku"],
-                            pdf_baru_info["file_pdf_path"],
-                            id_sertifikasi
-                        )
-                    )
-                conn.commit()
-            except Exception as db_err:
-                conn.rollback()
-                raise db_err
+                # Step B: UPDATE sertifikasi periode baru
+                sert_db.nomor_sertifikat = nomor_sertifikat_baru.strip()
+                sert_db.tahun_sertifikasi = int(tahun_sertifikasi_baru)
+                sert_db.tgl_terbit = datetime.strptime(calc_baru["tgl_terbit"], "%Y-%m-%d").date()
+                sert_db.tgl_expired = datetime.strptime(calc_baru["tgl_expired"], "%Y-%m-%d").date()
+                sert_db.status_masa_berlaku = calc_baru["status_masa_berlaku"]
+                sert_db.file_pdf_path = pdf_baru_info["file_pdf_path"]
+                db.commit()
+                if riwayat_db.id_riwayat:
+                    archived_entry["id_riwayat"] = riwayat_db.id_riwayat
+        finally:
+            db.close()
     except Exception:
         pass
 
@@ -704,6 +680,31 @@ def create_new_pelatihan(
         "is_non_expired": 1,
         "masa_berlaku_label": "NON-EXPIRED (Pelatihan Tanpa Masa Kadaluarsa)"
     }
+    try:
+        from config.database import SessionLocal
+        from models import Pelatihan
+        db = SessionLocal()
+        try:
+            tgl_m = datetime.strptime(tgl_mulai, "%Y-%m-%d").date() if tgl_mulai else None
+            tgl_s = datetime.strptime(tgl_selesai, "%Y-%m-%d").date() if tgl_selesai else None
+            pel_db = Pelatihan(
+                id_pegawai=int(id_pegawai),
+                judul_pelatihan=judul_clean,
+                penyelenggara=penyelenggara,
+                tahun_pelaksanaan=int(tahun_pelaksanaan),
+                tgl_mulai=tgl_m,
+                tgl_selesai=tgl_s,
+                is_non_expired=1
+            )
+            db.add(pel_db)
+            db.commit()
+            db.refresh(pel_db)
+            new_record["id_pelatihan"] = pel_db.id_pelatihan
+        finally:
+            db.close()
+    except Exception:
+        pass
+
     FALLBACK_PELATIHAN_LIST.append(new_record)
     return new_record
 
@@ -770,13 +771,16 @@ def delete_sertifikasi(id_sertifikasi: int) -> bool:
     """Menghapus data sertifikasi secara fisik dari database relasional dan memory."""
     try:
         from config.database import SessionLocal
-        from models import Sertifikasi
+        from models import Sertifikasi, RiwayatSertifikasi
         db = SessionLocal()
-        item = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
-        if item:
-            db.delete(item)
-            db.commit()
-        db.close()
+        try:
+            db.query(RiwayatSertifikasi).filter(RiwayatSertifikasi.id_sertifikasi_asal == int(id_sertifikasi)).delete()
+            item = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
+            if item:
+                db.delete(item)
+                db.commit()
+        finally:
+            db.close()
     except Exception:
         pass
 

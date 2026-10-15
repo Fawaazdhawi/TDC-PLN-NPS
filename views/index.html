@@ -1755,17 +1755,177 @@ const ROLE_LABEL = {
   viewer: "Viewer (Pegawai)"
 };
 
-/* Helper Header Autentikasi Bearer Token untuk Seluruh Permintaan API */
+/* Helper Header Autentikasi Bearer Token & Role RBAC untuk Seluruh Permintaan API */
 function getAuthHeaders(includeJson = true) {
   const token = localStorage.getItem('token') || (state.token || '');
   const headers = {};
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
+  headers['X-User-Role'] = state.role || 'admin';
   if (includeJson) {
     headers['Content-Type'] = 'application/json';
   }
   return headers;
+}
+
+/* ==========================================================================
+   SINKRONISASI DATA REAL-TIME CLOUD DATABASE (NEON POSTGRESQL)
+   - Memastikan data tersimpan persisten ke Neon Cloud PostgreSQL
+   - Data otomatis sinkron lintas-perangkat (antar laptop tim)
+   - Tidak reset saat di-refresh (F5)
+   ========================================================================== */
+let _isSyncingCloud = false;
+async function syncDataFromCloud() {
+  if (_isSyncingCloud) return;
+  _isSyncingCloud = true;
+  try {
+    const headers = getAuthHeaders(false);
+    const [resPeg, resSert, resLat, resRiw] = await Promise.allSettled([
+      fetch('/api/pegawai', { headers }),
+      fetch('/api/sertifikasi', { headers }),
+      fetch('/api/pelatihan', { headers }),
+      fetch('/api/riwayat', { headers })
+    ]);
+
+    // 1. Sinkronisasi Data Pegawai
+    if (resPeg.status === 'fulfilled' && resPeg.value.ok) {
+      const jsonPeg = await resPeg.value.json();
+      const listPeg = Array.isArray(jsonPeg) ? jsonPeg : (jsonPeg.data || []);
+      if (listPeg.length > 0) {
+        state.pegawai = listPeg.map(p => ({
+          id_pegawai: p.id_pegawai,
+          nid: p.nid,
+          nama: p.nama_lengkap || p.nama,
+          jabatan: p.nama_jabatan || p.jabatan || '-',
+          kode_jabatan: p.kode_jabatan || '',
+          unit: p.unit_kerja || p.divisi_unit || 'Divisi TDC Pusat',
+          email: p.email_korporat || p.email || ''
+        }));
+      }
+    }
+
+    // 2. Sinkronisasi Data Sertifikasi Aktif
+    let liveCerts = [];
+    if (resSert.status === 'fulfilled' && resSert.value.ok) {
+      const jsonSert = await resSert.value.json();
+      const listSert = Array.isArray(jsonSert) ? jsonSert : (jsonSert.data || []);
+      if (listSert.length > 0) {
+        liveCerts = listSert.map(s => {
+          const tglTerbit = s.tgl_terbit ? new Date(s.tgl_terbit) : new Date();
+          const tglExp = s.tgl_expired ? new Date(s.tgl_expired) : new Date();
+          return {
+            id: s.id_sertifikasi ? ('SRT_' + s.id_sertifikasi) : (s.id || 'SRT_' + Date.now()),
+            id_sertifikasi: s.id_sertifikasi || null,
+            id_pegawai: s.id_pegawai || null,
+            nid: s.nid,
+            nama: s.nama_lengkap || s.nama,
+            judul: s.judul_sertifikasi || s.judul,
+            jenis_kompetensi: s.kategori_bidang || s.jenis_kompetensi || '',
+            provider: s.lembaga_penerbit || s.provider || 'DJK / LSP',
+            kode_sertifikasi: s.kode_sertifikasi || '',
+            nomor_sertifikat: s.nomor_sertifikat || '',
+            tanggal_kegiatan: tglTerbit,
+            tanggal_berlaku: tglExp,
+            status: s.status_masa_berlaku || s.status || 'AKTIF',
+            is_history: false,
+            diperbaharui_dari: null,
+            uploaded_at: s.created_at ? new Date(s.created_at) : new Date(),
+            file_pdf: !!s.file_pdf_path,
+            file_name: s.file_pdf_path ? s.file_pdf_path.split(/[\\/]/).pop() : (s.file_name || ''),
+            file_path: s.file_pdf_path || ''
+          };
+        });
+      }
+    }
+
+    // 3. Sinkronisasi Riwayat Sertifikasi Lama (Arsip History)
+    if (resRiw.status === 'fulfilled' && resRiw.value.ok) {
+      const jsonRiw = await resRiw.value.json();
+      const listRiw = Array.isArray(jsonRiw) ? jsonRiw : (jsonRiw.data || []);
+      if (listRiw.length > 0) {
+        listRiw.forEach(r => {
+          const tglTerbit = r.tgl_terbit_lama ? new Date(r.tgl_terbit_lama) : new Date();
+          const tglExp = r.tgl_expired_lama ? new Date(r.tgl_expired_lama) : new Date();
+          const p = state.pegawai.find(x => x.id_pegawai === r.id_pegawai || x.nid === r.nid);
+          liveCerts.push({
+            id: 'RIW_' + r.id_riwayat,
+            id_riwayat: r.id_riwayat,
+            id_sertifikasi: r.id_sertifikasi_asal,
+            id_pegawai: r.id_pegawai,
+            nid: r.nid || (p ? p.nid : ''),
+            nama: r.nama_lengkap || (p ? p.nama : ''),
+            judul: r.judul_sertifikasi_lama,
+            jenis_kompetensi: '',
+            provider: 'DJK / LSP',
+            kode_sertifikasi: '',
+            nomor_sertifikat: r.nomor_sertifikat_lama,
+            tanggal_kegiatan: tglTerbit,
+            tanggal_berlaku: tglExp,
+            status: 'EXPIRED',
+            is_history: true,
+            diperbaharui_dari: 'SRT_' + r.id_sertifikasi_asal,
+            uploaded_at: r.archived_at ? new Date(r.archived_at) : new Date(),
+            file_pdf: !!r.file_pdf_lama_path,
+            file_name: r.file_pdf_lama_path ? r.file_pdf_lama_path.split(/[\\/]/).pop() : '',
+            file_path: r.file_pdf_lama_path || ''
+          });
+        });
+      }
+    }
+
+    if (liveCerts.length > 0) {
+      state.sertifikasi = liveCerts;
+    }
+
+    // 4. Sinkronisasi Pelatihan Non-Expired
+    if (resLat.status === 'fulfilled' && resLat.value.ok) {
+      const jsonLat = await resLat.value.json();
+      const listLat = Array.isArray(jsonLat) ? jsonLat : (jsonLat.data || []);
+      if (listLat.length > 0) {
+        state.pelatihan = listLat.map(l => {
+          const tglMulai = l.tgl_mulai ? new Date(l.tgl_mulai) : (l.tahun_pelaksanaan ? new Date(`${l.tahun_pelaksanaan}-01-15`) : new Date());
+          const tglSelesai = l.tgl_selesai ? new Date(l.tgl_selesai) : tglMulai;
+          return {
+            id: l.id_pelatihan ? ('PLT_' + l.id_pelatihan) : (l.id || 'PLT_' + Date.now()),
+            id_pelatihan: l.id_pelatihan || null,
+            id_pegawai: l.id_pegawai || null,
+            nid: l.nid,
+            nama: l.nama_lengkap || l.nama,
+            judul: l.judul_pelatihan || l.judul,
+            jenis_kompetensi: '',
+            provider: l.penyelenggara || 'PLN Corporate University',
+            tanggal_mulai: tglMulai,
+            tanggal_selesai: tglSelesai,
+            status: 'Selesai',
+            is_non_expired: 1,
+            is_history: false,
+            sertifikat_pdf: false
+          };
+        });
+      }
+    }
+
+    // Perbarui referensi user aktif jika perlu
+    if (state.currentUser && state.pegawai.length) {
+      const match = state.pegawai.find(p => p.nid === state.currentUser.nid);
+      if (match) state.currentUser = match;
+    }
+
+    // Render ulang komponen tampilan
+    if (typeof syncKodeJabatanSemua === 'function') syncKodeJabatanSemua();
+    if (typeof renderDashboard === 'function') renderDashboard();
+    if (typeof renderSertTable === 'function') renderSertTable();
+    if (typeof renderLatTable === 'function') renderLatTable();
+    if (typeof renderPegTable === 'function') renderPegTable();
+    if (typeof renderHistory === 'function') renderHistory();
+    if (typeof renderKode === 'function') renderKode();
+    if (typeof renderDataPribadi === 'function') renderDataPribadi();
+  } catch (err) {
+    console.warn('Sync cloud database failed (fallback ke state lokal):', err);
+  } finally {
+    _isSyncingCloud = false;
+  }
 }
 
 /* Simulasi Role Pengguna */
@@ -2854,7 +3014,7 @@ function applyMasaBerlakuDropdown(){
 /* Menghilangkan akhiran " (Perpanjangan N)" dari judul lama supaya bisa diberi nomor baru */
 function baseJudul(judul){ return (judul||'').replace(/\s*\(Perpanjangan\s+\d+\)\s*$/i,'').trim(); }
 
-function savePerpanjangan(oldId){
+async function savePerpanjangan(oldId){
   const old = state.sertifikasi.find(x=>x.id===oldId);
   if(!old) return;
   const fileEl = document.getElementById('fPerpanjangFile');
@@ -2863,10 +3023,31 @@ function savePerpanjangan(oldId){
   const tgl = document.getElementById('fPerpanjangTgl').value;
   const berlaku = document.getElementById('fPerpanjangBerlaku').value;
   if(!tgl||!berlaku){ alert('Tanggal kegiatan dan tanggal berlaku wajib diisi.'); return; }
-  old.is_history = true; // data lama tetap disimpan, hanya dipindah ke riwayat/History
+
   const perpanjanganKe = (old.perpanjangan_ke||0) + 1;
   const judulBaru = baseJudul(old.judul) + ` (Perpanjangan ${perpanjanganKe})`;
   const fname = buildFileName(old.nid, old.nama, baseJudul(old.judul), perpanjanganKe);
+  const thnBaru = new Date(tgl).getFullYear() || new Date().getFullYear();
+  const numId = old.id_sertifikasi || parseInt(String(oldId).replace(/\D/g, ''), 10);
+
+  if(!isNaN(numId) && numId > 0){
+    try {
+      await fetch(`/api/sertifikasi/${numId}/renew`, {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          nomor_sertifikat_baru: `RENEW/${thnBaru}/${Math.floor(100+Math.random()*900)}`,
+          tahun_sertifikasi_baru: thnBaru,
+          tgl_terbit_baru: tgl,
+          nama_file_pdf_baru: fname
+        })
+      });
+    } catch(err){
+      console.warn('API POST /api/sertifikasi/renew offline:', err);
+    }
+  }
+
+  old.is_history = true;
   state.sertifikasi.push({
     id:'SRT-N'+Date.now(), nid:old.nid, nama:old.nama,
     judul:judulBaru, jenis_kompetensi:old.jenis_kompetensi, provider:old.provider,
@@ -2878,7 +3059,9 @@ function savePerpanjangan(oldId){
   });
   if(_stagedModalFiles) delete _stagedModalFiles['fPerpanjangFile'];
   syncKodeJabatanForNid(old.nid);
-  closeModal(); renderSertTable(); renderKode(); renderDashboard();
+  closeModal();
+  await syncDataFromCloud();
+  renderSertTable(); renderKode(); renderDashboard();
 }
 
 /* Modal Riwayat / History Sertifikat Lama (GET /api/sertifikasi/{id}/riwayat)
@@ -3557,18 +3740,40 @@ function openTambahPegawaiModal(){
   `;
   document.getElementById('overlay').classList.add('show');
 }
-function saveTambahPegawai(){
+async function saveTambahPegawai(){
   const nid = document.getElementById('fPegNid').value.trim();
   const nama = document.getElementById('fPegNama').value.trim();
+  const unit = (document.getElementById('fPegUnit').value||'').trim() || 'Divisi TDC Pusat';
   if(!nid || !nama){ alert('NID dan Nama wajib diisi.'); return; }
   if(state.pegawai.some(p=>p.nid===nid)){ alert('NID sudah terdaftar.'); return; }
+
+  const email = `${nama.toLowerCase().replace(/[^a-z0-9]/g, '.')}@plnnusantarapower.co.id`;
+  try {
+    await fetch('/api/pegawai', {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({
+        nid: nid,
+        nama_lengkap: nama,
+        id_jabatan: 1,
+        email_korporat: email,
+        unit_kerja: unit,
+        status_aktif: 1
+      })
+    });
+  } catch(e) {
+    console.warn('POST /api/pegawai offline:', e);
+  }
+
   state.pegawai.push({
     nid, nama,
     jabatan: '-',
     kode_jabatan: '',
-    unit: document.getElementById('fPegUnit').value||'-'
+    unit: unit,
+    email: email
   });
   closeModal();
+  await syncDataFromCloud();
   renderPegTable();
   renderKode();
 }
@@ -3807,7 +4012,7 @@ function updateDurasiAndBerlaku(){
     berlakuEl.value = addYears(d, dur).toISOString().slice(0, 10);
   }
 }
-function saveManual(type){
+async function saveManual(type){
   const nid = document.getElementById('fNid').value.trim();
   const p = state.pegawai.find(x=>x.nid===nid);
   if(!p){ alert('NID tidak ditemukan pada master pegawai.'); return; }
@@ -3816,18 +4021,44 @@ function saveManual(type){
   if(!fileToSave){ alert('Silakan upload file PDF atau foto scan terlebih dahulu.'); return; }
   const judulVal = document.getElementById('fJudul').value||'(Tanpa Judul)';
   const fname = buildFileName(p.nid, p.nama, judulVal);
+  const tglVal = document.getElementById('fTgl').value || new Date().toISOString().split('T')[0];
+  const thnVal = new Date(tglVal).getFullYear() || new Date().getFullYear();
+
   if(type==='sertifikasi'){
     const jenisSert = document.getElementById('fJenisSert').value;
     const kodeSert = document.getElementById('fKodeSert').value;
     if(!jenisSert){ alert('Silakan pilih Jenis Sertifikasi (penerbit) terlebih dahulu.'); return; }
     if(!kodeSert){ alert('Silakan pilih Kode Sertifikasi/Jabatan sesuai penerbit yang dipilih.'); return; }
+
+    const masterObj = (state.masterSertifikasi || []).find(m => m.kode === kodeSert) || {};
+    const idJenisSert = masterObj.id || (kodeSert.includes('05') ? 2 : 1);
+    const idPeg = p.id_pegawai || 1;
+
+    try {
+      await fetch('/api/sertifikasi', {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          id_pegawai: idPeg,
+          id_jenis_sertifikasi: idJenisSert,
+          nomor_sertifikat: `SRT/${thnVal}/${Math.floor(100+Math.random()*900)}`,
+          judul_sertifikasi: judulVal,
+          tahun_sertifikasi: thnVal,
+          tgl_terbit: tglVal,
+          nama_file_pdf: fname
+        })
+      });
+    } catch(err){
+      console.warn('API POST /api/sertifikasi offline:', err);
+    }
+
     state.sertifikasi.push({
       id:"SRT"+Date.now(), nid:p.nid, nama:p.nama,
       judul:judulVal,
       jenis_kompetensi:'',
       provider:jenisSert,
       kode_sertifikasi:kodeSert,
-      tanggal_kegiatan:new Date(document.getElementById('fTgl').value||Date.now()),
+      tanggal_kegiatan:new Date(tglVal),
       tanggal_berlaku:new Date(document.getElementById('fBerlaku').value||Date.now()),
       is_history:false, diperbaharui_dari:null,
       uploaded_at:new Date(), file_pdf:true,
@@ -3838,13 +4069,35 @@ function saveManual(type){
     renderSertTable();
     renderKode();
   } else {
+    const idPeg = p.id_pegawai || 1;
+    const provVal = document.getElementById('fProv').value || 'PLN Corporate University';
+    const tglMulai = tglVal;
+    const tglSelesai = document.getElementById('fBerlaku').value || tglVal;
+
+    try {
+      await fetch('/api/pelatihan', {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          id_pegawai: idPeg,
+          judul_pelatihan: judulVal,
+          penyelenggara: provVal,
+          tahun_pelaksanaan: thnVal,
+          tgl_mulai: tglMulai,
+          tgl_selesai: tglSelesai
+        })
+      });
+    } catch(err){
+      console.warn('API POST /api/pelatihan offline:', err);
+    }
+
     state.pelatihan.push({
       id:"PLT"+Date.now(), nid:p.nid, nama:p.nama,
       judul:judulVal,
       jenis_kompetensi:document.getElementById('fJenis').value,
-      provider:document.getElementById('fProv').value,
-      tanggal_mulai:new Date(document.getElementById('fTgl').value||Date.now()),
-      tanggal_selesai:new Date(document.getElementById('fBerlaku').value||Date.now()),
+      provider:provVal,
+      tanggal_mulai:new Date(tglMulai),
+      tanggal_selesai:new Date(tglSelesai),
       status:"Selesai",
       is_non_expired: 1,
       file_name: fname, file_blob: fileToSave,
@@ -3853,7 +4106,9 @@ function saveManual(type){
     if(_stagedModalFiles) delete _stagedModalFiles['fPdfFile'];
     renderLatTable();
   }
-  closeModal(); renderDashboard();
+  closeModal();
+  await syncDataFromCloud();
+  renderDashboard();
 }
 
 /* ==========================================================================
@@ -4258,6 +4513,7 @@ async function commitImport(){
 - Baris Duplikat Otomatis Di-skip: ${state.importSkippedRows.length}`);
 
   cancelImport();
+  await syncDataFromCloud();
   renderPegTable();
   renderSertTable();
   renderLatTable();
@@ -4968,6 +5224,7 @@ async function hapusSertifikasi(id){
 
   state.sertifikasi = state.sertifikasi.filter(x => x.id !== id && x.diperbaharui_dari !== id);
   state.selected.delete(id);
+  await syncDataFromCloud();
   updateSertSelectionUI();
   renderSertTable();
   renderDashboard();
@@ -5007,6 +5264,7 @@ async function hapusSertifikasiTerpilih(){
 
   state.sertifikasi = state.sertifikasi.filter(s => !state.selected.has(s.id));
   state.selected.clear();
+  await syncDataFromCloud();
   updateSertSelectionUI();
   renderSertTable();
   renderDashboard();
@@ -5038,6 +5296,7 @@ async function hapusPelatihan(id){
 
   state.pelatihan = state.pelatihan.filter(x => x.id !== id);
   state.selectedLat.delete(id);
+  await syncDataFromCloud();
   updateLatSelectionUI();
   renderLatTable();
   renderDashboard();
@@ -5076,6 +5335,7 @@ async function hapusPelatihanTerpilih(){
 
   state.pelatihan = state.pelatihan.filter(l => !state.selectedLat.has(l.id));
   state.selectedLat.clear();
+  await syncDataFromCloud();
   updateLatSelectionUI();
   renderLatTable();
   renderDashboard();
@@ -5107,6 +5367,7 @@ async function hapusPegawai(nid){
   state.sertifikasi = state.sertifikasi.filter(s => s.nid !== nid);
   state.pelatihan = state.pelatihan.filter(l => l.nid !== nid);
   if(state.selectedPeg) state.selectedPeg.delete(nid);
+  await syncDataFromCloud();
   updatePegSelectionUI();
   renderPegTable();
   renderSertTable();
@@ -5145,6 +5406,7 @@ async function hapusPegawaiTerpilih(){
   state.sertifikasi = state.sertifikasi.filter(s => !selected.has(s.nid));
   state.pelatihan = state.pelatihan.filter(l => !selected.has(l.nid));
   selected.clear();
+  await syncDataFromCloud();
   updatePegSelectionUI();
   renderPegTable();
   renderSertTable();
@@ -5184,6 +5446,13 @@ renderDataPribadi();
 renderUserMgmt();
 renderEmailLogs();
 renderAuditTrailTable();
+
+// Sinkronisasi data real-time dengan Neon Cloud PostgreSQL saat halaman dimuat
+syncDataFromCloud();
+// Sinkronisasi otomatis saat pengguna kembali ke tab browser
+window.addEventListener('focus', () => { syncDataFromCloud(); });
+// Polling sinkronisasi periodik (lintas-perangkat) tiap 12 detik
+setInterval(syncDataFromCloud, 12000);
 </script>
 </body>
 </html>
