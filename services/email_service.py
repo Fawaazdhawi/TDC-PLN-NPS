@@ -32,7 +32,14 @@ CC_TIM_PERENCANAAN_TDC = os.getenv(
 )
 
 EMAIL_OUTBOX_DIR = os.path.join("storage", "email_outbox")
-os.makedirs(EMAIL_OUTBOX_DIR, exist_ok=True)
+try:
+    os.makedirs(EMAIL_OUTBOX_DIR, exist_ok=True)
+except Exception:
+    EMAIL_OUTBOX_DIR = os.path.join("/tmp", "email_outbox")
+    try:
+        os.makedirs(EMAIL_OUTBOX_DIR, exist_ok=True)
+    except Exception:
+        pass
 
 # State memori cadangan untuk tabel `log_notifikasi_email`
 FALLBACK_EMAIL_LOGS: List[Dict[str, Any]] = []
@@ -178,11 +185,20 @@ def send_single_reminder_email(
     subject = f"{subj_label} Masa Berlaku Sertifikasi {cert['kode_sertifikasi']} - {cert['nama_lengkap']} ({cert['nid']})"
     html_body = render_official_email_html(cert, tipe_pengingat)
 
-    # Simpan salinan HTML ke storage/email_outbox untuk verifikasi & audit arsip
+    # Simpan salinan HTML ke storage/email_outbox untuk verifikasi & audit arsip (dengan fallback /tmp)
     outbox_filename = f"email_{tipe_pengingat}_{cert['nid']}_{cert['kode_sertifikasi']}.html"
     outbox_path = os.path.join(EMAIL_OUTBOX_DIR, outbox_filename)
-    with open(outbox_path, "w", encoding="utf-8") as fp:
-        fp.write(html_body)
+    try:
+        with open(outbox_path, "w", encoding="utf-8") as fp:
+            fp.write(html_body)
+    except Exception:
+        try:
+            tmp_path = os.path.join("/tmp", "email_outbox")
+            os.makedirs(tmp_path, exist_ok=True)
+            with open(os.path.join(tmp_path, outbox_filename), "w", encoding="utf-8") as fp:
+                fp.write(html_body)
+        except Exception:
+            pass
 
     status_kirim = "SENT"
     pesan_error = None

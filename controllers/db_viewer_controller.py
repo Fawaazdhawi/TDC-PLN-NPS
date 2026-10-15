@@ -108,7 +108,7 @@ def serve_db_viewer_html():
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <title>PLN NPS TDC — Database Explorer & ERD (Theo)</title>
+  <title>PLN NPS TDC — Database Explorer & ERD</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
@@ -211,8 +211,8 @@ def serve_db_viewer_html():
   <!-- Sidebar -->
   <div class="sidebar">
     <div class="brand">
-      <h2><i class="fa-solid fa-database"></i> THEO DB VIEWER</h2>
-      <p>PT PLN NPS — Divisi TDC (Database Engineer)</p>
+      <h2><i class="fa-solid fa-database"></i> DATABASE EXPLORER</h2>
+      <p>PT PLN NPS — Divisi TDC (Database Engine)</p>
     </div>
     
     <div class="nav-tabs">
@@ -244,7 +244,7 @@ def serve_db_viewer_html():
     <div class="content" id="explorerView">
       <!-- Preset Buttons -->
       <div class="preset-bar">
-        <span style="font-size: 11.5px; font-weight: 600; color: #555; align-self: center;">Preset Kueri Theo:</span>
+        <span style="font-size: 11.5px; font-weight: 600; color: #555; align-self: center;">Preset Kueri Standar:</span>
         <button class="preset-btn" onclick="applyPreset(1)"><i class="fa-solid fa-users"></i> Pegawai + Jabatan + Sertifikasi</button>
         <button class="preset-btn" onclick="applyPreset(2)"><i class="fa-solid fa-clock-rotate-left"></i> Audit ACID Riwayat Perpanjangan</button>
         <button class="preset-btn" onclick="applyPreset(3)"><i class="fa-solid fa-triangle-exclamation"></i> EWS Expired H-7 s/d H-30</button>
@@ -275,7 +275,7 @@ def serve_db_viewer_html():
       </div>
     </div>
 
-    <!-- TAB 2: RELASI ERD & CLASS MODELS (PRESENTASI THEO) -->
+    <!-- TAB 2: RELASI ERD & CLASS MODELS -->
     <div class="content erd-view" id="erdView">
       <!-- ERD Diagram Card -->
       <div class="erd-card">
@@ -285,15 +285,15 @@ def serve_db_viewer_html():
         </p>
         <div class="mermaid" style="background: #FAFCFD; border: 1px solid var(--border); border-radius: 8px; padding: 20px; overflow-x: auto;">
 erDiagram
-    KODE_JABATAN ||--o{ PEGAWAI : "memiliki jabatan (1:N)"
-    PEGAWAI ||--o| USERS : "memiliki akun login (1:1)"
-    PEGAWAI ||--o{ SERTIFIKASI : "memegang sertifikasi (1:N)"
-    MASTER_JENIS_SERTIFIKASI ||--o{ SERTIFIKASI : "mengklasifikasikan (1:N)"
-    SERTIFIKASI ||--o{ RIWAYAT_SERTIFIKASI : "riwayat ACID perpanjangan (1:N)"
-    PEGAWAI ||--o{ RIWAYAT_SERTIFIKASI : "arsip sertifikat pegawai (1:N)"
-    PEGAWAI ||--o{ PELATIHAN : "mengikuti pelatihan (1:N)"
-    SERTIFIKASI ||--o{ LOG_NOTIFIKASI_EMAIL : "notifikasi sertifikat (1:N)"
-    PEGAWAI ||--o{ LOG_NOTIFIKASI_EMAIL : "penerima email EWS (1:N)"
+    KODE_JABATAN ||--o{ PEGAWAI : "memiliki jabatan"
+    PEGAWAI ||--o| USERS : "memiliki akun login"
+    PEGAWAI ||--o{ SERTIFIKASI : "memegang sertifikasi"
+    MASTER_JENIS_SERTIFIKASI ||--o{ SERTIFIKASI : "mengklasifikasikan"
+    SERTIFIKASI ||--o{ RIWAYAT_SERTIFIKASI : "riwayat perpanjangan"
+    PEGAWAI ||--o{ RIWAYAT_SERTIFIKASI : "arsip sertifikat pegawai"
+    PEGAWAI ||--o{ PELATIHAN : "mengikuti pelatihan"
+    SERTIFIKASI ||--o{ LOG_NOTIFIKASI_EMAIL : "notifikasi sertifikat"
+    PEGAWAI ||--o{ LOG_NOTIFIKASI_EMAIL : "penerima email EWS"
 
     KODE_JABATAN {
         int id_jabatan PK
@@ -315,7 +315,7 @@ erDiagram
 
     USERS {
         int id_user PK
-        int id_pegawai FK_UK
+        int id_pegawai FK, UK
         string username_nid UK
         string password_hash
         string role
@@ -386,7 +386,7 @@ erDiagram
 
       <!-- Presentation Points Grid -->
       <div class="erd-card">
-        <h3><i class="fa-solid fa-chalkboard-user"></i> Poin Argumen Presentasi Theo (Database Engineer)</h3>
+        <h3><i class="fa-solid fa-database"></i> Poin Arsitektur Database (Enterprise Relational Design)</h3>
         
         <div class="grid-2">
           <div class="spec-box">
@@ -454,7 +454,7 @@ erDiagram
       document.getElementById('tabBtnExplorer').classList.toggle('active', isExplorer);
       document.getElementById('tabBtnErd').classList.toggle('active', !isExplorer);
       if (!isExplorer) {
-        document.getElementById('currentTableTitle').innerHTML = '<i class="fa-solid fa-diagram-project"></i> Diagram Relasi ERD & Class Models (Presentasi Theo)';
+        document.getElementById('currentTableTitle').innerHTML = '<i class="fa-solid fa-diagram-project"></i> Diagram Relasi ERD & Class Models';
       } else {
         document.getElementById('currentTableTitle').innerHTML = `<i class="fa-solid fa-table"></i> Tabel: ${activeTable}`;
       }
