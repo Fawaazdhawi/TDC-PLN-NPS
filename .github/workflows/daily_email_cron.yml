@@ -1,0 +1,45 @@
+name: "Automated Daily Email Reminder (PLN NPS TDC)"
+
+on:
+  schedule:
+    # Berjalan otomatis setiap hari pukul 07:30 WIB (00:30 UTC)
+    # Cloud-to-Cloud trigger tanpa bergantung pada laptop pengembang/pengguna
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+    inputs:
+      force_resend:
+        description: "Paksa kirim ulang pengingat (abaikan idempotent / anti-spam hari ini)?"
+        required: true
+        type: boolean
+        default: true
+
+jobs:
+  trigger-vercel-cron:
+    name: "Trigger Cloud Email Scan & Dispatch"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Panggil Endpoint Vercel Cron Otomatis"
+        run: |
+          FORCE_RESEND="${{ github.event.inputs.force_resend || 'true' }}"
+          ENDPOINT="https://pln-nps-monitoring-tdc.vercel.app/api/notifications/email/cron-daily?force_resend=${FORCE_RESEND}"
+          
+          echo "=========================================================="
+          echo "Memulai Pemicu Otomatis Cloud-to-Cloud Reminder TDC PLN NPS"
+          echo "Target Endpoint: $ENDPOINT"
+          echo "Waktu Pemicu   : $(TZ='Asia/Jakarta' date '+%Y-%m-%d %H:%M:%S WIB')"
+          echo "=========================================================="
+          
+          RESPONSE=$(curl -s -w "\n%{http_code}" "$ENDPOINT")
+          HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
+          HTTP_STATUS=$(echo "$RESPONSE" | tail -n 1)
+          
+          echo "HTTP Status Code: $HTTP_STATUS"
+          echo "Respons JSON:"
+          echo "$HTTP_BODY" | jq . || echo "$HTTP_BODY"
+          
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "ERROR: Vercel serverless merespons status code non-200 ($HTTP_STATUS)"
+            exit 1
+          fi
+          
+          echo "SUKSES: Pemicu cloud berhasil mengeksekusi pengiriman email."
