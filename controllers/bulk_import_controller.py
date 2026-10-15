@@ -181,6 +181,7 @@ async def import_excel(
         judul_val = str(row[7] or "").strip()
         tahun_val_raw = row[8]
         tgl_val_raw = row[9]
+        masa_berlaku_raw = row[10] if len(row) > 10 else None
 
         if not nid_val or not nama_val or not judul_val:
             continue
@@ -248,7 +249,7 @@ async def import_excel(
                 })
                 continue  # SKIP: JANGAN INSERT & JANGAN TIMPA
 
-            # Ambil masa berlaku 3 atau 5 tahun dari master
+            # Ambil masa berlaku 3 atau 5 tahun dari master jenis sertifikasi atau kolom Excel
             id_master = 1
             masa_tahun = 3
             if kode_sert_val:
@@ -258,6 +259,15 @@ async def import_excel(
                 if master:
                     id_master = master.id_jenis_sertifikasi
                     masa_tahun = master.masa_berlaku_tahun
+
+            # Jika penginput mencantumkan durasi eksplisit (3 atau 5) di kolom ke-11 Excel:
+            if masa_berlaku_raw is not None:
+                try:
+                    dur_val = int(str(masa_berlaku_raw).strip())
+                    if dur_val in (3, 5):
+                        masa_tahun = dur_val
+                except (ValueError, TypeError):
+                    pass
 
             try:
                 tgl_exp = tgl_terbit_val.replace(year=tgl_terbit_val.year + masa_tahun)

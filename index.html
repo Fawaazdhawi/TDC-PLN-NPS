@@ -3934,6 +3934,10 @@ function openUploadModal(type){
       <div><span style="display:block;font-size:11px;color:var(--text-muted)">NID Pegawai</span><input id="fNid" list="nidList" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
       <div><span style="display:block;font-size:11px;color:var(--text-muted)">Judul</span><input id="fJudul" style="width:100%;padding:6px;margin-top:4px;" oninput="updateFileNamePreview()"></div>
       ${isSert ? `
+      <div style="grid-column:1/-1;">
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Nomor Sertifikat Resmi (Legalitas DJK / LSP / BNSP)</span>
+        <input id="fNoSert" placeholder="Contoh: No. 142/DJK/2026 atau No. 019/LSP-GEN/2026" style="width:100%;padding:6px;margin-top:4px;">
+      </div>
       <div><span style="display:block;font-size:11px;color:var(--text-muted)">Jenis Sertifikasi (Penerbit)</span>
         <select id="fJenisSert" style="width:100%;padding:6px;margin-top:4px;" onchange="fillKodeSertOptions()">
           <option value="">— Pilih Penerbit —</option>
@@ -4034,6 +4038,9 @@ async function saveManual(type){
     const idJenisSert = masterObj.id || (kodeSert.includes('05') ? 2 : 1);
     const idPeg = p.id_pegawai || 1;
 
+    const noSertInput = (document.getElementById('fNoSert')?.value || '').trim();
+    const noSertVal = noSertInput || `SRT/${thnVal}/${Math.floor(100+Math.random()*900)}`;
+
     try {
       await fetch('/api/sertifikasi', {
         method: 'POST',
@@ -4041,7 +4048,7 @@ async function saveManual(type){
         body: JSON.stringify({
           id_pegawai: idPeg,
           id_jenis_sertifikasi: idJenisSert,
-          nomor_sertifikat: `SRT/${thnVal}/${Math.floor(100+Math.random()*900)}`,
+          nomor_sertifikat: noSertVal,
           judul_sertifikasi: judulVal,
           tahun_sertifikasi: thnVal,
           tgl_terbit: tglVal,
@@ -4058,6 +4065,7 @@ async function saveManual(type){
       jenis_kompetensi:'',
       provider:jenisSert,
       kode_sertifikasi:kodeSert,
+      nomor_sertifikat: noSertVal,
       tanggal_kegiatan:new Date(tglVal),
       tanggal_berlaku:new Date(document.getElementById('fBerlaku').value||Date.now()),
       is_history:false, diperbaharui_dari:null,
