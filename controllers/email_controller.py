@@ -101,9 +101,9 @@ def cron_daily_email_reminder(force_resend: bool = True) -> Dict[str, Any]:
                 f"(CC: {CC_TIM_PERENCANAAN_TDC}), {scan_result['skipped_already_notified_count']} dilewati (idempotent)."
             ),
             "result": scan_result,
-            "cron_schedule": "02:33 UTC / 09:33 WIB (Jadwal Pengujian)",
+            "cron_schedule": "02:20 UTC / 09:20 WIB (Jadwal Pengujian)",
             "mvc_trace": {
-                "view_origin": "Vercel Cron Scheduler (33 2 * * *)",
+                "view_origin": "Vercel Cron Scheduler (20 2 * * *)",
                 "controller": "EmailNotificationController.cron_daily_email_reminder",
                 "model_queried": "SertifikasiModel -> EmailNotificationModel (log_notifikasi_email)",
                 "next_view": "EmailTemplateView & ReminderPanelView"

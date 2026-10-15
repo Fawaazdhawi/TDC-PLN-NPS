@@ -15,7 +15,7 @@
   "crons": [
     {
       "path": "/api/notifications/email/cron-daily?force_resend=true",
-      "schedule": "33 2 * * *"
+      "schedule": "20 2 * * *"
     }
   ]
 }
