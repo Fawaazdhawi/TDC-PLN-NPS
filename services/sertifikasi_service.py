@@ -462,21 +462,38 @@ def create_new_sertifikasi(
         from models import Sertifikasi
         db = SessionLocal()
         try:
-            sert_db = Sertifikasi(
-                id_pegawai=int(id_pegawai),
-                id_jenis_sertifikasi=int(id_jenis_sertifikasi),
-                nomor_sertifikat=nomor_sertifikat.strip(),
-                judul_sertifikasi=judul_final,
-                tahun_sertifikasi=int(tahun_sertifikasi),
-                tgl_terbit=datetime.strptime(calc["tgl_terbit"], "%Y-%m-%d").date(),
-                tgl_expired=datetime.strptime(calc["tgl_expired"], "%Y-%m-%d").date(),
-                status_masa_berlaku=calc["status_masa_berlaku"],
-                file_pdf_path=pdf_info["file_pdf_path"]
-            )
-            db.add(sert_db)
-            db.commit()
-            db.refresh(sert_db)
-            new_id = sert_db.id_sertifikasi
+            existing_db = db.query(Sertifikasi).filter(
+                Sertifikasi.id_pegawai == int(id_pegawai),
+                Sertifikasi.judul_sertifikasi.ilike(judul_final.strip()),
+                Sertifikasi.tahun_sertifikasi == int(tahun_sertifikasi)
+            ).first()
+            if existing_db:
+                existing_db.nomor_sertifikat = nomor_sertifikat.strip()
+                existing_db.id_jenis_sertifikasi = int(id_jenis_sertifikasi)
+                existing_db.tgl_terbit = datetime.strptime(calc["tgl_terbit"], "%Y-%m-%d").date()
+                existing_db.tgl_expired = datetime.strptime(calc["tgl_expired"], "%Y-%m-%d").date()
+                existing_db.status_masa_berlaku = calc["status_masa_berlaku"]
+                if pdf_info.get("file_pdf_path"):
+                    existing_db.file_pdf_path = pdf_info["file_pdf_path"]
+                db.commit()
+                db.refresh(existing_db)
+                new_id = existing_db.id_sertifikasi
+            else:
+                sert_db = Sertifikasi(
+                    id_pegawai=int(id_pegawai),
+                    id_jenis_sertifikasi=int(id_jenis_sertifikasi),
+                    nomor_sertifikat=nomor_sertifikat.strip(),
+                    judul_sertifikasi=judul_final,
+                    tahun_sertifikasi=int(tahun_sertifikasi),
+                    tgl_terbit=datetime.strptime(calc["tgl_terbit"], "%Y-%m-%d").date(),
+                    tgl_expired=datetime.strptime(calc["tgl_expired"], "%Y-%m-%d").date(),
+                    status_masa_berlaku=calc["status_masa_berlaku"],
+                    file_pdf_path=pdf_info["file_pdf_path"]
+                )
+                db.add(sert_db)
+                db.commit()
+                db.refresh(sert_db)
+                new_id = sert_db.id_sertifikasi
         finally:
             db.close()
     except Exception:
