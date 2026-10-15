@@ -543,23 +543,223 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 .toolbar input, .toolbar select { padding: 7px 11px; border: 1px solid var(--input-border); border-radius: 8px; font-size: 13px; background: var(--input-bg); color: var(--input-text); outline: none; }
 .toolbar input:focus, .toolbar select:focus { border-color: var(--pln-blue); }
 
-.btn { padding: 8px 14px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease; }
+.btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: none;
+}
 .btn-primary { background: var(--pln-blue); color: #fff; }
-.btn-primary:hover { background: var(--pln-blue-hover); }
+.btn-primary:hover:not(:disabled) { background: var(--pln-blue-hover); box-shadow: 0 4px 14px rgba(0, 120, 193, 0.35); }
 .btn-outline { background: var(--bg-card); border: 1px solid var(--pln-blue); color: var(--pln-blue); }
-.btn-outline:hover { background: var(--table-row-hover); }
+.btn-outline:hover:not(:disabled) { background: var(--table-row-hover); }
 .btn-danger { background: var(--pln-red); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #b93737; box-shadow: 0 4px 14px rgba(214, 69, 69, 0.35); }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
 
-/* Modals */
-.overlay { position: fixed; inset: 0; background: var(--modal-overlay); display: none; align-items: center; justify-content: center; z-index: 50; backdrop-filter: blur(2px); }
-.overlay.show { display: flex; }
-.modal { background: var(--modal-bg); border-radius: 14px; max-width: 640px; width: 92%; max-height: 85vh; overflow: auto; padding: 22px 26px; border: 1px solid var(--border-color); box-shadow: var(--shadow); color: var(--text-main); }
+/* Modals with React-Grade Fluid Animations */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--modal-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.24s ease;
+}
+.overlay.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.modal {
+  background: var(--modal-bg);
+  border-radius: 16px;
+  max-width: 640px;
+  width: 92%;
+  max-height: 85vh;
+  overflow: auto;
+  padding: 24px 28px;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.25);
+  color: var(--text-main);
+  transform: scale(0.95) translateY(8px);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.overlay.show .modal {
+  transform: scale(1) translateY(0);
+}
 .modal h3 { margin-top: 0; color: var(--text-heading); font-size: 17px; }
-.modal .close { float: right; background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-muted); line-height: 1; }
+.modal .close { float: right; background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-muted); line-height: 1; transition: color 0.15s; }
 .modal .close:hover { color: var(--text-main); }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin: 14px 0 18px; font-size: 13.5px; }
 .detail-grid div span { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600; margin-bottom: 2px; }
+
+/* React-Style Modern Cloud Sync Pill */
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+.sync-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--pln-blue);
+  color: var(--text-main);
+}
+.sync-pill .sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  background: #10B981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+  transition: all 0.2s ease;
+}
+.sync-pill.syncing {
+  border-color: var(--pln-blue);
+  color: var(--pln-blue);
+  background: rgba(0, 120, 193, 0.08);
+}
+.sync-pill.syncing .sync-dot {
+  background: var(--pln-blue);
+  box-shadow: 0 0 8px rgba(0, 120, 193, 0.8);
+  animation: pulseSyncDot 1s infinite alternate;
+}
+.sync-pill.error {
+  border-color: var(--pln-red);
+  color: var(--pln-red);
+  background: rgba(214, 69, 69, 0.08);
+}
+.sync-pill.error .sync-dot {
+  background: var(--pln-red);
+  box-shadow: 0 0 6px rgba(214, 69, 69, 0.6);
+}
+@keyframes pulseSyncDot {
+  0% { transform: scale(0.85); opacity: 0.5; }
+  100% { transform: scale(1.3); opacity: 1; }
+}
+
+/* React-Style Toast Notification Container */
+.toast-container {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+  max-width: 420px;
+}
+.toast {
+  pointer-events: auto;
+  background: var(--bg-card);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  animation: toastIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: all 0.25s ease;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.toast-success { border-left: 4px solid #10B981; }
+.toast-error { border-left: 4px solid #EF4444; }
+.toast-warning { border-left: 4px solid #F59E0B; }
+.toast-info { border-left: 4px solid var(--pln-blue); }
+.toast .toast-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.toast-success .toast-icon { color: #10B981; }
+.toast-error .toast-icon { color: #EF4444; }
+.toast-warning .toast-icon { color: #F59E0B; }
+.toast-info .toast-icon { color: var(--pln-blue); }
+.toast .toast-content { flex: 1; }
+.toast .toast-title {
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 2px;
+  color: var(--text-heading);
+}
+.toast .toast-msg {
+  color: var(--text-muted);
+  font-size: 12px;
+  word-break: break-word;
+}
+.toast .toast-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  margin-left: 6px;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.7;
+  transition: opacity 0.15s;
+}
+.toast .toast-close:hover {
+  opacity: 1;
+  color: var(--text-main);
+}
+.toast.toast-out {
+  opacity: 0;
+  transform: translateX(40px) scale(0.95);
+  margin-top: -50px;
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateX(50px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
 
 /* Multi-File Upload Queue Styling */
 .file-queue-list { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
@@ -745,6 +945,11 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
         <div class="sub">PT PLN Nusantara Power Services · Data per <span id="todayDate"></span></div>
       </div>
       <div style="display:flex;align-items:center;gap:12px;">
+        <!-- Real-time Cloud Sync Pill (React-Style) -->
+        <div id="cloudSyncIndicator" class="sync-pill synced" onclick="syncDataFromCloud().then(()=>{if(window.showToast)showToast('Database cloud berhasil disinkronkan.','success','Sinkronisasi');})" title="Status koneksi Neon Cloud DB. Klik untuk sinkronisasi manual.">
+          <span class="sync-dot"></span>
+          <span id="cloudSyncText">Cloud Terhubung</span>
+        </div>
         <button id="themeToggleBtn" class="theme-toggle-btn" onclick="toggleDarkMode()" title="Ganti Tema Tampilan">
           <svg class="sun-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
           <svg class="moon-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -1322,7 +1527,99 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
   <div class="modal" id="modalBody"></div>
 </div>
 
+<!-- React-Style Modern Toast Notifications Container -->
+<div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
 <script>
+
+// ==============================================================================
+// REACT-STYLE TOAST NOTIFICATION SYSTEM & REAL-TIME SYNC STATUS
+// ==============================================================================
+function updateSyncStatus(status) {
+  const pill = document.getElementById('cloudSyncIndicator');
+  const txt = document.getElementById('cloudSyncText');
+  if (!pill || !txt) return;
+
+  pill.classList.remove('syncing', 'synced', 'error');
+  if (status === 'syncing') {
+    pill.classList.add('syncing');
+    txt.textContent = 'Menyinkronkan...';
+  } else if (status === 'error') {
+    pill.classList.add('error');
+    txt.textContent = 'Cache Lokal';
+  } else {
+    pill.classList.add('synced');
+    txt.textContent = 'Cloud Terhubung';
+  }
+}
+
+function showToast(message, type = 'info', title = null) {
+  const container = document.getElementById('toastContainer');
+  if (!container) {
+    console.log(`[Toast ${type}] ${message}`);
+    return;
+  }
+
+  const icons = {
+    success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
+    error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>`,
+    warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`,
+    info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>`
+  };
+
+  const defaultTitles = {
+    success: 'Berhasil Disimpan',
+    error: 'Kendala / Error',
+    warning: 'Peringatan Validasi',
+    info: 'Pemberitahuan Sistem TDC'
+  };
+
+  const finalTitle = title || defaultTitles[type] || 'Notifikasi';
+  const iconSvg = icons[type] || icons.info;
+  const esc = s => (s ?? "").toString().replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  const toastEl = document.createElement('div');
+  toastEl.className = `toast toast-${type}`;
+  toastEl.innerHTML = `
+    <div class="toast-icon">${iconSvg}</div>
+    <div class="toast-content">
+      <div class="toast-title">${esc(finalTitle)}</div>
+      <div class="toast-msg">${esc(message).replace(/\\n/g, '<br>')}</div>
+    </div>
+    <button class="toast-close" title="Tutup">&times;</button>
+  `;
+
+  const closeBtn = toastEl.querySelector('.toast-close');
+  let isClosed = false;
+  const dismissToast = () => {
+    if (isClosed) return;
+    isClosed = true;
+    toastEl.classList.add('toast-out');
+    setTimeout(() => toastEl.remove(), 260);
+  };
+
+  closeBtn.addEventListener('click', dismissToast);
+  const duration = (type === 'error' || String(message).length > 80) ? 5500 : 3800;
+  setTimeout(dismissToast, duration);
+
+  container.appendChild(toastEl);
+}
+
+// Override alert with modern non-blocking Toast for standard-feel React UX
+window.nativeAlert = window.alert;
+window.alert = function(msg) {
+  const str = String(msg || '');
+  const lower = str.toLowerCase();
+  let type = 'info';
+  if (lower.includes('sukses') || lower.includes('berhasil') || lower.includes('tersimpan')) {
+    type = 'success';
+  } else if (lower.includes('gagal') || lower.includes('error') || lower.includes('ditolak') || lower.includes('salah')) {
+    type = 'error';
+  } else if (lower.includes('duplikat') || lower.includes('skip') || lower.includes('peringatan') || lower.includes('perhatian') || lower.includes('harap')) {
+    type = 'warning';
+  }
+  showToast(str, type);
+};
 
 // ==============================================================================
 // THEME SWITCHER (PROPER CORPORATE LIGHT & HIGH-END MISSION CONTROL DARK MODE)
@@ -1779,6 +2076,7 @@ let _isSyncingCloud = false;
 async function syncDataFromCloud() {
   if (_isSyncingCloud) return;
   _isSyncingCloud = true;
+  updateSyncStatus('syncing');
   try {
     const headers = getAuthHeaders(false);
     const [resPeg, resSert, resLat, resRiw] = await Promise.allSettled([
@@ -1921,8 +2219,10 @@ async function syncDataFromCloud() {
     if (typeof renderHistory === 'function') renderHistory();
     if (typeof renderKode === 'function') renderKode();
     if (typeof renderDataPribadi === 'function') renderDataPribadi();
+    updateSyncStatus('synced');
   } catch (err) {
     console.warn('Sync cloud database failed (fallback ke state lokal):', err);
+    updateSyncStatus('error');
   } finally {
     _isSyncingCloud = false;
   }
