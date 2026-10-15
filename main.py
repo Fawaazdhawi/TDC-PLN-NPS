@@ -76,13 +76,25 @@ def health_check():
     }
 
 
+@app.get("/pln_logo.png")
+@app.get("/public/pln_logo.png")
+@app.get("/favicon.ico")
+def serve_pln_logo():
+    for p in ["pln_logo.png", "public/pln_logo.png"]:
+        full = os.path.join(BASE_DIR, p)
+        if os.path.exists(full):
+            return FileResponse(full, media_type="image/png")
+    return HTMLResponse("", status_code=404)
+
+
 @app.get("/bg_login.jpg")
+@app.get("/public/bg_login.jpg")
 def serve_bg_login():
     for p in ["bg_login.jpg", "public/bg_login.jpg", "BG login page.jpg"]:
         full = os.path.join(BASE_DIR, p)
         if os.path.exists(full):
-            return FileResponse(full)
-    return FileResponse(os.path.join(BASE_DIR, "public", "pln_logo.png"))
+            return FileResponse(full, media_type="image/jpeg")
+    return HTMLResponse("", status_code=404)
 
 
 @app.get("/")

@@ -5,6 +5,9 @@
 <title>Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+window.PLN_LOGO_DATA_URI = "data:image/png;base64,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";
+</script>
 <style>
 :root {
   /* PLN Brand Identity */
@@ -634,7 +637,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 <div class="login-wrap" id="loginScreen">
   <div class="login-card">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;">
-      <img src="/public/pln_logo.png" alt="PLN Logo" onerror="this.src='public/pln_logo.png'" style="height:36px;object-fit:contain;">
+      <img src="/pln_logo.png" alt="PLN Logo" onerror="this.onerror=null;this.src=window.PLN_LOGO_DATA_URI||'/public/pln_logo.png';" style="height:36px;object-fit:contain;">
       <div>
         <div style="font-size:15px;font-weight:800;color:var(--text-heading);line-height:1.2;">PLN NPS TDC</div>
         <div style="font-size:11px;color:var(--text-muted);font-weight:600;">Sistem Monitoring Terpadu</div>
@@ -663,7 +666,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
   <div class="sidebar">
     <div class="brand">
       <div class="brand-left">
-        <img src="/public/pln_logo.png" alt="PLN Logo" class="logo-img" onerror="this.src='public/pln_logo.png'">
+        <img src="/pln_logo.png" alt="PLN Logo" class="logo-img" onerror="this.onerror=null;this.src=window.PLN_LOGO_DATA_URI||'/public/pln_logo.png';">
         <div class="brand-text">
           <h1>PLN NPS TDC</h1>
           <p>Monitoring Sertifikasi</p>
@@ -807,17 +810,6 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           </div>
         </div>
 
-        <!-- Matriks Kesiapan Kompetensi per Unit Kerja (SLO Risk Radar) - Main Dashboard -->
-        <div class="panel" style="margin-bottom:20px;">
-          <div class="panel-title-block" style="margin-bottom:14px;">
-            <h3> Matriks Kesiapan Kompetensi per Unit Kerja (SLO Risk Radar)</h3>
-            <div class="panel-subtitle">Pemetaan tingkat kepatuhan sertifikat kompetensi pegawai per Unit Kerja Pembangkit / Kantor PT PLN NPS</div>
-          </div>
-          <div class="table-scroll-container">
-            <table id="mainUnitReadinessTable"></table>
-          </div>
-        </div>
-
         <!-- Toggle Kontrol Sembunyikan/Tampilkan Tabel Detail -->
         <div class="panel" style="padding:14px 20px;background:var(--bg-subtle);border:1px dashed var(--gray-l);margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;">
           <div>
@@ -930,17 +922,6 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
               <div class="panel-subtitle">Persentase kepatuhan sertifikat kompetensi (%)</div>
             </div>
             <div id="manajemenDonutChartWrap" style="min-height:220px;display:flex;align-items:center;justify-content:center;"></div>
-          </div>
-        </div>
-
-        <!-- Matriks Kesiapan Kompetensi per Unit Kerja (SLO Risk Radar) -->
-        <div class="panel" style="margin-bottom:20px;">
-          <div class="panel-title-block" style="margin-bottom:14px;">
-            <h3> Matriks Kesiapan Kompetensi per Unit Kerja (SLO Risk Radar)</h3>
-            <div class="panel-subtitle">Pemetaan tingkat kepatuhan sertifikat kompetensi pegawai per Unit Kerja Pembangkit / Kantor PT PLN NPS</div>
-          </div>
-          <div class="table-scroll-container">
-            <table id="unitReadinessTable"></table>
           </div>
         </div>
 
@@ -2086,7 +2067,6 @@ function renderManajemenDashboard(){
     `;
   }
 
-  renderUnitReadinessTable();
   renderManajemenTable();
 }
 
@@ -2117,49 +2097,16 @@ function getUnitReadinessMatrix() {
   return Object.values(unitStats).map(item => {
     const readinessPct = item.totalSert ? Number(((item.aktif / item.totalSert) * 100).toFixed(1)) : 100;
     const statusRisiko = item.expired > 0
-      ? "RAWAN AUDIT SLO (Ada Expired)"
+      ? "Perlu Pembaruan (Ada Expired)"
       : item.warning > 0
-      ? "PERLU PERPANJANGAN (Warning)"
-      : "PATUH / AMAN 100%";
+      ? "Perlu Perpanjangan (Warning)"
+      : "Lengkap & Patuh 100%";
     return { ...item, readinessPct, statusRisiko };
   }).sort((a, b) => b.expired - a.expired || a.readinessPct - b.readinessPct);
 }
 
 function renderUnitReadinessTable(){
-  const tblManajemen = document.getElementById('unitReadinessTable');
-  const tblMain = document.getElementById('mainUnitReadinessTable');
-  if(!tblManajemen && !tblMain) return;
-  const matrix = getUnitReadinessMatrix();
-  const theadHtml = `<thead><tr>
-    <th>Unit Kerja PLN NPS</th>
-    <th style="text-align:center;">Personil</th>
-    <th style="text-align:center;">Total Sertifikat</th>
-    <th style="text-align:center;">Berlaku Aman</th>
-    <th style="text-align:center;">Warning (H-60/H-30)</th>
-    <th style="text-align:center;">Expired</th>
-    <th style="text-align:center;">Kepatuhan SLO</th>
-    <th>Status Risiko Operasional</th>
-  </tr></thead>`;
-  const tbodyHtml = matrix.length ? `<tbody>${matrix.map(u=>{
-    const badgeCls = u.expired > 0 ? 'expired' : (u.warning > 0 ? 'warn' : 'aktif');
-    const badgeColor = u.expired > 0 ? '#DC2626' : (u.warning > 0 ? '#D97706' : '#16A34A');
-    return `<tr>
-      <td><b>${escapeHtml(u.unit)}</b></td>
-      <td style="text-align:center;">${u.jmlPegawai}</td>
-      <td style="text-align:center;"><b>${u.totalSert}</b></td>
-      <td style="text-align:center;color:#16A34A;font-weight:700;">${u.aktif}</td>
-      <td style="text-align:center;color:#D97706;font-weight:700;">${u.warning}</td>
-      <td style="text-align:center;color:#DC2626;font-weight:700;">${u.expired}</td>
-      <td style="text-align:center;">
-        <span style="font-weight:800;color:${badgeColor};">${u.readinessPct}%</span>
-      </td>
-      <td><span class="status ${badgeCls}" style="font-size:11px;">${escapeHtml(u.statusRisiko)}</span></td>
-    </tr>`;
-  }).join('')}</tbody>` : `<tbody><tr><td colspan="8" style="text-align:center;padding:16px;color:var(--text-muted);">Belum ada data unit kerja.</td></tr></tbody>`;
-
-  const fullHtml = theadHtml + tbodyHtml;
-  if(tblManajemen) tblManajemen.innerHTML = fullHtml;
-  if(tblMain) tblMain.innerHTML = fullHtml;
+  // SLO Risk Radar visually hidden per user feedback pending mentor consultation
 }
 
 function renderAuditTrailTable(){
@@ -2492,7 +2439,6 @@ function renderDashboard(){
   if(chartTrendLatEl) chartTrendLatEl.innerHTML = renderTrendLineChart('pelatihan');
 
   renderReminderTable();
-  renderUnitReadinessTable();
   renderDashUploadTables();
   renderKpiSert();
   renderKpiLat();
@@ -4874,7 +4820,7 @@ function exportFilteredSertExcel(){
 
   const pegMap = Object.fromEntries(state.pegawai.map(p=>[p.nid,p]));
 
-  // Sheet 1: Ringkasan Eksekutif & Matriks Kesiapan Unit Kerja
+  // Sheet 1: Ringkasan Eksekutif & Kesiapan Unit Kerja
   const matrixRows = getUnitReadinessMatrix().map(u => ({
     "Unit Kerja PLN NPS": u.unit,
     "Jumlah Personil": u.jmlPegawai,
@@ -4882,8 +4828,8 @@ function exportFilteredSertExcel(){
     "Berlaku Aman (Hijau)": u.aktif,
     "Mendekati Expired (Kuning)": u.warning,
     "Sudah Expired (Merah)": u.expired,
-    "Kepatuhan SLO (%)": `${u.readinessPct}%`,
-    "Status Risiko Operasional": u.statusRisiko
+    "Tingkat Kepatuhan (%)": `${u.readinessPct}%`,
+    "Status Masa Berlaku": u.statusRisiko
   }));
 
   // Sheet 2: Rincian Sertifikasi Pegawai
@@ -5238,7 +5184,6 @@ renderDataPribadi();
 renderUserMgmt();
 renderEmailLogs();
 renderAuditTrailTable();
-renderUnitReadinessTable();
 </script>
 </body>
 </html>
