@@ -1976,10 +1976,29 @@ function isAdminOnly(){ return state.role==='admin'; }
 
 /* pengaturan penamaan file hasil upload: NID_NAMA_JUDUL SERTIFIKASI.pdf */
 function sanitizeFileName(s){ return (s??"").toString().replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,' ').trim(); }
-function buildFileName(nid,nama,judul,perpanjanganKe){
-  const base = sanitizeFileName(`${nid}_${nama}_${judul}`);
-  const suffix = perpanjanganKe ? `_PERPANJANGAN ${perpanjanganKe}` : '';
-  return base + suffix + '.pdf';
+function buildFileName(nid,nama,judul,perpanjanganKe,tahun){
+  const cleanNid = sanitizeFileName(nid || '');
+  const cleanNama = sanitizeFileName(nama || '').replace(/\s+/g, '_');
+  let cleanJudul = sanitizeFileName(judul || '').replace(/\.pdf$/i, '').replace(/\s+/g, '_');
+  let suffix = '';
+  if(perpanjanganKe) suffix += `_PERPANJANGAN_${perpanjanganKe}`;
+  if(tahun && !cleanJudul.includes(String(tahun))) suffix += `_${tahun}`;
+  const base = `${cleanNid}_${cleanNama}_${cleanJudul}`.replace(/_+/g, '_');
+  let result = (base + suffix).replace(/_+/g, '_').replace(/^_|_$/g, '');
+  return result ? (result + '.pdf') : 'sertifikat.pdf';
+}
+
+function getStandardDocFileName(item, kind){
+  if(!item) return 'dokumen.pdf';
+  if(item.file_name && item.file_name !== 'download-pdf' && item.file_name.toLowerCase().endsWith('.pdf')){
+    return item.file_name;
+  }
+  const isSert = (kind === 'sertifikasi' || !kind);
+  const nid = item.nid || '';
+  const nama = item.nama || item.nama_lengkap || '';
+  const judul = isSert ? baseJudul(item.judul || item.judul_sertifikasi || item.nama_sertifikasi || '') : (item.judul_pelatihan || item.judul || '');
+  const thn = item.tahun_sertifikasi || item.tahun_pelaksanaan || (item.tanggal_kegiatan ? new Date(item.tanggal_kegiatan).getFullYear() : (item.tanggal_mulai ? new Date(item.tanggal_mulai).getFullYear() : null));
+  return buildFileName(nid, nama, judul, item.perpanjangan_ke || 0, thn);
 }
 
 /* NAV */
@@ -2147,7 +2166,12 @@ async function syncDataFromCloud() {
             diperbaharui_dari: null,
             uploaded_at: s.created_at ? new Date(s.created_at) : new Date(),
             file_pdf: !!(localBlob || s.file_pdf_path),
-            file_name: s.file_pdf_path ? s.file_pdf_path.split(/[\\/]/).pop() : (s.file_name || ''),
+            file_name: (() => {
+              if (s.file_name && s.file_name !== 'download-pdf' && s.file_name.endsWith('.pdf')) return s.file_name;
+              const fn = s.file_pdf_path ? s.file_pdf_path.split(/[\\/]/).pop() : '';
+              if (fn && fn !== 'download-pdf' && fn.endsWith('.pdf')) return fn;
+              return buildFileName(s.nid, s.nama || s.nama_lengkap, baseJudul(s.judul_sertifikasi || s.nama_sertifikasi || s.judul), s.perpanjangan_ke, s.tahun_sertifikasi || (tglTerbit ? tglTerbit.getFullYear() : null));
+            })(),
             file_path: s.file_pdf_path || '',
             file_pdf_path: s.file_pdf_path || '',
             file_blob: localBlob
@@ -2195,7 +2219,12 @@ async function syncDataFromCloud() {
             diperbaharui_dari: 'SRT_' + r.id_sertifikasi_asal,
             uploaded_at: r.archived_at ? new Date(r.archived_at) : new Date(),
             file_pdf: !!r.file_pdf_lama_path,
-            file_name: r.file_pdf_lama_path ? r.file_pdf_lama_path.split(/[\\/]/).pop() : '',
+            file_name: (() => {
+              if (r.file_name && r.file_name !== 'download-pdf' && r.file_name.endsWith('.pdf')) return r.file_name;
+              const fn = r.file_pdf_lama_path ? r.file_pdf_lama_path.split(/[\\/]/).pop() : '';
+              if (fn && fn !== 'download-pdf' && fn.endsWith('.pdf')) return fn;
+              return buildFileName(r.nid || (p ? p.nid : ''), r.nama_lengkap || (p ? p.nama : ''), baseJudul(r.judul_sertifikasi_lama), 0, tglTerbit ? tglTerbit.getFullYear() : null);
+            })(),
             file_path: r.file_pdf_lama_path || ''
           });
         });
@@ -2245,7 +2274,12 @@ async function syncDataFromCloud() {
             is_non_expired: 1,
             is_history: false,
             sertifikat_pdf: !!(localBlob || l.file_pdf_path),
-            file_name: l.file_name || buildFileName(l.nid, l.nama_lengkap || l.nama, l.judul_pelatihan || l.judul),
+            file_name: (() => {
+              if (l.file_name && l.file_name !== 'download-pdf' && l.file_name.endsWith('.pdf')) return l.file_name;
+              const fn = l.file_pdf_path ? l.file_pdf_path.split(/[\\/]/).pop() : '';
+              if (fn && fn !== 'download-pdf' && fn.endsWith('.pdf')) return fn;
+              return buildFileName(l.nid, l.nama_lengkap || l.nama, l.judul_pelatihan || l.judul, 0, l.tahun_pelaksanaan || (tglMulai ? tglMulai.getFullYear() : null));
+            })(),
             file_pdf_path: l.file_pdf_path || '',
             file_blob: localBlob
           };
@@ -3620,27 +3654,74 @@ async function generateOfficialPdfBlob(item, kind = 'sertifikasi') {
 async function downloadCertPdf(id){
   const s = state.sertifikasi.find(x=>x.id===id);
   if(!s) return;
-  const fname = s.file_name || buildFileName(s.nid, s.nama, baseJudul(s.judul), s.perpanjangan_ke);
+  const fname = getStandardDocFileName(s, 'sertifikasi');
   
   if(s.file_blob){
-    const a = document.createElement('a'); a.href=URL.createObjectURL(s.file_blob); a.download = fname; a.click();
+    const a = document.createElement('a'); 
+    a.href = URL.createObjectURL(s.file_blob); 
+    a.download = fname; 
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
     return;
   }
   
   const cachedBlob = await getCertBlobFromCache(s.nid, s.judul);
   if(cachedBlob){
     s.file_blob = cachedBlob;
-    const a = document.createElement('a'); a.href=URL.createObjectURL(cachedBlob); a.download = fname; a.click();
+    const a = document.createElement('a'); 
+    a.href = URL.createObjectURL(cachedBlob); 
+    a.download = fname; 
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
     return;
   }
   
-  if(s.file_pdf_path && (s.file_pdf_path.startsWith('http') || s.file_pdf_path.startsWith('/api/'))){
-    const a = document.createElement('a'); a.href=s.file_pdf_path; a.download = fname; a.target = '_blank'; a.click();
+  if(s.file_pdf_path && (s.file_pdf_path.startsWith('http') || s.file_pdf_path.startsWith('/api/') || s.file_pdf_path.startsWith('/storage/'))){
+    try {
+      if(typeof showToast === 'function') showToast('Mengunduh berkas ' + fname + '...', 'info');
+      const resp = await fetch(s.file_pdf_path);
+      if(resp.ok){
+        const blob = await resp.blob();
+        s.file_blob = blob;
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        if(typeof showToast === 'function') showToast('Berkas ' + fname + ' berhasil diunduh.', 'success');
+        return;
+      }
+    } catch(e){
+      console.warn('Fetch blob download error, fallback to direct attachment URL:', e);
+    }
+    
+    let dlUrl = s.file_pdf_path;
+    if(dlUrl.includes('/download-pdf')){
+      dlUrl = dlUrl.replace('/download-pdf', '/' + encodeURIComponent(fname)) + '?download=1';
+    } else {
+      dlUrl += (dlUrl.includes('?') ? '&' : '?') + 'download=1&filename=' + encodeURIComponent(fname);
+    }
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
     return;
   }
   
   const validBlob = await generateOfficialPdfBlob(s, 'sertifikasi');
-  const a = document.createElement('a'); a.href=URL.createObjectURL(validBlob); a.download = fname; a.click();
+  const a = document.createElement('a'); 
+  a.href = URL.createObjectURL(validBlob); 
+  a.download = fname; 
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 /* popup perpanjangan sertifikasi */
@@ -3914,27 +3995,74 @@ function savePerpanjanganLat(oldId){
 async function downloadLatPdf(id){
   const l = state.pelatihan.find(x=>x.id===id);
   if(!l) return;
-  const fname = l.file_name || buildFileName(l.nid, l.nama, l.judul);
+  const fname = getStandardDocFileName(l, 'pelatihan');
   
   if(l.file_blob){
-    const a = document.createElement('a'); a.href=URL.createObjectURL(l.file_blob); a.download = fname; a.click();
+    const a = document.createElement('a'); 
+    a.href = URL.createObjectURL(l.file_blob); 
+    a.download = fname; 
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
     return;
   }
   
   const cachedBlob = await getCertBlobFromCache(l.nid, l.judul);
   if(cachedBlob){
     l.file_blob = cachedBlob;
-    const a = document.createElement('a'); a.href=URL.createObjectURL(cachedBlob); a.download = fname; a.click();
+    const a = document.createElement('a'); 
+    a.href = URL.createObjectURL(cachedBlob); 
+    a.download = fname; 
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
     return;
   }
   
-  if(l.file_pdf_path && (l.file_pdf_path.startsWith('http') || l.file_pdf_path.startsWith('/api/'))){
-    const a = document.createElement('a'); a.href=l.file_pdf_path; a.download = fname; a.target = '_blank'; a.click();
+  if(l.file_pdf_path && (l.file_pdf_path.startsWith('http') || l.file_pdf_path.startsWith('/api/') || l.file_pdf_path.startsWith('/storage/'))){
+    try {
+      if(typeof showToast === 'function') showToast('Mengunduh berkas ' + fname + '...', 'info');
+      const resp = await fetch(l.file_pdf_path);
+      if(resp.ok){
+        const blob = await resp.blob();
+        l.file_blob = blob;
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        if(typeof showToast === 'function') showToast('Berkas ' + fname + ' berhasil diunduh.', 'success');
+        return;
+      }
+    } catch(e){
+      console.warn('Fetch blob download error, fallback to direct attachment URL:', e);
+    }
+    
+    let dlUrl = l.file_pdf_path;
+    if(dlUrl.includes('/download-pdf')){
+      dlUrl = dlUrl.replace('/download-pdf', '/' + encodeURIComponent(fname)) + '?download=1';
+    } else {
+      dlUrl += (dlUrl.includes('?') ? '&' : '?') + 'download=1&filename=' + encodeURIComponent(fname);
+    }
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
     return;
   }
   
   const validBlob = await generateOfficialPdfBlob(l, 'pelatihan');
-  const a = document.createElement('a'); a.href=URL.createObjectURL(validBlob); a.download = fname; a.click();
+  const a = document.createElement('a'); 
+  a.href = URL.createObjectURL(validBlob); 
+  a.download = fname; 
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 /* ==============================================================================
@@ -4133,9 +4261,7 @@ async function openPdfPreviewModal(id, kind = 'sertifikasi') {
     : state.pelatihan.find(x => x.id === id);
   if (!item) return;
 
-  const fname = item.file_name || (isSert 
-    ? buildFileName(item.nid, item.nama, baseJudul(item.judul), item.perpanjangan_ke)
-    : buildFileName(item.nid, item.nama, item.judul));
+  const fname = getStandardDocFileName(item, kind);
   const canEdit = canManage();
 
   if (_currentPreviewBlobUrl) {
@@ -4255,9 +4381,7 @@ function openEditScanModal(id, kind){
   const isSert = kind==='sertifikasi';
   const item = isSert ? state.sertifikasi.find(x=>x.id===id) : state.pelatihan.find(x=>x.id===id);
   if(!item) return;
-  const currentFile = item.file_name || (isSert 
-    ? buildFileName(item.nid, item.nama, baseJudul(item.judul), item.perpanjangan_ke)
-    : buildFileName(item.nid, item.nama, item.judul));
+  const currentFile = getStandardDocFileName(item, kind);
 
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()"></button>
@@ -4294,9 +4418,7 @@ async function saveEditScan(id, kind) {
     return;
   }
 
-  const standardizedName = isSert 
-    ? buildFileName(item.nid, item.nama, baseJudul(item.judul), item.perpanjangan_ke)
-    : buildFileName(item.nid, item.nama, item.judul);
+  const standardizedName = getStandardDocFileName(item, kind);
 
   item.file_blob = _stagedCompressedFile;
   item.file_name = standardizedName;

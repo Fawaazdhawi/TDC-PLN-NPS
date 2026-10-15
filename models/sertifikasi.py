@@ -78,6 +78,10 @@ class Sertifikasi(Base):
             "status_masa_berlaku": self.status_masa_berlaku,
             "sisa_hari": sisa,
             "file_pdf_path": self.file_pdf_path,
+            "file_name": (
+                f"{self.pegawai.nid}_{self.pegawai.nama_lengkap}_{self.judul_sertifikasi or 'Sertifikasi'}_{self.tahun_sertifikasi or (self.tgl_terbit.year if self.tgl_terbit else 2026)}.pdf"
+                if self.file_pdf_path and self.pegawai else None
+            ),
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
