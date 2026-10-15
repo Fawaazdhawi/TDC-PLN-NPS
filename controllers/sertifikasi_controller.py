@@ -393,7 +393,7 @@ async def upload_sertifikasi_pdf_endpoint(
     file: UploadFile = File(...),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ) -> Dict[str, Any]:
-    """Mengunggah berkas PDF scan sertifikat asli ke Cloud Storage $0 (Supabase/GitHub Vault)."""
+    """Mengunggah berkas PDF scan sertifikat asli ke Cloud Storage $0 (Neon Cloud DB / Supabase / GitHub Vault)."""
     if file.content_type != "application/pdf":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -411,6 +411,14 @@ async def upload_sertifikasi_pdf_endpoint(
             detail="Ukuran berkas PDF maksimal adalah 4 MB (batas Serverless)."
         )
 
+    from services.pdf_storage_service import build_standardized_pdf_filename, save_pdf_to_neon, upload_pdf_binary
+    filename = build_standardized_pdf_filename(nid, nama, kode_sertifikasi, tahun)
+
+    # 1. Simpan langsung ke Neon Cloud PostgreSQL (100% Shared Cross-Device & Permanen)
+    neon_url = save_pdf_to_neon(id_sertifikasi, file_bytes, filename)
+    update_sertifikasi_pdf_path(id_sertifikasi, neon_url)
+
+    # 2. Jalankan upload sekunder jika ada Supabase/GitHub
     storage_res = upload_pdf_binary(
         file_bytes=file_bytes,
         nid=nid,
@@ -418,15 +426,80 @@ async def upload_sertifikasi_pdf_endpoint(
         kode_atau_judul=kode_sertifikasi,
         tahun=tahun
     )
-
-    pdf_url = storage_res.get("file_pdf_path")
-    if pdf_url:
-        update_sertifikasi_pdf_path(id_sertifikasi, pdf_url)
+    storage_res["file_pdf_path"] = neon_url
 
     return {
         "status": "success",
-        "message": f"Berkas PDF berhasil disimpan sebagai {storage_res['filename']}",
-        "storage": storage_res
+        "message": f"Berkas PDF berhasil disimpan ke Cloud Database sebagai {filename}",
+        "storage": storage_res,
+        "download_url": neon_url
     }
+
+
+@router.get("/sertifikasi/{id_sertifikasi}/download-pdf", summary="Unduh / Pratinjau Berkas Scan PDF Asli dari Cloud Neon DB")
+def download_sertifikasi_pdf_endpoint(
+    id_sertifikasi: int
+):
+    from fastapi.responses import Response
+    from services.pdf_storage_service import get_pdf_from_neon
+    doc = get_pdf_from_neon(id_sertifikasi)
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Berkas fisik PDF belum tersedia di database cloud untuk sertifikat ini."
+        )
+    return Response(
+        content=doc["bytes"],
+        media_type=doc["mime_type"],
+        headers={
+            "Content-Disposition": f'inline; filename="{doc["file_name"]}"',
+            "Cache-Control": "public, max-age=86400"
+        }
+    )
+
+
+@router.post("/pelatihan/{id_pelatihan}/upload-pdf", summary="Unggah Berkas Scan PDF Bukti Pelatihan ke Cloud")
+async def upload_pelatihan_pdf_endpoint(
+    id_pelatihan: int,
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+) -> Dict[str, Any]:
+    file_bytes = await file.read()
+    if not file_bytes.startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Berkas bukan dokumen PDF yang valid (magic bytes mismatch)."
+        )
+    from services.pdf_storage_service import save_pelatihan_pdf_to_neon
+    fname = file.filename or f"pelatihan_{id_pelatihan}.pdf"
+    neon_url = save_pelatihan_pdf_to_neon(id_pelatihan, file_bytes, fname)
+    return {
+        "status": "success",
+        "message": f"Berkas PDF pelatihan berhasil disimpan ke Cloud Database sebagai {fname}",
+        "download_url": neon_url
+    }
+
+
+@router.get("/pelatihan/{id_pelatihan}/download-pdf", summary="Unduh / Pratinjau Berkas Scan PDF Pelatihan dari Cloud")
+def download_pelatihan_pdf_endpoint(
+    id_pelatihan: int
+):
+    from fastapi.responses import Response
+    from services.pdf_storage_service import get_pelatihan_pdf_from_neon
+    doc = get_pelatihan_pdf_from_neon(id_pelatihan)
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Berkas fisik PDF belum tersedia di database cloud untuk pelatihan ini."
+        )
+    return Response(
+        content=doc["bytes"],
+        media_type=doc["mime_type"],
+        headers={
+            "Content-Disposition": f'inline; filename="{doc["file_name"]}"',
+            "Cache-Control": "public, max-age=86400"
+        }
+    )
+
 
 
