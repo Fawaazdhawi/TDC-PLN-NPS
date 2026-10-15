@@ -2149,6 +2149,7 @@ async function syncDataFromCloud() {
             file_pdf: !!(localBlob || s.file_pdf_path),
             file_name: s.file_pdf_path ? s.file_pdf_path.split(/[\\/]/).pop() : (s.file_name || ''),
             file_path: s.file_pdf_path || '',
+            file_pdf_path: s.file_pdf_path || '',
             file_blob: localBlob
           };
         });
@@ -2245,6 +2246,7 @@ async function syncDataFromCloud() {
             is_history: false,
             sertifikat_pdf: !!(localBlob || l.file_pdf_path),
             file_name: l.file_name || buildFileName(l.nid, l.nama_lengkap || l.nama, l.judul_pelatihan || l.judul),
+            file_pdf_path: l.file_pdf_path || '',
             file_blob: localBlob
           };
         });
@@ -3632,7 +3634,7 @@ async function downloadCertPdf(id){
     return;
   }
   
-  if(s.file_pdf_path && s.file_pdf_path.startsWith('http')){
+  if(s.file_pdf_path && (s.file_pdf_path.startsWith('http') || s.file_pdf_path.startsWith('/api/'))){
     const a = document.createElement('a'); a.href=s.file_pdf_path; a.download = fname; a.target = '_blank'; a.click();
     return;
   }
@@ -3926,7 +3928,7 @@ async function downloadLatPdf(id){
     return;
   }
   
-  if(l.file_pdf_path && l.file_pdf_path.startsWith('http')){
+  if(l.file_pdf_path && (l.file_pdf_path.startsWith('http') || l.file_pdf_path.startsWith('/api/'))){
     const a = document.createElement('a'); a.href=l.file_pdf_path; a.download = fname; a.target = '_blank'; a.click();
     return;
   }
@@ -4151,7 +4153,7 @@ async function openPdfPreviewModal(id, kind = 'sertifikasi') {
       item.file_blob = cachedBlob;
       _currentPreviewBlobUrl = URL.createObjectURL(cachedBlob);
       previewUrl = _currentPreviewBlobUrl;
-    } else if (item.file_pdf_path && (item.file_pdf_path.startsWith('http') || item.file_pdf_path.startsWith('/storage/'))) {
+    } else if (item.file_pdf_path && (item.file_pdf_path.startsWith('http') || item.file_pdf_path.startsWith('/api/') || item.file_pdf_path.startsWith('/storage/'))) {
       previewUrl = item.file_pdf_path;
     } else {
       try {
@@ -4314,16 +4316,15 @@ async function saveEditScan(id, kind) {
 
     const headers = getAuthHeaders(false);
 
-    const resp = await fetch(`/api/sertifikasi/${numId}/upload-pdf`, {
+    const uploadUrl = isSert ? `/api/sertifikasi/${numId}/upload-pdf` : `/api/pelatihan/${numId}/upload-pdf`;
+    const resp = await fetch(uploadUrl, {
       method: 'POST',
       headers: headers,
       body: fd
     });
     if (resp.ok) {
       const data = await resp.json();
-      if (data.storage && data.storage.file_pdf_path) {
-        item.file_pdf_path = data.storage.file_pdf_path;
-      }
+      item.file_pdf_path = data.download_url || (data.storage && data.storage.file_pdf_path) || `/api/sertifikasi/${numId}/download-pdf`;
     }
   } catch (e) {
     console.warn('Backend serverless offline/simulasi, menyimpan blob di memori state:', e);
@@ -4786,6 +4787,7 @@ async function saveManual(type){
     const noSertInput = (document.getElementById('fNoSert')?.value || '').trim();
     const noSertVal = noSertInput || `SRT/${thnVal}/${Math.floor(100+Math.random()*900)}`;
 
+    let createdCertId = null;
     try {
       const res = await fetch('/api/sertifikasi', {
         method: 'POST',
@@ -4812,8 +4814,31 @@ async function saveManual(type){
         alert(`Gagal menyimpan sertifikasi ke database cloud: ${msg}`);
         return;
       }
+      try {
+        const resJson = await res.json();
+        createdCertId = resJson.data?.id_sertifikasi || resJson.id_sertifikasi;
+      } catch(e){}
     } catch(err){
       console.warn('API POST /api/sertifikasi offline:', err);
+    }
+
+    // Unggah berkas biner PDF asli ke Cloud Database Neon (Cross-Device)
+    if(createdCertId && fileToSave){
+      try {
+        const fd = new FormData();
+        fd.append('nid', p.nid);
+        fd.append('nama', p.nama);
+        fd.append('kode_sertifikasi', kodeSert);
+        fd.append('tahun', thnVal);
+        fd.append('file', fileToSave, fname);
+        await fetch(`/api/sertifikasi/${createdCertId}/upload-pdf`, {
+          method: 'POST',
+          headers: getAuthHeaders(false),
+          body: fd
+        });
+      } catch(e){
+        console.warn('Gagal unggah berkas fisik ke Neon Cloud DB:', e);
+      }
     }
 
     state.sertifikasi.push({
@@ -4840,6 +4865,7 @@ async function saveManual(type){
     const tglMulai = tglVal;
     const tglSelesai = document.getElementById('fBerlaku').value || tglVal;
 
+    let createdPelatihanId = null;
     try {
       const res = await fetch('/api/pelatihan', {
         method: 'POST',
@@ -4859,8 +4885,26 @@ async function saveManual(type){
         alert(`Gagal menyimpan pelatihan ke database cloud: ${msg}`);
         return;
       }
+      try {
+        const resJson = await res.json();
+        createdPelatihanId = resJson.data?.id_pelatihan || resJson.id_pelatihan;
+      } catch(e){}
     } catch(err){
       console.warn('API POST /api/pelatihan offline:', err);
+    }
+
+    if(createdPelatihanId && fileToSave){
+      try {
+        const fd = new FormData();
+        fd.append('file', fileToSave, fname);
+        await fetch(`/api/pelatihan/${createdPelatihanId}/upload-pdf`, {
+          method: 'POST',
+          headers: getAuthHeaders(false),
+          body: fd
+        });
+      } catch(e){
+        console.warn('Gagal unggah biner bukti pelatihan ke Neon Cloud DB:', e);
+      }
     }
 
     state.pelatihan.push({

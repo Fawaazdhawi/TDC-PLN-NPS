@@ -15,7 +15,7 @@ import urllib.request
 import urllib.parse
 import urllib.error
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 # Pilihan penyedia cloud: "supabase", "github", atau "local"
 STORAGE_PROVIDER = os.getenv("PDF_STORAGE_PROVIDER", "github").lower()
@@ -183,3 +183,112 @@ def _save_to_local_fallback(
         "size_bytes": len(file_bytes),
         "note": f"Disimpan ke storage lokal ({reason})"
     }
+
+
+def save_pdf_to_neon(id_sertifikasi: int, file_bytes: bytes, filename: str) -> str:
+    """Menyimpan binary PDF ke tabel dokumen_sertifikasi di Neon PostgreSQL Cloud ($0)."""
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        db = SessionLocal()
+        try:
+            b64 = base64.b64encode(file_bytes).decode("ascii")
+            db.execute(text("""
+                INSERT INTO dokumen_sertifikasi (id_sertifikasi, file_name, mime_type, file_base64, file_size, uploaded_at)
+                VALUES (:id, :name, 'application/pdf', :b64, :size, CURRENT_TIMESTAMP)
+                ON CONFLICT (id_sertifikasi) DO UPDATE
+                SET file_name = EXCLUDED.file_name,
+                    mime_type = EXCLUDED.mime_type,
+                    file_base64 = EXCLUDED.file_base64,
+                    file_size = EXCLUDED.file_size,
+                    uploaded_at = CURRENT_TIMESTAMP
+            """), {"id": id_sertifikasi, "name": filename, "b64": b64, "size": len(file_bytes)})
+            db.commit()
+            return f"/api/sertifikasi/{id_sertifikasi}/download-pdf"
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"Gagal simpan PDF ke Neon: {e}")
+        return f"/storage/sertifikat/{filename}"
+
+
+def get_pdf_from_neon(id_sertifikasi: int) -> Optional[Dict[str, Any]]:
+    """Mengambil binary PDF dari tabel dokumen_sertifikasi di Neon PostgreSQL Cloud ($0)."""
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        db = SessionLocal()
+        try:
+            row = db.execute(text("""
+                SELECT file_name, mime_type, file_base64, file_size
+                FROM dokumen_sertifikasi
+                WHERE id_sertifikasi = :id
+            """), {"id": id_sertifikasi}).fetchone()
+            if not row:
+                return None
+            return {
+                "file_name": row[0],
+                "mime_type": row[1] or "application/pdf",
+                "bytes": base64.b64decode(row[2]),
+                "size": row[3]
+            }
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"Gagal ambil PDF dari Neon: {e}")
+        return None
+
+
+def save_pelatihan_pdf_to_neon(id_pelatihan: int, file_bytes: bytes, filename: str) -> str:
+    """Menyimpan binary PDF pelatihan ke tabel dokumen_pelatihan di Neon PostgreSQL Cloud ($0)."""
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        db = SessionLocal()
+        try:
+            b64 = base64.b64encode(file_bytes).decode("ascii")
+            db.execute(text("""
+                INSERT INTO dokumen_pelatihan (id_pelatihan, file_name, mime_type, file_base64, file_size, uploaded_at)
+                VALUES (:id, :name, 'application/pdf', :b64, :size, CURRENT_TIMESTAMP)
+                ON CONFLICT (id_pelatihan) DO UPDATE
+                SET file_name = EXCLUDED.file_name,
+                    mime_type = EXCLUDED.mime_type,
+                    file_base64 = EXCLUDED.file_base64,
+                    file_size = EXCLUDED.file_size,
+                    uploaded_at = CURRENT_TIMESTAMP
+            """), {"id": id_pelatihan, "name": filename, "b64": b64, "size": len(file_bytes)})
+            db.commit()
+            return f"/api/pelatihan/{id_pelatihan}/download-pdf"
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"Gagal simpan PDF pelatihan ke Neon: {e}")
+        return f"/storage/pelatihan/{filename}"
+
+
+def get_pelatihan_pdf_from_neon(id_pelatihan: int) -> Optional[Dict[str, Any]]:
+    """Mengambil binary PDF pelatihan dari tabel dokumen_pelatihan di Neon PostgreSQL Cloud ($0)."""
+    try:
+        from config.database import SessionLocal
+        from sqlalchemy import text
+        db = SessionLocal()
+        try:
+            row = db.execute(text("""
+                SELECT file_name, mime_type, file_base64, file_size
+                FROM dokumen_pelatihan
+                WHERE id_pelatihan = :id
+            """), {"id": id_pelatihan}).fetchone()
+            if not row:
+                return None
+            return {
+                "file_name": row[0],
+                "mime_type": row[1] or "application/pdf",
+                "bytes": base64.b64decode(row[2]),
+                "size": row[3]
+            }
+        finally:
+            db.close()
+    except Exception as e:
+        print(f"Gagal ambil PDF pelatihan dari Neon: {e}")
+        return None
+
