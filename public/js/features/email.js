@@ -46,7 +46,7 @@ async function showPlan(btn) {
       const data = await api.get('/api/notifications/email/rencana');
       const label = { AKAN_DIKIRIM: ['aktif', 'Akan dikirim'], SUDAH_TERKIRIM: ['history', 'Sudah terkirim periode ini'], DITAHAN_ALLOWLIST: ['warn', 'Ditahan (mode uji)'] };
       openModal(`<h3>Rencana pengingat hari ini</h3>
-        <p class="note">Aturan: H-60 sekali sebulan (sisa 31–60 hari), H-30 sekali seminggu (8–30 hari), H-7 setiap hari (0–7 hari), expired setiap 30 hari s/d 90 hari setelah expired. Cron otomatis berjalan 07:30 WIB.</p>
+        <p class="note">Aturan: H-60 sekali sebulan (sisa 31–60 hari), H-30 sekali seminggu (8–30 hari), H-7 setiap hari (0–7 hari), expired setiap 30 hari s/d 90 hari setelah expired. Cron otomatis berjalan setiap pagi 06.00–07.00 WIB (tanpa perlu laptop menyala).</p>
         <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Pegawai</th><th>Email</th><th>Sertifikat</th><th>Sisa</th><th>Jenis</th><th>Rencana</th></tr></thead><tbody>${
           data.data.length ? data.data.map((r) => { const [c1, l1] = TIPE[r.tipe_pengingat] || ['history', r.tipe_pengingat]; const [c2, l2] = label[r.status_rencana] || ['history', r.status_rencana];
             return `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted-block">${esc(r.nid)}</small></td><td class="wrap-any">${esc(r.email_korporat)}</td><td>${esc(r.judul_sertifikasi)}</td>

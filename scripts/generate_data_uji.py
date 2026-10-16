@@ -12,7 +12,7 @@ H-7 / H-30 / H-60 / expired tetap tepat. Jalankan ulang tepat sebelum mengimpor:
     python scripts/generate_data_uji.py --tanpa-pdf     # hanya Excel
 
 Semua email pegawai uji memakai alamat ASLI tim dengan plus-addressing Gmail
-(mis. ahmaddafa1013+h7a@gmail.com) sehingga email pengingat masuk ke kotak masuk tim,
+(mis. ahmaddafa1017+h7a@gmail.com) sehingga email pengingat masuk ke kotak masuk tim,
 dan bisa dibatasi dengan EMAIL_RECIPIENT_ALLOWLIST di Vercel.
 """
 
@@ -32,7 +32,7 @@ from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 
 from services.pdf_storage_service import build_download_filename  # noqa: E402
 
-EMAIL_TIM = {"dafa": "ahmaddafa1013@gmail.com", "fawaz": "fawaazdhawi@gmail.com", "theo": "theopinem05@gmail.com"}
+EMAIL_TIM = {"dafa": "ahmaddafa1017@gmail.com", "fawaz": "fawaazdhawi@gmail.com", "theo": "theopinem05@gmail.com"}
 HEAD = ["NID", "Nama_Pegawai", "Email_Korporat", "Kode_Jabatan", "Kategori_Data", "Kode_Sertifikasi",
         "Nomor_Sertifikat", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun", "Tanggal_Terbit_Atau_Mulai", "Unit_Kerja"]
 # Master yang sudah ada di Neon produksi (seed awal). Ubah bila kode di produksi berbeda.
@@ -253,7 +253,7 @@ def build(acuan: date, out: str, with_pdf: bool = True):
         rows05.append(g.sert_row(p, "SKT-KIT-01", sisa, pdf="digital" if i < 2 else None))
     add("05_h7_sisa_0_sampai_7_hari_pengingat_harian.xlsx", rows05,
         ["Skenario: sisa 0, 2, 5, 7 hari → pengingat HARIAN (H-7) setiap hari s.d. tanggal expired.",
-         "Hasil import: 4 BARU. Setiap cron 07:30 WIB: 1 email per sertifikat."])
+         "Hasil import: 4 BARU. Setiap cron pagi (06.00–07.00 WIB): 1 email per sertifikat."])
     rows06 = []
     for i, sisa in enumerate([8, 14, 23, 30]):
         p = g.person(["fawaz", "theo", "dafa", "fawaz"][i], "h30-")
@@ -312,7 +312,7 @@ def build(acuan: date, out: str, with_pdf: bool = True):
     p_ok = g.person("dafa", "fmt-")
     rows = [
         g.sert_row(p_ok, "SKT-KIT-01", 500, judul="Baris Valid Di Berkas Salah Format"),
-        ["", "Tanpa NID", "ahmaddafa1013+x1@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E1", "Error NID Kosong", y, f"{y}-01-05", ""],
+        ["", "Tanpa NID", "ahmaddafa1017+x1@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E1", "Error NID Kosong", y, f"{y}-01-05", ""],
         ["9988001X", "Tanpa Email", "", "", "SERTIFIKASI", "SKT-KIT-01", "E2", "Error Email Kosong", y, f"{y}-01-05", ""],
         ["9988002X", "Email Salah", "bukan-email", "", "SERTIFIKASI", "SKT-KIT-01", "E3", "Error Email Format", y, f"{y}-01-05", ""],
         ["9988003X", "Tahun Huruf", "fawaazdhawi+x4@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E4", "Error Tahun", "dua ribu", f"{y}-01-05", ""],
@@ -320,10 +320,10 @@ def build(acuan: date, out: str, with_pdf: bool = True):
         ["9988005X", "Kategori Asing", "theopinem05+x6@gmail.com", "", "SEMINAR", "", "", "Error Kategori", y, f"{y}-01-05", ""],
         ["9988006X", "Nomor Kosong", "theopinem05+x7@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "", "Error Nomor", y, f"{y}-01-05", ""],
         ["9988007X", "Masa Depan", "theopinem05+x8@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E8", "Error Masa Depan", y + 1, f"{y + 1}-12-01", ""],
-        ["9988008X", "Tahun Beda", "ahmaddafa1013+x9@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E9", "Error Tahun Tidak Sama", y - 2, f"{y}-01-05", ""],
-        ["9988009X", "Jabatan Asing", "ahmaddafa1013+x10@gmail.com", "JBT-TIDAK-ADA", "PELATIHAN", "", "", "Error Jabatan", y, f"{y}-01-05", ""],
-        ["9988010X", "", "ahmaddafa1013+x11@gmail.com", "", "PELATIHAN", "", "", "Error Nama Kosong", y, f"{y}-01-05", ""],
-        ["9988011X", "Judul Kosong", "ahmaddafa1013+x12@gmail.com", "", "PELATIHAN", "", "", "", y, f"{y}-01-05", ""],
+        ["9988008X", "Tahun Beda", "ahmaddafa1017+x9@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E9", "Error Tahun Tidak Sama", y - 2, f"{y}-01-05", ""],
+        ["9988009X", "Jabatan Asing", "ahmaddafa1017+x10@gmail.com", "JBT-TIDAK-ADA", "PELATIHAN", "", "", "Error Jabatan", y, f"{y}-01-05", ""],
+        ["9988010X", "", "ahmaddafa1017+x11@gmail.com", "", "PELATIHAN", "", "", "Error Nama Kosong", y, f"{y}-01-05", ""],
+        ["9988011X", "Judul Kosong", "ahmaddafa1017+x12@gmail.com", "", "PELATIHAN", "", "", "", y, f"{y}-01-05", ""],
     ]
     add("13_baris_salah_format.xlsx", rows,
         ["Skenario: 1 baris valid + 12 baris salah format (NID/email/tahun/tanggal/kategori/nomor/jabatan/nama/judul).",
@@ -462,7 +462,7 @@ def write_readme(out, acuan, files, pdfs):
         "## Prasyarat", "",
         "- Master Sertifikasi berisi kode `SKT-KIT-01` (3 th), `SKT-KIT-02` (3 th), `AK3-UMUM-05` (5 th), `SKK-KON-05` (5 th).",
         "- Master Kode Jabatan berisi `JBT-TDC-01`, `JBT-TDC-02`, `JBT-MGT-01`, `JBT-KIT-01`.",
-        "- Semua email pegawai uji = alamat asli tim dengan plus-addressing Gmail (mis. `ahmaddafa1013+h7-21@gmail.com`).",
+        "- Semua email pegawai uji = alamat asli tim dengan plus-addressing Gmail (mis. `ahmaddafa1017+h7-21@gmail.com`).",
         "  Gmail mengirimkannya ke kotak masuk yang sama. Set `EMAIL_RECIPIENT_ALLOWLIST` di Vercel ke 3 alamat tim",
         "  agar selama masa uji tidak ada email ke alamat lain (termasuk CC Tim Perencanaan).", "",
         "## Urutan impor & hasil yang diharapkan", "",
@@ -480,7 +480,7 @@ def write_readme(out, acuan, files, pdfs):
               "Semua PDF bertuliskan **DOKUMEN UJI SISTEM (BUKAN SERTIFIKAT ASLI)**.", "",
               "## Uji pengingat email", "",
               "1. Impor `23_tim_dafa_fawaz_theo_email_asli.xlsx` (dan 03, 05, 06, 07, 08 bila ingin volume lebih).",
-              "2. Login Admin → menu **Pengingat Email** → *Lihat rencana hari ini* → *Jalankan pengecekan sekarang* (atau tunggu cron 07:30 WIB).",
+              "2. Login Admin → menu **Pengingat Email** → *Lihat rencana hari ini* → *Jalankan pengecekan sekarang* (atau tunggu cron otomatis setiap pagi 06.00–07.00 WIB).",
               "3. Jalankan lagi di hari yang sama → 0 email (idempoten). Esok hari: hanya H-7 yang terkirim lagi; H-30 seminggu sekali.", "",
               "## Mengulang uji dari awal", "",
               "Menu **Bulk Import** → panel *3 · Zona uji — reset data* (khusus Admin, hanya selama mode uji) →",
