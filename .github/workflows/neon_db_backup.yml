@@ -1,74 +1,73 @@
-name: "Automated Neon PostgreSQL Backup (PLN NPS TDC)"
+name: "Backup Terenkripsi Neon PostgreSQL (PLN NPS TDC)"
+
+# Backup HARIAN (data tanpa isi PDF, kecil) + MINGGUAN (lengkap termasuk PDF).
+# Semua berkas DIENKRIPSI (GPG AES-256) sebelum diunggah sebagai artifact GitHub Actions.
+# Tidak lagi di-commit ke branch `db-backups` (dulu membuat repo membengkak & berisi hash password).
+#
+# Secret yang dibutuhkan (Settings → Secrets and variables → Actions):
+#   NEON_DATABASE_URL  : connection string Neon (sebaiknya role read-only)
+#   BACKUP_PASSPHRASE  : kata sandi enkripsi backup (simpan juga di tempat aman, mis. password manager tim)
+#
+# Memulihkan:  gpg --decrypt backup.sql.gz.gpg | gunzip | psql "$DATABASE_URL_TUJUAN"
 
 on:
   schedule:
-    # Berjalan otomatis setiap hari pukul 23:30 WIB (16:30 UTC)
-    - cron: "30 16 * * *"
-  workflow_dispatch: # Memungkinkan trigger backup manual kapan saja dari tab Actions
+    - cron: "30 16 * * *"   # setiap hari 23:30 WIB
+  workflow_dispatch:
+    inputs:
+      lengkap:
+        description: "Sertakan isi PDF (backup lengkap)?"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  backup-neon-postgres:
+  backup:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Install PostgreSQL Client
+      - name: Pasang klien PostgreSQL 17
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
 
-      - name: Execute pg_dump & Compress Snapshot
+      - name: Tentukan jenis backup
+        id: jenis
+        run: |
+          if [ "${{ github.event.inputs.lengkap }}" = "true" ] || [ "$(TZ=Asia/Jakarta date +%u)" = "7" ]; then
+            echo "mode=lengkap" >> "$GITHUB_OUTPUT"; echo "retensi=6" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=data" >> "$GITHUB_OUTPUT"; echo "retensi=30" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: pg_dump + gzip + enkripsi GPG
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "ERROR: Secret NEON_DATABASE_URL belum dikonfigurasi di GitHub Repository Secrets."
-            exit 1
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ] || [ -z "${BACKUP_PASSPHRASE:-}" ]; then
+            echo "ERROR: secret NEON_DATABASE_URL dan BACKUP_PASSPHRASE wajib di-set."; exit 1
           fi
           mkdir -p backups
-          TIMESTAMP=$(TZ="Asia/Jakarta" date +"%Y%m%d_%H%M%S")
-          BACKUP_FILE="backups/pln_tdc_neon_${TIMESTAMP}.sql.gz"
-          
-          echo "Mengambil snapshot penuh dari Neon PostgreSQL..."
-          pg_dump "$DATABASE_URL" \
-            --clean \
-            --if-exists \
-            --no-owner \
-            --no-privileges \
-            | gzip -9 > "$BACKUP_FILE"
-          
-          # Validasi bahwa hasil dump tidak kosong
-          if [ ! -s "$BACKUP_FILE" ]; then
-            echo "ERROR: Berkas backup kosong!"
-            exit 1
+          TS=$(TZ="Asia/Jakarta" date +"%Y%m%d_%H%M%S")
+          EXTRA=""
+          if [ "${{ steps.jenis.outputs.mode }}" = "data" ]; then
+            EXTRA="--exclude-table-data=public.dokumen --exclude-table-data=public.dokumen_sertifikasi --exclude-table-data=public.dokumen_pelatihan --exclude-table-data=public.dokumen_riwayat"
           fi
-          echo "Backup berhasil dibuat: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
+          OUT="backups/pln_tdc_${{ steps.jenis.outputs.mode }}_${TS}.sql.gz.gpg"
+          pg_dump "$DATABASE_URL" --no-owner --no-privileges $EXTRA \
+            | gzip -9 \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$BACKUP_PASSPHRASE" -o "$OUT"
+          test -s "$OUT"
+          echo "Backup terenkripsi: $OUT ($(du -h "$OUT" | cut -f1))"
 
-      - name: Upload ke GitHub Actions Artifact (Retensi 30 Hari)
+      - name: Unggah artifact
         uses: actions/upload-artifact@v4
         with:
-          name: neon-postgresql-backup-${{ github.run_number }}
-          path: backups/*.sql.gz
-          retention-days: 30
-
-      - name: Simpan ke Branch Khusus (db-backups) dengan Rotasi 30 Hari
-        run: |
-          git config --global user.name "pln-tdc-backup-bot"
-          git config --global user.email "backup-bot@plnnusantarapower.co.id"
-          
-          git fetch origin db-backups:db-backups || git checkout --orphan db-backups
-          git checkout db-backups || true
-          
-          mkdir -p snapshots
-          mv backups/*.sql.gz snapshots/
-          
-          # Hapus file backup yang lebih tua dari 30 hari agar repo tetap ringan
-          find snapshots/ -name "*.sql.gz" -type f -mtime +30 -delete
-          
-          git add snapshots/
-          git commit -m "chore(backup): auto-snapshot Neon DB $(TZ='Asia/Jakarta' date +'%Y-%m-%d %H:%M WIB')" || echo "Tidak ada perubahan"
-          git push origin db-backups
+          name: neon-backup-${{ steps.jenis.outputs.mode }}-${{ github.run_number }}
+          path: backups/*.gpg
+          retention-days: ${{ steps.jenis.outputs.retensi }}

@@ -8,6 +8,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 from sqlalchemy import Column, Integer, String, DateTime, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from config.timeutil import iso_utc
 
 
 class KodeJabatan(Base):
@@ -30,6 +31,6 @@ class KodeJabatan(Base):
             "nama_jabatan": self.nama_jabatan,
             "divisi_unit": self.divisi_unit,
             "level_struktural": self.level_struktural,
-            "created_at": self.created_at.isoformat() if self.created_at else None,
-            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "created_at": iso_utc(self.created_at),
+            "updated_at": iso_utc(self.updated_at),
         }

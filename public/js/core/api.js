@@ -1,0 +1,111 @@
+/**
+ * Klien API tunggal:
+ * - header Authorization otomatis dari token sesi
+ * - batas waktu (timeout) & 1x coba ulang untuk GET saat jaringan/server sementara bermasalah
+ * - 401 → sesi diakhiri & kembali ke layar login
+ * - pesan error server diterjemahkan menjadi teks yang bisa ditampilkan (tanpa sukses palsu)
+ */
+import { state } from './store.js';
+
+const TOKEN_KEY = 'pln_tdc_token';
+let onUnauthorized = () => {};
+export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
+
+export function getToken() {
+  if (state.token) return state.token;
+  try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+export function setToken(token) {
+  state.token = token || null;
+  try {
+    if (token) { localStorage.setItem(TOKEN_KEY, token); } else { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); }
+    localStorage.removeItem('token'); // kunci lama (Fase 0/1)
+  } catch { /* penyimpanan diblokir: token tetap di memori */ }
+}
+
+export class ApiError extends Error {
+  constructor(message, status, body) { super(message); this.status = status; this.body = body; }
+}
+
+export function errorMessage(body, status) {
+  const d = body && body.detail;
+  if (typeof d === 'string') return d;
+  if (d && d.message) return d.message;
+  if (Array.isArray(d) && d[0] && d[0].msg) return `Data tidak valid: ${d[0].loc ? d[0].loc.slice(-1)[0] + ' — ' : ''}${d[0].msg}`;
+  if (body && body.message) return body.message;
+  if (status === 413) return 'Berkas terlalu besar (maks. 4 MB).';
+  if (status === 429) return 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.';
+  if (status >= 500) return 'Server sedang bermasalah. Data belum tersimpan — silakan coba lagi.';
+  return `Permintaan ditolak server (HTTP ${status}).`;
+}
+
+async function once(method, url, { body, form, timeout = 30000, headers = {} } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  const h = new Headers(headers);
+  const token = getToken();
+  if (token) h.set('Authorization', `Bearer ${token}`);
+  let payload;
+  if (form) payload = form;
+  else if (body !== undefined) { h.set('Content-Type', 'application/json'); payload = JSON.stringify(body); }
+  try {
+    return await fetch(url, { method, headers: h, body: payload, signal: ctrl.signal, credentials: 'same-origin' });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * request(method, url, opts) → objek JSON (atau Response bila opts.raw).
+ * Melempar ApiError berisi pesan yang siap ditampilkan.
+ */
+export async function request(method, url, opts = {}) {
+  const attempts = method === 'GET' ? 2 : 1;
+  let res;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      res = await once(method, url, opts);
+      if (method === 'GET' && (res.status === 502 || res.status === 503 || res.status === 504) && i < attempts - 1) {
+        await new Promise((r) => setTimeout(r, 900));
+        continue;
+      }
+      break;
+    } catch (err) {
+      if (i < attempts - 1) { await new Promise((r) => setTimeout(r, 900)); continue; }
+      const msg = err && err.name === 'AbortError'
+        ? 'Server terlalu lama merespons. Periksa koneksi lalu coba lagi.'
+        : 'Server tidak dapat dihubungi. Periksa koneksi internet.';
+      throw new ApiError(msg, 0, null);
+    }
+  }
+  if (res.status === 401 && !url.includes('/api/auth/login')) onUnauthorized();
+  if (opts.raw) {
+    if (!res.ok) {
+      let b = null; try { b = await res.json(); } catch { /* bukan JSON */ }
+      throw new ApiError(errorMessage(b, res.status), res.status, b);
+    }
+    return res;
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* respons kosong */ }
+  if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, data);
+  return data;
+}
+
+export const api = {
+  get: (url, o) => request('GET', url, o),
+  post: (url, body, o = {}) => request('POST', url, { ...o, body }),
+  put: (url, body, o = {}) => request('PUT', url, { ...o, body }),
+  del: (url, o) => request('DELETE', url, o),
+  upload: (url, form, o = {}) => request('POST', url, { timeout: 90000, ...o, form }),
+  blob: async (url) => (await request('GET', url, { raw: true, timeout: 60000 })).blob(),
+};
+
+/** Membaca nama berkas dari header Content-Disposition (filename* UTF-8 diutamakan). */
+export function filenameFromDisposition(header, fallback) {
+  if (!header) return fallback;
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (star) { try { return decodeURIComponent(star[1]); } catch { /* lanjut */ } }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain ? plain[1] : fallback;
+}

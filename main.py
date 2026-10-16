@@ -20,6 +20,7 @@ import os
 from typing import Any, Dict
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse
 
@@ -31,6 +32,7 @@ from controllers.master_controller import router as master_router
 from controllers.bulk_import_controller import router as bulk_import_router
 from controllers.db_viewer_controller import router as db_viewer_router
 from controllers.user_controller import router as user_router
+from controllers.audit_controller import router as audit_router
 from services.rbac_middleware import require_any_authenticated
 
 app = FastAPI(
@@ -39,6 +41,7 @@ app = FastAPI(
     description="Backend MVC (View -> Controller -> Model) untuk 4 Role Aktor: Admin TDC, Staff TDC, Manajemen, & Viewer."
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -57,6 +60,7 @@ app.include_router(master_router)
 app.include_router(bulk_import_router)
 app.include_router(db_viewer_router)
 app.include_router(user_router)
+app.include_router(audit_router)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -73,6 +77,17 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.path.startswith("/api/"):
+        # Data API bersifat pribadi: jangan pernah di-cache oleh CDN/browser bersama
+        response.headers.setdefault("Cache-Control", "no-store")
+    elif request.url.path.startswith("/public/js/"):
+        # Modul ES di-import tanpa query versi → selalu revalidasi (ETag) agar tidak campur versi setelah deploy
+        response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+    elif request.url.path.startswith("/public/"):
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    elif request.url.path in ("/", "/index.html"):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
@@ -97,6 +112,13 @@ def serve_local_certificate(file_path: str, current_user: Dict[str, Any] = Depen
 @app.get("/api/health")
 def health_check():
     db_status = test_db_connection()
+    try:
+        from sqlalchemy import text as _t
+        from config.database import engine as _eng
+        with _eng.connect() as _c:
+            db_status["schema_version"] = _c.execute(_t("SELECT version_num FROM alembic_version")).scalar()
+    except Exception:
+        db_status["schema_version"] = None
     return {
         "status": "ok",
         "service": "PLN NPS Divisi TDC Monitoring System (MVC)",
@@ -105,35 +127,64 @@ def health_check():
     }
 
 
-@app.get("/pln_logo.png")
-@app.get("/public/pln_logo.png")
-@app.get("/favicon.ico")
+def _asset_version() -> str:
+    """Versi aset untuk cache-busting: commit Vercel bila ada, jika tidak hash isi CSS/JS."""
+    sha = os.getenv("VERCEL_GIT_COMMIT_SHA", "")
+    if sha:
+        return sha[:10]
+    import hashlib
+    h = hashlib.sha1()
+    for sub in ("css", "js"):
+        root = os.path.join(pub_dir, sub)
+        for dirpath, _dirs, files in sorted(os.walk(root)):
+            for name in sorted(files):
+                try:
+                    with open(os.path.join(dirpath, name), "rb") as fh:
+                        h.update(fh.read())
+                except OSError:
+                    pass
+    return h.hexdigest()[:10]
+
+
+ASSET_VERSION = _asset_version()
+_INDEX_CACHE: Dict[str, str] = {}
+
+
+def _render_index() -> str:
+    if "html" not in _INDEX_CACHE or os.getenv("PLN_ENV", "").lower() in ("dev", "development"):
+        with open(os.path.join(BASE_DIR, "views", "index.html"), "r", encoding="utf-8") as f:
+            _INDEX_CACHE["html"] = f.read().replace("__ASSET_VERSION__", ASSET_VERSION)
+    return _INDEX_CACHE["html"]
+
+
+def _image(*names: str, media: str = "image/png"):
+    for p in names:
+        full = os.path.join(BASE_DIR, p)
+        if os.path.exists(full):
+            return FileResponse(full, media_type=media, headers={"Cache-Control": "public, max-age=86400"})
+    raise HTTPException(status_code=404, detail="Berkas tidak ditemukan.")
+
+
+@app.get("/pln_logo.png", include_in_schema=False)
 def serve_pln_logo():
-    for p in ["pln_logo.png", "public/pln_logo.png"]:
-        full = os.path.join(BASE_DIR, p)
-        if os.path.exists(full):
-            return FileResponse(full, media_type="image/png")
-    return HTMLResponse("", status_code=404)
+    return _image("public/img/pln_logo.png", "public/pln_logo.png", "pln_logo.png")
 
 
-@app.get("/bg_login.jpg")
-@app.get("/public/bg_login.jpg")
+@app.get("/favicon.ico", include_in_schema=False)
+def serve_favicon():
+    return _image("public/img/favicon.png", "public/img/pln_logo.png")
+
+
+@app.get("/bg_login.jpg", include_in_schema=False)
 def serve_bg_login():
-    for p in ["bg_login.jpg", "public/bg_login.jpg", "BG login page.jpg"]:
-        full = os.path.join(BASE_DIR, p)
-        if os.path.exists(full):
-            return FileResponse(full, media_type="image/jpeg")
-    return HTMLResponse("", status_code=404)
+    return _image("public/img/bg_login.jpg", "public/bg_login.jpg", media="image/jpeg")
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
 def serve_frontend():
-    # Menyajikan halaman utama
-    for fname in ["index.html", "views/index.html", "Web_PLN NPS.html"]:
-        fpath = os.path.join(BASE_DIR, fname)
-        if os.path.exists(fpath):
-            with open(fpath, "r", encoding="utf-8") as f:
-                return HTMLResponse(content=f.read())
-    return HTMLResponse("<h1>PLN NPS TDC Monitoring System</h1>")
-
-
+    """Satu-satunya halaman aplikasi (views/index.html) — aset modular di /public dengan versi cache-busting."""
+    try:
+        return HTMLResponse(content=_render_index())
+    except FileNotFoundError:
+        return HTMLResponse("<h1>PLN NPS TDC Monitoring System</h1><p>views/index.html tidak ditemukan.</p>", status_code=500)

@@ -8,6 +8,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 
 from sqlalchemy import Column, Integer, String, Text, DateTime, Enum, ForeignKey, func
 from config.database import Base
+from config.timeutil import iso_utc
 
 
 class LogNotifikasiEmail(Base):
@@ -22,6 +23,8 @@ class LogNotifikasiEmail(Base):
     status_kirim = Column(Enum("SENT", "FAILED", "PENDING", name="status_kirim_enum"), default="PENDING", nullable=False)
     waktu_kirim = Column(DateTime, server_default=func.now())
     pesan_error = Column(Text, nullable=True)
+    # FASE 3: kunci idempoten pengingat per periode (lihat services/email_service.reminder_period_key)
+    periode_key = Column(String(80), nullable=True)
 
     def to_dict(self):
         return {
@@ -32,6 +35,7 @@ class LogNotifikasiEmail(Base):
             "cc_tim_perencanaan": self.cc_tim_perencanaan,
             "tipe_pengingat": self.tipe_pengingat,
             "status_kirim": self.status_kirim,
-            "waktu_kirim": self.waktu_kirim.isoformat() if self.waktu_kirim else None,
+            "waktu_kirim": iso_utc(self.waktu_kirim),
             "pesan_error": self.pesan_error,
+            "periode_key": self.periode_key,
         }

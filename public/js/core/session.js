@@ -1,0 +1,263 @@
+/**
+ * Sesi & navigasi: login (wajib lolos server), pemulihan sesi, logout, batas waktu idle,
+ * ganti password, menu per peran, tema, sidebar & laci navigasi ponsel.
+ */
+import { api, getToken, setToken, setUnauthorizedHandler } from './api.js';
+import { state, resetData, isAdmin, isStaff, isManajemen, isViewer } from './store.js';
+import { syncData } from './data.js';
+import { registerActions } from './actions.js';
+import { openModal, closeModal, setBusy } from '../ui/modal.js';
+import { showToast, toast } from '../ui/toast.js';
+import { esc, byId, $$ } from '../utils/html.js';
+import { fmtDate, todayWib } from '../utils/date.js';
+
+export const ROLE_LABEL = {
+  admin: 'Admin TDC (Super Admin)',
+  staff: 'Staff TDC (Operasional)',
+  manajemen: 'Manajemen (Executive View)',
+  viewer: 'Viewer (Pegawai)',
+};
+
+export const VIEW_TITLES = {
+  dashboard: 'Dashboard Utama',
+  dashboardManajemen: 'Executive Management Dashboard',
+  dataPribadi: 'Data Pribadi Pegawai',
+  sertifikasi: 'Data Sertifikasi Pegawai',
+  pelatihan: 'Data Pelatihan Pegawai',
+  history: 'Riwayat & Arsip Sertifikasi',
+  pegawai: 'Data Pegawai',
+  import: 'Bulk Import Excel & PDF',
+  email: 'Pengingat Email & Audit',
+  kode: 'Kelola Kode Jabatan (Khusus Admin)',
+  user: 'Kelola User & Hak Akses',
+};
+
+/** Akses tampilan per peran (selaras dengan RBAC backend). */
+const VIEW_ACCESS = {
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'dataPribadi'],
+  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'history', 'pegawai', 'import', 'email', 'dataPribadi'],
+  manajemen: ['dashboardManajemen', 'dataPribadi'],
+  viewer: ['dataPribadi'],
+};
+const HOME = { admin: 'dashboard', staff: 'dashboard', manajemen: 'dashboardManajemen', viewer: 'dataPribadi' };
+
+const renderers = {};
+/** Fitur mendaftarkan fungsi render per tampilan. */
+export function registerView(name, fn) { renderers[name] = fn; }
+export function currentView() {
+  const el = document.querySelector('.view.active');
+  return el ? el.id.replace('view-', '') : null;
+}
+export function renderCurrent() {
+  const v = currentView();
+  if (v && renderers[v]) renderers[v]();
+}
+
+export function activateView(v, { push = true } = {}) {
+  const allowed = VIEW_ACCESS[state.role] || [];
+  if (!allowed.includes(v)) v = HOME[state.role] || 'dataPribadi';
+  if (isMobileNav()) toggleMobileNav(false);
+  const navView = (v === 'pelatihan' || v === 'history') ? 'sertifikasi' : v;
+  $$('.nav button[data-view]').forEach((b) => {
+    const on = b.dataset.view === navView;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${v}`));
+  $$('.tab-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  const title = byId('pageTitle');
+  if (title) title.textContent = VIEW_TITLES[v] || v;
+  document.title = `${VIEW_TITLES[v] || 'Monitoring'} · PLN NPS TDC`;
+  if (push && location.hash !== `#${v}`) history.replaceState(null, '', `#${v}`);
+  if (renderers[v]) renderers[v]();
+  const main = document.querySelector('.content');
+  if (main) main.scrollTop = 0;
+}
+
+function applyRoleToNav() {
+  const allowed = new Set(VIEW_ACCESS[state.role] || []);
+  $$('.nav button[data-view]').forEach((b) => { b.style.display = allowed.has(b.dataset.view) ? '' : 'none'; });
+  const show = (id, on) => { const el = byId(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('sec-admin', isAdmin());
+  show('nav-dbviewer', isAdmin());
+  show('sec-pribadi', true);
+  const badge = byId('roleBadge');
+  if (badge) { badge.textContent = ROLE_LABEL[state.role] || state.role; badge.className = `badge-role role-${state.role}`; }
+  byId('sbUserName').textContent = `${state.currentUser.nama} (${state.currentUser.nid})`;
+  byId('sbUserRole').textContent = ROLE_LABEL[state.role] || state.role;
+  document.body.dataset.role = state.role;
+}
+
+function userFromServer(u) {
+  return {
+    id_user: u.id_user,
+    id_pegawai: u.id_pegawai,
+    nid: u.nid || u.username_nid || u.sub,
+    nama: u.nama_lengkap || u.nid,
+    jabatan: u.nama_jabatan || '-',
+    kode_jabatan: u.kode_jabatan || '',
+    unit: u.unit_kerja || '',
+    email: u.email_korporat || '',
+  };
+}
+
+async function enterApp(user) {
+  state.currentUser = userFromServer(user);
+  state.role = user.role;
+  byId('loginScreen').style.display = 'none';
+  byId('appRoot').style.display = 'flex';
+  applyRoleToNav();
+  const fromHash = (location.hash || '').replace('#', '');
+  activateView(fromHash || HOME[state.role]);
+  startIdleTimer();
+  try { await syncData(); } catch (err) { toast.err(err.message || 'Gagal memuat data dari server.', 'Sinkronisasi', { aksi: { label: 'Coba lagi', onClick: () => syncData().catch(() => {}) } }); }
+}
+
+export async function restoreSession() {
+  if (!getToken()) return false;
+  try {
+    const data = await api.get('/api/auth/me');
+    if (data && data.user && data.user.role) { await enterApp(data.user); return true; }
+  } catch { setToken(null); }
+  return false;
+}
+
+async function doLogin(el) {
+  const nid = byId('loginNid').value.trim();
+  const pass = byId('loginPass').value;
+  const err = byId('loginError');
+  if (!nid || !pass) { err.textContent = 'NID dan password wajib diisi.'; return; }
+  err.textContent = '';
+  const btn = byId('btnLogin');
+  setBusy(btn, true, 'Memeriksa...');
+  try {
+    const data = await api.post('/api/auth/login', { username_nid: nid, password: pass });
+    setToken(data.access_token);
+    byId('loginPass').value = '';
+    await enterApp(data.user);
+  } catch (e) {
+    err.textContent = e.message || 'NID atau password salah.';
+  } finally {
+    setBusy(btn, false);
+  }
+}
+
+export function doLogout(reason) {
+  setToken(null);
+  state.currentUser = null;
+  state.role = null;
+  resetData();
+  stopIdleTimer();
+  closeModal();
+  byId('loginScreen').style.display = 'flex';
+  byId('appRoot').style.display = 'none';
+  byId('loginNid').value = '';
+  byId('loginPass').value = '';
+  byId('loginError').textContent = reason || '';
+  history.replaceState(null, '', location.pathname);
+}
+
+// ---------------------------------------------------------------- idle timeout
+const IDLE_MS = 30 * 60 * 1000;
+const WARN_MS = 28 * 60 * 1000;
+let lastActivity = Date.now();
+let idleTimer = null;
+let warned = false;
+function bump() { lastActivity = Date.now(); warned = false; }
+function startIdleTimer() {
+  stopIdleTimer();
+  bump();
+  idleTimer = setInterval(() => {
+    const idle = Date.now() - lastActivity;
+    if (idle >= IDLE_MS) doLogout('Sesi berakhir karena tidak ada aktivitas selama 30 menit. Silakan masuk kembali.');
+    else if (idle >= WARN_MS && !warned) { warned = true; showToast('Anda akan keluar otomatis dalam 2 menit karena tidak ada aktivitas.', 'warning', 'Sesi Hampir Berakhir'); }
+  }, 20000);
+}
+function stopIdleTimer() { if (idleTimer) clearInterval(idleTimer); idleTimer = null; }
+
+// ---------------------------------------------------------------- ganti password
+function openChangePassword() {
+  openModal(`
+    <h3>Ganti Password</h3>
+    <p class="note">Minimal 8 karakter. Setelah diganti, sesi di perangkat lain otomatis berakhir.</p>
+    <div class="form-grid">
+      <label class="field"><span>Password lama</span><input type="password" id="fPwOld" autocomplete="current-password" required></label>
+      <label class="field"><span>Password baru</span><input type="password" id="fPwNew" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>Ulangi password baru</span><input type="password" id="fPwNew2" autocomplete="new-password" minlength="8" required data-enter="submitChangePassword"></label>
+    </div>
+    <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+    <button type="button" class="btn btn-primary" id="btnChangePw" data-action="submitChangePassword">Simpan Password</button></div>`, { label: 'Ganti password' });
+}
+async function submitChangePassword() {
+  const lama = byId('fPwOld').value; const baru = byId('fPwNew').value; const ulang = byId('fPwNew2').value;
+  if (baru.length < 8) return toast.warn('Password baru minimal 8 karakter.');
+  if (baru !== ulang) return toast.warn('Ulangan password baru tidak sama.');
+  const btn = byId('btnChangePw');
+  setBusy(btn, true, 'Menyimpan...');
+  try {
+    await api.post('/api/auth/change-password', { password_lama: lama, password_baru: baru });
+    closeModal();
+    doLogout('Password berhasil diganti. Silakan masuk dengan password baru.');
+  } catch (e) { toast.err(e.message, 'Ganti Password Gagal'); } finally { setBusy(btn, false); }
+}
+
+// ---------------------------------------------------------------- tema, sidebar, laci
+function updateThemeButton(mode) {
+  const label = byId('themeToggleLabel'); const btn = byId('themeToggleBtn');
+  if (label) label.textContent = mode === 'dark' ? 'Terang' : 'Gelap';
+  if (btn) { btn.classList.toggle('is-dark', mode === 'dark'); btn.setAttribute('aria-pressed', mode === 'dark' ? 'true' : 'false'); }
+}
+function toggleDarkMode() {
+  const target = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', target);
+  try { localStorage.setItem('pln_theme', target); } catch { /* abaikan */ }
+  updateThemeButton(target);
+  renderCurrent();
+}
+export function isMobileNav() { return window.matchMedia('(max-width: 1024px)').matches; }
+export function toggleMobileNav(force) {
+  const sb = byId('appSidebar'); const bd = byId('sbBackdrop'); const btn = byId('mobileNavBtn');
+  if (!sb) return;
+  const open = typeof force === 'boolean' ? force : !sb.classList.contains('open');
+  sb.classList.toggle('open', open);
+  if (bd) bd.classList.toggle('show', open);
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function toggleSidebar() {
+  const sb = document.querySelector('.sidebar');
+  sb.classList.toggle('collapsed');
+  const c = sb.classList.contains('collapsed');
+  try { localStorage.setItem('pln_sb_collapsed', c ? '1' : '0'); } catch { /* abaikan */ }
+  byId('sbToggleIcon').innerHTML = c ? '<polyline points="9 18 15 12 9 6"></polyline>' : '<polyline points="15 18 9 12 15 6"></polyline>';
+}
+
+export function initSession() {
+  setUnauthorizedHandler(() => { if (state.currentUser) doLogout('Sesi login berakhir. Silakan masuk kembali.'); });
+  ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach((ev) => window.addEventListener(ev, bump, { passive: true }));
+  const theme = document.documentElement.getAttribute('data-theme') || 'light';
+  updateThemeButton(theme);
+  try { if (localStorage.getItem('pln_sb_collapsed') === '1') toggleSidebar(); } catch { /* abaikan */ }
+  const today = byId('todayDate');
+  if (today) today.textContent = fmtDate(todayWib());
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMobileNav(false); });
+  window.addEventListener('hashchange', () => { if (state.currentUser) activateView((location.hash || '').replace('#', ''), { push: false }); });
+  registerActions({
+    doLogin,
+    doLogout: () => doLogout(''),
+    navigate: (el) => activateView(el.dataset.view),
+    toggleDarkMode,
+    toggleSidebar,
+    toggleMobileNav: () => toggleMobileNav(),
+    closeMobileNav: () => toggleMobileNav(false),
+    closeModal: () => closeModal(),
+    openChangePassword,
+    submitChangePassword,
+    syncNow: async () => { try { await syncData(); toast.ok('Data terbaru sudah dimuat dari database cloud.', 'Sinkronisasi'); } catch (e) { toast.err(e.message, 'Sinkronisasi Gagal'); } },
+    openDbViewer: () => window.open('/db-viewer', '_blank', 'noopener'),
+  });
+}
+
+export function roleFlags() {
+  return { admin: isAdmin(), staff: isStaff(), manajemen: isManajemen(), viewer: isViewer() };
+}
+export { esc };

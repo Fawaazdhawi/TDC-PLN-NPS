@@ -1,0 +1,16 @@
+# Berkas yang tidak dibutuhkan saat runtime — memperkecil ukuran fungsi serverless Vercel
+*.pdf
+*.docx
+*.pptx
+*.drawio
+*.xlsx
+*.sqlite
+data_uji/
+tests/
+scratch/
+storage/
+diagram_aset/
+.github/
+"refrensi ui.png"
+extracted_p13.png
+"BG login page.jpg"

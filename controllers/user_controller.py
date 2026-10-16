@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session
 from config.database import get_db
 from models import Pegawai, User
 from services.auth_service import hash_password
-from services.rbac_middleware import require_admin
+from services.rbac_middleware import require_admin, invalidate_account_cache
+from services.audit_service import record_audit
 
 router = APIRouter(prefix="/api/users", tags=["Kelola Akun & Role (Admin)"])
 
@@ -71,7 +72,7 @@ def list_users(db: Session = Depends(get_db), _: Dict[str, Any] = Depends(requir
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Buat akun login untuk pegawai")
-def create_user(payload: CreateUserRequest, db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
+def create_user(payload: CreateUserRequest, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_admin)):
     role = payload.role.strip().lower()
     if role not in ROLES:
         raise HTTPException(status_code=400, detail=f"Role harus salah satu dari: {', '.join(ROLES)}.")
@@ -84,6 +85,7 @@ def create_user(payload: CreateUserRequest, db: Session = Depends(get_db), _: Di
     temp = _temp_password()
     user = User(id_pegawai=peg.id_pegawai, username_nid=peg.nid, password_hash=hash_password(temp), role=role, is_active=1)
     db.add(user)
+    record_audit("BUAT_AKUN", "Akun", peg.nid, f"Membuat akun {role} untuk {peg.nama_lengkap} ({peg.nid})", current_user, db=db)
     db.commit()
     db.refresh(user)
     return {
@@ -110,17 +112,22 @@ def update_user(nid: str, payload: UpdateUserRequest, db: Session = Depends(get_
         if is_self and not payload.is_active:
             raise HTTPException(status_code=400, detail="Anda tidak dapat menonaktifkan akun Anda sendiri.")
         user.is_active = 1 if payload.is_active else 0
+    record_audit("UBAH_AKUN", "Akun", user.username_nid,
+                 f"Role={user.role}, aktif={'ya' if user.is_active else 'tidak'}", current_user, db=db)
     db.commit()
     db.refresh(user)
-    return {"status": "success", "message": "Akun diperbarui. Perubahan role berlaku saat pengguna login berikutnya.", "data": _user_dict(user)}
+    invalidate_account_cache(user.id_user)
+    return {"status": "success", "message": "Akun diperbarui. Perubahan berlaku dalam beberapa detik.", "data": _user_dict(user)}
 
 
 @router.post("/{nid}/reset-password", summary="Reset password akun (password sementara baru)")
-def reset_password(nid: str, db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
+def reset_password(nid: str, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_admin)):
     user = _get_user(db, nid)
     temp = _temp_password()
     user.password_hash = hash_password(temp)
+    record_audit("RESET_PASSWORD", "Akun", user.username_nid, "Password direset oleh Admin (sesi lama dicabut)", current_user, db=db)
     db.commit()
+    invalidate_account_cache(user.id_user)
     return {
         "status": "success",
         "message": "Password direset. Password sementara hanya ditampilkan sekali.",

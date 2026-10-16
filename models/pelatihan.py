@@ -9,6 +9,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 from sqlalchemy import Column, Integer, String, Date, DateTime, SmallInteger, ForeignKey, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from config.timeutil import iso_utc
 from services.pdf_storage_service import build_download_filename
 
 
@@ -26,6 +27,7 @@ class Pelatihan(Base):
     tgl_mulai = Column(Date, nullable=True)
     tgl_selesai = Column(Date, nullable=True)
     file_sertifikat_path = Column(String(255), nullable=True)
+    id_dokumen = Column(Integer, nullable=True, index=True)  # FASE 3: PDF bukti di tabel `dokumen`
     is_non_expired = Column(SmallInteger, default=1, nullable=False)  # Selalu 1
     created_at = Column(DateTime, server_default=func.now())
 
@@ -48,7 +50,9 @@ class Pelatihan(Base):
                 build_download_filename(self.pegawai.nid, self.pegawai.nama_lengkap, self.judul_pelatihan)
                 if self.file_sertifikat_path and self.pegawai else None
             ),
+            "id_dokumen": self.id_dokumen,
+            "has_pdf": bool(self.id_dokumen),
             "is_non_expired": self.is_non_expired,
             "status_masa_berlaku": "NON-EXPIRED",
-            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "created_at": iso_utc(self.created_at),
         }

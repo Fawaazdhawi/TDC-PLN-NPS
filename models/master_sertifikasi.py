@@ -8,6 +8,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 from sqlalchemy import Column, Integer, String, SmallInteger, DateTime, func, CheckConstraint
 from sqlalchemy.orm import relationship
 from config.database import Base
+from config.timeutil import iso_utc
 
 
 class MasterJenisSertifikasi(Base):
@@ -35,6 +36,6 @@ class MasterJenisSertifikasi(Base):
             "masa_berlaku_tahun": self.masa_berlaku_tahun,
             "lembaga_penerbit": self.lembaga_penerbit,
             "kategori_bidang": self.kategori_bidang,
-            "created_at": self.created_at.isoformat() if self.created_at else None,
-            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "created_at": iso_utc(self.created_at),
+            "updated_at": iso_utc(self.updated_at),
         }

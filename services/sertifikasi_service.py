@@ -1,26 +1,62 @@
 """
 Service Logika Bisnis Sertifikasi (Masa Berlaku 3/5 Tahun), Arsip History ACID,
 Pelatihan Non-Expired, & Agregasi Statistik Dashboard Eksekutif Manajemen
-PIC: Ahmad Dafa Salam (Dafa) — Day 2 (Sprint Selasa–Jumat)
-Referensi Diagram:
-- diagram_aset/mvc_2_sertifikasi_perpanjangan.png
+PIC: Ahmad Dafa Salam (Dafa)
+
+FASE 3 (hardening):
+- Satu jalur data: SQLAlchemy (tanpa list cadangan di memori).
+- Status dihitung dari `tgl_expired` yang tersimpan, berbasis tanggal WIB.
+- Daftar memakai eager-loading (tanpa N+1 query) + filter/sort/pagination di SQL (opsional).
+- PDF berversi di tabel `dokumen`; perpanjangan memindahkan versi lama ke riwayat (tidak tertimpa).
+- Perpanjangan bisa sekaligus mengunggah PDF baru dalam SATU transaksi (SELECT ... FOR UPDATE).
+- Dashboard memakai agregasi GROUP BY di database.
 """
 
 from datetime import date, datetime, timedelta
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
+
 from fastapi import HTTPException, status
 
+from config.timeutil import today_wib
 from services.file_ingest_service import validate_and_store_single_pdf
+
+STATUS_WARNING_DAYS = 60
+WARNA = {"AKTIF": "#16A34A", "WARNING": "#EAB308", "EXPIRED": "#DC2626"}
+
+
 # ==============================================================================
-# FUNGSI KALKULASI OTOMATIS MASA BERLAKU (3 ATAU 5 TAHUN) & STATUS WARNA
+# KALKULASI MASA BERLAKU (3 ATAU 5 TAHUN) & STATUS WARNA
 # ==============================================================================
 def add_years_safely(d: date, years: int) -> date:
     """Menambahkan sejumlah tahun (3 atau 5 tahun) ke tanggal terbit dengan penanganan tahun kabisat."""
     try:
         return d.replace(year=d.year + years)
     except ValueError:
-        # Jika 29 Februari ditambah ke tahun non-kabisat -> 28 Februari
+        # 29 Februari ditambah ke tahun non-kabisat -> 28 Februari
         return d.replace(month=2, day=28, year=d.year + years)
+
+
+def status_from_days(sisa_hari: int) -> Tuple[str, str]:
+    if sisa_hari < 0:
+        return "EXPIRED", WARNA["EXPIRED"]
+    if sisa_hari <= STATUS_WARNING_DAYS:
+        return "WARNING", WARNA["WARNING"]
+    return "AKTIF", WARNA["AKTIF"]
+
+
+def _parse_date(value: str, view: str = "SertifikasiModalView") -> date:
+    try:
+        return datetime.strptime(str(value).strip()[:10], "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": "error",
+                "error_code": "INVALID_DATE_FORMAT",
+                "message": f"Format tanggal '{value}' tidak valid. Gunakan YYYY-MM-DD.",
+                "mvc_trace": {"view_origin": view, "controller": "SertifikasiController", "loop_back_view": view},
+            },
+        )
 
 
 def calculate_expiry_and_status(
@@ -35,37 +71,11 @@ def calculate_expiry_and_status(
     - WARNING (Kuning #EAB308): Sisa masa berlaku 0 s.d. 60 hari (H-60 & H-30)
     - EXPIRED (Merah  #DC2626): Sisa masa berlaku < 0 hari (sudah lewat tgl_expired)
     """
-    try:
-        tgl_terbit_dt = datetime.strptime(tgl_terbit_str.strip(), "%Y-%m-%d").date()
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "status": "error",
-                "error_code": "INVALID_DATE_FORMAT",
-                "message": f"Format tanggal terbit '{tgl_terbit_str}' tidak valid. Gunakan YYYY-MM-DD.",
-                "mvc_trace": {
-                    "view_origin": "SertifikasiModalView",
-                    "controller": "SertifikasiController",
-                    "loop_back_view": "SertifikasiModalView"
-                }
-            }
-        )
-
-    today = reference_date or date.today()
+    tgl_terbit_dt = _parse_date(tgl_terbit_str)
+    today = reference_date or today_wib()
     tgl_expired_dt = add_years_safely(tgl_terbit_dt, int(masa_berlaku_tahun))
     sisa_hari = (tgl_expired_dt - today).days
-
-    if sisa_hari < 0:
-        status_label = "EXPIRED"
-        warna_hex = "#DC2626"  # Merah
-    elif sisa_hari <= 60:
-        status_label = "WARNING"
-        warna_hex = "#EAB308"  # Kuning
-    else:
-        status_label = "AKTIF"
-        warna_hex = "#16A34A"  # Hijau
-
+    status_label, warna_hex = status_from_days(sisa_hari)
     return {
         "tgl_terbit": tgl_terbit_dt.isoformat(),
         "tgl_expired": tgl_expired_dt.isoformat(),
@@ -77,10 +87,7 @@ def calculate_expiry_and_status(
 
 
 def _db_error(exc: Exception, view: str = "SertifikasiModalView") -> HTTPException:
-    """
-    Error database TIDAK lagi ditelan diam-diam. Dahulu `except Exception: pass` membuat API
-    melaporkan sukses padahal data tidak tersimpan (pola "muncul sesaat lalu hilang").
-    """
+    """Error database TIDAK ditelan diam-diam: API mengembalikan 503 terstruktur (bukan sukses palsu)."""
     print(f"[DB] Operasi database gagal: {exc!r}")
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -110,39 +117,50 @@ def _not_found(error_code: str, message: str, model: str) -> HTTPException:
     )
 
 
+def _conflict(error_code: str, message: str, view: str = "SertifikasiModalView") -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT,
+                         detail={"status": "error", "error_code": error_code, "message": message,
+                                 "mvc_trace": {"loop_back_view": view}})
+
+
+def _session():
+    from config.database import SessionLocal, init_database
+    init_database()
+    return SessionLocal()
+
+
+def escape_like(s: str) -> str:
+    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+# ==============================================================================
+# MASTER & PEGAWAI
+# ==============================================================================
 def get_master_jenis_sertifikasi(id_jenis_sertifikasi: int) -> Dict[str, Any]:
-    """
-    [Model: MasterSertifikasiModel (master_jenis_sertifikasi)]
-    Mengambil Kode Sertifikasi & Masa Berlaku (3 atau 5 Tahun) dari database aktif.
-    """
-    from config.database import SessionLocal
     from models import MasterJenisSertifikasi
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             m = db.query(MasterJenisSertifikasi).filter(
-                MasterJenisSertifikasi.id_jenis_sertifikasi == int(id_jenis_sertifikasi)
-            ).first()
+                MasterJenisSertifikasi.id_jenis_sertifikasi == int(id_jenis_sertifikasi)).first()
             master = m.to_dict() if m else None
         finally:
             db.close()
+    except HTTPException:
+        raise
     except Exception as exc:
         raise _db_error(exc)
     if not master:
-        raise _not_found(
-            "MASTER_SERTIFIKASI_NOT_FOUND",
-            f"Kode Jenis Sertifikasi dengan ID {id_jenis_sertifikasi} tidak ditemukan di Tabel Master.",
-            "MasterSertifikasiModel (master_jenis_sertifikasi)",
-        )
+        raise _not_found("MASTER_SERTIFIKASI_NOT_FOUND",
+                         f"Kode Jenis Sertifikasi dengan ID {id_jenis_sertifikasi} tidak ditemukan di Tabel Master.",
+                         "MasterSertifikasiModel (master_jenis_sertifikasi)")
     return master
 
 
 def list_master_sertifikasi_options() -> List[Dict[str, Any]]:
-    """Daftar master jenis sertifikasi dari database (bukan daftar statis di kode)."""
-    from config.database import SessionLocal
     from models import MasterJenisSertifikasi
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             items = db.query(MasterJenisSertifikasi).order_by(MasterJenisSertifikasi.kode_sertifikasi.asc()).all()
             return [m.to_dict() for m in items]
@@ -152,17 +170,17 @@ def list_master_sertifikasi_options() -> List[Dict[str, Any]]:
         raise _db_error(exc)
 
 
-def get_pegawai_by_id(id_pegawai: int) -> Dict[str, Any]:
-    """Mengambil data pegawai (NID, Nama Lengkap, Email Korporat) berdasarkan id_pegawai dari database."""
-    from config.database import SessionLocal
+def get_pegawai_by_id(id_pegawai: int, allow_deleted: bool = False) -> Dict[str, Any]:
     from models import Pegawai
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             p = db.query(Pegawai).filter(Pegawai.id_pegawai == int(id_pegawai)).first()
-            peg = p.to_dict() if p else None
+            peg = p.to_dict() if p and (allow_deleted or p.deleted_at is None) else None
         finally:
             db.close()
+    except HTTPException:
+        raise
     except Exception as exc:
         raise _db_error(exc)
     if not peg:
@@ -171,74 +189,149 @@ def get_pegawai_by_id(id_pegawai: int) -> Dict[str, Any]:
 
 
 # ==============================================================================
-# OPERASI UTAMA SERTIFIKASI BARU & PERPANJANGAN DENGAN ARSIP HISTORY (ACID)
+# DAFTAR SERTIFIKASI (FILTER, SORT, PAGINATION DI SQL)
 # ==============================================================================
-def list_all_sertifikasi(
-    filter_id_pegawai: Optional[int] = None,
-    filter_status: Optional[str] = None
-) -> List[Dict[str, Any]]:
-    """
-    Mengambil daftar sertifikasi aktif beserta kalkulasi sisa hari real-time.
-    Hasil kosong dikembalikan apa adanya (TIDAK diganti data dummy seperti sebelumnya).
-    """
-    from config.database import SessionLocal
-    from models import Sertifikasi
-    rows: List[Dict[str, Any]] = []
+def _enrich(item, today: date) -> Dict[str, Any]:
+    d = item.to_dict()
+    sisa = (item.tgl_expired - today).days if item.tgl_expired else 0
+    st, warna = status_from_days(sisa)
+    d["sisa_hari"] = sisa
+    d["status_masa_berlaku"] = st
+    d["warna_indikator"] = warna
+    if item.master_jenis:
+        d["lembaga_penerbit"] = item.master_jenis.lembaga_penerbit
+        d["kategori_bidang"] = item.master_jenis.kategori_bidang
+    return d
+
+
+def _status_filter(query, Sertifikasi, status_value: str, today: date):
+    s = (status_value or "").strip().upper()
+    if s == "EXPIRED":
+        return query.filter(Sertifikasi.tgl_expired < today)
+    if s == "WARNING":
+        return query.filter(Sertifikasi.tgl_expired >= today,
+                            Sertifikasi.tgl_expired <= today + timedelta(days=STATUS_WARNING_DAYS))
+    if s == "AKTIF":
+        return query.filter(Sertifikasi.tgl_expired > today + timedelta(days=STATUS_WARNING_DAYS))
+    return query
+
+
+SORT_FIELDS = {
+    "tgl_expired": "tgl_expired", "sisa_hari": "tgl_expired", "tgl_terbit": "tgl_terbit",
+    "tahun": "tahun_sertifikasi", "judul": "judul_sertifikasi", "nomor": "nomor_sertifikat",
+    "nama": "nama_lengkap", "nid": "nid", "unit": "unit_kerja", "id": "id_sertifikasi",
+}
+
+
+def query_sertifikasi(
+    id_pegawai: Optional[int] = None,
+    status_value: Optional[str] = None,
+    q: Optional[str] = None,
+    tahun: Optional[int] = None,
+    kode_sertifikasi: Optional[str] = None,
+    unit_kerja: Optional[str] = None,
+    sisa_min: Optional[int] = None,
+    sisa_max: Optional[int] = None,
+    sort: str = "tgl_expired",
+    order: str = "asc",
+    page: Optional[int] = None,
+    page_size: int = 50,
+) -> Dict[str, Any]:
+    """Query sertifikasi aktif. Tanpa `page` → seluruh baris (kompatibel dengan frontend lama)."""
+    from sqlalchemy import or_
+    from sqlalchemy.orm import joinedload
+    from models import Sertifikasi, Pegawai, MasterJenisSertifikasi
+    today = today_wib()
     try:
-        db = SessionLocal()
+        db = _session()
         try:
-            query = db.query(Sertifikasi)
-            if filter_id_pegawai is not None:
-                query = query.filter(Sertifikasi.id_pegawai == int(filter_id_pegawai))
-            items = query.order_by(Sertifikasi.tgl_expired.asc()).all()
-            for item in items:
-                d = item.to_dict()
-                calc = calculate_expiry_and_status(d["tgl_terbit"], int(d["masa_berlaku_tahun"] or 3))
-                d["status_masa_berlaku"] = calc["status_masa_berlaku"]
-                d["sisa_hari"] = calc["sisa_hari"]
-                d["warna_indikator"] = calc["warna_indikator"]
-                if filter_status and d["status_masa_berlaku"].upper() != filter_status.upper():
-                    continue
-                rows.append(d)
+            query = (db.query(Sertifikasi)
+                     .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                     .outerjoin(MasterJenisSertifikasi, Sertifikasi.id_jenis_sertifikasi == MasterJenisSertifikasi.id_jenis_sertifikasi)
+                     .options(joinedload(Sertifikasi.pegawai), joinedload(Sertifikasi.master_jenis))
+                     .filter(Pegawai.deleted_at.is_(None)))
+            if id_pegawai is not None:
+                query = query.filter(Sertifikasi.id_pegawai == int(id_pegawai))
+            if status_value:
+                query = _status_filter(query, Sertifikasi, status_value, today)
+            if tahun:
+                query = query.filter(Sertifikasi.tahun_sertifikasi == int(tahun))
+            if kode_sertifikasi:
+                query = query.filter(MasterJenisSertifikasi.kode_sertifikasi == kode_sertifikasi.strip().upper())
+            if unit_kerja:
+                query = query.filter(Pegawai.unit_kerja == unit_kerja)
+            if sisa_min is not None:
+                query = query.filter(Sertifikasi.tgl_expired >= today + timedelta(days=int(sisa_min)))
+            if sisa_max is not None:
+                query = query.filter(Sertifikasi.tgl_expired <= today + timedelta(days=int(sisa_max)))
+            if q and q.strip():
+                like = f"%{escape_like(q.strip())}%"
+                query = query.filter(or_(Pegawai.nama_lengkap.ilike(like, escape="\\"), Pegawai.nid.ilike(like, escape="\\"),
+                                         Sertifikasi.judul_sertifikasi.ilike(like, escape="\\"),
+                                         Sertifikasi.nomor_sertifikat.ilike(like, escape="\\")))
+            col_name = SORT_FIELDS.get((sort or "tgl_expired").lower(), "tgl_expired")
+            col = getattr(Pegawai, col_name) if col_name in ("nama_lengkap", "nid", "unit_kerja") else getattr(Sertifikasi, col_name)
+            col = col.desc() if (order or "asc").lower() == "desc" else col.asc()
+            query = query.order_by(col, Sertifikasi.id_sertifikasi.asc())
+            if page:
+                page = max(1, int(page))
+                page_size = min(500, max(1, int(page_size or 50)))
+                total = query.order_by(None).count()
+                items = query.offset((page - 1) * page_size).limit(page_size).all()
+            else:
+                items = query.all()
+                total = len(items)
+            rows = [_enrich(i, today) for i in items]
         finally:
             db.close()
     except HTTPException:
         raise
     except Exception as exc:
         raise _db_error(exc, "SertifikasiTableView")
-    return rows
+    result = {"total": total, "data": rows}
+    if page:
+        result.update({"page": page, "page_size": page_size, "pages": (total + page_size - 1) // page_size})
+    return result
+
+
+def list_all_sertifikasi(filter_id_pegawai: Optional[int] = None, filter_status: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Daftar sertifikasi aktif + sisa hari real-time. Hasil kosong dikembalikan apa adanya (tanpa dummy)."""
+    return query_sertifikasi(id_pegawai=filter_id_pegawai, status_value=filter_status)["data"]
 
 
 def get_sertifikasi_owner_id(id_sertifikasi: int) -> Optional[int]:
-    """id_pegawai pemilik sertifikat (untuk cek akses Viewer)."""
-    from config.database import SessionLocal
     from models import Sertifikasi
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             s = db.query(Sertifikasi.id_pegawai).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
             return int(s[0]) if s else None
         finally:
             db.close()
+    except HTTPException:
+        raise
     except Exception as exc:
         raise _db_error(exc)
 
 
 def get_pelatihan_owner_id(id_pelatihan: int) -> Optional[int]:
-    """id_pegawai pemilik data pelatihan (untuk cek akses Viewer)."""
-    from config.database import SessionLocal
     from models import Pelatihan
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             p = db.query(Pelatihan.id_pegawai).filter(Pelatihan.id_pelatihan == int(id_pelatihan)).first()
             return int(p[0]) if p else None
         finally:
             db.close()
+    except HTTPException:
+        raise
     except Exception as exc:
         raise _db_error(exc)
 
 
+# ==============================================================================
+# SERTIFIKASI BARU
+# ==============================================================================
 def create_new_sertifikasi(
     id_pegawai: int,
     id_jenis_sertifikasi: int,
@@ -247,69 +340,70 @@ def create_new_sertifikasi(
     tahun_sertifikasi: int,
     tgl_terbit: str,
     original_pdf_filename: str = "sertifikat_upload.pdf",
-    pdf_bytes: Optional[bytes] = None
+    pdf_bytes: Optional[bytes] = None,
+    user: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Menambahkan sertifikasi baru:
-    1. Ambil durasi 3 atau 5 tahun dari MasterSertifikasiModel (master_jenis_sertifikasi).
-    2. Hitung otomatis tgl_expired & status warna (Hijau/Kuning/Merah).
-    3. Auto-rename PDF ke format standar melalui FileIngestService.
-    4. Simpan ke SertifikasiModel (sertifikasi). Jika gagal tersimpan, API mengembalikan error (bukan sukses palsu).
+    1. Ambil durasi 3/5 tahun dari master, hitung tgl_expired & status.
+    2. Kombinasi [Pegawai + Judul + Tahun] yang sudah ada DITOLAK (409) — dulu data lama ditimpa diam-diam.
+    3. PDF (opsional) disimpan dalam transaksi yang sama sebagai dokumen versi pertama.
     """
+    from sqlalchemy import func
+    from sqlalchemy.exc import IntegrityError
+    from models import Sertifikasi
+    from services.audit_service import record_audit
+    from services.dokumen_service import attach_pdf_to_sertifikasi, validate_pdf_upload
+    from services.pdf_storage_service import build_download_filename
+
+    nomor = (nomor_sertifikat or "").strip()
+    if not nomor:
+        raise HTTPException(status_code=400, detail={"status": "error", "error_code": "NOMOR_WAJIB",
+                                                     "message": "Nomor sertifikat wajib diisi sesuai dokumen.",
+                                                     "mvc_trace": {"loop_back_view": "SertifikasiModalView"}})
     pegawai = get_pegawai_by_id(id_pegawai)
     master = get_master_jenis_sertifikasi(id_jenis_sertifikasi)
-
     calc = calculate_expiry_and_status(tgl_terbit, int(master["masa_berlaku_tahun"]))
     pdf_info = validate_and_store_single_pdf(
-        original_filename=original_pdf_filename,
-        file_bytes=pdf_bytes,
-        nid=pegawai["nid"],
-        nama_pegawai=pegawai["nama_lengkap"],
-        kode_sertifikasi=master["kode_sertifikasi"],
-        tahun=tahun_sertifikasi
+        original_filename=original_pdf_filename, file_bytes=None, nid=pegawai["nid"],
+        nama_pegawai=pegawai["nama_lengkap"], kode_sertifikasi=master["kode_sertifikasi"], tahun=tahun_sertifikasi,
+        write_placeholder=False,
     )
-
+    if pdf_bytes is not None:
+        validate_pdf_upload(pdf_bytes)
     judul_final = (judul_sertifikasi or "").strip() or master["nama_sertifikasi"]
-
-    from config.database import SessionLocal
-    from models import Sertifikasi
-    from sqlalchemy import func
+    doc_meta = None
     try:
-        db = SessionLocal()
+        db = _session()
         try:
-            existing_db = db.query(Sertifikasi).filter(
+            dup = db.query(Sertifikasi.id_sertifikasi).filter(
                 Sertifikasi.id_pegawai == int(id_pegawai),
-                func.lower(Sertifikasi.judul_sertifikasi) == judul_final.strip().lower(),
-                Sertifikasi.tahun_sertifikasi == int(tahun_sertifikasi)
-            ).first()
-            if existing_db:
-                # Perilaku lama dipertahankan: kombinasi [Pegawai + Judul + Tahun] yang sama memperbarui data tersebut.
-                existing_db.nomor_sertifikat = nomor_sertifikat.strip()
-                existing_db.id_jenis_sertifikasi = int(id_jenis_sertifikasi)
-                existing_db.tgl_terbit = datetime.strptime(calc["tgl_terbit"], "%Y-%m-%d").date()
-                existing_db.tgl_expired = datetime.strptime(calc["tgl_expired"], "%Y-%m-%d").date()
-                existing_db.status_masa_berlaku = calc["status_masa_berlaku"]
-                if pdf_info.get("file_pdf_path") and not (existing_db.file_pdf_path or "").startswith("/api/"):
-                    existing_db.file_pdf_path = pdf_info["file_pdf_path"]
-                db.commit()
-                db.refresh(existing_db)
-                new_id = existing_db.id_sertifikasi
-            else:
-                sert_db = Sertifikasi(
-                    id_pegawai=int(id_pegawai),
-                    id_jenis_sertifikasi=int(id_jenis_sertifikasi),
-                    nomor_sertifikat=nomor_sertifikat.strip(),
-                    judul_sertifikasi=judul_final,
-                    tahun_sertifikasi=int(tahun_sertifikasi),
-                    tgl_terbit=datetime.strptime(calc["tgl_terbit"], "%Y-%m-%d").date(),
-                    tgl_expired=datetime.strptime(calc["tgl_expired"], "%Y-%m-%d").date(),
-                    status_masa_berlaku=calc["status_masa_berlaku"],
-                    file_pdf_path=pdf_info["file_pdf_path"]
-                )
-                db.add(sert_db)
-                db.commit()
-                db.refresh(sert_db)
-                new_id = sert_db.id_sertifikasi
+                func.lower(Sertifikasi.judul_sertifikasi) == judul_final.lower(),
+                Sertifikasi.tahun_sertifikasi == int(tahun_sertifikasi)).first()
+            if dup:
+                raise _conflict("DUPLIKAT_SERTIFIKASI",
+                                f"Sertifikat '{judul_final}' tahun {tahun_sertifikasi} milik {pegawai['nama_lengkap']} sudah tercatat "
+                                f"(ID {dup[0]}). Gunakan tombol Perpanjang untuk periode baru, atau Ganti Scan untuk memperbaiki PDF.")
+            sert_db = Sertifikasi(
+                id_pegawai=int(id_pegawai), id_jenis_sertifikasi=int(id_jenis_sertifikasi), nomor_sertifikat=nomor,
+                judul_sertifikasi=judul_final, tahun_sertifikasi=int(tahun_sertifikasi),
+                tgl_terbit=_parse_date(calc["tgl_terbit"]), tgl_expired=_parse_date(calc["tgl_expired"]),
+                status_masa_berlaku=calc["status_masa_berlaku"], file_pdf_path=None, perpanjangan_ke=0,
+            )
+            db.add(sert_db)
+            db.flush()
+            if pdf_bytes is not None:
+                doc_meta = attach_pdf_to_sertifikasi(
+                    db, sert_db, pdf_bytes,
+                    build_download_filename(pegawai["nid"], pegawai["nama_lengkap"], judul_final),
+                    (user or {}).get("id_user"))
+            record_audit("TAMBAH_SERTIFIKASI", "Sertifikasi", sert_db.id_sertifikasi,
+                         f"{judul_final} ({nomor}) untuk {pegawai['nama_lengkap']} ({pegawai['nid']})", user, db=db)
+            db.commit()
+            new_id = sert_db.id_sertifikasi
+        except IntegrityError:
+            db.rollback()
+            raise _conflict("DUPLIKAT_SERTIFIKASI", f"Sertifikat '{judul_final}' tahun {tahun_sertifikasi} untuk pegawai ini sudah tercatat.")
         except Exception:
             db.rollback()
             raise
@@ -329,7 +423,7 @@ def create_new_sertifikasi(
         "id_jenis_sertifikasi": int(id_jenis_sertifikasi),
         "kode_sertifikasi": master["kode_sertifikasi"],
         "masa_berlaku_tahun": int(master["masa_berlaku_tahun"]),
-        "nomor_sertifikat": nomor_sertifikat.strip(),
+        "nomor_sertifikat": nomor,
         "judul_sertifikasi": judul_final,
         "tahun_sertifikasi": int(tahun_sertifikasi),
         "tgl_terbit": calc["tgl_terbit"],
@@ -337,11 +431,18 @@ def create_new_sertifikasi(
         "sisa_hari": calc["sisa_hari"],
         "status_masa_berlaku": calc["status_masa_berlaku"],
         "warna_indikator": calc["warna_indikator"],
+        # Nama baku hasil auto-rename (kompatibilitas). Status penyimpanan PDF sebenarnya ada di `pdf_tersimpan`.
         "file_pdf_path": pdf_info["file_pdf_path"],
-        "standardized_pdf_name": pdf_info["standardized_filename"]
+        "standardized_pdf_name": pdf_info["standardized_filename"],
+        "download_filename": build_download_filename(pegawai["nid"], pegawai["nama_lengkap"], judul_final),
+        "pdf_tersimpan": doc_meta is not None,
+        "dokumen": doc_meta,
     }
 
 
+# ==============================================================================
+# PERPANJANGAN (ACID) — ARSIP DATA & PDF LAMA, OPSIONAL PDF BARU DALAM TRANSAKSI YANG SAMA
+# ==============================================================================
 def renew_existing_sertifikasi(
     id_sertifikasi: int,
     nomor_sertifikat_baru: str,
@@ -349,22 +450,33 @@ def renew_existing_sertifikasi(
     tgl_terbit_baru: str,
     archived_by_user_id: int,
     original_pdf_filename: str = "sertifikat_perpanjangan.pdf",
-    pdf_bytes: Optional[bytes] = None
+    pdf_bytes: Optional[bytes] = None,
+    user: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    [Transaksi ACID Perpanjangan Sertifikasi — Diagram MVC 2]
-    Sertifikat DICARI DI DATABASE (dahulu dicari di list memori sehingga sertifikat hasil import
-    atau dari instance serverless lain selalu 404). Dalam SATU transaksi:
-    1. Kunci baris sertifikat lama (SELECT ... FOR UPDATE di PostgreSQL).
-    2. INSERT salinan data lama (beserta file_pdf_path lamanya) ke `riwayat_sertifikasi`.
-    3. Hitung tgl_expired baru (+3/+5 tahun dari Master) dan UPDATE baris `sertifikasi`.
-    4. COMMIT — atau ROLLBACK seluruhnya bila ada langkah yang gagal (data lama tidak pernah hilang).
+    Dalam SATU transaksi:
+    1. Kunci baris sertifikat (SELECT ... FOR UPDATE di PostgreSQL).
+    2. INSERT salinan periode lama ke `riwayat_sertifikasi` (beserta pointer versi PDF lamanya).
+    3. UPDATE sertifikat ke periode baru (+3/+5 tahun dari master), perpanjangan_ke + 1.
+    4. Bila PDF baru dikirim, simpan sebagai versi dokumen baru.
+    5. COMMIT — atau ROLLBACK seluruhnya (data & PDF lama tidak pernah hilang).
     """
-    from config.database import SessionLocal
+    from sqlalchemy.exc import IntegrityError
     from models import Sertifikasi, RiwayatSertifikasi
+    from services.audit_service import record_audit
+    from services.dokumen_service import attach_pdf_to_sertifikasi, validate_pdf_upload
+    from services.pdf_storage_service import build_download_filename
 
+    nomor = (nomor_sertifikat_baru or "").strip()
+    if not nomor:
+        raise HTTPException(status_code=400, detail={"status": "error", "error_code": "NOMOR_WAJIB",
+                                                     "message": "Nomor sertifikat baru wajib diisi sesuai dokumen.",
+                                                     "mvc_trace": {"loop_back_view": "SertifikasiModalView"}})
+    if pdf_bytes is not None:
+        validate_pdf_upload(pdf_bytes)
+    tgl_baru = _parse_date(tgl_terbit_baru)
     try:
-        db = SessionLocal()
+        db = _session()
     except Exception as exc:
         raise _db_error(exc)
 
@@ -374,26 +486,20 @@ def renew_existing_sertifikasi(
             q = q.with_for_update()
         sert_db = q.first()
         if not sert_db:
-            raise _not_found(
-                "SERTIFIKASI_NOT_FOUND",
-                f"Data sertifikasi dengan ID {id_sertifikasi} tidak ditemukan.",
-                "SertifikasiModel (sertifikasi)",
-            )
+            raise _not_found("SERTIFIKASI_NOT_FOUND", f"Data sertifikasi dengan ID {id_sertifikasi} tidak ditemukan.",
+                             "SertifikasiModel (sertifikasi)")
+        if sert_db.tgl_terbit and tgl_baru <= sert_db.tgl_terbit:
+            raise HTTPException(status_code=400, detail={
+                "status": "error", "error_code": "TANGGAL_PERPANJANGAN_TIDAK_VALID",
+                "message": f"Tanggal terbit baru ({tgl_baru.isoformat()}) harus setelah tanggal terbit periode lama "
+                           f"({sert_db.tgl_terbit.isoformat()}).",
+                "mvc_trace": {"loop_back_view": "SertifikasiModalView"}})
 
         master = sert_db.master_jenis.to_dict() if sert_db.master_jenis else get_master_jenis_sertifikasi(sert_db.id_jenis_sertifikasi)
-        calc_baru = calculate_expiry_and_status(tgl_terbit_baru, int(master["masa_berlaku_tahun"]))
+        calc_baru = calculate_expiry_and_status(tgl_baru.isoformat(), int(master["masa_berlaku_tahun"]))
         peg = sert_db.pegawai
 
-        pdf_baru_info = validate_and_store_single_pdf(
-            original_filename=original_pdf_filename,
-            file_bytes=pdf_bytes,
-            nid=peg.nid if peg else "",
-            nama_pegawai=peg.nama_lengkap if peg else "",
-            kode_sertifikasi=master["kode_sertifikasi"],
-            tahun=tahun_sertifikasi_baru
-        )
-
-        # Step A: Arsipkan periode lama (data lama TETAP STAY)
+        # Step A: Arsipkan periode lama (data & pointer PDF lama TETAP STAY)
         riwayat_db = RiwayatSertifikasi(
             id_sertifikasi_asal=sert_db.id_sertifikasi,
             id_pegawai=sert_db.id_pegawai,
@@ -404,35 +510,38 @@ def renew_existing_sertifikasi(
             tgl_terbit_lama=sert_db.tgl_terbit,
             tgl_expired_lama=sert_db.tgl_expired,
             file_pdf_lama_path=sert_db.file_pdf_path,
-            archived_by_user=archived_by_user_id
+            id_dokumen=sert_db.id_dokumen,
+            perpanjangan_ke=int(sert_db.perpanjangan_ke or 0),
+            archived_by_user=archived_by_user_id,
         )
         db.add(riwayat_db)
-        db.flush()  # mendapatkan id_riwayat di dalam transaksi yang sama
-
-        # Step A2: Arsipkan juga BERKAS scan PDF lama (dokumen_sertifikasi -> dokumen_riwayat) secara atomik,
-        # sehingga upload PDF periode baru tidak pernah menimpa scan lama.
-        from sqlalchemy import text as _sql
-        archived_pdf = db.execute(_sql("""
-            INSERT INTO dokumen_riwayat (id_riwayat, file_name, mime_type, file_base64, file_size, uploaded_at)
-            SELECT :rid, file_name, mime_type, file_base64, file_size, uploaded_at
-            FROM dokumen_sertifikasi WHERE id_sertifikasi = :sid
-        """), {"rid": riwayat_db.id_riwayat, "sid": sert_db.id_sertifikasi}).rowcount
-        if archived_pdf:
+        db.flush()
+        if riwayat_db.id_dokumen:
             riwayat_db.file_pdf_lama_path = f"/api/riwayat/{riwayat_db.id_riwayat}/download-pdf"
-            db.execute(_sql("DELETE FROM dokumen_sertifikasi WHERE id_sertifikasi = :sid"), {"sid": sert_db.id_sertifikasi})
 
-        # Step B: Perbarui sertifikasi ke periode baru
-        sert_db.nomor_sertifikat = nomor_sertifikat_baru.strip()
+        # Step B: Perbarui sertifikasi ke periode baru (belum ada scan sampai PDF baru diunggah)
+        sert_db.nomor_sertifikat = nomor
         sert_db.tahun_sertifikasi = int(tahun_sertifikasi_baru)
-        sert_db.tgl_terbit = datetime.strptime(calc_baru["tgl_terbit"], "%Y-%m-%d").date()
-        sert_db.tgl_expired = datetime.strptime(calc_baru["tgl_expired"], "%Y-%m-%d").date()
+        sert_db.tgl_terbit = _parse_date(calc_baru["tgl_terbit"])
+        sert_db.tgl_expired = _parse_date(calc_baru["tgl_expired"])
         sert_db.status_masa_berlaku = calc_baru["status_masa_berlaku"]
-        # Scan PDF lama sudah diarsipkan di riwayat. Periode baru belum punya scan sampai PDF baru diunggah
-        # (dahulu diisi path placeholder sehingga tampak "ada PDF" padahal belum).
-        sert_db.file_pdf_path = pdf_baru_info["file_pdf_path"] if pdf_bytes is not None else None
+        sert_db.perpanjangan_ke = int(sert_db.perpanjangan_ke or 0) + 1
+        sert_db.id_dokumen = None
+        sert_db.file_pdf_path = None
+        db.flush()
+
+        doc_meta = None
+        if pdf_bytes is not None:
+            doc_meta = attach_pdf_to_sertifikasi(
+                db, sert_db, pdf_bytes,
+                build_download_filename(peg.nid if peg else "", peg.nama_lengkap if peg else "", sert_db.judul_sertifikasi),
+                archived_by_user_id)
+
+        record_audit("PERPANJANGAN", "Sertifikasi", sert_db.id_sertifikasi,
+                     f"Perpanjangan ke-{sert_db.perpanjangan_ke}: {sert_db.judul_sertifikasi} "
+                     f"({riwayat_db.nomor_sertifikat_lama} → {nomor}), berlaku s/d {calc_baru['tgl_expired']}"
+                     + (" + scan PDF baru" if doc_meta else ""), user, db=db)
         db.commit()
-        db.refresh(riwayat_db)
-        db.refresh(sert_db)
 
         archived_entry = riwayat_db.to_dict()
         archived_entry.update({
@@ -440,16 +549,21 @@ def renew_existing_sertifikasi(
             "nama_lengkap": peg.nama_lengkap if peg else None,
             "kode_sertifikasi": master["kode_sertifikasi"],
         })
-        updated = sert_db.to_dict()
+        updated = _enrich(sert_db, today_wib())
         updated.update({
             "sisa_hari": calc_baru["sisa_hari"],
             "status_masa_berlaku": calc_baru["status_masa_berlaku"],
             "warna_indikator": calc_baru["warna_indikator"],
         })
-        return {"updated_sertifikasi": updated, "archived_history": archived_entry}
+        return {"updated_sertifikasi": updated, "archived_history": archived_entry,
+                "pdf_tersimpan": doc_meta is not None, "dokumen": doc_meta}
     except HTTPException:
         db.rollback()
         raise
+    except IntegrityError:
+        db.rollback()
+        raise _conflict("DUPLIKAT_SERTIFIKASI",
+                        f"Pegawai ini sudah memiliki sertifikat dengan judul yang sama untuk tahun {tahun_sertifikasi_baru}.")
     except Exception as exc:
         db.rollback()
         raise _db_error(exc)
@@ -458,14 +572,9 @@ def renew_existing_sertifikasi(
 
 
 def list_riwayat_by_sertifikasi(id_sertifikasi: int) -> List[Dict[str, Any]]:
-    """
-    [Model: RiwayatSertifikasiModel (riwayat_sertifikasi)]
-    Seluruh riwayat periode lama untuk 1 sertifikasi pegawai, terbaru di atas.
-    """
-    from config.database import SessionLocal
     from models import RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             rows = (
                 db.query(RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi)
@@ -487,8 +596,33 @@ def list_riwayat_by_sertifikasi(id_sertifikasi: int) -> List[Dict[str, Any]]:
         raise _db_error(exc, "RiwayatModalView")
 
 
+def list_all_riwayat(id_pegawai: Optional[int] = None) -> List[Dict[str, Any]]:
+    from models import RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi
+    try:
+        db = _session()
+        try:
+            q = (db.query(RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi)
+                 .join(Pegawai, RiwayatSertifikasi.id_pegawai == Pegawai.id_pegawai)
+                 .outerjoin(MasterJenisSertifikasi, RiwayatSertifikasi.id_jenis_sertifikasi == MasterJenisSertifikasi.id_jenis_sertifikasi)
+                 .filter(Pegawai.deleted_at.is_(None)))
+            if id_pegawai is not None:
+                q = q.filter(RiwayatSertifikasi.id_pegawai == int(id_pegawai))
+            out = []
+            for r, p, m in q.order_by(RiwayatSertifikasi.id_riwayat.desc()).all():
+                d = r.to_dict()
+                d.update({"nid": p.nid, "nama_lengkap": p.nama_lengkap, "unit_kerja": p.unit_kerja,
+                          "kode_sertifikasi": m.kode_sertifikasi if m else None,
+                          "lembaga_penerbit": m.lembaga_penerbit if m else None})
+                out.append(d)
+            return out
+        finally:
+            db.close()
+    except Exception as exc:
+        raise _db_error(exc, "RiwayatModalView")
+
+
 # ==============================================================================
-# OPERASI PELATIHAN BIASA (NON-EXPIRED SESUAI ARAHAN MAS RISANTO)
+# PELATIHAN (NON-EXPIRED)
 # ==============================================================================
 def create_new_pelatihan(
     id_pegawai: int,
@@ -496,51 +630,33 @@ def create_new_pelatihan(
     penyelenggara: str,
     tahun_pelaksanaan: int,
     tgl_mulai: Optional[str] = None,
-    tgl_selesai: Optional[str] = None
+    tgl_selesai: Optional[str] = None,
+    user: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """
-    Menyimpan data Pelatihan biasa.
-    Aturan Mas Risanto: Pelatihan biasa TIDAK memiliki masa kadaluarsa (is_non_expired = 1).
-    """
+    """Pelatihan biasa TIDAK memiliki masa kadaluarsa (is_non_expired = 1)."""
+    from models import Pelatihan
+    from services.audit_service import record_audit
     pegawai = get_pegawai_by_id(id_pegawai)
     judul_clean = (judul_pelatihan or "").strip()
     if not judul_clean:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "status": "error",
-                "message": "Judul pelatihan wajib diisi!",
-                "mvc_trace": {"loop_back_view": "PelatihanModalView"}
-            }
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail={
+            "status": "error", "message": "Judul pelatihan wajib diisi!", "mvc_trace": {"loop_back_view": "PelatihanModalView"}})
+    tgl_m = _parse_date(tgl_mulai, "PelatihanModalView") if tgl_mulai else None
+    tgl_s = _parse_date(tgl_selesai, "PelatihanModalView") if tgl_selesai else None
+    if tgl_m and tgl_s and tgl_s < tgl_m:
+        raise HTTPException(status_code=400, detail={"status": "error", "error_code": "TANGGAL_TIDAK_VALID",
+                                                     "message": "Tanggal selesai tidak boleh sebelum tanggal mulai.",
+                                                     "mvc_trace": {"loop_back_view": "PelatihanModalView"}})
     try:
-        tgl_m = datetime.strptime(tgl_mulai, "%Y-%m-%d").date() if tgl_mulai else None
-        tgl_s = datetime.strptime(tgl_selesai, "%Y-%m-%d").date() if tgl_selesai else None
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"status": "error", "error_code": "INVALID_DATE_FORMAT",
-                    "message": "Format tanggal pelatihan tidak valid. Gunakan YYYY-MM-DD.",
-                    "mvc_trace": {"loop_back_view": "PelatihanModalView"}}
-        )
-
-    from config.database import SessionLocal
-    from models import Pelatihan
-    try:
-        db = SessionLocal()
+        db = _session()
         try:
-            pel_db = Pelatihan(
-                id_pegawai=int(id_pegawai),
-                judul_pelatihan=judul_clean,
-                penyelenggara=penyelenggara,
-                tahun_pelaksanaan=int(tahun_pelaksanaan),
-                tgl_mulai=tgl_m,
-                tgl_selesai=tgl_s,
-                is_non_expired=1
-            )
+            pel_db = Pelatihan(id_pegawai=int(id_pegawai), judul_pelatihan=judul_clean, penyelenggara=penyelenggara,
+                               tahun_pelaksanaan=int(tahun_pelaksanaan), tgl_mulai=tgl_m, tgl_selesai=tgl_s, is_non_expired=1)
             db.add(pel_db)
+            db.flush()
+            record_audit("TAMBAH_PELATIHAN", "Pelatihan", pel_db.id_pelatihan,
+                         f"{judul_clean} ({tahun_pelaksanaan}) untuk {pegawai['nama_lengkap']} ({pegawai['nid']})", user, db=db)
             db.commit()
-            db.refresh(pel_db)
             new_id = pel_db.id_pelatihan
         except Exception:
             db.rollback()
@@ -550,101 +666,218 @@ def create_new_pelatihan(
     except Exception as exc:
         from sqlalchemy.exc import IntegrityError
         if isinstance(exc, IntegrityError):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={"status": "error", "error_code": "DUPLICATE_PELATIHAN",
-                        "message": f"Pelatihan '{judul_clean}' tahun {tahun_pelaksanaan} untuk pegawai ini sudah tercatat.",
-                        "mvc_trace": {"loop_back_view": "PelatihanModalView"}}
-            )
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={
+                "status": "error", "error_code": "DUPLICATE_PELATIHAN",
+                "message": f"Pelatihan '{judul_clean}' tahun {tahun_pelaksanaan} untuk pegawai ini sudah tercatat.",
+                "mvc_trace": {"loop_back_view": "PelatihanModalView"}})
+        if isinstance(exc, HTTPException):
+            raise
         raise _db_error(exc, "PelatihanModalView")
 
     return {
-        "id_pelatihan": new_id,
-        "id_pegawai": int(id_pegawai),
-        "nid": pegawai["nid"],
-        "nama_lengkap": pegawai["nama_lengkap"],
-        "judul_pelatihan": judul_clean,
-        "penyelenggara": penyelenggara,
-        "tahun_pelaksanaan": int(tahun_pelaksanaan),
-        "tgl_mulai": tgl_mulai,
-        "tgl_selesai": tgl_selesai,
-        "is_non_expired": 1,
-        "masa_berlaku_label": "NON-EXPIRED (Pelatihan Tanpa Masa Kadaluarsa)"
+        "id_pelatihan": new_id, "id_pegawai": int(id_pegawai), "nid": pegawai["nid"],
+        "nama_lengkap": pegawai["nama_lengkap"], "judul_pelatihan": judul_clean, "penyelenggara": penyelenggara,
+        "tahun_pelaksanaan": int(tahun_pelaksanaan), "tgl_mulai": tgl_mulai, "tgl_selesai": tgl_selesai,
+        "is_non_expired": 1, "masa_berlaku_label": "NON-EXPIRED (Pelatihan Tanpa Masa Kadaluarsa)",
     }
 
 
-# ==============================================================================
-# AGREGASI STATISTIK DASHBOARD EKSEKUTIF MANAJEMEN (BAR & OVAL/DONUT CHART)
-# ==============================================================================
-def get_executive_dashboard_summary(tahun: Optional[int] = None) -> Dict[str, Any]:
-    """
-    [Diagram MVC 4A — Dashboard Eksekutif Aktor Manajemen]
-    Menghitung jumlah & persentase sertifikat berdasarkan 3 status warna baku:
-    - Hijau  (#16A34A): AKTIF
-    - Kuning (#EAB308): WARNING (Mendekati Expired H-60 / H-30)
-    - Merah  (#DC2626): EXPIRED (Mati)
-    """
-    all_certs = list_all_sertifikasi()
-    if tahun is not None:
-        # Filter berdasarkan tahun terbit atau tahun berjalan jika diminta spesifik
-        filtered = [
-            c for c in all_certs
-            if int(c["tahun_sertifikasi"]) <= int(tahun)
-        ]
-    else:
-        filtered = all_certs
+def list_pelatihan(id_pegawai: Optional[int] = None, q: Optional[str] = None, tahun: Optional[int] = None,
+                   page: Optional[int] = None, page_size: int = 50) -> Dict[str, Any]:
+    from sqlalchemy import or_
+    from sqlalchemy.orm import joinedload
+    from models import Pelatihan, Pegawai
+    try:
+        db = _session()
+        try:
+            query = (db.query(Pelatihan).join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+                     .options(joinedload(Pelatihan.pegawai)).filter(Pegawai.deleted_at.is_(None)))
+            if id_pegawai is not None:
+                query = query.filter(Pelatihan.id_pegawai == int(id_pegawai))
+            if tahun:
+                query = query.filter(Pelatihan.tahun_pelaksanaan == int(tahun))
+            if q and q.strip():
+                like = f"%{escape_like(q.strip())}%"
+                query = query.filter(or_(Pegawai.nama_lengkap.ilike(like, escape="\\"), Pegawai.nid.ilike(like, escape="\\"),
+                                         Pelatihan.judul_pelatihan.ilike(like, escape="\\")))
+            query = query.order_by(Pelatihan.id_pelatihan.desc())
+            if page:
+                page = max(1, int(page))
+                page_size = min(500, max(1, int(page_size or 50)))
+                total = query.order_by(None).count()
+                items = query.offset((page - 1) * page_size).limit(page_size).all()
+            else:
+                items = query.all()
+                total = len(items)
+            data = [i.to_dict() for i in items]
+        finally:
+            db.close()
+    except Exception as exc:
+        raise _db_error(exc, "PelatihanTableView")
+    out = {"total": total, "data": data}
+    if page:
+        out.update({"page": page, "page_size": page_size, "pages": (total + page_size - 1) // page_size})
+    return out
 
-    total = len(filtered)
+
+# ==============================================================================
+# DASHBOARD EKSEKUTIF (AGREGASI DI DATABASE)
+# ==============================================================================
+def _status_case(Sertifikasi, today: date):
+    from sqlalchemy import case
+    return case(
+        (Sertifikasi.tgl_expired < today, "EXPIRED"),
+        (Sertifikasi.tgl_expired <= today + timedelta(days=STATUS_WARNING_DAYS), "WARNING"),
+        else_="AKTIF",
+    )
+
+
+def compute_status_counts(db, tahun: Optional[int] = None) -> Dict[str, Any]:
+    from sqlalchemy import func, or_, extract
+    from models import Sertifikasi, Pegawai
+    today = today_wib()
+    st = _status_case(Sertifikasi, today).label("st")
+    q = (db.query(st, func.count(Sertifikasi.id_sertifikasi))
+         .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+         .filter(Pegawai.deleted_at.is_(None)))
+    if tahun:
+        # Sertifikat yang TERBIT atau BERAKHIR pada tahun tsb (sama dengan filter tahun di dashboard frontend).
+        q = q.filter(or_(Sertifikasi.tahun_sertifikasi == int(tahun), extract("year", Sertifikasi.tgl_expired) == int(tahun)))
     counts = {"AKTIF": 0, "WARNING": 0, "EXPIRED": 0}
-    for c in filtered:
-        st = c["status_masa_berlaku"]
-        counts[st] = counts.get(st, 0) + 1
+    for label, n in q.group_by(st).all():
+        counts[str(label)] = int(n)
+    return counts
 
-    if total > 0:
-        percentages = {
-            "AKTIF": round((counts["AKTIF"] / total) * 100, 1),
-            "WARNING": round((counts["WARNING"] / total) * 100, 1),
-            "EXPIRED": round((counts["EXPIRED"] / total) * 100, 1),
-        }
-    else:
-        percentages = {"AKTIF": 0.0, "WARNING": 0.0, "EXPIRED": 0.0}
 
-    return {
-        "tahun": tahun or date.today().year,
+def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail: bool = True) -> Dict[str, Any]:
+    """
+    Jumlah & persentase sertifikat per status (Hijau/Kuning/Merah), per unit kerja,
+    antrian tindakan (expired / ≤30 / 31–60 hari), dan tren bulanan dari kpi_snapshot.
+    Filter tahun kini '==' (dulu '<=' sehingga tahun lama ikut terhitung).
+    """
+    from sqlalchemy import func, or_, extract
+    from models import Sertifikasi, Pegawai, Pelatihan, KpiSnapshot
+    today = today_wib()
+    try:
+        db = _session()
+        try:
+            counts = compute_status_counts(db, tahun)
+            total = sum(counts.values())
+            st = _status_case(Sertifikasi, today).label("st")
+            unit_q = (db.query(Pegawai.unit_kerja, st, func.count(Sertifikasi.id_sertifikasi))
+                      .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                      .filter(Pegawai.deleted_at.is_(None)))
+            if tahun:
+                unit_q = unit_q.filter(or_(Sertifikasi.tahun_sertifikasi == int(tahun),
+                                           extract("year", Sertifikasi.tgl_expired) == int(tahun)))
+            per_unit: Dict[str, Dict[str, int]] = {}
+            for unit, label, n in unit_q.group_by(Pegawai.unit_kerja, st).all():
+                u = per_unit.setdefault(unit or "Tanpa Unit", {"unit_kerja": unit or "Tanpa Unit", "AKTIF": 0, "WARNING": 0, "EXPIRED": 0})
+                u[str(label)] = int(n)
+            unit_rows = []
+            for u in per_unit.values():
+                t = u["AKTIF"] + u["WARNING"] + u["EXPIRED"]
+                u["total"] = t
+                u["kepatuhan_pct"] = round(u["AKTIF"] / t * 100, 1) if t else None
+                unit_rows.append(u)
+            unit_rows.sort(key=lambda r: (-r["EXPIRED"], r["kepatuhan_pct"] or 0))
+
+            base = (db.query(func.count(Sertifikasi.id_sertifikasi)).join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                    .filter(Pegawai.deleted_at.is_(None)))
+            antrian = {
+                "expired": base.filter(Sertifikasi.tgl_expired < today).scalar() or 0,
+                "d30": base.filter(Sertifikasi.tgl_expired >= today, Sertifikasi.tgl_expired <= today + timedelta(days=30)).scalar() or 0,
+                "d60": base.filter(Sertifikasi.tgl_expired > today + timedelta(days=30),
+                                   Sertifikasi.tgl_expired <= today + timedelta(days=60)).scalar() or 0,
+                "d90": base.filter(Sertifikasi.tgl_expired >= today, Sertifikasi.tgl_expired <= today + timedelta(days=90)).scalar() or 0,
+            }
+            pelatihan_tahun_ini = (db.query(func.count(Pelatihan.id_pelatihan)).join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+                                   .filter(Pegawai.deleted_at.is_(None), Pelatihan.tahun_pelaksanaan == (tahun or today.year)).scalar() or 0)
+            trend = [s.to_dict() for s in db.query(KpiSnapshot).order_by(KpiSnapshot.bulan.desc()).limit(12).all()][::-1]
+        finally:
+            db.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _db_error(exc, "ManajemenDashboardView")
+
+    percentages = ({k: round(v / total * 100, 1) for k, v in counts.items()} if total else {"AKTIF": 0.0, "WARNING": 0.0, "EXPIRED": 0.0})
+    result = {
+        "tahun": tahun or today.year,
+        "tanggal_acuan": today.isoformat(),
         "total_sertifikasi": total,
         "chart_types_recommended": ["BAR_CHART", "OVAL_DONUT_CHART"],
         "status_counts": counts,
         "status_percentages": percentages,
-        "warna_standar": {
-            "AKTIF": "#16A34A",    # Hijau
-            "WARNING": "#EAB308",  # Kuning
-            "EXPIRED": "#DC2626"   # Merah
-        },
-        "manajemen_ui_config": {
-            "hide_detail_table_by_default": True,
-            "toggle_button_label": "Lihat Detail"
-        },
-        "detail_rows": filtered
+        "kepatuhan_pct": percentages.get("AKTIF", 0.0),
+        "antrian_tindakan": antrian,
+        "pelatihan_tahun_ini": pelatihan_tahun_ini,
+        "per_unit": unit_rows,
+        "tren_bulanan": trend,
+        "warna_standar": dict(WARNA),
+        "manajemen_ui_config": {"hide_detail_table_by_default": True, "toggle_button_label": "Lihat Detail"},
     }
+    if include_detail:
+        rows = list_all_sertifikasi()
+        if tahun:
+            rows = [r for r in rows if int(r["tahun_sertifikasi"]) == int(tahun) or str(r["tgl_expired"])[:4] == str(tahun)]
+        result["detail_rows"] = rows
+    return result
 
 
-
-
-# ==============================================================================
-# 6. OPERASI HAPUS DATA (ADMIN TDC)
-# ==============================================================================
-def delete_sertifikasi(id_sertifikasi: int) -> bool:
-    """Menghapus sertifikasi beserta riwayatnya. Mengembalikan False jika ID tidak ditemukan."""
-    from config.database import SessionLocal
-    from models import Sertifikasi, RiwayatSertifikasi
+def update_kpi_snapshot() -> Dict[str, Any]:
+    """Upsert baris KPI bulan berjalan (dipanggil cron harian) — sumber data sparkline/tren 12 bulan."""
+    from sqlalchemy import func
+    from models import KpiSnapshot, Pegawai, Pelatihan
+    today = today_wib()
+    bulan = today.strftime("%Y-%m")
+    db = _session()
     try:
-        db = SessionLocal()
+        counts = compute_status_counts(db)
+        n_peg = db.query(func.count(Pegawai.id_pegawai)).filter(Pegawai.deleted_at.is_(None)).scalar() or 0
+        n_pel = (db.query(func.count(Pelatihan.id_pelatihan)).join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+                 .filter(Pegawai.deleted_at.is_(None), Pelatihan.tahun_pelaksanaan == today.year).scalar() or 0)
+        snap = db.query(KpiSnapshot).filter(KpiSnapshot.bulan == bulan).first()
+        if not snap:
+            snap = KpiSnapshot(bulan=bulan)
+            db.add(snap)
+        snap.total_sertifikasi = sum(counts.values())
+        snap.aktif, snap.warning, snap.expired = counts["AKTIF"], counts["WARNING"], counts["EXPIRED"]
+        snap.pelatihan_tahun_ini = n_pel
+        snap.total_pegawai = n_peg
+        db.commit()
+        return snap.to_dict()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+# ==============================================================================
+# HAPUS DATA (ADMIN TDC)
+# ==============================================================================
+def _delete_docs(db, kategori: str, ref_id: int) -> None:
+    from models import Dokumen
+    db.query(Dokumen).filter(Dokumen.kategori == kategori, Dokumen.ref_id == int(ref_id)).delete(synchronize_session=False)
+
+
+def delete_sertifikasi(id_sertifikasi: int, user: Optional[Dict[str, Any]] = None) -> bool:
+    """Menghapus sertifikasi beserta riwayat, log email & seluruh versi PDF-nya. False jika ID tidak ada."""
+    from models import Sertifikasi, RiwayatSertifikasi, LogNotifikasiEmail
+    from services.audit_service import record_audit
+    try:
+        db = _session()
         try:
             item = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
             if not item:
                 return False
-            db.query(RiwayatSertifikasi).filter(RiwayatSertifikasi.id_sertifikasi_asal == int(id_sertifikasi)).delete()
+            desc = f"{item.judul_sertifikasi} ({item.nomor_sertifikat}) milik {item.pegawai.nama_lengkap if item.pegawai else item.id_pegawai}"
+            db.query(RiwayatSertifikasi).filter(RiwayatSertifikasi.id_sertifikasi_asal == int(id_sertifikasi)).delete(synchronize_session=False)
+            db.query(LogNotifikasiEmail).filter(LogNotifikasiEmail.id_sertifikasi == int(id_sertifikasi)).delete(synchronize_session=False)
+            _delete_docs(db, "sertifikasi", int(id_sertifikasi))
             db.delete(item)
+            record_audit("HAPUS_SERTIFIKASI", "Sertifikasi", id_sertifikasi, desc, user, db=db)
             db.commit()
             return True
         except Exception:
@@ -656,22 +889,23 @@ def delete_sertifikasi(id_sertifikasi: int) -> bool:
         raise _db_error(exc, "SertifikasiTableView")
 
 
-def delete_sertifikasi_bulk(ids: List[int]) -> int:
-    """Menghapus banyak data sertifikasi sekaligus berdasarkan daftar ID."""
-    return sum(1 for id_val in ids if delete_sertifikasi(id_val))
+def delete_sertifikasi_bulk(ids: List[int], user: Optional[Dict[str, Any]] = None) -> int:
+    return sum(1 for id_val in ids if delete_sertifikasi(id_val, user))
 
 
-def delete_pelatihan(id_pelatihan: int) -> bool:
-    """Menghapus data pelatihan. Mengembalikan False jika ID tidak ditemukan."""
-    from config.database import SessionLocal
+def delete_pelatihan(id_pelatihan: int, user: Optional[Dict[str, Any]] = None) -> bool:
     from models import Pelatihan
+    from services.audit_service import record_audit
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             item = db.query(Pelatihan).filter(Pelatihan.id_pelatihan == int(id_pelatihan)).first()
             if not item:
                 return False
+            desc = f"{item.judul_pelatihan} ({item.tahun_pelaksanaan}) milik {item.pegawai.nama_lengkap if item.pegawai else item.id_pegawai}"
+            _delete_docs(db, "pelatihan", int(id_pelatihan))
             db.delete(item)
+            record_audit("HAPUS_PELATIHAN", "Pelatihan", id_pelatihan, desc, user, db=db)
             db.commit()
             return True
         except Exception:
@@ -683,17 +917,121 @@ def delete_pelatihan(id_pelatihan: int) -> bool:
         raise _db_error(exc, "PelatihanTableView")
 
 
-def delete_pelatihan_bulk(ids: List[int]) -> int:
-    """Menghapus banyak data pelatihan sekaligus."""
-    return sum(1 for id_val in ids if delete_pelatihan(id_val))
+def delete_pelatihan_bulk(ids: List[int], user: Optional[Dict[str, Any]] = None) -> int:
+    return sum(1 for id_val in ids if delete_pelatihan(id_val, user))
+
+
+# ==============================================================================
+# PDF (UNGGAH & UNDUH)
+# ==============================================================================
+def upload_sertifikasi_pdf(id_sertifikasi: int, raw: bytes, user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    from models import Sertifikasi
+    from services.audit_service import record_audit
+    from services.dokumen_service import attach_pdf_to_sertifikasi, validate_pdf_upload
+    from services.pdf_storage_service import build_download_filename
+    validate_pdf_upload(raw)
+    try:
+        db = _session()
+        try:
+            q = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi))
+            if db.bind is not None and db.bind.dialect.name == "postgresql":
+                q = q.with_for_update()
+            sert = q.first()
+            if not sert:
+                raise HTTPException(status_code=404, detail="Sertifikasi tidak ditemukan; simpan data sertifikat terlebih dahulu.")
+            peg = sert.pegawai
+            fname = build_download_filename(peg.nid if peg else "", peg.nama_lengkap if peg else "", sert.judul_sertifikasi)
+            meta = attach_pdf_to_sertifikasi(db, sert, raw, fname, (user or {}).get("id_user"))
+            record_audit("UNGGAH_PDF", "Sertifikasi", sert.id_sertifikasi,
+                         f"{fname} ({meta['ukuran_asli'] // 1024} KB → {meta['ukuran'] // 1024} KB)", user, db=db)
+            db.commit()
+            return {"file_name": fname, "download_url": sert.file_pdf_path, "dokumen": meta}
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _db_error(exc)
+
+
+def upload_pelatihan_pdf(id_pelatihan: int, raw: bytes, user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    from models import Pelatihan
+    from services.audit_service import record_audit
+    from services.dokumen_service import attach_pdf_to_pelatihan, validate_pdf_upload
+    from services.pdf_storage_service import build_download_filename
+    validate_pdf_upload(raw)
+    try:
+        db = _session()
+        try:
+            pel = db.query(Pelatihan).filter(Pelatihan.id_pelatihan == int(id_pelatihan)).first()
+            if not pel:
+                raise HTTPException(status_code=404, detail="Data pelatihan tidak ditemukan; simpan data pelatihan terlebih dahulu.")
+            peg = pel.pegawai
+            fname = build_download_filename(peg.nid if peg else "", peg.nama_lengkap if peg else "", pel.judul_pelatihan)
+            meta = attach_pdf_to_pelatihan(db, pel, raw, fname, (user or {}).get("id_user"))
+            record_audit("UNGGAH_PDF", "Pelatihan", pel.id_pelatihan,
+                         f"{fname} ({meta['ukuran_asli'] // 1024} KB → {meta['ukuran'] // 1024} KB)", user, db=db)
+            db.commit()
+            return {"file_name": fname, "download_url": pel.file_sertifikat_path, "dokumen": meta}
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _db_error(exc, "PelatihanModalView")
+
+
+def get_sertifikasi_pdf(id_sertifikasi: int) -> Optional[Dict[str, Any]]:
+    from models import Sertifikasi
+    from services.dokumen_service import read_dokumen
+    from services.pdf_storage_service import build_download_filename
+    try:
+        db = _session()
+        try:
+            s = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
+            if not s:
+                return None
+            doc = read_dokumen(db, s.id_dokumen)
+            if doc and s.pegawai:
+                doc["file_name"] = build_download_filename(s.pegawai.nid, s.pegawai.nama_lengkap, s.judul_sertifikasi)
+            return doc
+        finally:
+            db.close()
+    except Exception as exc:
+        raise _db_error(exc)
+
+
+def get_pelatihan_pdf(id_pelatihan: int) -> Optional[Dict[str, Any]]:
+    from models import Pelatihan
+    from services.dokumen_service import read_dokumen
+    from services.pdf_storage_service import build_download_filename
+    try:
+        db = _session()
+        try:
+            p = db.query(Pelatihan).filter(Pelatihan.id_pelatihan == int(id_pelatihan)).first()
+            if not p:
+                return None
+            doc = read_dokumen(db, p.id_dokumen)
+            if doc and p.pegawai:
+                doc["file_name"] = build_download_filename(p.pegawai.nid, p.pegawai.nama_lengkap, p.judul_pelatihan)
+            return doc
+        finally:
+            db.close()
+    except Exception as exc:
+        raise _db_error(exc, "PelatihanModalView")
 
 
 def update_sertifikasi_pdf_path(id_sertifikasi: int, file_pdf_path: str) -> bool:
-    """Memperbarui path file PDF pada data sertifikasi."""
-    from config.database import SessionLocal
+    """(Kompatibilitas) Memperbarui path file PDF pada data sertifikasi."""
     from models import Sertifikasi
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             item = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
             if not item:
@@ -711,11 +1049,9 @@ def update_sertifikasi_pdf_path(id_sertifikasi: int, file_pdf_path: str) -> bool
 
 
 def update_pelatihan_pdf_path(id_pelatihan: int, file_pdf_path: str) -> bool:
-    """Memperbarui path file PDF bukti pelatihan (sebelumnya tidak pernah diperbarui sehingga PDF 'hilang' setelah refresh)."""
-    from config.database import SessionLocal
     from models import Pelatihan
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             item = db.query(Pelatihan).filter(Pelatihan.id_pelatihan == int(id_pelatihan)).first()
             if not item:
@@ -734,10 +1070,9 @@ def update_pelatihan_pdf_path(id_pelatihan: int, file_pdf_path: str) -> bool:
 
 def get_standard_download_name(kind: str, item_id: int) -> Optional[str]:
     """Nama file unduhan baku {NID}_{Nama}_{Judul}.pdf dihitung dari data terbaru di database."""
-    from config.database import SessionLocal
     from models import Sertifikasi, Pelatihan
     from services.pdf_storage_service import build_download_filename
-    db = SessionLocal()
+    db = _session()
     try:
         if kind == "sertifikasi":
             row = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(item_id)).first()
@@ -755,29 +1090,67 @@ def get_standard_download_name(kind: str, item_id: int) -> Optional[str]:
 
 
 def get_riwayat_pdf(id_riwayat: int) -> Optional[Dict[str, Any]]:
-    """Mengambil berkas scan PDF periode lama dari tabel dokumen_riwayat beserta pemiliknya."""
-    import base64
-    from sqlalchemy import text as _sql
-    from config.database import SessionLocal
-    from models import RiwayatSertifikasi
+    """Scan PDF periode lama (versi dokumen yang diarsipkan) beserta pemiliknya."""
+    from models import RiwayatSertifikasi, Pegawai
+    from services.dokumen_service import read_dokumen
     from services.pdf_storage_service import build_download_filename
     try:
-        db = SessionLocal()
+        db = _session()
         try:
             r = db.query(RiwayatSertifikasi).filter(RiwayatSertifikasi.id_riwayat == int(id_riwayat)).first()
             if not r:
                 return None
-            row = db.execute(_sql("SELECT file_name, mime_type, file_base64 FROM dokumen_riwayat WHERE id_riwayat = :rid"),
-                             {"rid": int(id_riwayat)}).fetchone()
-            peg = r.sertifikasi_asal.pegawai if r.sertifikasi_asal else None
-            name = build_download_filename(peg.nid, peg.nama_lengkap, r.judul_sertifikasi_lama) if peg else (row[0] if row else None)
+            doc = read_dokumen(db, r.id_dokumen)
+            peg = db.query(Pegawai).filter(Pegawai.id_pegawai == r.id_pegawai).first()
+            name = build_download_filename(peg.nid, peg.nama_lengkap, r.judul_sertifikasi_lama) if peg else (doc or {}).get("file_name")
             return {
                 "id_pegawai": r.id_pegawai,
                 "file_name": name,
-                "mime_type": (row[1] if row else None) or "application/pdf",
-                "bytes": base64.b64decode(row[2]) if row else None,
+                "mime_type": (doc or {}).get("mime_type") or "application/pdf",
+                "bytes": (doc or {}).get("bytes"),
             }
         finally:
             db.close()
     except Exception as exc:
         raise _db_error(exc, "RiwayatModalView")
+
+
+# ==============================================================================
+# UNGGAH PDF MASSAL BERDASARKAN NAMA BERKAS {NID}_{Nama}_{Judul}.pdf
+# (format yang sama dengan hasil aplikasi "sertifikat manager")
+# ==============================================================================
+def match_pdf_filename(filename: str) -> Dict[str, Any]:
+    """Mencari sertifikat aktif / pelatihan yang nama berkas bakunya identik dengan `filename`."""
+    from models import Pegawai, Sertifikasi, Pelatihan
+    from services.pdf_storage_service import build_download_filename, parse_download_filename
+    parsed = parse_download_filename(filename or "")
+    if not parsed:
+        return {"cocok": False, "pesan": "Nama berkas harus berformat {NID}_{Nama}_{Judul}.pdf"}
+    target = (filename or "").strip().lower()
+    db = _session()
+    try:
+        peg = db.query(Pegawai).filter(func_upper(Pegawai.nid) == parsed["nid"], Pegawai.deleted_at.is_(None)).first()
+        if not peg:
+            return {"cocok": False, "pesan": f"NID {parsed['nid']} tidak ditemukan di data pegawai."}
+        kandidat = []
+        for s in db.query(Sertifikasi).filter(Sertifikasi.id_pegawai == peg.id_pegawai).all():
+            nama = build_download_filename(peg.nid, peg.nama_lengkap, s.judul_sertifikasi)
+            if nama.lower() == target:
+                return {"cocok": True, "jenis": "sertifikasi", "id": s.id_sertifikasi, "file_name": nama,
+                        "sudah_ada_pdf": bool(s.id_dokumen), "pegawai": peg.nama_lengkap}
+            kandidat.append(nama)
+        for p in db.query(Pelatihan).filter(Pelatihan.id_pegawai == peg.id_pegawai).all():
+            nama = build_download_filename(peg.nid, peg.nama_lengkap, p.judul_pelatihan)
+            if nama.lower() == target:
+                return {"cocok": True, "jenis": "pelatihan", "id": p.id_pelatihan, "file_name": nama,
+                        "sudah_ada_pdf": bool(p.id_dokumen), "pegawai": peg.nama_lengkap}
+            kandidat.append(nama)
+        return {"cocok": False, "pesan": "Tidak ada sertifikat/pelatihan dengan judul yang cocok untuk pegawai ini.",
+                "kandidat": kandidat[:10]}
+    finally:
+        db.close()
+
+
+def func_upper(col):
+    from sqlalchemy import func
+    return func.upper(col)

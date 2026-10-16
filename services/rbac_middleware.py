@@ -4,12 +4,15 @@ PIC: Ahmad Dafa Salam (Dafa) — Day 1 (Sprint Selasa–Jumat)
 Referensi Diagram: diagram_aset/mvc_1_auth_login.png & Use Case Diagram 4 Aktor
 """
 
-from typing import List, Dict, Any, Callable, Optional
+import os
+import threading
+import time
+from typing import List, Dict, Any, Callable, Optional, Tuple
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 
-from services.auth_service import decode_access_token, ROLE_ROUTING_AND_PERMISSIONS
+from services.auth_service import decode_access_token, password_version, ROLE_ROUTING_AND_PERMISSIONS
 
 security_scheme = HTTPBearer(auto_error=False)
 
@@ -49,11 +52,67 @@ def get_current_user(
     except jwt.InvalidTokenError:
         raise _unauthorized("Token autentikasi tidak valid. Silakan login kembali.")
 
+    # FASE 3: role & status akun dicek ulang ke database (di-cache singkat per instance).
+    # Perubahan role / penonaktifan akun / reset password kini berlaku dalam hitungan detik,
+    # tidak lagi menunggu token 12 jam kedaluwarsa.
+    live = _live_account(payload)
+    if live is not None:
+        live_role, live_active, live_pv = live
+        if not live_active:
+            raise _unauthorized("Akun Anda sedang dinonaktifkan. Silakan hubungi Admin TDC.")
+        if payload.get("pv") and live_pv and payload.get("pv") != live_pv:
+            raise _unauthorized("Password akun telah diganti. Silakan login kembali.")
+        payload["role"] = live_role
+        payload["target_view"] = ROLE_ROUTING_AND_PERMISSIONS.get(live_role, {}).get("target_view", payload.get("target_view"))
+
     role = payload.get("role", "viewer")
     if role not in ROLE_ROUTING_AND_PERMISSIONS:
         raise _unauthorized("Role pada token tidak dikenal. Silakan login kembali.")
     payload["permissions"] = ROLE_ROUTING_AND_PERMISSIONS[role]
     return payload
+
+
+_LIVE_CACHE: Dict[int, Tuple[float, str, bool, str]] = {}
+_LIVE_LOCK = threading.Lock()
+LIVE_CACHE_SECONDS = float(os.getenv("ACCOUNT_CACHE_SECONDS", "20"))
+
+
+def invalidate_account_cache(id_user: Optional[int] = None) -> None:
+    with _LIVE_LOCK:
+        if id_user is None:
+            _LIVE_CACHE.clear()
+        else:
+            _LIVE_CACHE.pop(int(id_user), None)
+
+
+def _live_account(payload: Dict[str, Any]) -> Optional[Tuple[str, bool, str]]:
+    """(role, aktif, versi_password) terkini dari tabel users. None bila DB tak terjangkau (token tetap dipakai)."""
+    try:
+        id_user = int(payload.get("id_user"))
+    except (TypeError, ValueError):
+        return None
+    now = time.monotonic()
+    with _LIVE_LOCK:
+        hit = _LIVE_CACHE.get(id_user)
+        if hit and hit[0] > now:
+            return hit[1], hit[2], hit[3]
+    try:
+        from config.database import SessionLocal, init_database
+        from models import User
+        init_database()
+        db = SessionLocal()
+        try:
+            row = db.query(User.role, User.is_active, User.password_hash).filter(User.id_user == id_user).first()
+        finally:
+            db.close()
+    except Exception:
+        return None
+    if row is None:
+        raise _unauthorized("Akun tidak ditemukan. Silakan login kembali.")
+    val = (str(row[0]), bool(row[1]), password_version(row[2]))
+    with _LIVE_LOCK:
+        _LIVE_CACHE[id_user] = (now + LIVE_CACHE_SECONDS, *val)
+    return val
 
 
 def require_roles(allowed_roles: List[str], feature_name: str = "fitur ini") -> Callable:

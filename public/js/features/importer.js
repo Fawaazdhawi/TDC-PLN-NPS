@@ -1,0 +1,182 @@
+/**
+ * Bulk Import:
+ * 1) Excel/CSV → PRATINJAU dari server (dry-run: BARU / DUPLIKAT / PERPANJANGAN / ARSIP / ERROR per baris)
+ *    → Simpan (satu transaksi per berkas). Tidak ada lagi hasil "sukses" yang hanya ada di browser.
+ * 2) PDF massal bernama {NID}_{Nama}_{Judul}.pdf (hasil aplikasi "sertifikat manager")
+ *    → dicocokkan otomatis dengan data & diunggah satu per satu (batas body Vercel 4,5 MB).
+ */
+import { api, filenameFromDisposition } from '../core/api.js';
+import { state, canManage } from '../core/store.js';
+import { registerActions } from '../core/actions.js';
+import { registerView } from '../core/session.js';
+import { syncData } from '../core/data.js';
+import { confirmDialog, setBusy } from '../ui/modal.js';
+import { toast } from '../ui/toast.js';
+import { esc, byId, kb } from '../utils/html.js';
+import { prepareUpload } from './pdf.js';
+
+let queue = [];       // [{ file, preview, committed }]
+let pdfQueue = [];    // [{ file, status, pesan }]
+
+const AKSI = {
+  BARU: ['aktif', 'Baru'], PERPANJANGAN: ['renew', 'Perpanjangan'], ARSIP: ['history', 'Arsip'],
+  DUPLIKAT: ['warn', 'Duplikat (di-skip)'], ERROR: ['expired', 'Error'],
+};
+
+function summaryCards(r) {
+  const c = (cls, num, label) => `<div class="kpi ${cls}"><div class="num">${num}</div><div class="label">${label}</div></div>`;
+  return `<div class="kpi-grid import-kpi">${c('', r.total_rows_read, 'Baris dibaca')}${c('', r.inserted_count, 'Baru')}${c('', r.renewed_count, 'Perpanjangan')}
+    ${c('', r.archived_count, 'Arsip riwayat')}${c(r.skipped_duplicates_count ? 'warn' : '', r.skipped_duplicates_count, 'Duplikat di-skip')}${c(r.error_count ? 'danger' : '', r.error_count, 'Baris error')}</div>`;
+}
+
+function rowsTable(r) {
+  const rows = r.rows || [];
+  const filt = byId('importRowFilter')?.value || '';
+  const shown = rows.filter((x) => !filt || x.aksi === filt).slice(0, 500);
+  return `<div class="table-scroll-container-sm"><table class="mini-table import-table"><thead><tr><th>Baris</th><th>Hasil</th><th>NID</th><th>Nama</th><th>Judul</th><th>Tahun</th><th>Keterangan</th></tr></thead><tbody>${
+    shown.map((x) => { const [cls, label] = AKSI[x.aksi] || ['history', x.aksi]; return `<tr class="aksi-${esc(x.aksi.toLowerCase())}"><td class="num-col">${x.baris}</td><td><span class="status ${cls}">${label}</span></td>
+      <td><code>${esc(x.nid || '-')}</code></td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`; }).join('')
+    || '<tr><td colspan="7"><div class="empty-state">Tidak ada baris untuk filter ini.</div></td></tr>'}</tbody></table></div>
+    ${rows.length > 500 ? `<p class="table-note">Menampilkan 500 dari ${rows.length} baris.</p>` : ''}`;
+}
+
+function renderQueue() {
+  const wrap = byId('importResults');
+  if (!wrap) return;
+  if (!queue.length) { wrap.innerHTML = ''; byId('importActions').hidden = true; return; }
+  wrap.innerHTML = queue.map((q, i) => {
+    const r = q.result || q.preview;
+    const head = `<div class="import-file-head"><div><b>${esc(q.file.name)}</b> <small>${kb(q.file.size)}</small></div>
+      <span class="status ${q.committed ? 'aktif' : q.error ? 'expired' : 'history'}">${q.committed ? 'Tersimpan' : q.error ? 'Ditolak' : q.preview ? 'Pratinjau (belum disimpan)' : 'Memeriksa...'}</span></div>`;
+    if (q.error) return `<div class="import-file">${head}<div class="callout danger">${esc(q.error)}</div></div>`;
+    if (!r) return `<div class="import-file">${head}<div class="skeleton-line"></div></div>`;
+    return `<details class="import-file" ${i === 0 ? 'open' : ''}><summary>${head}</summary>${summaryCards(r)}<p class="note">${esc(r.message)}</p>${rowsTable(r)}</details>`;
+  }).join('');
+  const pending = queue.filter((q) => q.preview && !q.committed && !q.error);
+  byId('importActions').hidden = !pending.length;
+  const n = pending.reduce((a, q) => a + q.preview.inserted_count + q.preview.renewed_count + q.preview.archived_count, 0);
+  byId('btnCommitImport').textContent = `Simpan ${pending.length} berkas (${n} baris berubah)`;
+}
+
+async function handleFiles(files) {
+  if (!canManage()) return toast.warn('Hanya Admin & Staff TDC yang dapat melakukan Bulk Import.');
+  const valid = Array.from(files).filter((f) => /\.(xlsx|xlsm|csv)$/i.test(f.name));
+  if (!valid.length) return toast.warn('Pilih berkas Excel (.xlsx) atau CSV (.csv) sesuai template.');
+  if (valid.length < files.length) toast.info(`${files.length - valid.length} berkas dilewati karena bukan .xlsx/.csv.`);
+  queue = valid.map((file) => ({ file, preview: null, result: null, committed: false, error: null }));
+  renderQueue();
+  for (const q of queue) {
+    try {
+      const fd = new FormData(); fd.append('file', q.file, q.file.name);
+      q.preview = await api.upload('/api/import/excel?dry_run=true', fd);
+    } catch (e) { q.error = e.message; }
+    renderQueue();
+  }
+}
+
+async function commitImport(btn) {
+  const pending = queue.filter((q) => q.preview && !q.committed && !q.error);
+  if (!pending.length) return;
+  const changes = pending.reduce((a, q) => a + q.preview.inserted_count + q.preview.renewed_count + q.preview.archived_count, 0);
+  if (!changes) return toast.info('Tidak ada baris baru untuk disimpan (semua duplikat atau error).');
+  if (!(await confirmDialog(`Simpan ${changes} perubahan dari ${pending.length} berkas ke database? Baris error & duplikat dilewati.`, { title: 'Simpan Import', confirmText: 'Simpan', danger: false }))) return;
+  setBusy(btn, true, 'Menyimpan...');
+  let ok = 0;
+  for (const q of pending) {
+    try {
+      const fd = new FormData(); fd.append('file', q.file, q.file.name);
+      q.result = await api.upload('/api/import/excel', fd, { timeout: 120000 });
+      q.committed = true; ok += 1;
+    } catch (e) { q.error = `Gagal disimpan: ${e.message}`; }
+    renderQueue();
+  }
+  setBusy(btn, false);
+  if (ok) { toast.ok(`${ok} berkas tersimpan ke database.`, 'Import Selesai'); await syncData({ silent: true }); }
+}
+
+function cancelImport() {
+  queue = [];
+  const fi = byId('fileInput'); if (fi) fi.value = '';
+  renderQueue();
+}
+
+async function downloadTemplate(btn) {
+  setBusy(btn, true, 'Mengunduh...');
+  try {
+    const res = await api.get('/api/import/template', { raw: true });
+    const blob = await res.blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = filenameFromDisposition(res.headers.get('content-disposition'), 'Template_Baku_Monitoring_TDC_PLN.xlsx');
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { toast.err(e.message, 'Template Gagal Diunduh'); } finally { setBusy(btn, false); }
+}
+
+// ------------------------------------------------------------------ PDF massal berdasarkan nama berkas
+function renderPdfQueue() {
+  const tbl = byId('pdfQueueTable');
+  if (!tbl) return;
+  const sum = { ok: 0, gagal: 0, tunggu: 0 };
+  pdfQueue.forEach((q) => { if (q.status === 'ok') sum.ok += 1; else if (q.status === 'gagal') sum.gagal += 1; else sum.tunggu += 1; });
+  byId('pdfQueueSummary').textContent = pdfQueue.length ? `${sum.ok} tersimpan · ${sum.gagal} gagal · ${sum.tunggu} menunggu` : '';
+  tbl.innerHTML = pdfQueue.length ? `<thead><tr><th>Berkas</th><th>Ukuran</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>${pdfQueue.map((q) => `<tr>
+      <td class="wrap-any"><code>${esc(q.file.name)}</code></td><td class="nowrap">${kb(q.file.size)}</td>
+      <td><span class="status ${q.status === 'ok' ? 'aktif' : q.status === 'gagal' ? 'expired' : 'history'}">${q.status === 'ok' ? 'Tersimpan' : q.status === 'gagal' ? 'Gagal' : q.status === 'proses' ? 'Mengunggah...' : 'Menunggu'}</span></td>
+      <td class="wrap-any">${esc(q.pesan || '')}</td></tr>`).join('')}</tbody>` : '';
+  byId('btnUploadPdfs').disabled = !pdfQueue.some((q) => q.status === 'tunggu' || q.status === 'gagal');
+}
+
+function pickPdfs(el) {
+  pdfQueue = Array.from(el.files || []).map((file) => ({ file, status: 'tunggu', pesan: '' }));
+  renderPdfQueue();
+}
+
+async function uploadPdfs(btn) {
+  const timpa = byId('pdfTimpa')?.checked;
+  setBusy(btn, true, 'Mengunggah...');
+  for (const q of pdfQueue) {
+    if (q.status === 'ok') continue;
+    q.status = 'proses'; q.pesan = ''; renderPdfQueue();
+    try {
+      const prepared = await prepareUpload(q.file, q.file.name);
+      const fd = new FormData(); fd.append('file', prepared.file, q.file.name);
+      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama${timpa ? '?timpa=true' : ''}`, fd);
+      q.status = 'ok';
+      const d = r.dokumen || {};
+      q.pesan = `${r.jenis === 'pelatihan' ? 'Pelatihan' : 'Sertifikat'} ${r.pegawai} · ${kb(d.ukuran_asli)} → ${kb(d.ukuran)}`;
+    } catch (e) {
+      q.status = 'gagal';
+      const kand = e.body && e.body.detail && e.body.detail.kandidat;
+      q.pesan = e.message + (kand && kand.length ? ` Nama yang dikenali untuk NID ini: ${kand.slice(0, 3).join(', ')}` : '');
+    }
+    renderPdfQueue();
+  }
+  setBusy(btn, false);
+  renderPdfQueue();
+  const ok = pdfQueue.filter((q) => q.status === 'ok').length;
+  if (ok) { toast.ok(`${ok} PDF tersimpan.`, 'Unggah PDF Massal'); await syncData({ silent: true }); }
+}
+
+function installDropzones() {
+  const dz = byId('dropZone');
+  if (!dz || dz.dataset.ready) return;
+  dz.dataset.ready = '1';
+  ['dragover', 'dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
+    e.preventDefault();
+    dz.classList.toggle('drag', ev === 'dragover');
+    if (ev === 'drop' && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  }));
+}
+
+export function initImporter() {
+  registerView('import', () => { installDropzones(); renderQueue(); renderPdfQueue(); });
+  registerActions({
+    pickImportFiles: (el) => handleFiles(el.files || []),
+    commitImport,
+    cancelImport,
+    downloadTemplate,
+    rerenderImport: () => renderQueue(),
+    pickPdfs,
+    uploadPdfs,
+    clearPdfs: () => { pdfQueue = []; const i = byId('pdfFiles'); if (i) i.value = ''; renderPdfQueue(); },
+  });
+}
