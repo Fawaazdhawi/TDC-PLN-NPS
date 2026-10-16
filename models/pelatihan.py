@@ -9,6 +9,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 from sqlalchemy import Column, Integer, String, Date, DateTime, SmallInteger, ForeignKey, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from services.pdf_storage_service import build_download_filename
 
 
 class Pelatihan(Base):
@@ -44,7 +45,7 @@ class Pelatihan(Base):
             "file_sertifikat_path": self.file_sertifikat_path,
             "file_pdf_path": self.file_sertifikat_path,
             "file_name": (
-                f"{self.pegawai.nid}_{self.pegawai.nama_lengkap}_{self.judul_pelatihan}_{self.tahun_pelaksanaan}.pdf"
+                build_download_filename(self.pegawai.nid, self.pegawai.nama_lengkap, self.judul_pelatihan)
                 if self.file_sertifikat_path and self.pegawai else None
             ),
             "is_non_expired": self.is_non_expired,

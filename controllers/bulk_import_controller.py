@@ -14,14 +14,16 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 
 import io
 from datetime import date, datetime
-from typing import Optional
+from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from config.database import get_db
 from models import KodeJabatan, Pegawai, MasterJenisSertifikasi, Sertifikasi, Pelatihan
+from services.rbac_middleware import require_admin_or_staff, require_report_access
 
 router = APIRouter(tags=["Bulk Import & Export (Theo)"])
 
@@ -128,7 +130,8 @@ def download_template():
 @router.post("/api/import/excel")
 async def import_excel(
     file: UploadFile = File(...),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """
     Parser Bulk Ingestion Excel dengan Validasi Anti-Duplikat 4 Parameter:
@@ -254,7 +257,7 @@ async def import_excel(
         if kategori_val == "SERTIFIKASI":
             existing_sert = db.query(Sertifikasi).filter(
                 Sertifikasi.id_pegawai == id_pegawai,
-                Sertifikasi.judul_sertifikasi.ilike(judul_val.strip()),
+                func.lower(Sertifikasi.judul_sertifikasi) == judul_val.strip().lower(),
                 Sertifikasi.tahun_sertifikasi == tahun_val
             ).first()
 
@@ -315,7 +318,7 @@ async def import_excel(
             # KATEGORI: PELATIHAN (NON-EXPIRED)
             existing_pelatihan = db.query(Pelatihan).filter(
                 Pelatihan.id_pegawai == id_pegawai,
-                Pelatihan.judul_pelatihan.ilike(judul_val.strip()),
+                func.lower(Pelatihan.judul_pelatihan) == judul_val.strip().lower(),
                 Pelatihan.tahun_pelaksanaan == tahun_val
             ).first()
 
@@ -362,7 +365,8 @@ async def import_excel(
 def export_excel(
     tahun: Optional[int] = Query(None),
     kategori: Optional[str] = Query(None, pattern="^(SERTIFIKASI|PELATIHAN)$"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_report_access)
 ):
     """
     Export Rekapitulasi Data Sertifikasi & Pelatihan ke format Excel (.xlsx)

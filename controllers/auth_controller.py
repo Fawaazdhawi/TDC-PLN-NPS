@@ -11,7 +11,11 @@ from pydantic import BaseModel, Field
 from services.auth_service import (
     fetch_user_by_nid,
     verify_password,
+    hash_password,
     create_access_token,
+    mark_last_login,
+    is_production,
+    DEFAULT_BCRYPT_HASH,
     ROLE_ROUTING_AND_PERMISSIONS
 )
 from services.rbac_middleware import (
@@ -71,7 +75,7 @@ def login(payload: LoginRequest) -> Dict[str, Any]:
             detail={
                 "status": "error",
                 "error_code": "NID_NOT_FOUND",
-                "message": f"NID '{nid_clean}' tidak terdaftar di dalam sistem TDC PLN NPS.",
+                "message": "NID atau password salah. Silakan periksa kembali.",
                 "mvc_trace": {
                     "view_origin": "LoginView",
                     "controller": "AuthController.login",
@@ -82,7 +86,7 @@ def login(payload: LoginRequest) -> Dict[str, Any]:
         )
 
     # Step 3b: Jika akun dinonaktifkan -> Loop-back ke LoginView
-    if not user_record.get("is_active", 1):
+    if not user_record.get("is_active", 1) and verify_password(pwd_clean, user_record["password_hash"]):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
@@ -105,7 +109,7 @@ def login(payload: LoginRequest) -> Dict[str, Any]:
             detail={
                 "status": "error",
                 "error_code": "INVALID_PASSWORD",
-                "message": "Password yang Anda masukkan salah. Silakan periksa kembali.",
+                "message": "NID atau password salah. Silakan periksa kembali.",
                 "mvc_trace": {
                     "view_origin": "LoginView",
                     "controller": "AuthController.login",
@@ -115,8 +119,27 @@ def login(payload: LoginRequest) -> Dict[str, Any]:
             }
         )
 
+    # Step 4b: Password bawaan 'pln12345' (tertulis publik di database_schema.sql) DILARANG di produksi
+    if is_production() and (
+        user_record.get("password_hash") == DEFAULT_BCRYPT_HASH or pwd_clean == "pln12345"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "status": "error",
+                "error_code": "DEFAULT_PASSWORD_BLOCKED",
+                "message": (
+                    "Akun ini masih memakai password bawaan yang tercantum di dokumentasi publik. "
+                    "Demi keamanan data pegawai, Admin TDC perlu mengganti password akun ini terlebih dahulu "
+                    "(python manage_users.py set-password <NID>)."
+                ),
+                "mvc_trace": {"view_origin": "LoginView", "controller": "AuthController.login", "loop_back_view": "LoginView"}
+            }
+        )
+
     # Step 5: Login Sukses -> Buat JWT & Tentukan Routing View 4 Aktor
     access_token = create_access_token(user_record)
+    mark_last_login(user_record["id_user"])
     role = user_record["role"]
     role_meta = ROLE_ROUTING_AND_PERMISSIONS.get(role, ROLE_ROUTING_AND_PERMISSIONS["viewer"])
 
@@ -163,6 +186,36 @@ def get_my_session(current_user: Dict[str, Any] = Depends(get_current_user)) -> 
             "active_view": current_user.get("target_view")
         }
     }
+
+
+class ChangePasswordRequest(BaseModel):
+    password_lama: str = Field(..., description="Password saat ini")
+    password_baru: str = Field(..., min_length=8, description="Password baru (min. 8 karakter)")
+
+
+@router.post("/change-password", summary="Ganti Password Akun Sendiri")
+def change_my_password(
+    payload: ChangePasswordRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+) -> Dict[str, Any]:
+    """Mengganti password akun yang sedang login (wajib menyertakan password lama)."""
+    from config.database import SessionLocal
+    from models import User
+
+    if payload.password_baru == "pln12345" or payload.password_baru == payload.password_lama:
+        raise HTTPException(status_code=400, detail={"status": "error", "error_code": "WEAK_PASSWORD",
+                            "message": "Password baru tidak boleh sama dengan password lama atau password bawaan."})
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id_user == int(current_user["id_user"])).first()
+        if not user or not verify_password(payload.password_lama, user.password_hash):
+            raise HTTPException(status_code=401, detail={"status": "error", "error_code": "INVALID_PASSWORD",
+                                "message": "Password lama salah."})
+        user.password_hash = hash_password(payload.password_baru)
+        db.commit()
+    finally:
+        db.close()
+    return {"status": "success", "message": "Password berhasil diganti."}
 
 
 @router.get("/rbac-matrix", summary="Lihat Matriks Hak Akses 4 Role Aktor (Before vs After UNESA)")

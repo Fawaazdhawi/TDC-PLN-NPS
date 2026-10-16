@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <title>Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 window.PLN_LOGO_DATA_URI = "data:image/png;base64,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";
@@ -829,6 +832,145 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .two-col, .chart-row { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================================
+   FASE 1 · SISTEM DESAIN "CONTROL ROOM" PLN NPS (token, tipografi, responsif)
+   Brand hadir di bingkai (sidebar/header/aksen); konten netral agar warna
+   status (Aktif/Warning/Expired) langsung terbaca.
+   ========================================================================== */
+html:not([data-theme="dark"]) {
+  --pln-blue: #003366;          /* PLN Deep Blue — tombol primer (kontras 12.6:1) */
+  --pln-blue-hover: #0B4A80;
+  --pln-navy: #002447;
+  --pln-cyan: #00A2B9;          /* Electric Cyan — ikon, fokus, grafik (bukan teks kecil) */
+  --pln-cyan-text: #007A8C;     /* Cyan untuk teks/link di latar putih (5.1:1) */
+  --pln-yellow: #FFCC00;        /* Aksen brand saja, tidak untuk status */
+  --pln-red: #B91C1C;
+  --bg-app: #F5F7FA;
+  --bg-sidebar: #003366;
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --bg-sidebar-active: rgba(255, 255, 255, 0.14);
+  --sidebar-text-muted: #A9C1D9;
+  --text-main: #0F172A;
+  --text-muted: #475569;
+  --text-heading: #003366;
+  --table-head-bg: #F1F5F9;
+  --table-head-text: #1E3A5F;
+  --badge-warn-bg: #FEF3C7;
+  --badge-warn-text: #B45309;   /* Amber — dibedakan dari kuning brand */
+  --bg-banner: #003366;
+  --cyan: #007A8C;
+  --cyan-light: #E0F5F8;
+  --teal: #003366;
+  --midblue: #0B4A80;
+  --focus-ring: 0 0 0 3px rgba(0, 162, 185, 0.35);
+}
+html[data-theme="dark"] {
+  --pln-blue: #1F6FB5;
+  --pln-blue-hover: #2A82CF;
+  --pln-cyan: #22B8CC;
+  --pln-cyan-text: #5FD3E2;
+  --pln-yellow: #FFCC00;
+  --bg-sidebar: #0A1C33;
+  --bg-sidebar-active: rgba(255, 255, 255, 0.10);
+  --badge-warn-text: #FBBF24;
+  --focus-ring: 0 0 0 3px rgba(34, 184, 204, 0.45);
+}
+:root { --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif; }
+
+body { font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
+table, .kpi .num, .num, td { font-variant-numeric: tabular-nums; }
+
+/* Navigasi aktif: garis kuning PLN tipis, bukan blok warna penuh */
+.nav button.active { background: var(--bg-sidebar-active); box-shadow: inset 3px 0 0 var(--pln-yellow); }
+.btn-primary:hover:not(:disabled) { background: var(--pln-blue-hover); }
+.btn:disabled, button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Fokus keyboard yang terlihat (aksesibilitas) */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* KPI: angka besar & tenang */
+.kpi .num { letter-spacing: -0.02em; }
+
+/* Tombol menu (hamburger) & backdrop — hanya muncul di layar kecil */
+.mobile-nav-btn { display: none; width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-heading); align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.sb-backdrop { display: none; }
+
+/* Empty state & skeleton */
+.empty-state { text-align: center; padding: 28px 16px; color: var(--text-muted); font-size: 13px; }
+.empty-state b { display: block; color: var(--text-heading); font-size: 14px; margin-bottom: 4px; }
+.toast .toast-msg { white-space: pre-line; }
+.kpi.warn { border-left-color: var(--badge-warn-text); }  /* status memakai amber, bukan kuning brand */
+.no-scan { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); font-weight: 600; }
+
+/* Kartu "Perlu Tindakan" */
+.action-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+.action-card { text-align: left; border: 1px solid var(--border-color); background: var(--bg-card); border-radius: var(--radius); padding: 16px 18px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; color: var(--text-main); font: inherit; }
+.action-card:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 51, 102, .08); border-color: var(--pln-cyan); }
+.action-card .ac-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.action-card .ac-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.action-card .ac-num { font-size: 30px; font-weight: 800; line-height: 1.1; color: var(--text-heading); }
+.action-card .ac-hint { font-size: 12px; color: var(--text-muted); }
+.action-card .ac-go { font-size: 12px; font-weight: 700; color: var(--pln-cyan-text); }
+.action-card.bad { border-left: 4px solid var(--badge-danger-text); }
+.action-card.warn { border-left: 4px solid var(--badge-warn-text); }
+.action-card.soon { border-left: 4px solid var(--pln-cyan); }
+
+/* Dialog konfirmasi */
+.confirm-overlay { position: fixed; inset: 0; background: var(--modal-overlay); display: flex; align-items: center; justify-content: center; z-index: 70; padding: 16px; }
+.confirm-box { background: var(--modal-bg); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 14px; max-width: 440px; width: 100%; padding: 22px; box-shadow: 0 20px 45px -10px rgba(0,0,0,.3); }
+.confirm-box h4 { margin: 0 0 8px; font-size: 16px; color: var(--text-heading); }
+.confirm-box p { margin: 0 0 18px; font-size: 13px; line-height: 1.5; color: var(--text-muted); white-space: pre-line; }
+.confirm-box .cf-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.btn-danger { background: #B91C1C; color: #fff; }
+.btn-danger:hover { background: #991B1B; }
+
+/* ---------- Tablet & ponsel ---------- */
+@media (max-width: 1100px) {
+  .kpi-grid { grid-template-columns: repeat(2, 1fr) !important; }
+  .chart-row, .two-col { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 1024px) {
+  .mobile-nav-btn { display: inline-flex; }
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; width: 272px !important;
+    transform: translateX(-100%); transition: transform .25s cubic-bezier(.4,0,.2,1);
+    box-shadow: 0 0 40px rgba(0,0,0,.35); z-index: 60;
+  }
+  .sidebar.open { transform: translateX(0); }
+  .sidebar .sidebar-toggle-btn { display: none; }
+  .sidebar.collapsed .brand-text, .sidebar.collapsed .workspace-card .ws-info,
+  .sidebar.collapsed .nav .section-label, .sidebar.collapsed .nav button span,
+  .sidebar.collapsed .profile-box .p-text, .sidebar.collapsed .profile-box .p-role { display: revert !important; }
+  .sidebar.collapsed .nav button { justify-content: flex-start; width: 100%; padding: 9px 12px; margin: 0 0 2px; }
+  .sidebar.collapsed .brand { flex-direction: row; justify-content: space-between; padding: 16px 14px 14px; }
+  .sb-backdrop.show { display: block; position: fixed; inset: 0; background: rgba(15,23,42,.5); z-index: 55; }
+  .topbar { padding: 10px 16px; gap: 10px; }
+  .topbar > div:first-child { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .content { padding: 16px 16px 48px; }
+  .action-grid { grid-template-columns: 1fr 1fr 1fr; }
+}
+@media (max-width: 720px) {
+  .topbar .sub, #themeToggleLabel, #roleBadge, .sync-pill #cloudSyncText { display: none !important; }
+  .topbar h2 { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .action-grid { grid-template-columns: 1fr; gap: 10px; }
+  .kpi { padding: 14px; }
+  .kpi .num { font-size: 22px; }
+  .panel { padding: 16px; }
+  .toolbar > * { flex: 1 1 140px; min-width: 0; }
+  .toolbar input, .toolbar select, .toolbar .btn { width: 100%; }
+  .overlay { align-items: flex-end; }
+  .modal { width: 100% !important; max-width: 100% !important; max-height: 92dvh; border-radius: 18px 18px 0 0; padding: 18px 16px 24px; }
+  .detail-grid { grid-template-columns: 1fr !important; }
+  .login-card { width: calc(100% - 32px) !important; max-width: 420px; }
+  #view-dashboard > .panel:first-child h2 { font-size: 18px !important; }
+}
+@media (max-width: 380px) {
+  .kpi-grid { grid-template-columns: 1fr !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
 </style>
 </head>
 <body>
@@ -846,24 +988,17 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
     <h2>Masuk ke Sistem</h2>
     <p class="sub">Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services</p>
     <label for="loginNid">NID Pegawai</label>
-    <input id="loginNid" placeholder="Contoh: NID1000" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
+    <input id="loginNid" placeholder="Masukkan NID Pegawai" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
     <label for="loginPass">Password</label>
-    <input id="loginPass" type="password" placeholder="(prototipe — bebas diisi)" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
+    <input id="loginPass" type="password" placeholder="Masukkan password" autocomplete="off" onkeydown="if(event.key==='Enter')doLogin()">
     <div class="login-error" id="loginError"></div>
-    <div style="margin-bottom:12px;">
-      <span style="font-size:11px;color:var(--text-muted);font-weight:600;display:block;margin-bottom:6px;">PILIHAN CEPAT (3 ROLE UTAMA):</span>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;">
-        <button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:11px;" onclick="document.getElementById('loginNid').value='NID1000';document.getElementById('loginPass').value='admin123';doLogin();">Admin (Budi)</button>
-        <button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:11px;" onclick="document.getElementById('loginNid').value='9210002B';document.getElementById('loginPass').value='staff123';doLogin();">Staff (Sekar)</button>
-        <button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:11px;" onclick="document.getElementById('loginNid').value='9510004D';document.getElementById('loginPass').value='viewer123';doLogin();">Viewer (Pegawai)</button>
-      </div>
-    </div>
-    <button class="btn btn-primary" onclick="doLogin()">Masuk</button>
+    <button class="btn btn-primary" id="btnLogin" onclick="doLogin()">Masuk</button>
   </div>
 </div>
 
 <div class="app" id="appRoot" style="display:none;">
-  <div class="sidebar">
+  <div class="sb-backdrop" id="sbBackdrop" onclick="closeMobileNav()"></div>
+  <div class="sidebar" id="appSidebar">
     <div class="brand">
       <div class="brand-left">
         <img src="/pln_logo.png" alt="PLN Logo" class="logo-img" onerror="this.onerror=null;this.src=window.PLN_LOGO_DATA_URI||'/public/pln_logo.png';">
@@ -941,8 +1076,13 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
   <div class="main">
     <div class="topbar">
       <div>
+        <button type="button" class="mobile-nav-btn" id="mobileNavBtn" onclick="toggleMobileNav()" aria-label="Buka menu navigasi" aria-controls="appSidebar" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+        <div style="min-width:0;">
         <h2 id="pageTitle">Dashboard Operasional</h2>
         <div class="sub">PT PLN Nusantara Power Services · Data per <span id="todayDate"></span></div>
+        </div>
       </div>
       <div style="display:flex;align-items:center;gap:12px;">
         <!-- Real-time Cloud Sync Pill (React-Style) -->
@@ -956,7 +1096,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <span id="themeToggleLabel">Gelap</span>
         </button>
         <!-- Role Switcher Cepat -->
-        <div class="role-switcher-bar">
+        <div class="role-switcher-bar" id="roleSwitcherBar" style="display:none;">
           <span style="color:var(--text-muted);font-size:11px;font-weight:600;margin-right:6px;">Role:</span>
           <select id="demoRoleSwitch" onchange="switchRoleDemo(this.value)">
             <option value="admin">Admin TDC (Super Admin)</option>
@@ -992,6 +1132,9 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
             </div>
           </div>
         </div>
+
+        <!-- FASE 1: Antrian "Perlu Tindakan" — yang harus dikerjakan TDC hari ini -->
+        <div class="action-grid" id="actionGrid"></div>
 
         <!-- 4 Kartu KPI Eksekutif (Total, Hijau Aktif, Kuning Warning, Merah Expired) -->
         <div class="kpi-grid" id="mainDashKpiGrid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px;"></div>
@@ -1187,6 +1330,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
             <option value="Akan Expired">Akan Expired</option>
             <option value="Expired">Expired</option>
           </select>
+          <button type="button" class="btn btn-outline" id="sertRangeChip" style="display:none;" onclick="clearSertRange()" title="Hapus filter sisa hari"></button>
           <select id="sertJenisFilter"><option value="">Semua Jenis Sertifikasi</option></select>
           <select id="sertYearFilter"><option value="">Semua Tahun</option></select>
           <select id="sertJudulFilter"><option value="">Semua Judul</option></select>
@@ -1470,7 +1614,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
           <div class="panel-header">
             <h3 style="margin:0;">Kelola User &amp; Hak Akses (4 Role)</h3>
           </div>
-          <p class="note">Tetapkan peran login (Admin TDC / Staff TDC / Manajemen / Viewer) untuk tiap NID pegawai. Peran menentukan hak akses saat pegawai tersebut login ke sistem.</p>
+          <p class="note">Buat akun login untuk pegawai, tetapkan perannya (Admin TDC / Staff TDC / Manajemen / Viewer), reset password, atau nonaktifkan akun. Semua perubahan tersimpan di database.</p>
           <div class="toolbar"><input type="text" id="userSearch" placeholder="Cari nama / NID..."></div>
           <div class="table-scroll-container">
             <table id="userMgmtTable"></table>
@@ -1628,6 +1772,72 @@ window.alert = function(msg) {
 // ==============================================================================
 // SIDEBAR COLLAPSE / MINIMIZE TOGGLE
 // ==============================================================================
+/* FASE 1: notifikasi & konfirmasi in-app (menggantikan dialog alert/confirm bawaan browser) */
+function notify(message, type) {
+  const msg = String(message ?? '');
+  const t = type || (/berhasil|sukses|tersimpan/i.test(msg) ? 'success'
+    : /ditolak|gagal|tidak|wajib|silakan|pilih|belum|format|error/i.test(msg) ? 'warning' : 'info');
+  showToast(msg, t);
+}
+function confirmDialog(message, opts = {}) {
+  return new Promise(resolve => {
+    const prevFocus = document.activeElement;
+    const wrap = document.createElement('div');
+    wrap.className = 'confirm-overlay';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    const danger = opts.danger !== false && /hapus|permanen|cascade/i.test(String(message));
+    wrap.innerHTML = `<div class="confirm-box">
+        <h4>${escapeHtml(opts.title || (danger ? 'Konfirmasi Hapus' : 'Konfirmasi'))}</h4>
+        <p>${escapeHtml(message)}</p>
+        <div class="cf-actions">
+          <button type="button" class="btn btn-outline" data-act="no">${escapeHtml(opts.cancelText || 'Batal')}</button>
+          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-act="yes">${escapeHtml(opts.confirmText || (danger ? 'Ya, Hapus' : 'Lanjutkan'))}</button>
+        </div></div>`;
+    const done = (val) => { wrap.remove(); document.removeEventListener('keydown', onKey); if (prevFocus && prevFocus.focus) prevFocus.focus(); resolve(val); };
+    const onKey = (e) => { if (e.key === 'Escape') done(false); };
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) return done(false);
+      const act = e.target.closest('[data-act]');
+      if (act) done(act.dataset.act === 'yes');
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(wrap);
+    wrap.querySelector('[data-act="no"]').focus();
+  });
+}
+/* Panggilan API yang mengubah data: berhasil = true; gagal = toast jujur + false (UI tidak berpura-pura sukses) */
+async function apiMutate(url, options) {
+  try {
+    const res = await fetch(url, options || {});
+    if (res.ok) return true;
+    showToast(await readApiError(res, `Server menolak permintaan (HTTP ${res.status})`), 'error', 'Perubahan Tidak Tersimpan');
+  } catch (e) {
+    showToast('Server tidak dapat dihubungi. Perubahan belum tersimpan.', 'error', 'Perubahan Tidak Tersimpan');
+  }
+  return false;
+}
+function setBusy(btn, busy, label) {
+  if (!btn) return;
+  if (busy) { btn.dataset.label = btn.textContent; btn.disabled = true; btn.textContent = label || 'Memproses...'; }
+  else { btn.disabled = false; if (btn.dataset.label) btn.textContent = btn.dataset.label; }
+}
+
+/* Navigasi ponsel/tablet: sidebar menjadi laci (drawer) */
+function isMobileNav() { return window.matchMedia('(max-width: 1024px)').matches; }
+function toggleMobileNav(force) {
+  const sb = document.getElementById('appSidebar');
+  const bd = document.getElementById('sbBackdrop');
+  const btn = document.getElementById('mobileNavBtn');
+  if (!sb) return;
+  const open = typeof force === 'boolean' ? force : !sb.classList.contains('open');
+  sb.classList.toggle('open', open);
+  if (bd) bd.classList.toggle('show', open);
+  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function closeMobileNav() { toggleMobileNav(false); }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMobileNav(); });
+
 function toggleSidebar() {
   const sb = document.querySelector('.sidebar');
   if (!sb) return;
@@ -1896,13 +2106,14 @@ function seedMasterPelatihan(){
 }
 
 const state = {
-  role:"admin",
+  role:null,
   currentUser:null,
-  pegawai: pegawai,
-  sertifikasi: genSertifikasi(),
-  pelatihan: genPelatihan(),
+  // FASE 1: tidak ada lagi data acak/dummy. Semua data berasal dari server setelah login.
+  pegawai: [],
+  sertifikasi: [],
+  pelatihan: [],
   kodeMaster: [...KODE_JABATAN],
-  masterSertifikasi: seedMasterSertifikasi(),
+  masterSertifikasi: [],
   masterPelatihan: seedMasterPelatihan(),
   userRoles: {}, // override role per NID, diatur lewat menu Kelola User
   importPreview: null,
@@ -1911,34 +2122,9 @@ const state = {
   selModeLat:false,
   selectedLat:new Set(),
   kodeSelected:new Set(),
-  emailLogs: [
-    { id: 101, nid: "9924001A", nama: "Ahmad Dafa Salam", email: "ahmaddafa1017@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan", jenis_notifikasi: "H-7 (Mendesak - 5 Hari)", tanggal_kirim: new Date(), status: "TERKIRIM" },
-    { id: 102, nid: "9924002B", nama: "Muhammad Fawwaz Dhawi", email: "fawaazdhawi@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit", jenis_notifikasi: "H-7 (Mendesak - 5 Hari)", tanggal_kirim: new Date(), status: "TERKIRIM" },
-    { id: 103, nid: "9924003C", nama: "Theo Kawalisa Pinem", email: "nanomushinkakaopage@gmail.com", cc: "perencanaan.tdc@plnnusantarapower.co.id", judul: "Sertifikasi Database Administrator & MySQL Enterprise", jenis_notifikasi: "H-30 (Mingguan - 14 Hari)", tanggal_kirim: new Date(), status: "TERKIRIM" },
-    {id:1, nid:"9510004D", nama:"Budi Santoso", email:"budi.santoso@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Sertifikasi Pemeliharaan Turbin Uap Level 3", jenis_notifikasi:"H-60", tanggal_kirim:new Date(Date.now()-2*86400000), status:"TERKIRIM"},
-    {id:2, nid:"9210002B", nama:"Sekar Ayu Ningrum", email:"sekar.ayu@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Sertifikasi Pengoperasian Generator Pembangkit", jenis_notifikasi:"H-30", tanggal_kirim:new Date(Date.now()-86400000), status:"TERKIRIM"},
-    {id:3, nid:"8810001A", nama:"Risanto Wibowo", email:"risanto.wibowo@plnnusantarapower.co.id", cc:"perencanaan.tdc@plnnusantarapower.co.id", judul:"Ahli K3 Umum & Keselamatan Ketenagalistrikan", jenis_notifikasi:"EXPIRED", tanggal_kirim:new Date(), status:"TERKIRIM"}
-  ],
-  auditLogs: [
-    {
-      waktu: new Date(Date.now() - 3600000),
-      aktor_nid: "8810001A",
-      aktor_nama: "Risanto Wibowo",
-      role: "admin",
-      aksi: "PERPANJANGAN_ACID",
-      entitas: "Sertifikasi",
-      rincian: "Memperpanjang sertifikat K3 Listrik (9510004D - Budi Santoso) & mengarsipkan periode lama ke riwayat_sertifikasi"
-    },
-    {
-      waktu: new Date(Date.now() - 1800000),
-      aktor_nid: "9210002B",
-      aktor_nama: "Sekar Ayu Ningrum",
-      role: "staff",
-      aksi: "TRIGGER_EMAIL",
-      entitas: "Notifikasi Email",
-      rincian: "Menjalankan pemindaian reminder H-60/H-30/H-7 (CC: perencanaan.tdc@plnnusantarapower.co.id)"
-    }
-  ]
+  emailLogs: [],
+  // Catatan aktivitas sesi ini (belum tersimpan di server — audit log permanen dijadwalkan Fase 3)
+  auditLogs: []
 };
 
 function recordAuditTrail(aksi, entitas, rincian){
@@ -1976,16 +2162,18 @@ function isAdminOnly(){ return state.role==='admin'; }
 
 /* pengaturan penamaan file hasil upload: NID_NAMA_JUDUL SERTIFIKASI.pdf */
 function sanitizeFileName(s){ return (s??"").toString().replace(/[\\/:*?"<>|]+/g,'').replace(/\s+/g,' ').trim(); }
+/* FORMAT BAKU NAMA FILE UNDUHAN (keputusan pemilik proyek): {NID}_{Nama}_{JudulSertifikasi}.pdf
+   Aturan identik dengan build_download_filename() di backend:
+   huruf/angka/tanda hubung dipertahankan, karakter lain (spasi, &, titik, kurung, dll.) menjadi "_".
+   Parameter perpanjanganKe & tahun dipertahankan demi kompatibilitas pemanggil, tetapi tidak dipakai. */
+function cleanFileNamePart(v){
+  return (v ?? '').toString().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+}
 function buildFileName(nid,nama,judul,perpanjanganKe,tahun){
-  const cleanNid = sanitizeFileName(nid || '');
-  const cleanNama = sanitizeFileName(nama || '').replace(/\s+/g, '_');
-  let cleanJudul = sanitizeFileName(judul || '').replace(/\.pdf$/i, '').replace(/\s+/g, '_');
-  let suffix = '';
-  if(perpanjanganKe) suffix += `_PERPANJANGAN_${perpanjanganKe}`;
-  if(tahun && !cleanJudul.includes(String(tahun))) suffix += `_${tahun}`;
-  const base = `${cleanNid}_${cleanNama}_${cleanJudul}`.replace(/_+/g, '_');
-  let result = (base + suffix).replace(/_+/g, '_').replace(/^_|_$/g, '');
-  return result ? (result + '.pdf') : 'sertifikat.pdf';
+  const cleanJudul = cleanFileNamePart((judul || '').toString().replace(/\.pdf$/i, ''));
+  const parts = [cleanFileNamePart(nid).toUpperCase(), cleanFileNamePart(nama), cleanJudul].filter(Boolean);
+  return parts.length ? parts.join('_') + '.pdf' : 'sertifikat.pdf';
 }
 
 function getStandardDocFileName(item, kind){
@@ -2005,6 +2193,7 @@ function getStandardDocFileName(item, kind){
 document.getElementById('todayDate').textContent = fmt(new Date());
 
 function activateView(v){
+  if (typeof isMobileNav === 'function' && isMobileNav()) closeMobileNav();
   // Pemetaan grup menu: 'pelatihan' dan 'history' adalah sub-bagian dari 'sertifikasi' (Monitoring Sertifikasi)
   const parentNavView = (v === 'pelatihan' || v === 'history') ? 'sertifikasi' : v;
   document.querySelectorAll('.nav button').forEach(b=>b.classList.remove('active'));
@@ -2072,17 +2261,101 @@ const ROLE_LABEL = {
 };
 
 /* Helper Header Autentikasi Bearer Token & Role RBAC untuk Seluruh Permintaan API */
+/* ==========================================================================
+   AUTENTIKASI (FASE 0)
+   - Token JWT dari server adalah satu-satunya sumber identitas & role.
+   - Semua request same-origin otomatis membawa header Authorization.
+   - Respons 401 (sesi habis) mengembalikan pengguna ke layar login.
+   ========================================================================== */
+const IS_DEV_HOST = ['localhost', '127.0.0.1'].includes(location.hostname);
+function getStoredToken() {
+  try { return localStorage.getItem('token') || state.token || ''; } catch (e) { return state.token || ''; }
+}
+function setStoredToken(t) {
+  state.token = t || null;
+  try { if (t) localStorage.setItem('token', t); else localStorage.removeItem('token'); } catch (e) {}
+}
 function getAuthHeaders(includeJson = true) {
-  const token = localStorage.getItem('token') || (state.token || '');
+  const token = getStoredToken();
   const headers = {};
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  headers['X-User-Role'] = state.role || 'admin';
-  if (includeJson) {
-    headers['Content-Type'] = 'application/json';
-  }
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (includeJson) headers['Content-Type'] = 'application/json';
   return headers;
+}
+(function installAuthFetch() {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    const url = typeof input === 'string' ? input : ((input && input.url) || '');
+    const sameOrigin = url.startsWith('/') || url.startsWith(location.origin);
+    const isLogin = url.includes('/api/auth/login');
+    if (sameOrigin && !isLogin) {
+      init = Object.assign({}, init || {});
+      const headers = new Headers(init.headers || (typeof input !== 'string' && input.headers) || {});
+      headers.delete('X-User-Role');
+      const token = getStoredToken();
+      if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+      init.headers = headers;
+    }
+    const res = await nativeFetch(input, init);
+    if (sameOrigin && !isLogin && res.status === 401 && state.currentUser) {
+      handleSessionExpired();
+    }
+    return res;
+  };
+})();
+let _sessionExpiredShown = false;
+function handleSessionExpired() {
+  if (_sessionExpiredShown) return;
+  _sessionExpiredShown = true;
+  doLogout();
+  const errEl = document.getElementById('loginError');
+  if (errEl) errEl.textContent = 'Sesi login berakhir. Silakan masuk kembali.';
+  setTimeout(() => { _sessionExpiredShown = false; }, 1500);
+}
+async function readApiError(res, fallback) {
+  try {
+    const j = await res.json();
+    const d = j && j.detail;
+    if (typeof d === 'string') return d;
+    if (d && d.message) return d.message;
+    if (j && j.message) return j.message;
+  } catch (e) {}
+  return fallback || `HTTP ${res.status}`;
+}
+function userFromServer(u) {
+  return {
+    id_pegawai: u.id_pegawai,
+    nid: u.nid || u.username_nid || u.sub,
+    nama: u.nama_lengkap || u.nama || u.nid,
+    jabatan: u.nama_jabatan || '-',
+    kode_jabatan: u.kode_jabatan || '',
+    unit: u.unit_kerja || '',
+    email: u.email_korporat || ''
+  };
+}
+function enterApp(serverUser) {
+  state.currentUser = userFromServer(serverUser);
+  state.role = serverUser.role;
+  const p = state.currentUser;
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('appRoot').style.display = 'flex';
+  document.getElementById('sbUserName').textContent = p.nama + ' (' + p.nid + ')';
+  document.getElementById('sbUserRole').textContent = ROLE_LABEL[state.role] || state.role;
+  const bar = document.getElementById('roleSwitcherBar');
+  if (bar) bar.style.display = (IS_DEV_HOST && new URLSearchParams(location.search).has('dev')) ? '' : 'none';
+  applyRole();
+  syncDataFromCloud();
+}
+async function restoreSession() {
+  if (!getStoredToken()) return;
+  try {
+    const res = await fetch('/api/auth/me');
+    if (!res.ok) { setStoredToken(null); return; }
+    const data = await res.json();
+    if (data && data.user && data.user.role) enterApp(data.user);
+  } catch (e) {
+    console.warn('Tidak dapat memulihkan sesi login:', e);
+  }
 }
 
 /* ==========================================================================
@@ -2093,23 +2366,39 @@ function getAuthHeaders(includeJson = true) {
    ========================================================================== */
 let _isSyncingCloud = false;
 async function syncDataFromCloud() {
-  if (_isSyncingCloud) return;
+  if (_isSyncingCloud || !getStoredToken() || !state.currentUser) return;
   _isSyncingCloud = true;
   updateSyncStatus('syncing');
   try {
     const headers = getAuthHeaders(false);
-    const [resPeg, resSert, resLat, resRiw] = await Promise.allSettled([
+    const [resPeg, resSert, resLat, resRiw, resMaster] = await Promise.allSettled([
       fetch('/api/pegawai', { headers }),
       fetch('/api/sertifikasi', { headers }),
       fetch('/api/pelatihan', { headers }),
-      fetch('/api/riwayat', { headers })
+      fetch('/api/riwayat', { headers }),
+      fetch('/api/master-sertifikasi', { headers })
     ]);
+
+    // 0. Master Jenis Sertifikasi (kode, penerbit, masa berlaku 3/5 tahun) dari database
+    if (resMaster.status === 'fulfilled' && resMaster.value.ok) {
+      const jm = await resMaster.value.json();
+      const lm = Array.isArray(jm) ? jm : (jm.data || []);
+      state.masterSertifikasi = lm.map(m => ({
+        id: m.id_jenis_sertifikasi,
+        kode: m.kode_sertifikasi,
+        nama: m.nama_sertifikasi,
+        judul: m.nama_sertifikasi,
+        penerbit: m.lembaga_penerbit || 'Lainnya',
+        kategori: m.kategori_bidang || '',
+        masa_berlaku_tahun: m.masa_berlaku_tahun
+      }));
+    }
 
     // 1. Sinkronisasi Data Pegawai
     if (resPeg.status === 'fulfilled' && resPeg.value.ok) {
       const jsonPeg = await resPeg.value.json();
       const listPeg = Array.isArray(jsonPeg) ? jsonPeg : (jsonPeg.data || []);
-      if (listPeg.length > 0) {
+      {  // Data server selalu menjadi sumber kebenaran, termasuk saat kosong (tanpa data dummy)
         state.pegawai = listPeg.map(p => ({
           id_pegawai: p.id_pegawai,
           nid: p.nid,
@@ -2124,7 +2413,8 @@ async function syncDataFromCloud() {
 
     // 2. Sinkronisasi Data Sertifikasi Aktif
     let liveCerts = [];
-    if (resSert.status === 'fulfilled' && resSert.value.ok) {
+    const sertOk = resSert.status === 'fulfilled' && resSert.value.ok;
+    if (sertOk) {
       const jsonSert = await resSert.value.json();
       const listSert = Array.isArray(jsonSert) ? jsonSert : (jsonSert.data || []);
       if (listSert.length > 0) {
@@ -2146,7 +2436,7 @@ async function syncDataFromCloud() {
           const tglExp = s.tgl_expired ? new Date(s.tgl_expired) : new Date();
           const strId = s.id_sertifikasi ? ('SRT_' + s.id_sertifikasi) : (s.id || 'SRT_' + Date.now());
           const cKey = `${String(s.nid).trim()}_${String(s.judul_sertifikasi || s.judul).trim()}`.toLowerCase().replace(/[\\s\\W]+/g, '_');
-          const localBlob = existingBlobMap.get(strId) || existingBlobMap.get(cKey) || null;
+          const localBlob = null; // Berkas selalu diambil dari server saat dibutuhkan
 
           return {
             id: strId,
@@ -2219,6 +2509,7 @@ async function syncDataFromCloud() {
             diperbaharui_dari: 'SRT_' + r.id_sertifikasi_asal,
             uploaded_at: r.archived_at ? new Date(r.archived_at) : new Date(),
             file_pdf: !!r.file_pdf_lama_path,
+            file_pdf_path: (r.file_pdf_lama_path && r.file_pdf_lama_path.startsWith('/api/riwayat/')) ? r.file_pdf_lama_path : '',
             file_name: (() => {
               if (r.file_name && r.file_name !== 'download-pdf' && r.file_name.endsWith('.pdf')) return r.file_name;
               const fn = r.file_pdf_lama_path ? r.file_pdf_lama_path.split(/[\\/]/).pop() : '';
@@ -2231,7 +2522,7 @@ async function syncDataFromCloud() {
       }
     }
 
-    if (liveCerts.length > 0) {
+    if (sertOk) {
       state.sertifikasi = liveCerts;
     }
 
@@ -2239,7 +2530,7 @@ async function syncDataFromCloud() {
     if (resLat.status === 'fulfilled' && resLat.value.ok) {
       const jsonLat = await resLat.value.json();
       const listLat = Array.isArray(jsonLat) ? jsonLat : (jsonLat.data || []);
-      if (listLat.length > 0) {
+      {  // Data server selalu menjadi sumber kebenaran, termasuk saat kosong
         const existingLatBlobMap = new Map();
         (state.pelatihan || []).forEach(x => {
           if (x.file_blob) {
@@ -2257,7 +2548,7 @@ async function syncDataFromCloud() {
           const tglSelesai = l.tgl_selesai ? new Date(l.tgl_selesai) : tglMulai;
           const strId = l.id_pelatihan ? ('PLT_' + l.id_pelatihan) : (l.id || 'PLT_' + Date.now());
           const cKey = `${String(l.nid).trim()}_${String(l.judul_pelatihan || l.judul).trim()}`.toLowerCase().replace(/[\\s\\W]+/g, '_');
-          const localBlob = existingLatBlobMap.get(strId) || existingLatBlobMap.get(cKey) || null;
+          const localBlob = null; // Berkas selalu diambil dari server saat dibutuhkan
 
           return {
             id: strId,
@@ -2323,75 +2614,58 @@ async function syncDataFromCloud() {
 
 /* Simulasi Role Pengguna */
 function switchRoleDemo(newRole){
-  state.role = newRole;
-  let mockNid = newRole==='admin' ? "NID1000" : newRole==='staff' ? "9210002B" : newRole==='manajemen' ? "8510003C" : "9510004D";
-  const p = state.pegawai.find(x=>x.nid===mockNid) || state.pegawai[0];
-  state.currentUser = p;
-  document.getElementById('sbUserName').textContent = p.nama+' ('+p.nid+')';
-  document.getElementById('sbUserRole').textContent = ROLE_LABEL[state.role];
-  const demoSel = document.getElementById('demoRoleSwitch');
-  if(demoSel) demoSel.value = newRole;
-  applyRole();
-  recordAuditTrail("UBAH_ROLE", "RBAC", `Beralih peran login ke ${ROLE_LABEL[newRole]||newRole}`);
-
-  // Sinkronisasi token backend untuk role demo jika API FastAPI aktif
-  try {
-    fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username_nid: mockNid,
-        password: newRole==='admin' ? 'admin123' : newRole==='staff' ? 'staff123' : newRole==='manajemen' ? 'manajemen123' : 'viewer123'
-      })
-    }).then(r => r.json()).then(data => {
-      if(data && data.access_token){
-        localStorage.setItem('token', data.access_token);
-        state.token = data.access_token;
-      }
-    }).catch(()=>{});
-  } catch(e) {}
+  // Hanya untuk pengembangan lokal (localhost + ?dev). Login sungguhan ke akun seed lokal.
+  if(!IS_DEV_HOST) return;
+  const seed = {admin:'8810001A', staff:'9210002B', manajemen:'8510003C', viewer:'9510004D'}[newRole];
+  if(!seed) return;
+  fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username_nid: seed, password: 'pln12345' })
+  }).then(r => r.ok ? r.json() : null).then(data => {
+    if(data && data.access_token){ setStoredToken(data.access_token); enterApp(data.user); }
+    else if (window.showToast) showToast('Akun seed lokal tidak tersedia untuk role ini.', 'error');
+  }).catch(()=>{});
 }
 
 async function doLogin(){
   const nid = document.getElementById('loginNid').value.trim();
   const pass = document.getElementById('loginPass').value;
   const errEl = document.getElementById('loginError');
-  if(!nid){ errEl.textContent = 'Silakan masukkan NID.'; return; }
-  const p = state.pegawai.find(x=>x.nid.toLowerCase()===nid.toLowerCase());
-  if(!p){ errEl.textContent = 'NID tidak ditemukan pada master Pegawai.'; return; }
+  const btn = document.getElementById('btnLogin');
+  if(!nid || !pass){ errEl.textContent = 'NID dan password wajib diisi.'; return; }
   errEl.textContent = '';
-
-  // Autentikasi ke FastAPI backend untuk memperoleh access token JWT resmi
+  if(btn){ btn.disabled = true; btn.textContent = 'Memeriksa...'; }
   try {
+    // Login SELALU diverifikasi server. Tidak ada lagi "sesi lokal" bila password ditolak.
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username_nid: nid, password: pass || 'admin123' })
+      body: JSON.stringify({ username_nid: nid, password: pass })
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.access_token) {
-        localStorage.setItem('token', data.access_token);
-        state.token = data.access_token;
-      }
+    if (!res.ok) {
+      errEl.textContent = await readApiError(res, 'NID atau password salah.');
+      return;
     }
+    const data = await res.json();
+    setStoredToken(data.access_token);
+    document.getElementById('loginPass').value = '';
+    enterApp(data.user);
   } catch (err) {
-    console.warn('Backend Auth offline, menggunakan sesi frontend lokal:', err);
+    errEl.textContent = 'Server tidak dapat dihubungi. Periksa koneksi internet lalu coba lagi.';
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = 'Masuk'; }
   }
-
-  state.currentUser = p;
-  state.role = getRoleForNid(p.nid);
-  document.getElementById('loginScreen').style.display='none';
-  document.getElementById('appRoot').style.display='flex';
-  document.getElementById('sbUserName').textContent = p.nama+' ('+p.nid+')';
-  document.getElementById('sbUserRole').textContent = ROLE_LABEL[state.role];
-  applyRole();
 }
 
 function doLogout(){
   state.currentUser = null;
-  state.token = null;
-  localStorage.removeItem('token');
+  setStoredToken(null);
+  // Bersihkan data pengguna sebelumnya agar tidak terlihat oleh akun lain di browser yang sama
+  state.sertifikasi = []; state.pelatihan = []; state.pegawai = [];
+  _usersCache = null;
+  if (state.selected) state.selected.clear();
+  if (state.selectedLat) state.selectedLat.clear();
   document.getElementById('loginScreen').style.display='flex';
   document.getElementById('appRoot').style.display='none';
   document.getElementById('loginNid').value=''; document.getElementById('loginPass').value='';
@@ -2437,6 +2711,11 @@ function applyRole(){
   // 2. Menu Kelola User: HANYA muncul untuk Admin TDC!
   const navUser = document.getElementById('nav-user');
   if(navUser) navUser.style.display = isAdmin ? '' : 'none';
+  // Database Explorer & judul "Pengaturan Sistem" hanya untuk Admin TDC
+  const navDb = document.getElementById('nav-dbviewer');
+  if(navDb) navDb.style.display = isAdmin ? '' : 'none';
+  const secAdmin = document.getElementById('sec-admin');
+  if(secAdmin) secAdmin.style.display = isAdmin ? '' : 'none';
 
   // 3. Menu Executive Dashboard: muncul untuk Manajemen dan Admin TDC
   const navManajemen = document.getElementById('nav-manajemen');
@@ -2940,6 +3219,7 @@ function renderDashboard(){
   const active = isPerson && state.currentUser
     ? state.sertifikasi.filter(s=>!s.is_history && s.nid===state.currentUser.nid)
     : state.sertifikasi.filter(s=>!s.is_history);
+  renderActionQueue(active);
   const pelatihanScope = isPerson && state.currentUser
     ? state.pelatihan.filter(l=>l.nid===state.currentUser.nid)
     : state.pelatihan;
@@ -3216,6 +3496,39 @@ function refreshJudulFilter(selectId, dataArr){
   if(judulList.includes(prev)) sel.value = prev;
 }
 
+/* FASE 1: filter "sisa hari" dari kartu Perlu Tindakan */
+let _sertDaysRange = null;
+function clearSertRange(){ _sertDaysRange = null; renderSertTable(); }
+function openActionQueue(kind){
+  _sertDaysRange = kind === 'expired' ? { min: -100000, max: -1, label: 'sudah expired' }
+    : kind === 'd30' ? { min: 0, max: 30, label: '0–30 hari' }
+    : { min: 31, max: 60, label: '31–60 hari' };
+  const st = document.getElementById('sertStatusFilter'); if (st) st.value = '';
+  ['sertSearch','sertJenisFilter','sertYearFilter','sertJudulFilter'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  activateView('sertifikasi');
+  renderSertTable();
+}
+function renderActionQueue(activeCerts){
+  const el = document.getElementById('actionGrid');
+  if (!el) return;
+  const now = Date.now();
+  let exp = 0, d30 = 0, d60 = 0;
+  activeCerts.forEach(s => {
+    const d = Math.floor((s.tanggal_berlaku - now) / 86400000);
+    if (d < 0) exp++; else if (d <= 30) d30++; else if (d <= 60) d60++;
+  });
+  const card = (cls, kind, label, num, hint) => `
+    <button type="button" class="action-card ${cls}" onclick="openActionQueue('${kind}')">
+      <span class="ac-top"><span class="ac-label">${label}</span><span class="ac-go">Lihat daftar →</span></span>
+      <span class="ac-num">${num}</span>
+      <span class="ac-hint">${hint}</span>
+    </button>`;
+  el.innerHTML =
+    card('bad', 'expired', 'Sudah Expired', exp, 'Perlu diperpanjang segera') +
+    card('warn', 'd30', 'Expired ≤ 30 hari', d30, 'Pengingat H-30 dikirim otomatis') +
+    card('soon', 'd60', 'Expired 31–60 hari', d60, 'Masuk perencanaan diklat (H-60)');
+}
+
 function renderSertTable(){
   renderKpiSert();
   const baseAll = state.sertifikasi.filter(s=>!s.is_history);
@@ -3227,11 +3540,17 @@ function renderSertTable(){
   const yF = document.getElementById('sertYearFilter').value;
   const judF = document.getElementById('sertJudulFilter') ? document.getElementById('sertJudulFilter').value : '';
   const isPerson = state.role==='viewer' || state.role==='person';
-  const adaFilter = !!(q || stF || jF || yF || judF); // hanya tampilkan tabel jika sudah dicari/difilter
+  const adaFilter = !!(q || stF || jF || yF || judF || _sertDaysRange); // hanya tampilkan tabel jika sudah dicari/difilter
 
   let rows = baseAll; // riwayat/history tidak lagi ditampilkan di sini
   if(isPerson && state.currentUser) rows = rows.filter(s=>s.nid===state.currentUser.nid); 
   rows = rows.map(s=>({...s, st: certStatus(s)}));
+  const chip = document.getElementById('sertRangeChip');
+  if (chip) { chip.style.display = _sertDaysRange ? '' : 'none'; chip.textContent = _sertDaysRange ? `Sisa ${_sertDaysRange.label}  ✕` : ''; }
+  if (_sertDaysRange) {
+    const now = Date.now();
+    rows = rows.filter(s => { const d = Math.floor((s.tanggal_berlaku - now) / 86400000); return d >= _sertDaysRange.min && d <= _sertDaysRange.max; });
+  }
   rows = rows.filter(s=> (s.nama.toLowerCase().includes(q)||s.nid.toLowerCase().includes(q)) &&
     (!stF || s.st===stF) && (!jF || s.provider===jF) && (!yF || s.tanggal_kegiatan.getFullYear()===Number(yF)) &&
     (!judF || s.judul===judF));
@@ -3316,7 +3635,7 @@ function updateSertSelectionUI(){
 }
 
 function exportSelectedPdf(){
-  if(state.selected.size===0){ alert('Pilih minimal satu sertifikat terlebih dahulu.'); return; }
+  if(state.selected.size===0){ notify('Pilih minimal satu sertifikat terlebih dahulu.'); return; }
   const rows = state.sertifikasi.filter(s=>state.selected.has(s.id));
   rows.forEach(s=> downloadCertPdf(s.id) );
 }
@@ -3363,6 +3682,9 @@ async function saveCertBlobToCache(nid, judul, blob) {
 }
 
 async function getCertBlobFromCache(nid, judul) {
+  // FASE 1: server (Neon) adalah satu-satunya sumber berkas. Cache lokal berbasis NID+Judul
+  // bisa menyajikan scan periode LAMA setelah perpanjangan, sehingga tidak lagi dibaca.
+  return null;
   const db = await openCertBlobDB();
   if (!db) return null;
   const key = `${String(nid||'').trim()}_${String(judul||'').trim()}`.toLowerCase().replace(/[\s\W]+/g, '_');
@@ -3696,32 +4018,15 @@ async function downloadCertPdf(id){
         if(typeof showToast === 'function') showToast('Berkas ' + fname + ' berhasil diunduh.', 'success');
         return;
       }
+      showToast(resp.status === 404 ? 'Scan PDF untuk data ini belum diunggah.' : `Gagal mengunduh: ${await readApiError(resp, 'Kesalahan server')}`, 'error', 'Unduh PDF');
     } catch(e){
-      console.warn('Fetch blob download error, fallback to direct attachment URL:', e);
+      showToast('Server tidak dapat dihubungi. Coba lagi beberapa saat.', 'error', 'Unduh PDF');
     }
-    
-    let dlUrl = s.file_pdf_path;
-    if(dlUrl.includes('/download-pdf')){
-      dlUrl = dlUrl.replace('/download-pdf', '/' + encodeURIComponent(fname)) + '?download=1';
-    } else {
-      dlUrl += (dlUrl.includes('?') ? '&' : '?') + 'download=1&filename=' + encodeURIComponent(fname);
-    }
-    const a = document.createElement('a');
-    a.href = dlUrl;
-    a.download = fname;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
     return;
   }
   
-  const validBlob = await generateOfficialPdfBlob(s, 'sertifikasi');
-  const a = document.createElement('a'); 
-  a.href = URL.createObjectURL(validBlob); 
-  a.download = fname; 
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  // FASE 1: dahulu sistem MEMBUAT PDF "resmi" palsu bila scan tidak ada. Kini jujur: belum ada scan.
+  showToast('Scan PDF untuk sertifikat ini belum diunggah. Gunakan tombol Ganti Scan untuk mengunggah.', 'info', 'Belum Ada Scan');
 }
 
 /* popup perpanjangan sertifikasi */
@@ -3752,18 +4057,18 @@ function openPerpanjangModal(id){
         <div id="telemetryPerpanjang" style="display:none;margin-top:6px;padding:6px 10px;border-radius:6px;background:var(--badge-aktif-bg);color:var(--badge-aktif-text);font-size:11.5px;font-weight:600;"></div>
         <div class="note">Nama file akan otomatis disimpan sebagai: <b>${buildFileName(s.nid, s.nama, baseJudul(s.judul), (s.perpanjangan_ke||0)+1)}</b> (Otomatis dikompresi &le; 250 KB)</div>
       </div>
+      <div style="grid-column:1/-1;">
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Nomor Sertifikat Baru <b style="color:var(--pln-red)">*</b></span>
+        <input type="text" id="fPerpanjangNomor" placeholder="Sesuai nomor yang tertera di sertifikat baru" style="width:100%;padding:6px;margin-top:4px;">
+      </div>
       <div>
         <span style="display:block;font-size:11px;color:var(--text-muted)">Tanggal Terbit Baru</span>
         <input type="date" id="fPerpanjangTgl" value="${nowIso}" style="width:100%;padding:6px;margin-top:4px;" onchange="applyMasaBerlakuDropdown()">
       </div>
       <div>
-        <span style="display:block;font-size:11px;color:var(--text-muted)">Masa Berlaku (Sesuai Master)</span>
-        <select id="fPerpanjangMasa" style="width:100%;padding:6px;margin-top:4px;" onchange="applyMasaBerlakuDropdown()">
-          <option value="3" ${defaultDurasi===3?'selected':''}>3 Tahun (Standar DJK / LSP PLN)</option>
-          <option value="5" ${defaultDurasi===5?'selected':''}>5 Tahun (Standar Kemnaker / BNSP)</option>
-          <option value="1">1 Tahun</option>
-          <option value="2">2 Tahun</option>
-          <option value="custom">Custom (isi manual)</option>
+        <span style="display:block;font-size:11px;color:var(--text-muted)">Masa Berlaku (Mengikuti Master Sertifikasi)</span>
+        <select id="fPerpanjangMasa" style="width:100%;padding:6px;margin-top:4px;" disabled title="Masa berlaku dihitung server dari Master Sertifikasi">
+          <option value="${defaultDurasi}" selected>${defaultDurasi} Tahun</option>
         </select>
       </div>
       <div style="grid-column:1/-1;">
@@ -3797,49 +4102,57 @@ async function savePerpanjangan(oldId){
   if(!old) return;
   const fileEl = document.getElementById('fPerpanjangFile');
   const fileToSave = (_stagedModalFiles && _stagedModalFiles['fPerpanjangFile']) || (fileEl ? fileEl.files[0] : null);
-  if(!fileToSave){ alert('Silakan upload file sertifikat baru terlebih dahulu.'); return; }
+  const nomorBaru = (document.getElementById('fPerpanjangNomor')?.value || '').trim();
   const tgl = document.getElementById('fPerpanjangTgl').value;
-  const berlaku = document.getElementById('fPerpanjangBerlaku').value;
-  if(!tgl||!berlaku){ alert('Tanggal kegiatan dan tanggal berlaku wajib diisi.'); return; }
+  if(!nomorBaru){ showToast('Nomor sertifikat baru wajib diisi sesuai dokumen.', 'error', 'Data Belum Lengkap'); return; }
+  if(!tgl){ showToast('Tanggal terbit baru wajib diisi.', 'error', 'Data Belum Lengkap'); return; }
+  if(!fileToSave){ showToast('Silakan unggah scan sertifikat baru terlebih dahulu.', 'error', 'Data Belum Lengkap'); return; }
+  const numId = old.id_sertifikasi;
+  if(!numId){ showToast('Data ini belum tersinkron dengan server. Muat ulang halaman lalu coba lagi.', 'error'); return; }
 
-  const perpanjanganKe = (old.perpanjangan_ke||0) + 1;
-  const judulBaru = baseJudul(old.judul) + ` (Perpanjangan ${perpanjanganKe})`;
-  const fname = buildFileName(old.nid, old.nama, baseJudul(old.judul), perpanjanganKe);
+  const btn = document.getElementById('btnSavePerpanjang');
+  if(btn){ btn.disabled = true; btn.textContent = 'Menyimpan...'; }
   const thnBaru = new Date(tgl).getFullYear() || new Date().getFullYear();
-  const numId = old.id_sertifikasi || parseInt(String(oldId).replace(/\D/g, ''), 10);
-
-  if(!isNaN(numId) && numId > 0){
-    try {
-      await fetch(`/api/sertifikasi/${numId}/renew`, {
-        method: 'POST',
-        headers: getAuthHeaders(true),
-        body: JSON.stringify({
-          nomor_sertifikat_baru: `RENEW/${thnBaru}/${Math.floor(100+Math.random()*900)}`,
-          tahun_sertifikasi_baru: thnBaru,
-          tgl_terbit_baru: tgl,
-          nama_file_pdf_baru: fname
-        })
-      });
-    } catch(err){
-      console.warn('API POST /api/sertifikasi/renew offline:', err);
+  try {
+    // 1. Transaksi ACID di server: data & scan PDF lama diarsipkan ke riwayat_sertifikasi
+    const res = await fetch(`/api/sertifikasi/${numId}/renew`, {
+      method: 'POST',
+      headers: getAuthHeaders(true),
+      body: JSON.stringify({
+        nomor_sertifikat_baru: nomorBaru,
+        tahun_sertifikasi_baru: thnBaru,
+        tgl_terbit_baru: tgl,
+        nama_file_pdf_baru: buildFileName(old.nid, old.nama, baseJudul(old.judul))
+      })
+    });
+    if(!res.ok){
+      showToast(`Perpanjangan gagal disimpan: ${await readApiError(res, 'Kesalahan server')}`, 'error', 'Perpanjangan Gagal');
+      return;
     }
+    // 2. Unggah scan PDF periode baru ke cloud
+    const fd = new FormData();
+    fd.append('nid', old.nid);
+    fd.append('nama', old.nama);
+    fd.append('kode_sertifikasi', old.kode_sertifikasi || 'SERT-TDC');
+    fd.append('tahun', thnBaru);
+    fd.append('judul', baseJudul(old.judul));
+    fd.append('file', fileToSave, buildFileName(old.nid, old.nama, baseJudul(old.judul)));
+    const up = await fetch(`/api/sertifikasi/${numId}/upload-pdf`, { method: 'POST', body: fd });
+    if(!up.ok){
+      showToast(`Perpanjangan tersimpan, tetapi scan PDF baru BELUM terunggah: ${await readApiError(up, 'Unggah gagal')}. Unggah ulang lewat menu Ganti Scan.`, 'error', 'Unggah PDF Gagal');
+    } else {
+      showToast('Sertifikat diperpanjang. Data & scan lama tersimpan di Riwayat.', 'success', 'Perpanjangan Berhasil');
+    }
+    if(typeof recordAuditTrail === 'function') recordAuditTrail('PERPANJANGAN_ACID', 'Sertifikasi', `Memperpanjang ${baseJudul(old.judul)} (${old.nid} - ${old.nama})`);
+    if(_stagedModalFiles) delete _stagedModalFiles['fPerpanjangFile'];
+    closeModal();
+    await syncDataFromCloud();
+    renderSertTable(); renderKode(); renderDashboard();
+  } catch(err){
+    showToast('Server tidak dapat dihubungi. Perpanjangan belum tersimpan.', 'error', 'Perpanjangan Gagal');
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = 'Simpan & Perpanjang Sertifikat'; }
   }
-
-  old.is_history = true;
-  state.sertifikasi.push({
-    id:'SRT-N'+Date.now(), nid:old.nid, nama:old.nama,
-    judul:judulBaru, jenis_kompetensi:old.jenis_kompetensi, provider:old.provider,
-    kode_sertifikasi:old.kode_sertifikasi,
-    tanggal_kegiatan:new Date(tgl), tanggal_berlaku:new Date(berlaku),
-    is_history:false, diperbaharui_dari:oldId, perpanjangan_ke:perpanjanganKe,
-    uploaded_at:new Date(), file_pdf:true,
-    file_name: fname, file_blob: fileToSave
-  });
-  if(_stagedModalFiles) delete _stagedModalFiles['fPerpanjangFile'];
-  syncKodeJabatanForNid(old.nid);
-  closeModal();
-  await syncDataFromCloud();
-  renderSertTable(); renderKode(); renderDashboard();
 }
 
 /* Modal Riwayat / History Sertifikat Lama (GET /api/sertifikasi/{id}/riwayat)
@@ -3974,10 +4287,10 @@ function savePerpanjanganLat(oldId){
   const old = state.pelatihan.find(x=>x.id===oldId);
   if(!old) return;
   const fileEl = document.getElementById('fPerpanjangLatFile');
-  if(!fileEl.files[0]){ alert('Silakan upload file sertifikat/bukti pelatihan baru terlebih dahulu.'); return; }
+  if(!fileEl.files[0]){ notify('Silakan upload file sertifikat/bukti pelatihan baru terlebih dahulu.'); return; }
   const mulai = document.getElementById('fPerpanjangLatMulai').value;
   const selesai = document.getElementById('fPerpanjangLatSelesai').value;
-  if(!mulai||!selesai){ alert('Tanggal mulai dan tanggal selesai wajib diisi.'); return; }
+  if(!mulai||!selesai){ notify('Tanggal mulai dan tanggal selesai wajib diisi.'); return; }
   old.is_history = true; // data lama tetap disimpan, hanya dipindah ke History
   const fname = buildFileName(old.nid, old.nama, old.judul);
   state.pelatihan.push({
@@ -4037,32 +4350,14 @@ async function downloadLatPdf(id){
         if(typeof showToast === 'function') showToast('Berkas ' + fname + ' berhasil diunduh.', 'success');
         return;
       }
+      showToast(resp.status === 404 ? 'Scan PDF untuk data ini belum diunggah.' : `Gagal mengunduh: ${await readApiError(resp, 'Kesalahan server')}`, 'error', 'Unduh PDF');
     } catch(e){
-      console.warn('Fetch blob download error, fallback to direct attachment URL:', e);
+      showToast('Server tidak dapat dihubungi. Coba lagi beberapa saat.', 'error', 'Unduh PDF');
     }
-    
-    let dlUrl = l.file_pdf_path;
-    if(dlUrl.includes('/download-pdf')){
-      dlUrl = dlUrl.replace('/download-pdf', '/' + encodeURIComponent(fname)) + '?download=1';
-    } else {
-      dlUrl += (dlUrl.includes('?') ? '&' : '?') + 'download=1&filename=' + encodeURIComponent(fname);
-    }
-    const a = document.createElement('a');
-    a.href = dlUrl;
-    a.download = fname;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
     return;
   }
   
-  const validBlob = await generateOfficialPdfBlob(l, 'pelatihan');
-  const a = document.createElement('a'); 
-  a.href = URL.createObjectURL(validBlob); 
-  a.download = fname; 
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  showToast('Bukti PDF untuk pelatihan ini belum diunggah.', 'info', 'Belum Ada Scan');
 }
 
 /* ==============================================================================
@@ -4280,16 +4575,16 @@ async function openPdfPreviewModal(id, kind = 'sertifikasi') {
       _currentPreviewBlobUrl = URL.createObjectURL(cachedBlob);
       previewUrl = _currentPreviewBlobUrl;
     } else if (item.file_pdf_path && (item.file_pdf_path.startsWith('http') || item.file_pdf_path.startsWith('/api/') || item.file_pdf_path.startsWith('/storage/'))) {
-      previewUrl = item.file_pdf_path;
-    } else {
       try {
-        const genBlob = await generateOfficialPdfBlob(item, kind);
-        if (genBlob) {
-          _currentPreviewBlobUrl = URL.createObjectURL(genBlob);
+        const resp = await fetch(item.file_pdf_path);
+        if (resp.ok) {
+          const b = await resp.blob();
+          item.file_blob = b;
+          _currentPreviewBlobUrl = URL.createObjectURL(b);
           previewUrl = _currentPreviewBlobUrl;
         }
-      } catch (err) {
-        console.warn('Gagal render preview PDF on-the-fly:', err);
+      } catch (e) {
+        console.warn('Gagal memuat pratinjau PDF dari server:', e);
       }
     }
   }
@@ -4414,7 +4709,7 @@ async function saveEditScan(id, kind) {
   const isSert = kind === 'sertifikasi';
   const item = isSert ? state.sertifikasi.find(x => x.id === id) : state.pelatihan.find(x => x.id === id);
   if (!item || !_stagedCompressedFile) {
-    alert('Silakan pilih berkas pengganti terlebih dahulu.');
+    notify('Silakan pilih berkas pengganti terlebih dahulu.');
     return;
   }
 
@@ -4426,9 +4721,14 @@ async function saveEditScan(id, kind) {
   await saveCertBlobToCache(item.nid, item.judul, _stagedCompressedFile);
 
   // Unggah ke backend FastAPI (/api/sertifikasi/{id}/upload-pdf) jika online
-  const numId = parseInt(String(id).replace(/\D/g, ''), 10) || 1;
+  const numId = isSert ? item.id_sertifikasi : item.id_pelatihan;
+  if (!numId) {
+    showToast('Data ini belum tersinkron dengan server. Muat ulang halaman lalu coba lagi.', 'error', 'Unggah PDF Gagal');
+    return;
+  }
   try {
     const fd = new FormData();
+    if (isSert) fd.append('judul', baseJudul(item.judul || ''));
     fd.append('nid', item.nid);
     fd.append('nama', item.nama);
     fd.append('kode_sertifikasi', item.kode_sertifikasi || 'SERT-TDC');
@@ -4447,6 +4747,8 @@ async function saveEditScan(id, kind) {
     if (resp.ok) {
       const data = await resp.json();
       item.file_pdf_path = data.download_url || (data.storage && data.storage.file_pdf_path) || `/api/sertifikasi/${numId}/download-pdf`;
+    } else {
+      showToast(`Scan PDF belum tersimpan di cloud: ${await readApiError(resp, 'Unggah gagal')}`, 'error', 'Unggah PDF Gagal');
     }
   } catch (e) {
     console.warn('Backend serverless offline/simulasi, menyimpan blob di memori state:', e);
@@ -4459,7 +4761,7 @@ async function saveEditScan(id, kind) {
   closeModal();
   if (isSert) renderSertTable(); else renderLatTable();
   renderDashboard();
-  alert('Scan sertifikat berhasil diperbarui dan dikompresi.');
+  notify('Scan sertifikat berhasil diperbarui dan dikompresi.');
 }
 
 /* Pilih dan export PDF Pelatihan */
@@ -4501,7 +4803,7 @@ function updateLatSelectionUI(){
   }
 }
 function exportSelectedPdfLat(){
-  if(state.selectedLat.size===0){ alert('Pilih minimal satu data pelatihan terlebih dahulu.'); return; }
+  if(state.selectedLat.size===0){ notify('Pilih minimal satu data pelatihan terlebih dahulu.'); return; }
   const rows = state.pelatihan.filter(l=>state.selectedLat.has(l.id));
   rows.forEach(l=> downloadLatPdf(l.id) );
 }
@@ -4572,52 +4874,47 @@ function updatePegSelectionUI(){
 
 
 /* Tambah Data Karyawan Baru */
-function openTambahPegawaiModal(){
+async function openTambahPegawaiModal(){
   if(!canManage()){ return; }
+  let jabatan = [];
+  try { const r = await fetch('/api/jabatan'); if (r.ok) jabatan = (await r.json()).data || []; } catch (e) {}
   document.getElementById('modalBody').innerHTML = `
     <button class="close" onclick="closeModal()"></button>
     <h3>Tambah Data Karyawan Baru</h3>
     <div class="detail-grid" style="grid-template-columns:1fr 1fr;">
-      <div><span style="display:block;font-size:11px;color:var(--text-muted)">NID</span><input id="fPegNid" style="width:100%;padding:6px;margin-top:4px;"></div>
-      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Nama</span><input id="fPegNama" style="width:100%;padding:6px;margin-top:4px;"></div>
-      <div style="grid-column:1/-1;"><span style="display:block;font-size:11px;color:var(--text-muted)">Unit</span><input id="fPegUnit" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">NID <b style="color:var(--pln-red)">*</b></span><input id="fPegNid" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Nama Lengkap <b style="color:var(--pln-red)">*</b></span><input id="fPegNama" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div style="grid-column:1/-1;"><span style="display:block;font-size:11px;color:var(--text-muted)">Email Korporat <b style="color:var(--pln-red)">*</b> (tujuan pengingat masa berlaku)</span><input id="fPegEmail" type="email" placeholder="nama@plnnusantarapower.co.id" style="width:100%;padding:6px;margin-top:4px;"></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Kode Jabatan <b style="color:var(--pln-red)">*</b></span>
+        <select id="fPegJabatan" style="width:100%;padding:6px;margin-top:4px;">
+          ${jabatan.map(j => `<option value="${j.id_jabatan}">${escapeHtml(j.kode_jabatan)} — ${escapeHtml(j.nama_jabatan)}</option>`).join('') || '<option value="">(Master jabatan kosong)</option>'}
+        </select></div>
+      <div><span style="display:block;font-size:11px;color:var(--text-muted)">Unit Kerja</span><input id="fPegUnit" placeholder="Divisi TDC Pusat" style="width:100%;padding:6px;margin-top:4px;"></div>
     </div>
-    <button class="btn btn-primary" onclick="saveTambahPegawai()"> Simpan</button>
+    <button class="btn btn-primary" id="btnSavePegawai" onclick="saveTambahPegawai()" style="margin-top:14px;">Simpan</button>
   `;
   document.getElementById('overlay').classList.add('show');
 }
 async function saveTambahPegawai(){
-  const nid = document.getElementById('fPegNid').value.trim();
+  const nid = document.getElementById('fPegNid').value.trim().toUpperCase();
   const nama = document.getElementById('fPegNama').value.trim();
+  const email = (document.getElementById('fPegEmail').value || '').trim().toLowerCase();
+  const idJabatan = parseInt(document.getElementById('fPegJabatan').value, 10);
   const unit = (document.getElementById('fPegUnit').value||'').trim() || 'Divisi TDC Pusat';
-  if(!nid || !nama){ alert('NID dan Nama wajib diisi.'); return; }
-  if(state.pegawai.some(p=>p.nid===nid)){ alert('NID sudah terdaftar.'); return; }
-
-  const email = `${nama.toLowerCase().replace(/[^a-z0-9]/g, '.')}@plnnusantarapower.co.id`;
-  try {
-    await fetch('/api/pegawai', {
-      method: 'POST',
-      headers: getAuthHeaders(true),
-      body: JSON.stringify({
-        nid: nid,
-        nama_lengkap: nama,
-        id_jabatan: 1,
-        email_korporat: email,
-        unit_kerja: unit,
-        status_aktif: 1
-      })
-    });
-  } catch(e) {
-    console.warn('POST /api/pegawai offline:', e);
-  }
-
-  state.pegawai.push({
-    nid, nama,
-    jabatan: '-',
-    kode_jabatan: '',
-    unit: unit,
-    email: email
+  if(!nid || !nama || !email){ showToast('NID, nama, dan email korporat wajib diisi.', 'warning', 'Data Belum Lengkap'); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ showToast('Format email korporat tidak valid.', 'warning', 'Data Belum Lengkap'); return; }
+  if(!idJabatan){ showToast('Pilih kode jabatan.', 'warning', 'Data Belum Lengkap'); return; }
+  const btn = document.getElementById('btnSavePegawai');
+  setBusy(btn, true, 'Menyimpan...');
+  // Dahulu email dibuat otomatis dari nama (bisa salah alamat) & jabatan selalu ID 1.
+  const ok = await apiMutate('/api/pegawai', {
+    method: 'POST',
+    headers: getAuthHeaders(true),
+    body: JSON.stringify({ nid, nama_lengkap: nama, id_jabatan: idJabatan, email_korporat: email, unit_kerja: unit, status_aktif: 1 })
   });
+  setBusy(btn, false);
+  if(!ok) return;
+  showToast(`Pegawai ${nama} (${nid}) tersimpan.`, 'success');
   closeModal();
   await syncDataFromCloud();
   renderPegTable();
@@ -4627,7 +4924,7 @@ async function saveTambahPegawai(){
 /* Detail Per Karyawan */
 function openPersonil(nid){
   if((state.role==='viewer' || state.role==='person') && state.currentUser && state.currentUser.nid!==nid){
-    alert('Anda hanya dapat melihat data Anda sendiri.');
+    notify('Anda hanya dapat melihat data Anda sendiri.');
     return;
   }
   const p = state.pegawai.find(x=>x.nid===nid);
@@ -4787,7 +5084,7 @@ function openUploadModal(type){
       <div><span style="display:block;font-size:11px;color:var(--text-muted)">Jenis Sertifikasi (Penerbit)</span>
         <select id="fJenisSert" style="width:100%;padding:6px;margin-top:4px;" onchange="fillKodeSertOptions()">
           <option value="">— Pilih Penerbit —</option>
-          ${JENIS_SERTIFIKASI.map(j=>`<option value="${j}">${j}</option>`).join('')}
+          ${[...new Set(state.masterSertifikasi.map(m=>m.penerbit))].map(j=>`<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('')}
         </select></div>
       <div><span style="display:block;font-size:11px;color:var(--text-muted)">Kode Sertifikasi/Jabatan</span>
         <select id="fKodeSert" style="width:100%;padding:6px;margin-top:4px;" disabled onchange="onKodeSertChange()">
@@ -4832,7 +5129,7 @@ function fillKodeSertOptions(){
   const sel = document.getElementById('fKodeSert');
   if(!jenis){ sel.innerHTML = '<option value="">— Pilih Jenis Sertifikasi terlebih dahulu —</option>'; sel.disabled = true; return; }
   const list = state.masterSertifikasi.filter(m=>m.penerbit===jenis);
-  sel.innerHTML = '<option value="">— Pilih Kode Sertifikasi —</option>' + list.map(m=>`<option value="${m.kode}">${m.kode} — ${m.nama} (${m.masa_berlaku_tahun||3} Tahun)</option>`).join('');
+  sel.innerHTML = '<option value="">— Pilih Kode Sertifikasi —</option>' + list.map(m=>`<option value="${escapeHtml(m.kode)}">${escapeHtml(m.kode)} — ${escapeHtml(m.nama)} (${m.masa_berlaku_tahun||3} Tahun)</option>`).join('');
   sel.disabled = false;
   onKodeSertChange();
 }
@@ -4865,10 +5162,10 @@ function updateDurasiAndBerlaku(){
 async function saveManual(type){
   const nid = document.getElementById('fNid').value.trim();
   const p = state.pegawai.find(x=>x.nid===nid);
-  if(!p){ alert('NID tidak ditemukan pada master pegawai.'); return; }
+  if(!p){ notify('NID tidak ditemukan pada master pegawai.'); return; }
   const fileEl = document.getElementById('fPdfFile');
   const fileToSave = (_stagedModalFiles && _stagedModalFiles['fPdfFile']) || (fileEl ? fileEl.files[0] : null);
-  if(!fileToSave){ alert('Silakan upload file PDF atau foto scan terlebih dahulu.'); return; }
+  if(!fileToSave){ notify('Silakan upload file PDF atau foto scan terlebih dahulu.'); return; }
   const judulVal = document.getElementById('fJudul').value||'(Tanpa Judul)';
   const fname = buildFileName(p.nid, p.nama, judulVal);
   const tglVal = document.getElementById('fTgl').value || new Date().toISOString().split('T')[0];
@@ -4877,17 +5174,13 @@ async function saveManual(type){
   if(type==='sertifikasi'){
     const jenisSert = document.getElementById('fJenisSert').value;
     const kodeSert = document.getElementById('fKodeSert').value;
-    if(!jenisSert){ alert('Silakan pilih Jenis Sertifikasi (penerbit) terlebih dahulu.'); return; }
-    if(!kodeSert){ alert('Silakan pilih Kode Sertifikasi/Jabatan sesuai penerbit yang dipilih.'); return; }
+    if(!jenisSert){ notify('Silakan pilih Jenis Sertifikasi (penerbit) terlebih dahulu.'); return; }
+    if(!kodeSert){ notify('Silakan pilih Kode Sertifikasi/Jabatan sesuai penerbit yang dipilih.'); return; }
 
     const masterObj = (state.masterSertifikasi || []).find(m => m.kode === kodeSert) || {};
-    let idJenisSert = masterObj.id;
-    if(!idJenisSert){
-      if(kodeSert === 'SKK-KON-05') idJenisSert = 4;
-      else if(kodeSert === 'AK3-UMUM-05') idJenisSert = 3;
-      else if(kodeSert === 'SKT-KIT-02') idJenisSert = 2;
-      else idJenisSert = 1;
-    }
+    const idJenisSert = masterObj.id;
+    // Dahulu kode yang tidak dikenal diam-diam disimpan sebagai master ID 1 (masa berlaku bisa salah).
+    if(!idJenisSert){ showToast('Kode sertifikasi tidak ditemukan di Master Sertifikasi database. Muat ulang halaman lalu pilih lagi.', 'error', 'Data Belum Lengkap'); return; }
 
     let idPeg = p.id_pegawai;
     if(!idPeg){
@@ -4904,10 +5197,11 @@ async function saveManual(type){
         }
       } catch(e) {}
     }
-    idPeg = idPeg || 1;
+    // Dahulu jika ID pegawai tidak ditemukan, sertifikat disimpan ke pegawai ID 1 (orang yang salah).
+    if(!idPeg){ showToast('Pegawai ini belum tersinkron dengan server. Muat ulang halaman lalu coba lagi.', 'error', 'Data Belum Lengkap'); return; }
 
-    const noSertInput = (document.getElementById('fNoSert')?.value || '').trim();
-    const noSertVal = noSertInput || `SRT/${thnVal}/${Math.floor(100+Math.random()*900)}`;
+    const noSertVal = (document.getElementById('fNoSert')?.value || '').trim();
+    if(!noSertVal){ showToast('Nomor sertifikat wajib diisi sesuai dokumen (tidak lagi dibuat otomatis).', 'error', 'Data Belum Lengkap'); return; }
 
     let createdCertId = null;
     try {
@@ -4933,7 +5227,7 @@ async function saveManual(type){
           msg = await res.text().catch(()=>'');
         }
         msg = msg || res.statusText || `HTTP ${res.status} Gagal simpan ke server`;
-        alert(`Gagal menyimpan sertifikasi ke database cloud: ${msg}`);
+        notify(`Gagal menyimpan sertifikasi ke database cloud: ${msg}`);
         return;
       }
       try {
@@ -4941,7 +5235,8 @@ async function saveManual(type){
         createdCertId = resJson.data?.id_sertifikasi || resJson.id_sertifikasi;
       } catch(e){}
     } catch(err){
-      console.warn('API POST /api/sertifikasi offline:', err);
+      showToast('Server tidak dapat dihubungi. Sertifikat BELUM tersimpan — coba lagi.', 'error', 'Gagal Menyimpan');
+      return;
     }
 
     // Unggah berkas biner PDF asli ke Cloud Database Neon (Cross-Device)
@@ -4952,14 +5247,20 @@ async function saveManual(type){
         fd.append('nama', p.nama);
         fd.append('kode_sertifikasi', kodeSert);
         fd.append('tahun', thnVal);
+        fd.append('judul', judulVal);
         fd.append('file', fileToSave, fname);
-        await fetch(`/api/sertifikasi/${createdCertId}/upload-pdf`, {
+        const upRes = await fetch(`/api/sertifikasi/${createdCertId}/upload-pdf`, {
           method: 'POST',
           headers: getAuthHeaders(false),
           body: fd
         });
+        if(!upRes.ok){
+          const msg = await readApiError(upRes, 'Unggah PDF gagal');
+          showToast(`Data sertifikat tersimpan, tetapi scan PDF BELUM tersimpan di cloud: ${msg}`, 'error', 'Unggah PDF Gagal');
+        }
       } catch(e){
         console.warn('Gagal unggah berkas fisik ke Neon Cloud DB:', e);
+        showToast('Data sertifikat tersimpan, tetapi scan PDF belum terunggah (koneksi terputus). Unggah ulang lewat menu Ganti Scan.', 'error', 'Unggah PDF Gagal');
       }
     }
 
@@ -4982,7 +5283,8 @@ async function saveManual(type){
     renderSertTable();
     renderKode();
   } else {
-    const idPeg = p.id_pegawai || 1;
+    const idPeg = p.id_pegawai;
+    if(!idPeg){ showToast('Pegawai ini belum tersinkron dengan server. Muat ulang halaman lalu coba lagi.', 'error', 'Data Belum Lengkap'); return; }
     const provVal = document.getElementById('fProv').value || 'PLN Corporate University';
     const tglMulai = tglVal;
     const tglSelesai = document.getElementById('fBerlaku').value || tglVal;
@@ -5004,7 +5306,7 @@ async function saveManual(type){
       if(!res.ok){
         const errJson = await res.json().catch(()=>({}));
         const msg = errJson.detail?.message || errJson.detail || res.statusText || 'Gagal simpan ke server';
-        alert(`Gagal menyimpan pelatihan ke database cloud: ${msg}`);
+        notify(`Gagal menyimpan pelatihan ke database cloud: ${msg}`);
         return;
       }
       try {
@@ -5012,20 +5314,22 @@ async function saveManual(type){
         createdPelatihanId = resJson.data?.id_pelatihan || resJson.id_pelatihan;
       } catch(e){}
     } catch(err){
-      console.warn('API POST /api/pelatihan offline:', err);
+      showToast('Server tidak dapat dihubungi. Data pelatihan BELUM tersimpan — coba lagi.', 'error', 'Gagal Menyimpan');
+      return;
     }
 
     if(createdPelatihanId && fileToSave){
       try {
         const fd = new FormData();
         fd.append('file', fileToSave, fname);
-        await fetch(`/api/pelatihan/${createdPelatihanId}/upload-pdf`, {
+        const upRes = await fetch(`/api/pelatihan/${createdPelatihanId}/upload-pdf`, {
           method: 'POST',
           headers: getAuthHeaders(false),
           body: fd
         });
+        if(!upRes.ok) showToast(`Data pelatihan tersimpan, tetapi bukti PDF BELUM terunggah: ${await readApiError(upRes, 'Unggah gagal')}`, 'error', 'Unggah PDF Gagal');
       } catch(e){
-        console.warn('Gagal unggah biner bukti pelatihan ke Neon Cloud DB:', e);
+        showToast('Data pelatihan tersimpan, tetapi bukti PDF belum terunggah (koneksi terputus).', 'error', 'Unggah PDF Gagal');
       }
     }
 
@@ -5155,12 +5459,12 @@ document.getElementById('fileInput').addEventListener('change', e=>{
 
 async function handleFiles(filesList){
   if(!canManage()){
-    alert('Akses Ditolak: Hanya Admin TDC dan Staff yang dapat melakukan Bulk Import.');
+    notify('Akses Ditolak: Hanya Admin TDC dan Staff yang dapat melakukan Bulk Import.');
     return;
   }
   const validFiles = filesList.filter(f => f.name.toLowerCase().endsWith('.xlsx') || f.name.toLowerCase().endsWith('.xls') || f.name.toLowerCase().endsWith('.csv'));
   if(!validFiles.length){
-    alert('Format berkas tidak didukung. Harap pilih satu atau beberapa berkas spreadsheet Excel (.xlsx, .xls) atau CSV (.csv).');
+    notify('Format berkas tidak didukung. Harap pilih satu atau beberapa berkas spreadsheet Excel (.xlsx, .xls) atau CSV (.csv).');
     return;
   }
 
@@ -5210,7 +5514,7 @@ async function handleFiles(filesList){
   }
 
   if(!allParsed.length){
-    alert('Semua berkas kosong atau tidak memiliki baris data.');
+    notify('Semua berkas kosong atau tidak memiliki baris data.');
     return;
   }
 
@@ -5350,10 +5654,10 @@ function handleFile(file){
 async function commitImport(){
   if(!state.importValidRows || !state.importValidRows.length){
     if(state.importSkippedRows && state.importSkippedRows.length){
-      alert('Semua baris dalam berkas terdeteksi sebagai duplikat dan di-skip.');
+      notify('Semua baris dalam berkas terdeteksi sebagai duplikat dan di-skip.');
       return;
     }
-    alert('Tidak ada data baru yang dapat diimpor.');
+    notify('Tidak ada data baru yang dapat diimpor.');
     return;
   }
 
@@ -5446,7 +5750,7 @@ async function commitImport(){
   });
 
   const numFiles = (state.importRawFiles && state.importRawFiles.length) || 1;
-  alert(`Bulk Ingestion Sukses dari ${numFiles} berkas!
+  notify(`Bulk Ingestion Sukses dari ${numFiles} berkas!
 - Sertifikasi Baru: ${addedSert}
 - Pelatihan Baru: ${addedLat}
 - Pegawai Baru Terdaftar: ${addedPegawai}
@@ -5544,7 +5848,7 @@ async function triggerEmailScanManual(){
   }
 
   if(serverSuccess){
-    alert(`Sukses Mengirim Email!\n----------------------------------------\n${serverMsg}\n\nSilakan periksa kotak masuk (inbox) Gmail penerima.`);
+    notify(`Sukses Mengirim Email!\n----------------------------------------\n${serverMsg}\n\nSilakan periksa kotak masuk (inbox) Gmail penerima.`);
   } else {
     // Fallback in-memory jika server backend tidak aktif
     runInMemoryEmailScan();
@@ -5599,7 +5903,7 @@ function runInMemoryEmailScan(){
     }
   });
 
-  alert(
+  notify(
     `Pengecekan Notifikasi Selesai!\n` +
     `--------------------------------------------------\n` +
     `${newlyTriggered} pengingat email berhasil diproses dan dicatat ke log.\n` +
@@ -5763,7 +6067,7 @@ function commitSertMassal(){
     added++;
   });
   syncKodeJabatanSemua();
-  alert(added+' data sertifikasi berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
+  notify(added+' data sertifikasi berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
   cancelSertMassal();
   renderSertTable(); renderKode(); renderDashboard();
 }
@@ -5820,7 +6124,7 @@ function commitLatMassal(){
     });
     added++;
   });
-  alert(added+' data pelatihan berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
+  notify(added+' data pelatihan berhasil diimpor (tanpa file sertifikat dan dapat dilengkapi kemudian lewat tombol Edit). '+skipped+' baris dilewati (NID tidak ditemukan atau judul kosong).');
   cancelLatMassal();
   renderLatTable(); renderDashboard();
 }
@@ -5851,20 +6155,20 @@ function toggleKodeSelect(kode,checked){
   if(checked) state.kodeSelected.add(kode); else state.kodeSelected.delete(kode);
   document.getElementById('btnHapusKode').disabled = state.kodeSelected.size===0;
 }
-function hapusKodeTerpilih(){
+async function hapusKodeTerpilih(){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Admin TDC yang berwenang mengelola dan menghapus Kode Jabatan.');
+    notify('Akses Ditolak: Hanya Admin TDC yang berwenang mengelola dan menghapus Kode Jabatan.');
     return;
   }
   if(!state.kodeSelected || state.kodeSelected.size===0) return;
-  if(!confirm(state.kodeSelected.size+' kode jabatan terpilih akan dihapus dari master. Lanjutkan?')) return;
+  if(!(await confirmDialog(state.kodeSelected.size+' kode jabatan terpilih akan dihapus dari master. Lanjutkan?'))) return;
   state.kodeMaster = state.kodeMaster.filter(k=>!state.kodeSelected.has(k.kode));
   state.kodeSelected.clear();
   renderKode();
 }
 function assignKode(nid,kode){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Admin TDC yang berwenang menugaskan Kode Jabatan.');
+    notify('Akses Ditolak: Hanya Admin TDC yang berwenang menugaskan Kode Jabatan.');
     return;
   }
   if(!kode) return;
@@ -5873,7 +6177,7 @@ function assignKode(nid,kode){
 }
 function addKode(){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Admin TDC yang berwenang menambah master Kode Jabatan.');
+    notify('Akses Ditolak: Hanya Admin TDC yang berwenang menambah master Kode Jabatan.');
     return;
   }
   const kode = document.getElementById('newKode').value.trim();
@@ -5939,37 +6243,98 @@ function renderDataPribadi(){
 
 /* Kelola User & Hak Akses */
 document.getElementById('userSearch').addEventListener('input', renderUserMgmt);
-function renderUserMgmt(){
-  const searchEl = document.getElementById('userSearch');
-  const q = (searchEl?.value||'').toLowerCase();
-  const isAdmin = state.role==='admin';
-  const rows = state.pegawai.filter(p=>p.nama.toLowerCase().includes(q)||p.nid.toLowerCase().includes(q));
-  const theadHtml = `<thead><tr><th>Nama</th><th>NID</th><th>Peran Saat Ini</th><th>Ubah Peran</th></tr></thead>`;
-  const tbodyHtml = rows.length ? `<tbody>` +
-    rows.map(p=>{
-      const role = getRoleForNid(p.nid);
-      return `<tr>
-        <td><strong>${p.nama}</strong></td><td><code>${p.nid}</code></td>
-        <td><span class="badge-role role-${role}">${ROLE_LABEL[role]||role}</span></td>
-        <td><select class="role-sel-inline" onchange="setUserRole('${p.nid}',this.value)" ${isAdmin?'':'disabled'}>
-          <option value="viewer" ${role==='viewer'?'selected':''}>Viewer (Pegawai)</option>
-          <option value="manajemen" ${role==='manajemen'?'selected':''}>Manajemen (Executive View)</option>
-          <option value="staff" ${role==='staff'?'selected':''}>Staff TDC (Operasional)</option>
-          <option value="admin" ${role==='admin'?'selected':''}>Admin TDC (Super Admin)</option>
-        </select></td>
-      </tr>`;
-    }).join('') + `</tbody>` : `<tbody><tr><td colspan="4" style="color:var(--text-muted);padding:12px;">Tidak ada pegawai yang cocok.</td></tr></tbody>`;
-  document.getElementById('userMgmtTable').innerHTML = theadHtml + tbodyHtml;
-}
-function setUserRole(nid, role){
-  if(state.role!=='admin'){ alert('Hanya Admin yang dapat mengubah peran user.'); return; }
-  state.userRoles[nid] = role;
-  if(state.currentUser && state.currentUser.nid===nid){
-    state.role = role;
-    document.getElementById('sbUserRole').textContent = ROLE_LABEL[role];
-    applyRole();
-  }
+/* FASE 1: Kelola Akun & Role tersimpan di database (dulu hanya berubah di tampilan browser) */
+let _usersCache = null;
+let _usersLoading = false;
+async function loadUsers(){
+  if(state.role !== 'admin' || _usersLoading) return;
+  _usersLoading = true;
+  try {
+    const r = await fetch('/api/users');
+    _usersCache = r.ok ? ((await r.json()).data || []) : [];
+    if(!r.ok) showToast(await readApiError(r, 'Gagal memuat daftar akun'), 'error');
+  } catch(e){ _usersCache = []; }
+  _usersLoading = false;
   renderUserMgmt();
+}
+function renderUserMgmt(){
+  const tbl = document.getElementById('userMgmtTable');
+  if(!tbl) return;
+  if(state.role !== 'admin'){ tbl.innerHTML = ''; return; }
+  if(_usersCache === null){
+    tbl.innerHTML = '<tbody><tr><td><div class="empty-state">Memuat daftar akun...</div></td></tr></tbody>';
+    loadUsers();
+    return;
+  }
+  const q = (document.getElementById('userSearch')?.value || '').toLowerCase();
+  const byNid = Object.fromEntries(_usersCache.map(u => [String(u.nid).toUpperCase(), u]));
+  const self = (state.currentUser?.nid || '').toUpperCase();
+  const rows = state.pegawai.filter(p => p.nama.toLowerCase().includes(q) || p.nid.toLowerCase().includes(q));
+  const roleOpts = (cur) => ['viewer','manajemen','staff','admin'].map(r => `<option value="${r}" ${cur===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('');
+  const thead = `<thead><tr><th>Nama</th><th>NID</th><th>Role Akun</th><th>Status</th><th>Aksi</th></tr></thead>`;
+  const body = rows.length ? rows.map(p => {
+    const u = byNid[String(p.nid).toUpperCase()];
+    const nidEsc = escapeHtml(p.nid);
+    if(!u){
+      return `<tr><td><strong>${escapeHtml(p.nama)}</strong></td><td><code>${nidEsc}</code></td>
+        <td><select class="role-sel-inline" id="newRole_${nidEsc}">${roleOpts('viewer')}</select></td>
+        <td><span class="status history">Belum punya akun</span></td>
+        <td><button class="btn btn-outline" onclick="createUserAccount('${nidEsc}')">Buat Akun</button></td></tr>`;
+    }
+    const isSelf = String(u.nid).toUpperCase() === self;
+    return `<tr><td><strong>${escapeHtml(p.nama)}</strong>${isSelf ? ' <span class="no-scan">(Anda)</span>' : ''}</td><td><code>${nidEsc}</code></td>
+      <td><select class="role-sel-inline" onchange="setUserRole('${nidEsc}', this.value)" ${isSelf ? 'disabled title="Role akun sendiri tidak dapat diubah"' : ''}>${roleOpts(u.role)}</select></td>
+      <td><span class="status ${u.is_active ? 'aktif' : 'expired'}">${u.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-outline" onclick="resetUserPassword('${nidEsc}')">Reset Password</button>
+        ${isSelf ? '' : `<button class="btn btn-outline" onclick="toggleUserActive('${nidEsc}', ${u.is_active ? 'false' : 'true'})">${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>`}
+      </td></tr>`;
+  }).join('') : `<tr><td colspan="5"><div class="empty-state">Tidak ada pegawai yang cocok.</div></td></tr>`;
+  tbl.innerHTML = thead + '<tbody>' + body + '</tbody>';
+}
+function showTempPassword(nid, pw, title){
+  document.getElementById('modalBody').innerHTML = `
+    <button class="close" onclick="closeModal()"></button>
+    <h3>${escapeHtml(title)}</h3>
+    <p class="note">Password sementara untuk <b>${escapeHtml(nid)}</b> hanya ditampilkan <b>sekali</b>. Sampaikan langsung ke pemilik akun dan minta ia menggantinya.</p>
+    <div style="display:flex;gap:8px;align-items:center;margin:12px 0;">
+      <code id="tmpPw" style="font-size:18px;padding:10px 14px;border-radius:8px;background:var(--bg-subtle);letter-spacing:.06em;">${escapeHtml(pw)}</code>
+      <button class="btn btn-outline" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('tmpPw').textContent).then(()=>showToast('Password disalin.','success'))">Salin</button>
+    </div>
+    <button class="btn btn-primary" onclick="closeModal()">Selesai</button>`;
+  document.getElementById('overlay').classList.add('show');
+}
+async function createUserAccount(nid){
+  const role = document.getElementById('newRole_' + nid)?.value || 'viewer';
+  if(!(await confirmDialog(`Buat akun login ${ROLE_LABEL[role]} untuk NID ${nid}?`, { title: 'Buat Akun', confirmText: 'Buat Akun', danger: false }))) return;
+  try {
+    const r = await fetch('/api/users', { method: 'POST', headers: getAuthHeaders(true), body: JSON.stringify({ nid, role }) });
+    if(!r.ok){ showToast(await readApiError(r, 'Gagal membuat akun'), 'error'); return; }
+    const data = await r.json();
+    _usersCache = null; renderUserMgmt();
+    showTempPassword(nid, data.password_sementara, 'Akun Berhasil Dibuat');
+  } catch(e){ showToast('Server tidak dapat dihubungi.', 'error'); }
+}
+async function resetUserPassword(nid){
+  if(!(await confirmDialog(`Reset password akun ${nid}? Password lama tidak akan berlaku lagi.`, { title: 'Reset Password', confirmText: 'Reset', danger: false }))) return;
+  try {
+    const r = await fetch(`/api/users/${encodeURIComponent(nid)}/reset-password`, { method: 'POST', headers: getAuthHeaders(true) });
+    if(!r.ok){ showToast(await readApiError(r, 'Gagal mereset password'), 'error'); return; }
+    const data = await r.json();
+    showTempPassword(nid, data.password_sementara, 'Password Direset');
+  } catch(e){ showToast('Server tidak dapat dihubungi.', 'error'); }
+}
+async function setUserRole(nid, role){
+  if(state.role!=='admin'){ notify('Hanya Admin yang dapat mengubah peran user.'); return; }
+  const ok = await apiMutate(`/api/users/${encodeURIComponent(nid)}`, { method: 'PUT', headers: getAuthHeaders(true), body: JSON.stringify({ role }) });
+  if(ok) showToast(`Role ${nid} diubah menjadi ${ROLE_LABEL[role]}. Berlaku saat ia login berikutnya.`, 'success');
+  _usersCache = null; renderUserMgmt();
+}
+async function toggleUserActive(nid, active){
+  if(!active && !(await confirmDialog(`Nonaktifkan akun ${nid}? Pemilik akun tidak dapat login sampai diaktifkan kembali.`, { title: 'Nonaktifkan Akun', confirmText: 'Nonaktifkan', danger: true }))) return;
+  const ok = await apiMutate(`/api/users/${encodeURIComponent(nid)}`, { method: 'PUT', headers: getAuthHeaders(true), body: JSON.stringify({ is_active: active }) });
+  if(ok) showToast(`Akun ${nid} ${active ? 'diaktifkan' : 'dinonaktifkan'}.`, 'success');
+  _usersCache = null; renderUserMgmt();
 }
 
 
@@ -5990,10 +6355,10 @@ function getFilteredSertifikasiData(){
     (!judF || s.judul===judF));
 }
 
-function exportFilteredSertExcel(){
+async function exportFilteredSertExcel(){
   const filtered = getFilteredSertifikasiData();
   if(!filtered.length){
-    alert('Tidak ada data sertifikasi yang cocok dengan filter aktif saat ini.');
+    notify('Tidak ada data sertifikasi yang cocok dengan filter aktif saat ini.');
     return;
   }
 
@@ -6004,10 +6369,11 @@ function exportFilteredSertExcel(){
     exportData = filtered.filter(s => state.selected.has(s.id));
     modeLabel = `Terseleksi (${exportData.length} baris)`;
   } else {
-    const lanjutSemua = confirm(
+    const lanjutSemua = await confirmDialog(
       `Anda belum mencentang baris tertentu.\n\n` +
-      `Klik OK untuk langsung mengekspor SELURUH data sesuai filter aktif saat ini (${filtered.length} sertifikat) ` +
-      `lengkap dengan Sheet Ringkasan Kesiapan Unit Kerja.`
+      `Ekspor SELURUH data sesuai filter aktif saat ini (${filtered.length} sertifikat) ` +
+      `lengkap dengan Sheet Ringkasan Kesiapan Unit Kerja?`,
+      { title: 'Ekspor Excel', confirmText: 'Ekspor Semua', danger: false }
     );
     if (!lanjutSemua) return;
     exportData = filtered;
@@ -6068,10 +6434,10 @@ function getFilteredPelatihanData(){
     (!yF || (l.tanggal_mulai && l.tanggal_mulai.getFullYear()===Number(yF))));
 }
 
-function exportFilteredLatExcel(){
+async function exportFilteredLatExcel(){
   const filtered = getFilteredPelatihanData();
   if(!filtered.length){
-    alert('Tidak ada data pelatihan yang cocok dengan filter saat ini.');
+    notify('Tidak ada data pelatihan yang cocok dengan filter saat ini.');
     return;
   }
 
@@ -6082,10 +6448,11 @@ function exportFilteredLatExcel(){
     exportData = filtered.filter(l => state.selectedLat.has(l.id));
     modeLabel = `Terseleksi (${exportData.length} baris)`;
   } else {
-    const lanjutSemua = confirm(
+    const lanjutSemua = await confirmDialog(
       `Anda belum mencentang baris tertentu.\n\n` +
-      `Klik OK untuk langsung mengekspor SELURUH data sesuai filter aktif saat ini (${filtered.length} pelatihan) ` +
-      `lengkap dengan Sheet Ringkasan Pelatihan Unit Kerja.`
+      `Ekspor SELURUH data sesuai filter aktif saat ini (${filtered.length} pelatihan) ` +
+      `lengkap dengan Sheet Ringkasan Pelatihan Unit Kerja?`,
+      { title: 'Ekspor Excel', confirmText: 'Ekspor Semua', danger: false }
     );
     if (!lanjutSemua) return;
     exportData = filtered;
@@ -6143,23 +6510,19 @@ function exportFilteredLatExcel(){
    ========================================================================== */
 async function hapusSertifikasi(id){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Super Admin (Admin TDC) yang memiliki wewenang untuk menghapus data sertifikasi.');
+    notify('Akses Ditolak: Hanya Super Admin (Admin TDC) yang memiliki wewenang untuk menghapus data sertifikasi.');
     return;
   }
   const s = state.sertifikasi.find(x => x.id === id);
   if(!s) return;
-  if(!confirm(`Apakah Anda yakin ingin menghapus data sertifikasi "${s.judul}" milik ${s.nama} (${s.nid})? Data ini beserta riwayatnya akan dihapus permanen.`)) return;
+  if(!(await confirmDialog(`Apakah Anda yakin ingin menghapus data sertifikasi "${s.judul}" milik ${s.nama} (${s.nid})? Data ini beserta riwayatnya akan dihapus permanen.`))) return;
 
   const numId = (s && s.id_sertifikasi) ? Number(s.id_sertifikasi) : parseInt(String(id).replace(/\D/g, ''), 10);
   if(!isNaN(numId) && numId > 0){
-    try {
-      await fetch(`/api/sertifikasi/${numId}`, {
+    if(!(await apiMutate(`/api/sertifikasi/${numId}`, {
         method: 'DELETE',
         headers: getAuthHeaders(true)
-      });
-    } catch(err){
-      console.warn('API DELETE /api/sertifikasi offline, menghapus di state lokal:', err);
-    }
+      }))) return;
   }
 
   state.sertifikasi = state.sertifikasi.filter(x => x.id !== id && x.diperbaharui_dari !== id);
@@ -6170,17 +6533,17 @@ async function hapusSertifikasi(id){
   renderDashboard();
   renderHistory();
   recordAuditTrail("HAPUS_DATA", "Sertifikasi", `Menghapus sertifikat "${s.judul}" milik ${s.nama} (${s.nid})`);
-  alert('Data sertifikasi berhasil dihapus.');
+  notify('Data sertifikasi berhasil dihapus.');
 }
 
 async function hapusSertifikasiTerpilih(){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Super Admin yang berwenang menghapus data.');
+    notify('Akses Ditolak: Hanya Super Admin yang berwenang menghapus data.');
     return;
   }
   if(!state.selected || state.selected.size === 0) return;
   const count = state.selected.size;
-  if(!confirm(`${count} data sertifikasi terpilih akan dihapus permanen. Lanjutkan?`)) return;
+  if(!(await confirmDialog(`${count} data sertifikasi terpilih akan dihapus permanen. Lanjutkan?`))) return;
 
   const idsToDelete = Array.from(state.selected);
   const numIds = idsToDelete.map(id => {
@@ -6191,15 +6554,11 @@ async function hapusSertifikasiTerpilih(){
   }).filter(id => id != null && !isNaN(id));
 
   if(numIds.length){
-    try {
-      await fetch('/api/sertifikasi/bulk-delete', {
+    if(!(await apiMutate('/api/sertifikasi/bulk-delete', {
         method: 'POST',
         headers: getAuthHeaders(true),
         body: JSON.stringify({ ids: numIds })
-      });
-    } catch(err){
-      console.warn('API POST /api/sertifikasi/bulk-delete offline, menghapus di state lokal:', err);
-    }
+      }))) return;
   }
 
   state.sertifikasi = state.sertifikasi.filter(s => !state.selected.has(s.id));
@@ -6210,28 +6569,24 @@ async function hapusSertifikasiTerpilih(){
   renderDashboard();
   renderHistory();
   recordAuditTrail("BULK_DELETE", "Sertifikasi", `Menghapus massal ${count} data sertifikasi terpilih`);
-  alert(`${count} data sertifikasi berhasil dihapus.`);
+  notify(`${count} data sertifikasi berhasil dihapus.`);
 }
 
 async function hapusPelatihan(id){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Super Admin (Admin TDC) yang memiliki wewenang untuk menghapus data pelatihan.');
+    notify('Akses Ditolak: Hanya Super Admin (Admin TDC) yang memiliki wewenang untuk menghapus data pelatihan.');
     return;
   }
   const l = state.pelatihan.find(x => x.id === id);
   if(!l) return;
-  if(!confirm(`Apakah Anda yakin ingin menghapus data pelatihan "${l.judul}" milik ${l.nama} (${l.nid})? Data akan dihapus permanen.`)) return;
+  if(!(await confirmDialog(`Apakah Anda yakin ingin menghapus data pelatihan "${l.judul}" milik ${l.nama} (${l.nid})? Data akan dihapus permanen.`))) return;
 
   const numId = (l && l.id_pelatihan) ? Number(l.id_pelatihan) : parseInt(String(id).replace(/\D/g, ''), 10);
   if(!isNaN(numId) && numId > 0){
-    try {
-      await fetch(`/api/pelatihan/${numId}`, {
+    if(!(await apiMutate(`/api/pelatihan/${numId}`, {
         method: 'DELETE',
         headers: getAuthHeaders(true)
-      });
-    } catch(err){
-      console.warn('API DELETE /api/pelatihan offline, menghapus di state lokal:', err);
-    }
+      }))) return;
   }
 
   state.pelatihan = state.pelatihan.filter(x => x.id !== id);
@@ -6241,17 +6596,17 @@ async function hapusPelatihan(id){
   renderLatTable();
   renderDashboard();
   recordAuditTrail("HAPUS_DATA", "Pelatihan", `Menghapus pelatihan "${l.judul}" milik ${l.nama} (${l.nid})`);
-  alert('Data pelatihan berhasil dihapus.');
+  notify('Data pelatihan berhasil dihapus.');
 }
 
 async function hapusPelatihanTerpilih(){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Super Admin yang berwenang menghapus data.');
+    notify('Akses Ditolak: Hanya Super Admin yang berwenang menghapus data.');
     return;
   }
   if(!state.selectedLat || state.selectedLat.size === 0) return;
   const count = state.selectedLat.size;
-  if(!confirm(`${count} data pelatihan terpilih akan dihapus permanen. Lanjutkan?`)) return;
+  if(!(await confirmDialog(`${count} data pelatihan terpilih akan dihapus permanen. Lanjutkan?`))) return;
 
   const idsToDelete = Array.from(state.selectedLat);
   const numIds = idsToDelete.map(id => {
@@ -6262,15 +6617,11 @@ async function hapusPelatihanTerpilih(){
   }).filter(id => id != null && !isNaN(id));
 
   if(numIds.length){
-    try {
-      await fetch('/api/pelatihan/bulk-delete', {
+    if(!(await apiMutate('/api/pelatihan/bulk-delete', {
         method: 'POST',
         headers: getAuthHeaders(true),
         body: JSON.stringify({ ids: numIds })
-      });
-    } catch(err){
-      console.warn('API POST /api/pelatihan/bulk-delete offline, menghapus di state lokal:', err);
-    }
+      }))) return;
   }
 
   state.pelatihan = state.pelatihan.filter(l => !state.selectedLat.has(l.id));
@@ -6280,27 +6631,23 @@ async function hapusPelatihanTerpilih(){
   renderLatTable();
   renderDashboard();
   recordAuditTrail("BULK_DELETE", "Pelatihan", `Menghapus massal ${count} data pelatihan terpilih`);
-  alert(`${count} data pelatihan berhasil dihapus.`);
+  notify(`${count} data pelatihan berhasil dihapus.`);
 }
 
 async function hapusPegawai(nid){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Super Admin (Admin TDC) yang memiliki wewenang untuk menghapus data pegawai.');
+    notify('Akses Ditolak: Hanya Super Admin (Admin TDC) yang memiliki wewenang untuk menghapus data pegawai.');
     return;
   }
   const p = state.pegawai.find(x => x.nid === nid);
   if(!p) return;
-  if(!confirm(`PERINGATAN: Menghapus pegawai "${p.nama}" (${p.nid}) akan otomatis menghapus seluruh data sertifikasi dan pelatihan terkait secara permanen (CASCADE). Apakah Anda yakin ingin melanjutkan?`)) return;
+  if(!(await confirmDialog(`PERINGATAN: Menghapus pegawai "${p.nama}" (${p.nid}) akan otomatis menghapus seluruh data sertifikasi dan pelatihan terkait secara permanen (CASCADE). Apakah Anda yakin ingin melanjutkan?`))) return;
 
   if(p.id_pegawai){
-    try {
-      await fetch(`/api/pegawai/${p.id_pegawai}`, {
+    if(!(await apiMutate(`/api/pegawai/${p.id_pegawai}`, {
         method: 'DELETE',
         headers: getAuthHeaders(true)
-      });
-    } catch(err){
-      console.warn('API DELETE /api/pegawai offline, menghapus di state lokal:', err);
-    }
+      }))) return;
   }
 
   state.pegawai = state.pegawai.filter(x => x.nid !== nid);
@@ -6315,31 +6662,27 @@ async function hapusPegawai(nid){
   renderKode();
   renderDashboard();
   recordAuditTrail("HAPUS_DATA", "Pegawai", `Menghapus pegawai ${p.nama} (${p.nid}) CASCADE`);
-  alert(`Pegawai ${p.nama} (${p.nid}) berhasil dihapus.`);
+  notify(`Pegawai ${p.nama} (${p.nid}) berhasil dihapus.`);
 }
 
 async function hapusPegawaiTerpilih(){
   if(state.role !== 'admin'){
-    alert('Akses Ditolak: Hanya Super Admin yang berwenang menghapus data.');
+    notify('Akses Ditolak: Hanya Super Admin yang berwenang menghapus data.');
     return;
   }
   const selected = state.selectedPeg || (state.selectedPeg = new Set());
   if(selected.size === 0) return;
   const count = selected.size;
-  if(!confirm(`PERINGATAN: ${count} pegawai terpilih akan dihapus beserta seluruh sertifikasi dan pelatihan terkait secara permanen (CASCADE). Lanjutkan?`)) return;
+  if(!(await confirmDialog(`PERINGATAN: ${count} pegawai terpilih akan dihapus beserta seluruh sertifikasi dan pelatihan terkait secara permanen (CASCADE). Lanjutkan?`))) return;
 
   const pegToDelete = state.pegawai.filter(p => selected.has(p.nid));
   const idsToDelete = pegToDelete.map(p => p.id_pegawai).filter(id => id != null);
   if(idsToDelete.length){
-    try {
-      await fetch('/api/pegawai/bulk-delete', {
+    if(!(await apiMutate('/api/pegawai/bulk-delete', {
         method: 'POST',
         headers: getAuthHeaders(true),
         body: JSON.stringify({ ids: idsToDelete })
-      });
-    } catch(err){
-      console.warn('API POST /api/pegawai/bulk-delete offline, menghapus di state lokal:', err);
-    }
+      }))) return;
   }
 
   state.pegawai = state.pegawai.filter(p => !selected.has(p.nid));
@@ -6354,13 +6697,13 @@ async function hapusPegawaiTerpilih(){
   renderKode();
   renderDashboard();
   recordAuditTrail("BULK_DELETE", "Pegawai", `Menghapus massal ${count} data pegawai terpilih CASCADE`);
-  alert(`${count} data pegawai berhasil dihapus.`);
+  notify(`${count} data pegawai berhasil dihapus.`);
 }
 
 
 /* Export Excel */
 function exportExcel(data,name,sheetName){
-  if(!data.length){ alert('Tidak ada data.'); return; }
+  if(!data.length){ notify('Tidak ada data.'); return; }
   const cols = Object.keys(data[0]).filter(c=>c!=='diperbaharui_dari' && c!=='is_history');
   const rows = data.map(r=>{
     const o = {};
@@ -6387,8 +6730,8 @@ renderUserMgmt();
 renderEmailLogs();
 renderAuditTrailTable();
 
-// Sinkronisasi data real-time dengan Neon Cloud PostgreSQL saat halaman dimuat
-syncDataFromCloud();
+// Pulihkan sesi login (token tersimpan) lalu sinkronkan data dari Neon Cloud PostgreSQL
+restoreSession();
 // Sinkronisasi otomatis saat pengguna kembali ke tab browser
 window.addEventListener('focus', () => { syncDataFromCloud(); });
 // Polling sinkronisasi periodik (lintas-perangkat) tiap 12 detik

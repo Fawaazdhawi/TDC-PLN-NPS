@@ -17,7 +17,8 @@ Pembagian Router Controller (Terintegrasi Dafa & Theo):
 """
 
 import os
-from fastapi import FastAPI, Request
+from typing import Any, Dict
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse
@@ -29,6 +30,8 @@ from controllers.email_controller import router as email_router
 from controllers.master_controller import router as master_router
 from controllers.bulk_import_controller import router as bulk_import_router
 from controllers.db_viewer_controller import router as db_viewer_router
+from controllers.user_controller import router as user_router
+from services.rbac_middleware import require_any_authenticated
 
 app = FastAPI(
     title="Sistem Monitoring Pelatihan & Sertifikasi — PT PLN Nusantara Power Services (Divisi TDC)",
@@ -39,7 +42,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,  # Autentikasi memakai header Bearer, bukan cookie
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -53,6 +56,7 @@ app.include_router(email_router)
 app.include_router(master_router)
 app.include_router(bulk_import_router)
 app.include_router(db_viewer_router)
+app.include_router(user_router)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -61,8 +65,33 @@ pub_dir = os.path.join(BASE_DIR, "public")
 if os.path.exists(pub_dir):
     app.mount("/public", StaticFiles(directory=pub_dir), name="public")
 storage_dir = os.path.join(BASE_DIR, "storage")
-if os.path.exists(storage_dir):
-    app.mount("/storage", StaticFiles(directory=storage_dir), name="storage")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    return response
+
+
+@app.get("/storage/sertifikat/{file_path:path}")
+def serve_local_certificate(file_path: str, current_user: Dict[str, Any] = Depends(require_any_authenticated)):
+    """
+    Berkas PDF lokal (mode pengembangan) kini hanya bisa diunduh setelah login.
+    Dahulu folder storage/ dipublikasikan tanpa autentikasi.
+    Viewer hanya boleh mengunduh berkas yang diawali NID miliknya.
+    """
+    base = os.path.realpath(os.path.join(storage_dir, "sertifikat"))
+    full = os.path.realpath(os.path.join(base, file_path))
+    if not full.startswith(base + os.sep) or not os.path.isfile(full) or not full.lower().endswith(".pdf"):
+        raise HTTPException(status_code=404, detail="Berkas tidak ditemukan.")
+    if current_user.get("role") == "viewer":
+        own_nid = str(current_user.get("nid") or current_user.get("sub") or "").upper()
+        if not own_nid or not os.path.basename(full).upper().startswith(own_nid + "_"):
+            raise HTTPException(status_code=403, detail="Akses ditolak.")
+    return FileResponse(full, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/health")

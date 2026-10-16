@@ -28,6 +28,15 @@ def main():
 
     py = sys.executable
 
+    # Pagar pengaman: test TIDAK PERNAH memakai DATABASE_URL produksi dari .env.
+    # Default: SQLite sementara yang baru untuk tiap file test.
+    # Opsional: set TEST_DATABASE_URL ke database test terpisah (mis. branch Neon "test"),
+    # sebaiknya di-reset sebelum setiap putaran karena beberapa test mengasumsikan data seed awal.
+    import os
+    test_db = os.getenv("TEST_DATABASE_URL", "").strip()
+    print("   Database test : " + ("TEST_DATABASE_URL (terpisah dari produksi)" if test_db else "SQLite sementara (terisolasi)"))
+    print("   SMTP          : dimatikan selama test (tidak ada email sungguhan yang terkirim)")
+
     # 1. Day 1: Auth & RBAC
     run_command("DAY 1: AuthController, Loop-Back Validation, & RBAC 4 Aktor (Dafa)", f'"{py}" tests/test_day1_auth_rbac.py')
 
@@ -42,6 +51,12 @@ def main():
 
     # 5. Day 4: End-to-End QA Integration
     run_command("DAY 4: End-to-End QA Testing 4 Role Aktor & Alur MVC Terpadu (All)", f'"{py}" tests/test_day4_e2e_integration.py')
+
+    # 6. Fase 0: Pagar pengaman keamanan & 7 fix kritis di jalur database sungguhan
+    run_command("FASE 0: Keamanan RBAC/JWT/Cron/DB-Explorer & Ledger 7 Fix Kritis (Jalur Database)", f'"{py}" tests/test_fase0_keamanan_dan_ledger.py')
+
+    # 7. Fase 1: Kelola akun & role tersimpan di database
+    run_command("FASE 1: Kelola Akun & Role (Admin) Tersimpan di Database", f'"{py}" tests/test_fase1_kelola_akun.py')
 
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")

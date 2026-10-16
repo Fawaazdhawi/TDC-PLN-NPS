@@ -12,11 +12,13 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 
 import re
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
+from typing import Any, Dict
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from config.database import get_db
 from models import KodeJabatan, Pegawai, MasterJenisSertifikasi
+from services.rbac_middleware import require_admin, require_admin_or_staff, require_any_authenticated
 
 router = APIRouter(tags=["Master Data (Theo)"])
 
@@ -80,14 +82,13 @@ class MasterSertifikasiUpdateSchema(BaseModel):
     kategori_bidang: Optional[str] = None
 
 
-# Helper Guard: Verifikasi Role Admin untuk CRUD Kode Jabatan
-def verify_admin_role(x_user_role: Optional[str] = Header(None, alias="X-User-Role")):
-    role = (x_user_role or "").lower().strip()
-    if role != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Akses Ditolak: Hanya Role Admin TDC yang memiliki hak akses mengelola Kode Jabatan."
-        )
+# Guard RBAC berbasis token JWT (dahulu memakai header X-User-Role yang bisa diisi siapa saja)
+verify_admin_role = require_admin
+
+
+def _assert_can_read_pegawai(current_user: Dict[str, Any], id_pegawai: int) -> None:
+    if current_user.get("role") == "viewer" and int(current_user.get("id_pegawai", -1)) != int(id_pegawai):
+        raise HTTPException(status_code=403, detail="Akses ditolak: Viewer hanya dapat melihat data pribadinya sendiri.")
 
 
 # ==============================================================================
@@ -194,9 +195,12 @@ def list_pegawai(
     unit_kerja: Optional[str] = Query(None),
     status_aktif: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ):
     query = db.query(Pegawai)
+    if current_user.get("role") == "viewer":
+        query = query.filter(Pegawai.id_pegawai == int(current_user.get("id_pegawai", -1)))
     if unit_kerja:
         query = query.filter(Pegawai.unit_kerja == unit_kerja)
     if status_aktif is not None:
@@ -214,7 +218,9 @@ def list_pegawai(
 
 
 @router.get("/api/pegawai/{id_pegawai}")
-def get_pegawai(id_pegawai: int, db: Session = Depends(get_db)):
+def get_pegawai(id_pegawai: int, db: Session = Depends(get_db),
+                current_user: Dict[str, Any] = Depends(require_any_authenticated)):
+    _assert_can_read_pegawai(current_user, id_pegawai)
     item = db.query(Pegawai).filter(Pegawai.id_pegawai == id_pegawai).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Pegawai dengan ID {id_pegawai} tidak ditemukan.")
@@ -222,7 +228,8 @@ def get_pegawai(id_pegawai: int, db: Session = Depends(get_db)):
 
 
 @router.post("/api/pegawai", status_code=status.HTTP_201_CREATED)
-def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db)):
+def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
+                _user: Dict[str, Any] = Depends(require_admin_or_staff)):
     clean_nid = payload.nid.strip().upper()
     clean_email = payload.email_korporat.strip().lower()
 
@@ -258,7 +265,8 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db)):
 
 
 @router.put("/api/pegawai/{id_pegawai}")
-def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = Depends(get_db)):
+def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = Depends(get_db),
+                _user: Dict[str, Any] = Depends(require_admin_or_staff)):
     item = db.query(Pegawai).filter(Pegawai.id_pegawai == id_pegawai).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Pegawai dengan ID {id_pegawai} tidak ditemukan.")
@@ -298,7 +306,8 @@ def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = 
 
 
 @router.delete("/api/pegawai/{id_pegawai}")
-def delete_pegawai(id_pegawai: int, db: Session = Depends(get_db)):
+def delete_pegawai(id_pegawai: int, db: Session = Depends(get_db),
+                _user: Dict[str, Any] = Depends(require_admin_or_staff)):
     item = db.query(Pegawai).filter(Pegawai.id_pegawai == id_pegawai).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Pegawai dengan ID {id_pegawai} tidak ditemukan.")
@@ -309,7 +318,8 @@ def delete_pegawai(id_pegawai: int, db: Session = Depends(get_db)):
 
 
 @router.post("/api/pegawai/bulk-delete")
-def bulk_delete_pegawai(payload: BulkDeletePegawaiSchema, db: Session = Depends(get_db)):
+def bulk_delete_pegawai(payload: BulkDeletePegawaiSchema, db: Session = Depends(get_db),
+                _user: Dict[str, Any] = Depends(require_admin_or_staff)):
     if not payload.ids:
         raise HTTPException(status_code=400, detail="Daftar ID pegawai tidak boleh kosong.")
     items = db.query(Pegawai).filter(Pegawai.id_pegawai.in_(payload.ids)).all()
@@ -326,13 +336,15 @@ def bulk_delete_pegawai(payload: BulkDeletePegawaiSchema, db: Session = Depends(
 # ==============================================================================
 
 @router.get("/api/master-sertifikasi")
-def list_master_sertifikasi(db: Session = Depends(get_db)):
+def list_master_sertifikasi(db: Session = Depends(get_db),
+                            _user: Dict[str, Any] = Depends(require_any_authenticated)):
     items = db.query(MasterJenisSertifikasi).order_by(MasterJenisSertifikasi.kode_sertifikasi.asc()).all()
     return {"status": "success", "total": len(items), "data": [item.to_dict() for item in items]}
 
 
 @router.get("/api/master-sertifikasi/{id_jenis}")
-def get_master_sertifikasi(id_jenis: int, db: Session = Depends(get_db)):
+def get_master_sertifikasi(id_jenis: int, db: Session = Depends(get_db),
+                           _user: Dict[str, Any] = Depends(require_any_authenticated)):
     item = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.id_jenis_sertifikasi == id_jenis).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Master sertifikasi dengan ID {id_jenis} tidak ditemukan.")
@@ -340,7 +352,8 @@ def get_master_sertifikasi(id_jenis: int, db: Session = Depends(get_db)):
 
 
 @router.post("/api/master-sertifikasi", status_code=status.HTTP_201_CREATED)
-def create_master_sertifikasi(payload: MasterSertifikasiCreateSchema, db: Session = Depends(get_db)):
+def create_master_sertifikasi(payload: MasterSertifikasiCreateSchema, db: Session = Depends(get_db),
+                _user: Dict[str, Any] = Depends(require_admin_or_staff)):
     clean_kode = payload.kode_sertifikasi.strip().upper()
 
     # Validasi durasi mutlak 3 atau 5 tahun
@@ -370,7 +383,8 @@ def create_master_sertifikasi(payload: MasterSertifikasiCreateSchema, db: Sessio
 def update_master_sertifikasi(
     id_jenis: int,
     payload: MasterSertifikasiUpdateSchema,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     item = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.id_jenis_sertifikasi == id_jenis).first()
     if not item:
@@ -404,7 +418,8 @@ def update_master_sertifikasi(
 
 
 @router.delete("/api/master-sertifikasi/{id_jenis}")
-def delete_master_sertifikasi(id_jenis: int, db: Session = Depends(get_db)):
+def delete_master_sertifikasi(id_jenis: int, db: Session = Depends(get_db),
+                _user: Dict[str, Any] = Depends(require_admin_or_staff)):
     item = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.id_jenis_sertifikasi == id_jenis).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Master sertifikasi dengan ID {id_jenis} tidak ditemukan.")

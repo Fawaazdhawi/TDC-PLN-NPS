@@ -21,6 +21,7 @@ from openpyxl import Workbook
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import tests._isolated_env  # noqa: F401,E402 — WAJIB sebelum import main: isolasi DB & SMTP dari produksi
 
 from main import app
 
@@ -220,7 +221,8 @@ class TestDay4E2EIntegration(unittest.TestCase):
     # ==========================================================================
     def test_07_export_excel_report(self):
         """Export Excel menghasilkan berkas spreadsheet bervalidasi format openxml"""
-        r_export = client.get("/api/export/excel?tahun=2026")
+        # Fase 0: export seluruh data pegawai kini wajib login (Admin/Staff/Manajemen)
+        r_export = client.get("/api/export/excel?tahun=2026", headers=self.mgt_headers)
         self.assertEqual(r_export.status_code, 200)
         self.assertEqual(
             r_export.headers["content-type"],

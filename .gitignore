@@ -32,3 +32,5 @@ storage/
 *Copy.xlsx
 * - Copy.xlsx
 ~$*
+.vercel
+.env*

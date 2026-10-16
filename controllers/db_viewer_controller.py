@@ -11,12 +11,17 @@ Menyediakan:
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
-from typing import Optional
+from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 from config.database import engine, ACTIVE_DB_MODE, ensure_tables_and_seed
+from services.rbac_middleware import require_admin
+
+# Kolom rahasia yang tidak pernah ditampilkan Database Explorer
+HIDDEN_COLUMNS = {"password_hash", "file_base64"}
+MAX_ROWS = 500
 
 router = APIRouter(tags=["Database Viewer (Theo)"])
 
@@ -36,8 +41,13 @@ class QueryRequest(BaseModel):
     query: str
 
 
+def _redact(columns, rows):
+    cols = [c for c in columns if c not in HIDDEN_COLUMNS]
+    return cols, [{c: r.get(c) for c in cols} for r in rows]
+
+
 @router.get("/api/database/tables")
-def list_tables_info():
+def list_tables_info(current_user: Dict[str, Any] = Depends(require_admin)):
     """Mengembalikan daftar 8 tabel relasional beserta jumlah barisnya."""
     ensure_tables_and_seed()
     tables = []
@@ -58,16 +68,18 @@ def list_tables_info():
 
 
 @router.get("/api/database/table/{table_name}")
-def get_table_data(table_name: str, limit: int = 100):
+def get_table_data(table_name: str, limit: int = 100, current_user: Dict[str, Any] = Depends(require_admin)):
     """Mengambil isi baris dan kolom dari tabel tertentu."""
     if table_name not in ALLOWED_TABLES:
         raise HTTPException(status_code=400, detail=f"Tabel '{table_name}' tidak dikenal. Pilihan: {ALLOWED_TABLES}")
 
     ensure_tables_and_seed()
+    limit = max(1, min(int(limit), MAX_ROWS))
     with engine.connect() as conn:
         result = conn.execute(text(f"SELECT * FROM {table_name} LIMIT {limit}"))
         columns = list(result.keys())
         rows = [dict(zip(columns, row)) for row in result.fetchall()]
+    columns, rows = _redact(columns, rows)
 
     return {
         "status": "success",
@@ -79,26 +91,48 @@ def get_table_data(table_name: str, limit: int = 100):
 
 
 @router.post("/api/database/query")
-def execute_readonly_query(payload: QueryRequest):
-    """Menjalankan kueri SQL SELECT interaktif untuk melihat database."""
-    q = payload.query.strip()
-    if not q.upper().startswith("SELECT"):
-        raise HTTPException(status_code=400, detail="Hanya kueri SELECT (Read-Only) yang diizinkan pada Database Viewer.")
+def execute_readonly_query(payload: QueryRequest, current_user: Dict[str, Any] = Depends(require_admin)):
+    """
+    Menjalankan SATU kueri SELECT (khusus Admin) di dalam transaksi READ ONLY dengan batas waktu,
+    sehingga tidak mungkin mengubah/menghapus data walaupun kuerinya disisipi perintah lain.
+    """
+    q = payload.query.strip().rstrip(";").strip()
+    upper = q.upper()
+    if not (upper.startswith("SELECT") or upper.startswith("WITH")):
+        raise HTTPException(status_code=400, detail="Hanya kueri SELECT (Read-Only) yang diizinkan pada Database Explorer.")
+    if ";" in q:
+        raise HTTPException(status_code=400, detail="Hanya satu pernyataan SQL yang diizinkan (tanpa tanda ';' di tengah kueri).")
 
     ensure_tables_and_seed()
     with engine.connect() as conn:
+        trans = conn.begin()
         try:
+            if engine.dialect.name == "postgresql":
+                conn.execute(text("SET TRANSACTION READ ONLY"))
+                conn.execute(text("SET LOCAL statement_timeout = 5000"))
+            elif engine.dialect.name == "sqlite":
+                conn.execute(text("PRAGMA query_only = ON"))
             result = conn.execute(text(q))
             columns = list(result.keys())
-            rows = [dict(zip(columns, row)) for row in result.fetchall()]
+            rows = [dict(zip(columns, row)) for row in result.fetchmany(MAX_ROWS)]
+            columns, rows = _redact(columns, rows)
             return {
                 "status": "success",
                 "total_rows": len(rows),
                 "columns": columns,
                 "rows": rows
             }
+        except HTTPException:
+            raise
         except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Syntax Error / Database Error: {str(e)}")
+            raise HTTPException(status_code=400, detail=f"Syntax Error / Database Error: {str(e)[:300]}")
+        finally:
+            try:
+                if engine.dialect.name == "sqlite":
+                    conn.execute(text("PRAGMA query_only = OFF"))
+            except Exception:
+                pass
+            trans.rollback()
 
 
 @router.get("/db-viewer", response_class=HTMLResponse)
@@ -439,6 +473,24 @@ erDiagram
 
   <script>
     let activeTable = 'pegawai';
+    function esc(v) {
+      return String(v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+    function authHeaders(extra) {
+      const h = Object.assign({}, extra || {});
+      let t = null;
+      try { t = localStorage.getItem('token'); } catch (e) {}
+      if (t) h['Authorization'] = 'Bearer ' + t;
+      return h;
+    }
+    async function guardedFetch(url, opts) {
+      const res = await fetch(url, Object.assign({}, opts || {}, { headers: authHeaders((opts || {}).headers) }));
+      if (res.status === 401 || res.status === 403) {
+        document.getElementById('tableList').innerHTML = '<div style="padding:10px;font-size:12px;">Akses ditolak. Login sebagai <b>Admin TDC</b> di aplikasi utama terlebih dahulu, lalu buka ulang halaman ini.</div>';
+        throw new Error('unauthorized');
+      }
+      return res;
+    }
 
     const PRESETS = {
       1: "SELECT p.nid, p.nama_lengkap, j.nama_jabatan, s.judul_sertifikasi, s.tgl_expired, s.status_masa_berlaku FROM pegawai p JOIN kode_jabatan j ON p.id_jabatan = j.id_jabatan LEFT JOIN sertifikasi s ON p.id_pegawai = s.id_pegawai ORDER BY p.nid ASC LIMIT 50;",
@@ -471,7 +523,7 @@ erDiagram
 
     async function loadTables() {
       try {
-        const res = await fetch('/api/database/tables');
+        const res = await guardedFetch('/api/database/tables');
         const data = await res.json();
         document.getElementById('dbModeBadge').textContent = 'Mode: ' + data.active_mode;
 
@@ -486,7 +538,7 @@ erDiagram
             switchTab('explorer');
             selectTable(t.table_name);
           };
-          item.innerHTML = `<span><i class="fa-solid fa-table"></i> ${t.table_name}</span> <span class="badge">${t.row_count}</span>`;
+          item.innerHTML = `<span><i class="fa-solid fa-table"></i> ${esc(t.table_name)}</span> <span class="badge">${esc(t.row_count)}</span>`;
           listEl.appendChild(item);
         });
 
@@ -510,7 +562,7 @@ erDiagram
       document.getElementById('tableHeaderLabel').textContent = `Isi Tabel '${tableName}'`;
       
       try {
-        const res = await fetch(`/api/database/table/${tableName}`);
+        const res = await guardedFetch(`/api/database/table/${tableName}`);
         const data = await res.json();
         renderTable(data.columns, data.rows);
       } catch (err) {
@@ -523,7 +575,7 @@ erDiagram
       if (!q) return;
 
       try {
-        const res = await fetch('/api/database/query', {
+        const res = await guardedFetch('/api/database/query', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ query: q })
@@ -545,7 +597,7 @@ erDiagram
       document.getElementById('rowCountLabel').textContent = `${rows.length} baris ditampilkan`;
 
       const thead = document.getElementById('theadRow');
-      thead.innerHTML = columns.map(c => `<th>${c}</th>`).join('');
+      thead.innerHTML = columns.map(c => `<th>${esc(c)}</th>`).join('');
 
       const tbody = document.getElementById('tbodyRows');
       if (rows.length === 0) {
@@ -557,7 +609,7 @@ erDiagram
         return '<tr>' + columns.map(c => {
           const val = r[c];
           if (val === null || val === undefined) return '<td class="null-val">NULL</td>';
-          return `<td>${val}</td>`;
+          return `<td>${esc(val)}</td>`;
         }).join('') + '</tr>';
       }).join('');
     }
