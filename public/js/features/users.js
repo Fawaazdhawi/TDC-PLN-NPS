@@ -1,0 +1,109 @@
+/** Kelola User & Hak Akses (Admin): buat akun, ubah role, aktif/nonaktif, reset password. */
+import { api } from '../core/api.js';
+import { state } from '../core/store.js';
+import { registerActions } from '../core/actions.js';
+import { registerView, ROLE_LABEL } from '../core/session.js';
+import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
+import { toast } from '../ui/toast.js';
+import { emptyRow, paginate, pagerHtml } from '../ui/table.js';
+import { esc, byId } from '../utils/html.js';
+import { fmtDateTime } from '../utils/date.js';
+
+let users = [];
+const ROLES = ['admin', 'staff', 'manajemen', 'viewer'];
+
+async function loadUsers() {
+  const tbl = byId('userMgmtTable');
+  if (!tbl) return;
+  try { users = (await api.get('/api/users')).data || []; } catch (e) { tbl.innerHTML = `<tbody>${emptyRow(6, e.message)}</tbody>`; return; }
+  renderUsers();
+}
+
+function renderUsers() {
+  const tbl = byId('userMgmtTable');
+  if (!tbl) return;
+  const q = (byId('userSearch')?.value || '').trim().toLowerCase();
+  const role = byId('userRoleFilter')?.value || '';
+  const rows = users.filter((u) => (!q || `${u.nama_lengkap || ''} ${u.nid}`.toLowerCase().includes(q)) && (!role || u.role === role));
+  const pg = paginate(rows, state.page.user); state.page.user = pg.page;
+  const me = state.currentUser ? state.currentUser.nid : '';
+  tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Unit</th><th>Role</th><th>Status</th><th>Login terakhir</th><th>Aksi</th></tr></thead><tbody>${
+    pg.items.length ? pg.items.map((u) => { const self = u.nid === me; return `<tr>
+      <td><b>${esc(u.nama_lengkap || '-')}</b><small class="muted-block">${esc(u.nid)}${self ? ' · akun Anda' : ''}</small></td><td>${esc(u.unit_kerja || '-')}</td>
+      <td><select aria-label="Role ${esc(u.nid)}" data-change="changeUserRole" data-nid="${esc(u.nid)}" ${self ? 'disabled' : ''}>${ROLES.map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${esc(ROLE_LABEL[r])}</option>`).join('')}</select></td>
+      <td><span class="status ${u.is_active ? 'aktif' : 'expired'}">${u.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
+      <td class="nowrap">${u.last_login ? fmtDateTime(u.last_login) : '<span class="muted">Belum pernah</span>'}</td>
+      <td class="nowrap row-actions"><button class="btn btn-outline btn-sm" data-action="toggleUserActive" data-nid="${esc(u.nid)}" ${self ? 'disabled' : ''}>${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        <button class="btn btn-outline btn-sm" data-action="resetUserPassword" data-nid="${esc(u.nid)}">Reset password</button></td></tr>`; }).join('')
+      : emptyRow(6, users.length ? 'Tidak ada akun yang cocok.' : 'Belum ada akun.')}</tbody>`;
+  byId('userPager').innerHTML = pagerHtml('user', pg);
+}
+
+function showTempPassword(nid, pass, title) {
+  openModal(`<h3>${esc(title)}</h3>
+    <p class="note">Password sementara untuk <b>${esc(nid)}</b> hanya ditampilkan <b>sekali</b>. Sampaikan langsung ke pemilik akun dan minta ia menggantinya setelah masuk.</p>
+    <div class="temp-pass"><code id="tempPass">${esc(pass)}</code><button type="button" class="btn btn-outline btn-sm" data-action="copyTempPass">Salin</button></div>
+    <div class="modal-actions"><button type="button" class="btn btn-primary" data-action="closeModal">Selesai</button></div>`, { label: title });
+}
+
+function openCreateUser() {
+  const punya = new Set(users.map((u) => u.nid));
+  const kandidat = state.pegawai.filter((p) => !punya.has(p.nid));
+  openModal(`<h3>Buat akun login</h3>
+    <div class="form-grid two">
+      <label class="field"><span>Pegawai <b class="req">*</b></span><input id="fUserNid" list="userNidList" placeholder="Ketik NID atau nama" autocomplete="off"></label>
+      <label class="field"><span>Role</span><select id="fUserRole">${ROLES.map((r) => `<option value="${r}" ${r === 'viewer' ? 'selected' : ''}>${esc(ROLE_LABEL[r])}</option>`).join('')}</select></label>
+    </div>
+    <datalist id="userNidList">${kandidat.map((p) => `<option value="${esc(p.nid)}">${esc(p.nama)}</option>`).join('')}</datalist>
+    <p class="note">${kandidat.length} pegawai belum memiliki akun.</p>
+    <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+      <button type="button" class="btn btn-primary" data-action="saveNewUser">Buat akun</button></div>`, { label: 'Buat akun' });
+}
+
+async function saveNewUser(btn) {
+  const nid = byId('fUserNid').value.trim().toUpperCase();
+  if (!nid) return toast.warn('Isi NID pegawai.');
+  await withBusy(btn, 'Membuat...', async () => {
+    try {
+      const r = await api.post('/api/users', { nid, role: byId('fUserRole').value });
+      closeModal(); await loadUsers(); showTempPassword(r.data.nid, r.password_sementara, 'Akun berhasil dibuat');
+    } catch (e) { toast.err(e.message, 'Gagal Membuat Akun'); }
+  });
+}
+
+async function changeUserRole(el) {
+  const u = users.find((x) => x.nid === el.dataset.nid);
+  if (!u) return;
+  if (!(await confirmDialog(`Ubah role ${u.nama_lengkap || u.nid} dari ${ROLE_LABEL[u.role]} menjadi ${ROLE_LABEL[el.value]}?`, { title: 'Ubah Role', confirmText: 'Ubah', danger: false }))) { el.value = u.role; return; }
+  try { const r = await api.put(`/api/users/${encodeURIComponent(u.nid)}`, { role: el.value }); toast.ok(r.message); await loadUsers(); } catch (e) { el.value = u.role; toast.err(e.message); }
+}
+
+async function toggleUserActive(btn) {
+  const u = users.find((x) => x.nid === btn.dataset.nid);
+  if (!u) return;
+  if (u.is_active && !(await confirmDialog(`Nonaktifkan akun ${u.nama_lengkap || u.nid}? Sesi yang sedang berjalan langsung berakhir.`, { title: 'Nonaktifkan Akun', confirmText: 'Nonaktifkan' }))) return;
+  await withBusy(btn, '...', async () => {
+    try { const r = await api.put(`/api/users/${encodeURIComponent(u.nid)}`, { is_active: !u.is_active }); toast.ok(r.message); await loadUsers(); } catch (e) { toast.err(e.message); }
+  });
+}
+
+async function resetUserPassword(btn) {
+  const u = users.find((x) => x.nid === btn.dataset.nid);
+  if (!u || !(await confirmDialog(`Reset password ${u.nama_lengkap || u.nid}? Password lama & sesi yang aktif langsung tidak berlaku.`, { title: 'Reset Password', confirmText: 'Reset' }))) return;
+  try { const r = await api.post(`/api/users/${encodeURIComponent(u.nid)}/reset-password`); showTempPassword(r.nid, r.password_sementara, 'Password direset'); } catch (e) { toast.err(e.message); }
+}
+
+async function copyTempPass() {
+  const t = byId('tempPass')?.textContent || '';
+  try { await navigator.clipboard.writeText(t); toast.ok('Password sementara disalin.'); } catch { toast.info('Salin manual: pilih teks password lalu tekan Ctrl+C.'); }
+}
+
+export function initUsers() {
+  registerView('user', loadUsers);
+  registerActions({
+    renderUsers: () => { state.page.user = 1; renderUsers(); },
+    reloadUsers: () => loadUsers(),
+    openCreateUser, saveNewUser, changeUserRole, toggleUserActive, resetUserPassword, copyTempPass,
+  });
+}
+export { renderUsers };

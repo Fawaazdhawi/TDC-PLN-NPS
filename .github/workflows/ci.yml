@@ -1,0 +1,41 @@
+name: "CI — Test Suite (SQLite + PostgreSQL)"
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev-dafa, dev-fawwaz, dev-theo]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pg
+          POSTGRES_DB: tdc_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Pasang dependensi
+        run: pip install -r requirements.txt pillow
+      - name: Unit test frontend (node:test)
+        run: node --test tests/frontend/*.test.mjs
+      - name: Test suite di SQLite
+        run: python run_all_tests.py
+      - name: Test suite di PostgreSQL 16
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:pg@localhost:5432/tdc_test
+        run: python run_all_tests.py

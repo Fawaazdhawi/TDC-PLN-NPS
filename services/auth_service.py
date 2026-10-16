@@ -11,8 +11,6 @@ from typing import Optional, Dict, Any
 import bcrypt
 import jwt
 from fastapi import HTTPException, status
-import pymysql
-from pymysql.cursors import DictCursor
 
 # ==============================================================================
 # KONFIGURASI KEAMANAN (WAJIB DARI ENVIRONMENT DI PRODUKSI)
@@ -132,19 +130,6 @@ ROLE_ROUTING_AND_PERMISSIONS: Dict[str, Dict[str, Any]] = {
     }
 }
 
-def get_mysql_connection():
-    """Membuka koneksi ke database MySQL 8.0 sesuai konfigurasi environment."""
-    return pymysql.connect(
-        host=os.getenv("DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("DB_PORT", "3306")),
-        user=os.getenv("DB_USER", "root"),
-        password=os.getenv("DB_PASSWORD", ""),
-        database=os.getenv("DB_NAME", "db_monitoring_tdc_pln"),
-        cursorclass=DictCursor,
-        connect_timeout=2
-    )
-
-
 def fetch_user_by_nid(username_nid: str) -> Optional[Dict[str, Any]]:
     """
     [Layer Model: UserModel JOIN PegawaiModel JOIN JabatanModel]
@@ -204,14 +189,14 @@ def fetch_user_by_nid(username_nid: str) -> Optional[Dict[str, Any]]:
 def mark_last_login(id_user: int) -> None:
     """Mencatat waktu login terakhir (best-effort, tidak menggagalkan login)."""
     try:
-        from datetime import datetime as _dt
+        from config.timeutil import now_utc_naive
         from config.database import SessionLocal
         from models import User
         db = SessionLocal()
         try:
             u = db.query(User).filter(User.id_user == int(id_user)).first()
             if u:
-                u.last_login = _dt.now()
+                u.last_login = now_utc_naive()
                 db.commit()
         finally:
             db.close()
@@ -250,10 +235,77 @@ def create_access_token(user_record: Dict[str, Any]) -> str:
         "nama_jabatan": user_record["nama_jabatan"],
         "role": role,
         "target_view": role_meta["target_view"],
+        # Versi password: token otomatis tidak berlaku lagi setelah password diganti/direset.
+        "pv": password_version(user_record.get("password_hash", "")),
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(hours=JWT_EXPIRE_HOURS)).timestamp())
     }
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
+
+
+def password_version(password_hash: str) -> str:
+    """Sidik pendek dari hash password (bukan hash itu sendiri) untuk mencabut sesi lama."""
+    import hashlib
+    return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:12]
+
+
+# ==============================================================================
+# RATE LIMIT LOGIN (lintas instance serverless — disimpan di tabel login_attempt)
+# ==============================================================================
+LOGIN_MAX_FAILS_PER_NID = int(os.getenv("LOGIN_MAX_FAILS_PER_NID", "5"))
+LOGIN_MAX_FAILS_PER_IP = int(os.getenv("LOGIN_MAX_FAILS_PER_IP", "20"))
+LOGIN_WINDOW_MINUTES = int(os.getenv("LOGIN_WINDOW_MINUTES", "15"))
+
+
+def check_login_rate_limit(nid: str, ip: Optional[str]) -> None:
+    """Menolak (429) bila terlalu banyak percobaan gagal untuk NID/IP yang sama dalam 15 menit."""
+    from sqlalchemy import func
+    from config.database import SessionLocal, init_database
+    from config.timeutil import now_utc_naive
+    from models import LoginAttempt
+    try:
+        init_database()
+        db = SessionLocal()
+        try:
+            since = now_utc_naive() - timedelta(minutes=LOGIN_WINDOW_MINUTES)
+            fails_nid = db.query(func.count(LoginAttempt.id_attempt)).filter(
+                LoginAttempt.nid == nid.upper(), LoginAttempt.sukses == 0, LoginAttempt.waktu >= since).scalar() or 0
+            fails_ip = 0
+            if ip:
+                fails_ip = db.query(func.count(LoginAttempt.id_attempt)).filter(
+                    LoginAttempt.ip == ip, LoginAttempt.sukses == 0, LoginAttempt.waktu >= since).scalar() or 0
+        finally:
+            db.close()
+    except Exception:
+        return  # rate limit bersifat pelindung tambahan; DB bermasalah ditangani di langkah login berikutnya
+    if fails_nid >= LOGIN_MAX_FAILS_PER_NID or fails_ip >= LOGIN_MAX_FAILS_PER_IP:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={"status": "error", "error_code": "TOO_MANY_ATTEMPTS",
+                    "message": f"Terlalu banyak percobaan login gagal. Coba lagi dalam {LOGIN_WINDOW_MINUTES} menit."},
+            headers={"Retry-After": str(LOGIN_WINDOW_MINUTES * 60)},
+        )
+
+
+def record_login_attempt(nid: str, ip: Optional[str], sukses: bool) -> None:
+    from config.database import SessionLocal
+    from config.timeutil import now_utc_naive
+    from models import LoginAttempt
+    try:
+        db = SessionLocal()
+        try:
+            db.add(LoginAttempt(nid=(nid or "")[:30].upper(), ip=(ip or None), sukses=1 if sukses else 0, waktu=now_utc_naive()))
+            if sukses:
+                # Login sukses menghapus hitungan gagal NID tsb & membersihkan catatan > 1 hari (tabel tetap kecil)
+                db.query(LoginAttempt).filter(LoginAttempt.nid == (nid or "").upper(), LoginAttempt.sukses == 0) \
+                    .delete(synchronize_session=False)
+                db.query(LoginAttempt).filter(LoginAttempt.waktu < now_utc_naive() - timedelta(days=1)) \
+                    .delete(synchronize_session=False)
+            db.commit()
+        finally:
+            db.close()
+    except Exception as exc:  # pragma: no cover
+        print(f"[AUTH] Gagal mencatat percobaan login: {exc!r}")
 
 
 def decode_access_token(token: str) -> Dict[str, Any]:

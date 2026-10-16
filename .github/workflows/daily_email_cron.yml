@@ -1,45 +1,27 @@
-name: "Automated Daily Email Reminder (PLN NPS TDC)"
+name: "Picu Manual Pengingat Email (Cadangan Vercel Cron)"
+
+# Penjadwal utama pengingat adalah Vercel Cron (vercel.json, 07:30 WIB).
+# Workflow ini HANYA dijalankan manual bila Vercel Cron bermasalah. Selalu idempoten:
+# pengingat yang sudah terkirim pada periodenya tidak akan dikirim ulang.
+# Secret: CRON_SECRET (nilai sama dengan env CRON_SECRET di Vercel), APP_URL (opsional).
 
 on:
-  schedule:
-    # Berjalan otomatis setiap hari pukul 07:30 WIB (00:30 UTC)
-    # Cloud-to-Cloud trigger tanpa bergantung pada laptop pengembang/pengguna
-    - cron: "30 0 * * *"
   workflow_dispatch:
-    inputs:
-      force_resend:
-        description: "Paksa kirim ulang pengingat (abaikan idempotent / anti-spam hari ini)?"
-        required: true
-        type: boolean
-        default: true
+
+permissions:
+  contents: read
 
 jobs:
-  trigger-vercel-cron:
-    name: "Trigger Cloud Email Scan & Dispatch"
+  trigger:
     runs-on: ubuntu-latest
     steps:
-      - name: "Panggil Endpoint Vercel Cron Otomatis"
+      - name: Panggil endpoint cron
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
         run: |
-          FORCE_RESEND="${{ github.event.inputs.force_resend || 'true' }}"
-          ENDPOINT="https://pln-nps-monitoring-tdc.vercel.app/api/notifications/email/cron-daily?force_resend=${FORCE_RESEND}"
-          
-          echo "=========================================================="
-          echo "Memulai Pemicu Otomatis Cloud-to-Cloud Reminder TDC PLN NPS"
-          echo "Target Endpoint: $ENDPOINT"
-          echo "Waktu Pemicu   : $(TZ='Asia/Jakarta' date '+%Y-%m-%d %H:%M:%S WIB')"
-          echo "=========================================================="
-          
-          RESPONSE=$(curl -s -w "\n%{http_code}" "$ENDPOINT")
-          HTTP_BODY=$(echo "$RESPONSE" | sed '$d')
-          HTTP_STATUS=$(echo "$RESPONSE" | tail -n 1)
-          
-          echo "HTTP Status Code: $HTTP_STATUS"
-          echo "Respons JSON:"
-          echo "$HTTP_BODY" | jq . || echo "$HTTP_BODY"
-          
-          if [ "$HTTP_STATUS" -ne 200 ]; then
-            echo "ERROR: Vercel serverless merespons status code non-200 ($HTTP_STATUS)"
-            exit 1
-          fi
-          
-          echo "SUKSES: Pemicu cloud berhasil mengeksekusi pengiriman email."
+          set -euo pipefail
+          URL="${APP_URL:-https://pln-nps-monitoring-tdc.vercel.app}/api/notifications/email/cron-daily"
+          CODE=$(curl -s -o resp.json -w "%{http_code}" -H "Authorization: Bearer ${CRON_SECRET}" "$URL")
+          cat resp.json | head -c 2000; echo
+          test "$CODE" = "200"

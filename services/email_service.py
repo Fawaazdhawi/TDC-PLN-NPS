@@ -1,59 +1,96 @@
 """
-Service Pengiriman Notifikasi Email Otomatis (H-60, H-30, & Expired) via SMTP
-Beserta CC ke Tim Perencanaan TDC & Pencatatan ke Tabel `log_notifikasi_email`
-PIC: Ahmad Dafa Salam (Dafa) — Day 3 (Sprint Selasa–Jumat)
-Referensi Diagram: diagram_aset/mvc_4_dashboard_manajemen_email.png (Alur B)
+Service Pengingat Email Masa Berlaku Sertifikat (FASE 3 — ditulis ulang)
+PIC: Ahmad Dafa Salam (Dafa)
+
+JADWAL PENGINGAT (desain: bulanan → mingguan → harian), dijalankan Vercel Cron 07:30 WIB:
+- H-60  (sisa 31–60 hari) : 1x per bulan  → praktis sekali saat masuk jendela 60 hari
+- H-30  (sisa 8–30 hari)  : 1x per minggu → sisa 30, 23, 16, 9 hari (atau hari pertama masuk tiap minggu)
+- H-7   (sisa 0–7 hari)   : 1x per hari   → setiap hari sampai tanggal expired
+- EXPIRED (sudah lewat)   : 1x per 30 hari, hanya s/d EMAIL_EXPIRED_MAX_DAYS (default 90) hari setelah expired,
+                            agar data historis hasil import tidak memicu email massal ke pegawai.
+
+IDEMPOTEN LINTAS INSTANCE: sebelum mengirim, satu baris PENDING "diklaim" di log_notifikasi_email dengan
+kunci unik (id_sertifikasi, tipe, periode_key). Instance/cron kedua yang mencoba periode yang sama
+otomatis tertolak oleh UNIQUE index, sehingga tidak ada pengingat ganda. Kiriman GAGAL tidak memblokir
+percobaan ulang pada cron berikutnya.
+
+PENGAMAN MASA UJI: bila EMAIL_RECIPIENT_ALLOWLIST di-set (daftar email / @domain dipisah koma),
+email HANYA dikirim ke alamat yang ada di daftar itu (termasuk CC). Sertifikat lain tetap dicatat sebagai
+"diblokir allowlist" tanpa email keluar.
 """
 
 import os
-import time
 import smtplib
-from datetime import datetime
+import time
+from datetime import timedelta
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formatdate, make_msgid
-from typing import Dict, Any, List, Optional
+from html import escape
+from typing import Any, Dict, List, Optional, Tuple
+
 from dotenv import load_dotenv
+
+from config.timeutil import now_utc_naive, now_wib, today_wib
 
 load_dotenv()
 
-from services.auth_service import get_mysql_connection
-from services.sertifikasi_service import list_all_sertifikasi
 
-# Konfigurasi SMTP & Email CC Tim Perencanaan TDC (Standar Tata Kelola TDC PLN NPS)
-SMTP_HOST = os.getenv("SMTP_HOST", "")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "noreply.tdc@plnnusantarapower.co.id")
-CC_TIM_PERENCANAAN_TDC = os.getenv(
-    "CC_TIM_PERENCANAAN_TDC",
-    "perencanaan.tdc@plnnusantarapower.co.id"
-)
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
+
+
+def smtp_config() -> Dict[str, Any]:
+    """Dibaca saat dipakai (bukan saat import) agar perubahan env/test langsung berlaku."""
+    return {
+        "host": _env("SMTP_HOST"),
+        "port": int(_env("SMTP_PORT", "587") or 587),
+        "user": _env("SMTP_USER"),
+        "password": os.getenv("SMTP_PASSWORD", ""),
+        "from": _env("SMTP_FROM_EMAIL") or _env("SMTP_USER") or "noreply.tdc@plnnusantarapower.co.id",
+        "from_name": _env("SMTP_FROM_NAME", "Sistem Monitoring Sertifikasi TDC PLN NPS"),
+    }
+
+
+def smtp_enabled() -> bool:
+    c = smtp_config()
+    return bool(c["host"] and c["user"] and c["password"])
+
+
+CC_TIM_PERENCANAAN_TDC = _env("CC_TIM_PERENCANAAN_TDC", "perencanaan.tdc@plnnusantarapower.co.id")
+EXPIRED_MAX_DAYS = int(_env("EMAIL_EXPIRED_MAX_DAYS", "90") or 90)
+MAX_PER_RUN = int(_env("EMAIL_MAX_PER_RUN", "40") or 40)
+TIME_BUDGET_SECONDS = float(_env("EMAIL_TIME_BUDGET_SECONDS", "45") or 45)
+APP_BASE_URL = _env("APP_BASE_URL", "https://pln-nps-monitoring-tdc.vercel.app")
 
 EMAIL_OUTBOX_DIR = os.path.join("storage", "email_outbox")
 try:
     os.makedirs(EMAIL_OUTBOX_DIR, exist_ok=True)
-except Exception:
+    _probe = os.path.join(EMAIL_OUTBOX_DIR, ".probe")
+    with open(_probe, "w") as _f:
+        _f.write("ok")
+    os.remove(_probe)
+except Exception:  # Vercel: filesystem read-only kecuali /tmp
     EMAIL_OUTBOX_DIR = os.path.join("/tmp", "email_outbox")
     try:
         os.makedirs(EMAIL_OUTBOX_DIR, exist_ok=True)
     except Exception:
         pass
 
-# State memori cadangan untuk tabel `log_notifikasi_email`
-FALLBACK_EMAIL_LOGS: List[Dict[str, Any]] = []
+TIER_PRIORITY = {"EXPIRED": 0, "H-7": 1, "H-30": 2, "H-60": 3}
+TIER_LABEL = {
+    "H-60": "Pemberitahuan Awal (H-60, bulanan)",
+    "H-30": "Pengingat Mingguan (H-30)",
+    "H-7": "Pengingat Harian (H-7)",
+    "EXPIRED": "Peringatan Kedaluwarsa",
+}
 
 
+# ==============================================================================
+# ATURAN JADWAL
+# ==============================================================================
 def classify_reminder_tier(sisa_hari: int) -> Optional[str]:
-    """
-    Menentukan kategori pengingat email berdasarkan sisa hari masa berlaku sertifikat:
-    - EXPIRED   : < 0 hari (Sertifikat Sudah Mati / Non-aktif)
-    - H-7       : 0 s.d. 7 hari (Urgent Daily Countdown - Pengingat Harian 1 Minggu Terakhir)
-    - H-30      : 8 s.d. 30 hari (Weekly Reminder - Pengingat Mingguan 1 Bulan Terakhir)
-    - H-60      : 31 s.d. 60 hari (Monthly Early Warning - Pengingat Bulanan Perencanaan Diklat)
-    - None      : > 60 hari (Masih Aman / Belum Perlu Dikirim Pengingat)
-    """
+    """EXPIRED (<0), H-7 (0–7), H-30 (8–30), H-60 (31–60), None (>60)."""
     if sisa_hari < 0:
         return "EXPIRED"
     if sisa_hari <= 7:
@@ -65,521 +102,440 @@ def classify_reminder_tier(sisa_hari: int) -> Optional[str]:
     return None
 
 
-def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str:
+def reminder_period_key(tgl_expired: str, sisa_hari: int, tier: str, today=None) -> Optional[str]:
     """
-    [Layer View: EmailTemplateView]
-    Merender surat elektronik HTML berformat resmi PT PLN Nusantara Power Services (Divisi TDC).
+    Kunci periode pengingat. Dua pengiriman dengan kunci sama untuk sertifikat yang sama tidak mungkin terjadi.
+    Kunci menyertakan tgl_expired sehingga setelah PERPANJANGAN siklus pengingat dimulai lagi dari awal.
+    Mengembalikan None bila pengingat tidak perlu dikirim (mis. expired terlalu lama).
     """
-    sisa = int(cert["sisa_hari"])
-    if tipe_pengingat == "EXPIRED":
-        badge_color = "#DC2626"
-        header_alert = f"PERINGATAN: SERTIFIKAT TELAH EXPIRED ({abs(sisa)} HARI LALU)"
-    elif tipe_pengingat == "H-7":
-        badge_color = "#DC2626"
-        header_alert = f"PENGINGAT HARIAN (MENDESAK): SERTIFIKAT AKAN KADALUARSA DALAM {sisa} HARI!"
-    elif tipe_pengingat == "H-30":
-        badge_color = "#D97706"
-        header_alert = f"PENGINGAT MINGGUAN: SERTIFIKAT AKAN KADALUARSA DALAM {sisa} HARI"
-    else:
-        badge_color = "#0284C7"
-        header_alert = f"PEMBERITAHUAN AWAL: SERTIFIKAT AKAN KADALUARSA DALAM {sisa} HARI"
-
-    return f"""<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8">
-  <title>Notifikasi Masa Berlaku Sertifikasi — PT PLN Nusantara Power Services</title>
-</head>
-<body style="font-family: 'Segoe UI', Arial, sans-serif; background:#F8FAFC; padding:24px; color:#1E293B;">
-  <div style="max-width:640px; margin:0 auto; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; overflow:hidden;">
-    <div style="background:#005682; color:#FFFFFF; padding:18px 24px;">
-      <div style="font-size:12px; color:#BAE6FD; font-weight:bold;">PT PLN NUSANTARA POWER SERVICES — DIVISI TDC</div>
-      <div style="font-size:18px; font-weight:bold; margin-top:4px;">Sistem Monitoring Pelatihan &amp; Sertifikasi Pegawai</div>
-    </div>
-    <div style="background:{badge_color}; color:#FFFFFF; padding:10px 24px; font-size:13px; font-weight:bold;">
-      {header_alert}
-    </div>
-    <div style="padding:24px;">
-      <p>Yth. Bapak/Ibu <strong>{cert['nama_lengkap']}</strong> (NID: <strong>{cert['nid']}</strong>),</p>
-      <p>Melalui email resmi ini, Sistem Monitoring Divisi Training &amp; Development Center (TDC) menginformasikan bahwa sertifikasi kompetensi Anda mendekati/melewati batas masa berlaku dengan rincian berikut:</p>
-      <table style="width:100%; border-collapse:collapse; margin:16px 0; font-size:14px;">
-        <tr>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0; background:#F1F5F9; font-weight:bold; width:38%;">Kode &amp; Judul Sertifikasi</td>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0;">[{cert['kode_sertifikasi']}] {cert['judul_sertifikasi']}</td>
-        </tr>
-        <tr>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0; background:#F1F5F9; font-weight:bold;">Nomor Sertifikat</td>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0;">{cert['nomor_sertifikat']}</td>
-        </tr>
-        <tr>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0; background:#F1F5F9; font-weight:bold;">Masa Berlaku Standar</td>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0;">{cert['masa_berlaku_tahun']} Tahun (Terbit: {cert['tgl_terbit']})</td>
-        </tr>
-        <tr>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0; background:#F1F5F9; font-weight:bold;">Tanggal Kadaluarsa (Expired)</td>
-          <td style="padding:8px 12px; border:1px solid #E2E8F0; font-weight:bold; color:{badge_color};">{cert['tgl_expired']} (Sisa: {sisa} Hari)</td>
-        </tr>
-      </table>
-      <p style="font-size:13.5px; line-height:1.5;">
-        <strong>Tembusan (CC) ke Tim Perencanaan TDC ({CC_TIM_PERENCANAAN_TDC}):</strong><br>
-        Notifikasi ini juga ditembuskan secara otomatis kepada Tim Perencanaan TDC untuk keperluan penganggaran (<em>budgeting</em>) dan penjadwalan perpanjangan sertifikasi.
-      </p>
-    </div>
-    <div style="background:#F1F5F9; padding:12px 24px; font-size:12px; color:#64748B; text-align:center;">
-      Email Otomatis — Divisi TDC PT PLN Nusantara Power Services
-    </div>
-  </div>
-</body>
-</html>"""
+    today = today or today_wib()
+    exp = str(tgl_expired)[:10]
+    if tier == "H-7":
+        return f"{exp}|H7|{today.isoformat()}"                 # harian
+    if tier == "H-30":
+        return f"{exp}|H30|W{max(0, (30 - sisa_hari) // 7)}"    # mingguan: sisa 30–24=W0, 23–17=W1, 16–10=W2, 9–8=W3
+    if tier == "H-60":
+        return f"{exp}|H60"                                     # bulanan (jendela 31–60 hari = 1 bulan)
+    if tier == "EXPIRED":
+        lewat = -sisa_hari
+        if lewat > EXPIRED_MAX_DAYS:
+            return None
+        return f"{exp}|EXP|M{(lewat - 1) // 30}"                # per 30 hari setelah expired
+    return None
 
 
-def _window_start_for(cert: Optional[Dict[str, Any]]) -> Optional[datetime]:
-    """Awal jendela pengingat periode sertifikat saat ini (agar setelah perpanjangan, pengingat dimulai lagi)."""
-    if not cert or not cert.get("tgl_expired"):
-        return None
-    try:
-        from datetime import timedelta
-        exp = datetime.strptime(str(cert["tgl_expired"])[:10], "%Y-%m-%d")
-        return exp - timedelta(days=61)
-    except Exception:
-        return None
+def _allowlist() -> List[str]:
+    raw = _env("EMAIL_RECIPIENT_ALLOWLIST")
+    return [x.strip().lower() for x in raw.split(",") if x.strip()]
 
 
-def is_already_sent(id_sertifikasi: int, tipe_pengingat: str, cert: Optional[Dict[str, Any]] = None) -> bool:
-    """
-    Anti-spam: mengecek apakah pengingat (id_sertifikasi + tipe) untuk periode masa berlaku saat ini sudah terkirim.
-    - H-7 : maksimal 1x per hari.
-    - H-60 / H-30 / EXPIRED : 1x per periode masa berlaku.
-    Sumber kebenaran adalah tabel log_notifikasi_email di database (berlaku lintas instance serverless),
-    ditambah cache memori proses.
-    """
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    window_start = _window_start_for(cert)
-
-    def _match(waktu_str: str) -> bool:
-        if tipe_pengingat == "H-7":
-            return waktu_str.startswith(today_str)
-        if window_start is not None:
-            return waktu_str[:19] >= window_start.strftime("%Y-%m-%d %H:%M:%S")
+def is_recipient_allowed(email: str) -> bool:
+    allow = _allowlist()
+    if not allow:
         return True
-
-    for log_item in FALLBACK_EMAIL_LOGS:
-        if (
-            int(log_item["id_sertifikasi"]) == int(id_sertifikasi)
-            and log_item["tipe_pengingat"] == tipe_pengingat
-            and log_item["status_kirim"] == "SENT"
-            and _match(str(log_item.get("waktu_kirim", "")))
-        ):
+    e = (email or "").strip().lower()
+    for a in allow:
+        if a.startswith("@") and e.endswith(a):
             return True
-
-    try:
-        from config.database import SessionLocal
-        from models import LogNotifikasiEmail
-        db = SessionLocal()
-        try:
-            q = db.query(LogNotifikasiEmail).filter(
-                LogNotifikasiEmail.id_sertifikasi == int(id_sertifikasi),
-                LogNotifikasiEmail.tipe_pengingat == tipe_pengingat,
-                LogNotifikasiEmail.status_kirim == "SENT",
-            )
-            for row in q.all():
-                waktu = row.waktu_kirim.strftime("%Y-%m-%d %H:%M:%S") if row.waktu_kirim else ""
-                if _match(waktu):
-                    return True
-        finally:
-            db.close()
-    except Exception as exc:
-        print(f"[EMAIL] Cek log anti-spam di DB gagal: {exc}")
+        if e == a:
+            return True
+        # Gmail plus-addressing: nama+label@gmail.com diizinkan bila nama@gmail.com ada di allowlist
+        if "+" in e and "@" in e:
+            local, dom = e.split("@", 1)
+            if f"{local.split('+', 1)[0]}@{dom}" == a:
+                return True
     return False
 
 
-def _persist_email_log(id_sert: int, id_pegawai: int, to_email: str, cc_email: str,
-                       tipe_pengingat: str, status_kirim: str, pesan_error: Optional[str]) -> Optional[int]:
-    """Menyimpan log pengiriman ke tabel log_notifikasi_email (Neon) agar anti-spam berlaku lintas instance."""
+# ==============================================================================
+# TEMPLATE EMAIL
+# ==============================================================================
+def _fmt_tanggal(iso: str) -> str:
+    bulan = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September",
+             "Oktober", "November", "Desember"]
     try:
-        from config.database import SessionLocal
-        from models import LogNotifikasiEmail
-        db = SessionLocal()
-        try:
-            row = LogNotifikasiEmail(
-                id_sertifikasi=int(id_sert),
-                id_pegawai=int(id_pegawai),
-                email_tujuan=to_email,
-                cc_tim_perencanaan=cc_email or CC_TIM_PERENCANAAN_TDC,
-                tipe_pengingat=tipe_pengingat,
-                status_kirim=status_kirim,
-                waktu_kirim=datetime.now(),
-                pesan_error=pesan_error,
-            )
-            db.add(row)
-            db.commit()
-            return row.id_notifikasi
-        except Exception:
-            db.rollback()
-            raise
-        finally:
-            db.close()
-    except Exception as exc:
-        print(f"[EMAIL] Gagal menyimpan log email ke DB: {exc}")
+        y, m, d = str(iso)[:10].split("-")
+        return f"{int(d)} {bulan[int(m)]} {y}"
+    except Exception:
+        return str(iso)
+
+
+def _headline(cert: Dict[str, Any], tipe: str) -> Tuple[str, str, str]:
+    sisa = int(cert["sisa_hari"])
+    if tipe == "EXPIRED":
+        return "#B91C1C", f"Sertifikat telah kedaluwarsa {abs(sisa)} hari yang lalu", "[Peringatan Expired]"
+    if tipe == "H-7":
+        teks = "Sertifikat berakhir HARI INI" if sisa == 0 else f"Sertifikat berakhir dalam {sisa} hari"
+        return "#B91C1C", teks + " — pengingat harian", "[Pengingat Harian H-7]"
+    if tipe == "H-30":
+        return "#B45309", f"Sertifikat berakhir dalam {sisa} hari — pengingat mingguan", "[Pengingat Mingguan H-30]"
+    return "#0B4A80", f"Sertifikat berakhir dalam {sisa} hari — pemberitahuan awal perencanaan diklat", "[Pemberitahuan Awal H-60]"
+
+
+def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str:
+    """Email HTML resmi (tabel inline-style agar tampil konsisten di Gmail/Outlook)."""
+    warna, headline, _ = _headline(cert, tipe_pengingat)
+    e = {k: escape(str(cert.get(k) if cert.get(k) is not None else "-")) for k in
+         ("nama_lengkap", "nid", "kode_sertifikasi", "judul_sertifikasi", "nomor_sertifikat", "masa_berlaku_tahun")}
+    terbit = escape(_fmt_tanggal(cert.get("tgl_terbit", "")))
+    expired = escape(_fmt_tanggal(cert.get("tgl_expired", "")))
+    cc = escape(CC_TIM_PERENCANAAN_TDC)
+    link = escape(APP_BASE_URL)
+    return f"""<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pengingat Masa Berlaku Sertifikat — PLN Nusantara Power Services</title></head>
+<body style="margin:0;padding:24px 12px;background:#F1F5F9;font-family:Segoe UI,Arial,sans-serif;color:#0F172A;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;overflow:hidden;">
+<tr><td style="background:#003366;color:#FFFFFF;padding:18px 24px;">
+<div style="font-size:12px;letter-spacing:.04em;color:#BFDBFE;font-weight:700;">PT PLN NUSANTARA POWER SERVICES — DIVISI TDC</div>
+<div style="font-size:18px;font-weight:700;margin-top:4px;">Sistem Monitoring Sertifikasi &amp; Pelatihan</div></td></tr>
+<tr><td style="background:{warna};color:#FFFFFF;padding:12px 24px;font-size:14px;font-weight:700;">{escape(headline)}</td></tr>
+<tr><td style="padding:24px;font-size:14px;line-height:1.6;">
+<p style="margin:0 0 12px;">Yth. Bapak/Ibu <strong>{e['nama_lengkap']}</strong> (NID {e['nid']}),</p>
+<p style="margin:0 0 16px;">Berikut sertifikat kompetensi Anda yang perlu ditindaklanjuti:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;">
+<tr><td style="padding:8px 12px;border:1px solid #E2E8F0;background:#F8FAFC;font-weight:700;width:38%;">Sertifikat</td><td style="padding:8px 12px;border:1px solid #E2E8F0;">[{e['kode_sertifikasi']}] {e['judul_sertifikasi']}</td></tr>
+<tr><td style="padding:8px 12px;border:1px solid #E2E8F0;background:#F8FAFC;font-weight:700;">Nomor Sertifikat</td><td style="padding:8px 12px;border:1px solid #E2E8F0;">{e['nomor_sertifikat']}</td></tr>
+<tr><td style="padding:8px 12px;border:1px solid #E2E8F0;background:#F8FAFC;font-weight:700;">Tanggal Terbit</td><td style="padding:8px 12px;border:1px solid #E2E8F0;">{terbit} (masa berlaku {e['masa_berlaku_tahun']} tahun)</td></tr>
+<tr><td style="padding:8px 12px;border:1px solid #E2E8F0;background:#F8FAFC;font-weight:700;">Berlaku Sampai</td><td style="padding:8px 12px;border:1px solid #E2E8F0;font-weight:700;color:{warna};">{expired}</td></tr>
+</table>
+<p style="margin:16px 0 0;">Mohon koordinasikan perpanjangan sertifikat dengan Tim Perencanaan TDC. Setelah sertifikat baru terbit, unggah scan-nya melalui Admin/Staff TDC agar pengingat berhenti.</p>
+<p style="margin:16px 0 0;"><a href="{link}" style="display:inline-block;background:#003366;color:#FFFFFF;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:700;">Buka Sistem Monitoring</a></p>
+<p style="margin:16px 0 0;font-size:12.5px;color:#475569;">Tembusan: Tim Perencanaan TDC ({cc}) untuk penganggaran dan penjadwalan perpanjangan.</p>
+</td></tr>
+<tr><td style="background:#F8FAFC;padding:12px 24px;font-size:12px;color:#64748B;text-align:center;">Email otomatis — mohon tidak membalas ke alamat pengirim. Divisi TDC PT PLN Nusantara Power Services.</td></tr>
+</table></body></html>"""
+
+
+def render_plain_text(cert: Dict[str, Any], tipe: str) -> str:
+    _, headline, _ = _headline(cert, tipe)
+    return (f"{headline}\n\nYth. {cert.get('nama_lengkap')} (NID {cert.get('nid')}),\n\n"
+            f"Sertifikat : [{cert.get('kode_sertifikasi')}] {cert.get('judul_sertifikasi')}\n"
+            f"Nomor      : {cert.get('nomor_sertifikat')}\n"
+            f"Berlaku s/d: {_fmt_tanggal(cert.get('tgl_expired', ''))}\n\n"
+            f"Mohon koordinasikan perpanjangan dengan Tim Perencanaan TDC ({CC_TIM_PERENCANAAN_TDC}).\n"
+            f"Sistem Monitoring: {APP_BASE_URL}\n")
+
+
+def build_message(cert: Dict[str, Any], tipe: str, to_email: str, cc_email: Optional[str]) -> Tuple[MIMEMultipart, str]:
+    cfg = smtp_config()
+    _, _, label = _headline(cert, tipe)
+    subject = f"{label} {cert.get('judul_sertifikasi')} — {cert.get('nama_lengkap')} ({cert.get('nid')})"
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = f"{cfg['from_name']} <{cfg['from']}>"
+    msg["To"] = to_email
+    if cc_email:
+        msg["Cc"] = cc_email
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=(cfg["from"].split("@")[-1] or "pln-tdc.local"))
+    if cc_email:
+        msg["Reply-To"] = cc_email
+    msg["Auto-Submitted"] = "auto-generated"
+    msg["X-Auto-Response-Suppress"] = "All"
+    msg.attach(MIMEText(render_plain_text(cert, tipe), "plain", "utf-8"))
+    html = render_official_email_html(cert, tipe)
+    msg.attach(MIMEText(html, "html", "utf-8"))
+    return msg, html
+
+
+# ==============================================================================
+# SMTP
+# ==============================================================================
+def _open_smtp():
+    cfg = smtp_config()
+    if cfg["port"] == 465:
+        server = smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=20)
+    else:
+        server = smtplib.SMTP(cfg["host"], cfg["port"], timeout=20)
+        server.ehlo()
+        server.starttls()
+        server.ehlo()
+    server.login(cfg["user"], cfg["password"])
+    return server
+
+
+class _SmtpSession:
+    """Satu koneksi SMTP untuk satu putaran cron, tersambung ulang otomatis sekali bila terputus."""
+
+    def __init__(self):
+        self.server = None
+
+    def send(self, msg, recipients: List[str]) -> None:
+        cfg = smtp_config()
+        for attempt in (1, 2):
+            try:
+                if self.server is None:
+                    self.server = _open_smtp()
+                refused = self.server.sendmail(cfg["from"], recipients, msg.as_string())
+                if refused and len(refused) >= len(recipients):
+                    raise smtplib.SMTPRecipientsRefused(refused)
+                return
+            except (smtplib.SMTPServerDisconnected, smtplib.SMTPConnectError, OSError) as exc:
+                self.close()
+                if attempt == 2:
+                    raise exc
+
+    def close(self):
+        if self.server is not None:
+            try:
+                self.server.quit()
+            except Exception:
+                pass
+        self.server = None
+
+
+def _write_outbox(filename: str, html: str) -> str:
+    path = os.path.join(EMAIL_OUTBOX_DIR, filename)
+    try:
+        with open(path, "w", encoding="utf-8") as fp:
+            fp.write(html)
+    except Exception:
+        pass
+    return path
+
+
+# ==============================================================================
+# KLAIM IDEMPOTEN DI DATABASE
+# ==============================================================================
+def _claim(db, cert: Dict[str, Any], tipe: str, key: str, to_email: str, cc_email: str) -> Optional[int]:
+    """Menyisipkan baris PENDING. None bila periode ini sudah diklaim/terkirim (UNIQUE index)."""
+    from sqlalchemy.exc import IntegrityError
+    from models import LogNotifikasiEmail
+    row = LogNotifikasiEmail(id_sertifikasi=int(cert["id_sertifikasi"]), id_pegawai=int(cert["id_pegawai"]),
+                             email_tujuan=to_email[:150], cc_tim_perencanaan=(cc_email or "-")[:150],
+                             tipe_pengingat=tipe, status_kirim="PENDING", waktu_kirim=now_utc_naive(), periode_key=key)
+    sp = db.begin_nested()
+    try:
+        db.add(row)
+        db.flush()
+        sp.commit()
+        db.commit()
+        return row.id_notifikasi
+    except IntegrityError:
+        sp.rollback()
+        db.rollback()
         return None
 
 
-def send_single_reminder_email(
-    cert: Dict[str, Any],
-    tipe_pengingat: str,
-    force_resend: bool = False,
-    smtp_server: Optional[Any] = None
-) -> Dict[str, Any]:
-    """
-    Mengirimkan 1 email pengingat ke email_korporat pegawai + CC ke Tim Perencanaan TDC,
-    menyimpan preview HTML ke storage/email_outbox/, dan mencatat hasilnya ke `log_notifikasi_email`.
-    Mendukung penggunaan sesi SMTP persisten (smtp_server) agar hemat koneksi di Vercel Serverless.
-    """
-    id_sert = int(cert["id_sertifikasi"])
-    to_email = cert.get("email_korporat") or f"{cert['nid'].lower()}@plnnusantarapower.co.id"
-    cc_email = CC_TIM_PERENCANAAN_TDC
+def _finish(db, id_notifikasi: int, status_kirim: str, pesan_error: Optional[str]) -> None:
+    from models import LogNotifikasiEmail
+    row = db.query(LogNotifikasiEmail).filter(LogNotifikasiEmail.id_notifikasi == id_notifikasi).first()
+    if row:
+        row.status_kirim = status_kirim
+        row.pesan_error = (pesan_error or None) and str(pesan_error)[:1000]
+        row.waktu_kirim = now_utc_naive()
+        db.commit()
 
-    if not force_resend and is_already_sent(id_sert, tipe_pengingat, cert):
-        return {
-            "skipped": True,
-            "reason": f"Notifikasi {tipe_pengingat} untuk sertifikasi ID {id_sert} sudah pernah dikirim sebelumnya."
-        }
 
-    if tipe_pengingat == "EXPIRED":
-        subj_label = "[Peringatan Expired]"
-    elif tipe_pengingat == "H-7":
-        subj_label = "[Pengingat Mendesak]"
-    elif tipe_pengingat == "H-30":
-        subj_label = "[Pengingat Mingguan]"
-    else:
-        subj_label = "[Pemberitahuan Awal]"
+def _already_claimed_keys(db, ids: List[int]) -> set:
+    from models import LogNotifikasiEmail
+    if not ids:
+        return set()
+    rows = db.query(LogNotifikasiEmail.id_sertifikasi, LogNotifikasiEmail.tipe_pengingat, LogNotifikasiEmail.periode_key) \
+        .filter(LogNotifikasiEmail.id_sertifikasi.in_(ids), LogNotifikasiEmail.status_kirim.in_(("SENT", "PENDING")),
+                LogNotifikasiEmail.periode_key.isnot(None)).all()
+    return {(int(a), str(b), str(c)) for a, b, c in rows}
 
-    subject = f"{subj_label} Masa Berlaku Sertifikasi {cert['kode_sertifikasi']} - {cert['nama_lengkap']} ({cert['nid']})"
-    html_body = render_official_email_html(cert, tipe_pengingat)
 
-    # Simpan salinan HTML ke storage/email_outbox untuk verifikasi & audit arsip (dengan fallback /tmp)
-    outbox_filename = f"email_{tipe_pengingat}_{cert['nid']}_{cert['kode_sertifikasi']}.html"
-    outbox_path = os.path.join(EMAIL_OUTBOX_DIR, outbox_filename)
-    try:
-        with open(outbox_path, "w", encoding="utf-8") as fp:
-            fp.write(html_body)
-    except Exception:
+def _cleanup_stale_pending(db) -> None:
+    """Klaim PENDING > 1 jam (instance mati di tengah kirim) diubah menjadi FAILED agar bisa dicoba ulang."""
+    from models import LogNotifikasiEmail
+    batas = now_utc_naive() - timedelta(hours=1)
+    db.query(LogNotifikasiEmail).filter(LogNotifikasiEmail.status_kirim == "PENDING",
+                                        LogNotifikasiEmail.waktu_kirim < batas) \
+        .update({"status_kirim": "FAILED", "pesan_error": "Klaim kedaluwarsa (proses terhenti)"}, synchronize_session=False)
+    db.commit()
+
+
+# ==============================================================================
+# PENGIRIMAN
+# ==============================================================================
+def _deliver(db, cert: Dict[str, Any], tipe: str, key: str, smtp: Optional[_SmtpSession]) -> Dict[str, Any]:
+    to_email = (cert.get("email_korporat") or "").strip()
+    cc_email = CC_TIM_PERENCANAAN_TDC if (CC_TIM_PERENCANAAN_TDC and is_recipient_allowed(CC_TIM_PERENCANAAN_TDC)) else ""
+    if cc_email.lower() == to_email.lower():
+        cc_email = ""
+    log_id = _claim(db, cert, tipe, key, to_email, cc_email)
+    if log_id is None:
+        return {"skipped": True, "reason": "Sudah dikirim untuk periode ini"}
+    msg, html = build_message(cert, tipe, to_email, cc_email or None)
+    outbox_name = f"email_{tipe}_{cert['nid']}_{cert.get('kode_sertifikasi') or cert['id_sertifikasi']}.html"
+    outbox_path = _write_outbox(outbox_name, html)
+    status_kirim, err, mode = "SENT", None, "OUTBOX_SIMULATION"
+    if smtp is not None:
         try:
-            tmp_path = os.path.join("/tmp", "email_outbox")
-            os.makedirs(tmp_path, exist_ok=True)
-            with open(os.path.join(tmp_path, outbox_filename), "w", encoding="utf-8") as fp:
-                fp.write(html_body)
-        except Exception:
-            pass
-
-    status_kirim = "SENT"
-    pesan_error = None
-    delivery_mode = "OUTBOX_SIMULATION_READY"
-
-    # Jika SMTP_HOST & SMTP_USER dikonfigurasi di .env, kirim langsung lewat protokol SMTP
-    if (SMTP_HOST and SMTP_USER and SMTP_PASSWORD) or (smtp_server is not None):
-        try:
-            msg = MIMEMultipart("alternative")
-            msg["Subject"] = subject
-            msg["From"] = SMTP_FROM_EMAIL
-            msg["To"] = to_email
-            if cc_email:
-                msg["Cc"] = cc_email
-            msg["Date"] = formatdate(localtime=True)
-            msg["Message-ID"] = make_msgid(domain="plnnusantarapower.co.id")
-            msg["Reply-To"] = cc_email or SMTP_FROM_EMAIL
-            msg["Auto-Submitted"] = "auto-generated"
-            msg.attach(MIMEText(html_body, "html", "utf-8"))
-
-            recipients = [to_email]
-            if cc_email and cc_email != to_email:
-                recipients.append(cc_email)
-
-            if smtp_server is not None:
-                try:
-                    smtp_server.sendmail(SMTP_FROM_EMAIL, recipients, msg.as_string())
-                    delivery_mode = "LIVE_SMTP_SENT"
-                except Exception:
-                    # Fallback jika CC terkendala
-                    smtp_server.sendmail(SMTP_FROM_EMAIL, [to_email], msg.as_string())
-                    delivery_mode = "LIVE_SMTP_SENT"
-            else:
-                try:
-                    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-                        server.starttls()
-                        server.login(SMTP_USER, SMTP_PASSWORD)
-                        server.sendmail(SMTP_FROM_EMAIL, recipients, msg.as_string())
-                    delivery_mode = "LIVE_SMTP_SENT"
-                except Exception as cc_err:
-                    # Jika pengiriman dengan CC terkendala domain, kirim langsung ke to_email saja
-                    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-                        server.starttls()
-                        server.login(SMTP_USER, SMTP_PASSWORD)
-                        server.sendmail(SMTP_FROM_EMAIL, [to_email], msg.as_string())
-                    delivery_mode = "LIVE_SMTP_SENT"
-        except Exception as smtp_err:
-            status_kirim = "FAILED"
-            pesan_error = str(smtp_err)
-            delivery_mode = "SMTP_ERROR"
-
-    log_id = _persist_email_log(
-        id_sert, int(cert["id_pegawai"]), to_email, cc_email, tipe_pengingat, status_kirim, pesan_error
-    ) or (len(FALLBACK_EMAIL_LOGS) + 1)
-
-    log_entry = {
-        "id_notifikasi": log_id,
-        "id_log": log_id,
-        "id": log_id,
-        "id_sertifikasi": id_sert,
-        "id_pegawai": int(cert["id_pegawai"]),
-        "nid": cert["nid"],
-        "nama_lengkap": cert["nama_lengkap"],
-        "nama": cert["nama_lengkap"],
-        "kode_sertifikasi": cert["kode_sertifikasi"],
-        "judul_sertifikasi": cert["judul_sertifikasi"],
-        "judul": cert["judul_sertifikasi"],
-        "tgl_expired": str(cert["tgl_expired"]),
-        "sisa_hari": int(cert["sisa_hari"]),
-        "email_tujuan": to_email,
-        "email": to_email,
-        "cc_tim_perencanaan": cc_email,
-        "cc_email": cc_email,
-        "cc": cc_email,
-        "tipe_pengingat": tipe_pengingat,
-        "jenis_notifikasi": tipe_pengingat,
-        "status_kirim": status_kirim,
-        "status": status_kirim,
-        "status_pengiriman": status_kirim,
-        "delivery_mode": delivery_mode,
-        "preview_html_path": f"storage/email_outbox/{outbox_filename}",
-        "waktu_kirim": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "tanggal_kirim": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "pesan_error": pesan_error
+            smtp.send(msg, [to_email] + ([cc_email] if cc_email else []))
+            mode = "LIVE_SMTP_SENT"
+        except Exception as exc:
+            status_kirim, err, mode = "FAILED", f"{type(exc).__name__}: {exc}", "SMTP_ERROR"
+    _finish(db, log_id, status_kirim, err)
+    waktu = now_wib().strftime("%Y-%m-%d %H:%M:%S")
+    log = {
+        "id_notifikasi": log_id, "id_log": log_id, "id": log_id,
+        "id_sertifikasi": int(cert["id_sertifikasi"]), "id_pegawai": int(cert["id_pegawai"]),
+        "nid": cert["nid"], "nama_lengkap": cert["nama_lengkap"], "nama": cert["nama_lengkap"],
+        "kode_sertifikasi": cert.get("kode_sertifikasi"), "judul_sertifikasi": cert.get("judul_sertifikasi"),
+        "judul": cert.get("judul_sertifikasi"), "tgl_expired": str(cert.get("tgl_expired")),
+        "sisa_hari": int(cert["sisa_hari"]), "email_tujuan": to_email, "email": to_email,
+        "cc_tim_perencanaan": cc_email or CC_TIM_PERENCANAAN_TDC, "cc": cc_email,
+        "tipe_pengingat": tipe, "jenis_notifikasi": TIER_LABEL.get(tipe, tipe), "periode_key": key,
+        "status_kirim": status_kirim, "status": status_kirim, "delivery_mode": mode,
+        "preview_html_path": outbox_path if os.path.isabs(outbox_path) else outbox_path.replace("\\", "/"),
+        "waktu_kirim": waktu, "tanggal_kirim": waktu, "pesan_error": err,
     }
-    FALLBACK_EMAIL_LOGS.append(log_entry)
-    return {"skipped": False, "log": log_entry}
+    return {"skipped": False, "log": log}
 
 
-def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: int = 20) -> Dict[str, Any]:
+def plan_reminders(certs: List[Dict[str, Any]], today=None) -> List[Tuple[Dict[str, Any], str, str]]:
+    """Daftar (sertifikat, tipe, periode_key) yang JATUH TEMPO hari ini, terurut dari paling mendesak."""
+    today = today or today_wib()
+    plan = []
+    for c in certs:
+        tier = classify_reminder_tier(int(c["sisa_hari"]))
+        if tier is None:
+            continue
+        key = reminder_period_key(c["tgl_expired"], int(c["sisa_hari"]), tier, today)
+        if key is None:
+            continue
+        plan.append((c, tier, key))
+    plan.sort(key=lambda t: (TIER_PRIORITY[t[1]], int(t[0]["sisa_hari"])))
+    return plan
+
+
+def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: Optional[int] = None,
+                                  only_ids: Optional[List[int]] = None) -> Dict[str, Any]:
     """
-    [Scheduler Harian 07:30 WIB — Diagram MVC 4B (mvc_4_dashboard_manajemen_email.png)]
-    Memindai seluruh sertifikasi yang masuk kategori H-60, H-30, atau EXPIRED,
-    mengirimkan email ke pegawai + CC Tim Perencanaan TDC menggunakan sesi SMTP tunggal persisten,
-    dan mencatat lognya secara teratur dan anti-timeout di Vercel.
+    [Scheduler Harian 07:30 WIB] Memindai sertifikat, mengirim pengingat yang jatuh tempo sesuai jadwal
+    H-60 bulanan / H-30 mingguan / H-7 harian, lalu memperbarui snapshot KPI bulanan.
+    force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
     """
-    all_certs = list_all_sertifikasi()
+    from config.database import SessionLocal, init_database
+    from services.sertifikasi_service import list_all_sertifikasi, update_kpi_snapshot
+
+    started = time.monotonic()
+    max_batch = int(max_batch or MAX_PER_RUN)
+    certs = list_all_sertifikasi()
+    if only_ids:
+        wanted = {int(i) for i in only_ids}
+        certs = [c for c in certs if int(c["id_sertifikasi"]) in wanted]
+    plan = plan_reminders(certs)
+    init_database()
+    db = SessionLocal()
+    smtp = _SmtpSession() if smtp_enabled() else None
     sent_logs: List[Dict[str, Any]] = []
-    skipped_count = 0
-    candidates = []
-
-    for cert in all_certs:
-        tier = classify_reminder_tier(int(cert["sisa_hari"]))
-        if tier is not None:
-            candidates.append((cert, tier))
-
-    batch = candidates[:max_batch]
-
-    shared_smtp = None
-    if SMTP_HOST and SMTP_USER and SMTP_PASSWORD and batch:
-        try:
-            shared_smtp = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15)
-            shared_smtp.starttls()
-            shared_smtp.login(SMTP_USER, SMTP_PASSWORD)
-        except Exception:
-            shared_smtp = None
-
+    skipped = blocked = deferred = 0
+    per_tier = {"H-60": 0, "H-30": 0, "H-7": 0, "EXPIRED": 0}
     try:
-        for idx, (cert, tier) in enumerate(batch):
-            res = send_single_reminder_email(cert, tier, force_resend=force_resend, smtp_server=shared_smtp)
+        _cleanup_stale_pending(db)
+        claimed = set() if force_resend else _already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
+        for cert, tier, key in plan:
+            if force_resend:
+                key = f"{key}|FORCE|{now_utc_naive().strftime('%Y%m%d%H%M%S%f')}"
+            elif (int(cert["id_sertifikasi"]), tier, key) in claimed:
+                skipped += 1
+                continue
+            if not is_recipient_allowed(cert.get("email_korporat") or ""):
+                blocked += 1
+                continue
+            if len(sent_logs) >= max_batch or (time.monotonic() - started) > TIME_BUDGET_SECONDS:
+                deferred += 1
+                continue
+            res = _deliver(db, cert, tier, key, smtp)
             if res.get("skipped"):
-                skipped_count += 1
-            else:
-                sent_logs.append(res["log"])
-                if shared_smtp and idx < len(batch) - 1:
-                    time.sleep(0.4)
+                skipped += 1
+                continue
+            sent_logs.append(res["log"])
+            per_tier[tier] += 1
+            if smtp is not None:
+                time.sleep(0.3)  # ramah terhadap batas laju Gmail
     finally:
-        if shared_smtp:
-            try:
-                shared_smtp.quit()
-            except Exception:
-                pass
-
+        if smtp is not None:
+            smtp.close()
+        db.close()
+    kpi = None
+    try:
+        kpi = update_kpi_snapshot()
+    except Exception as exc:  # snapshot bersifat pelengkap
+        print(f"[CRON] Snapshot KPI gagal: {exc!r}")
     return {
-        "scan_timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "total_certificates_scanned": len(all_certs),
+        "scan_timestamp": now_wib().strftime("%Y-%m-%d %H:%M:%S WIB"),
+        "smtp_aktif": smtp is not None,
+        "allowlist_aktif": bool(_allowlist()),
+        "total_certificates_scanned": len(certs),
+        "jatuh_tempo_hari_ini": len(plan),
         "emails_triggered_count": len(sent_logs),
-        "skipped_already_notified_count": skipped_count,
+        "emails_failed_count": sum(1 for log in sent_logs if log["status_kirim"] == "FAILED"),
+        "skipped_already_notified_count": skipped,
+        "blocked_by_allowlist_count": blocked,
+        "deferred_to_next_run_count": deferred,
+        "per_tipe": per_tier,
         "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
-        "sent_details": sent_logs
+        "kpi_snapshot": kpi,
+        "sent_details": sent_logs,
     }
 
 
-def get_default_seed_email_logs() -> List[Dict[str, Any]]:
-    """Data log email awal agar ReminderPanelView selalu terisi data relevan."""
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return [
-        {
-            "id_notifikasi": 1,
-            "id_log": 1,
-            "id": 1,
-            "nid": "9924001A",
-            "nama_lengkap": "Ahmad Dafa Salam",
-            "nama": "Ahmad Dafa Salam",
-            "email_tujuan": "ahmaddafa1017@gmail.com",
-            "email": "ahmaddafa1017@gmail.com",
-            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
-            "cc_email": CC_TIM_PERENCANAAN_TDC,
-            "cc": CC_TIM_PERENCANAAN_TDC,
-            "judul_sertifikasi": "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan",
-            "judul": "Sertifikasi Pemeliharaan Sistem & K3 Kelistrikan",
-            "tipe_pengingat": "H-7",
-            "jenis_notifikasi": "Pengingat Mendesak (H-7)",
-            "status_kirim": "SENT",
-            "status": "TERKIRIM",
-            "status_pengiriman": "TERKIRIM",
-            "delivery_mode": "LIVE_SMTP_SENT",
-            "waktu_kirim": now_str,
-            "tanggal_kirim": now_str,
-            "sisa_hari": 5
-        },
-        {
-            "id_notifikasi": 2,
-            "id_log": 2,
-            "id": 2,
-            "nid": "9924002B",
-            "nama_lengkap": "Muhammad Fawwaz Dhawi",
-            "nama": "Muhammad Fawwaz Dhawi",
-            "email_tujuan": "fawaazdhawi@gmail.com",
-            "email": "fawaazdhawi@gmail.com",
-            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
-            "cc_email": CC_TIM_PERENCANAAN_TDC,
-            "cc": CC_TIM_PERENCANAAN_TDC,
-            "judul_sertifikasi": "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit",
-            "judul": "Sertifikasi Frontend UI/UX & Web Developer Sistem Pembangkit",
-            "tipe_pengingat": "H-7",
-            "jenis_notifikasi": "Pengingat Mendesak (H-7)",
-            "status_kirim": "SENT",
-            "status": "TERKIRIM",
-            "status_pengiriman": "TERKIRIM",
-            "delivery_mode": "LIVE_SMTP_SENT",
-            "waktu_kirim": now_str,
-            "tanggal_kirim": now_str,
-            "sisa_hari": 5
-        },
-        {
-            "id_notifikasi": 3,
-            "id_log": 3,
-            "id": 3,
-            "nid": "9924003C",
-            "nama_lengkap": "Theo Kawalisa Pinem",
-            "nama": "Theo Kawalisa Pinem",
-            "email_tujuan": "nanomushinkakaopage@gmail.com",
-            "email": "nanomushinkakaopage@gmail.com",
-            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
-            "cc_email": CC_TIM_PERENCANAAN_TDC,
-            "cc": CC_TIM_PERENCANAAN_TDC,
-            "judul_sertifikasi": "Sertifikasi Database Administrator & MySQL Enterprise Ketenagalistrikan",
-            "judul": "Sertifikasi Database Administrator & MySQL Enterprise Ketenagalistrikan",
-            "tipe_pengingat": "H-30",
-            "jenis_notifikasi": "Pengingat Mingguan (H-30)",
-            "status_kirim": "SENT",
-            "status": "TERKIRIM",
-            "status_pengiriman": "TERKIRIM",
-            "delivery_mode": "LIVE_SMTP_SENT",
-            "waktu_kirim": now_str,
-            "tanggal_kirim": now_str,
-            "sisa_hari": 14
-        },
-        {
-            "id_notifikasi": 4,
-            "id_log": 4,
-            "id": 4,
-            "nid": "9510004D",
-            "nama_lengkap": "Budi Santoso",
-            "nama": "Budi Santoso",
-            "email_tujuan": "budi.santoso@plnnusantarapower.co.id",
-            "email": "budi.santoso@plnnusantarapower.co.id",
-            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
-            "cc_email": CC_TIM_PERENCANAAN_TDC,
-            "cc": CC_TIM_PERENCANAAN_TDC,
-            "judul_sertifikasi": "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3",
-            "judul": "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3",
-            "tipe_pengingat": "H-60",
-            "jenis_notifikasi": "Pemberitahuan Awal (H-60)",
-            "status_kirim": "SENT",
-            "status": "TERKIRIM",
-            "status_pengiriman": "TERKIRIM",
-            "delivery_mode": "LIVE_SMTP_SENT",
-            "waktu_kirim": now_str,
-            "tanggal_kirim": now_str,
-            "sisa_hari": 32
-        },
-        {
-            "id_notifikasi": 5,
-            "id_log": 5,
-            "id": 5,
-            "nid": "9210002B",
-            "nama_lengkap": "Sekar Ayu Ningrum",
-            "nama": "Sekar Ayu Ningrum",
-            "email_tujuan": "sekar.ayu@plnnusantarapower.co.id",
-            "email": "sekar.ayu@plnnusantarapower.co.id",
-            "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
-            "cc_email": CC_TIM_PERENCANAAN_TDC,
-            "cc": CC_TIM_PERENCANAAN_TDC,
-            "judul_sertifikasi": "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit",
-            "judul": "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit",
-            "tipe_pengingat": "EXPIRED",
-            "jenis_notifikasi": "Peringatan Kedaluwarsa",
-            "status_kirim": "SENT",
-            "status": "TERKIRIM",
-            "status_pengiriman": "TERKIRIM",
-            "delivery_mode": "LIVE_SMTP_SENT",
-            "waktu_kirim": now_str,
-            "tanggal_kirim": now_str,
-            "sisa_hari": -531
-        }
-    ]
-
-
-def list_email_notification_logs() -> List[Dict[str, Any]]:
-    """Mengambil daftar riwayat pengiriman notifikasi email dari tabel `log_notifikasi_email` (data asli)."""
+def send_test_email(to_email: str, tipe: str = "H-30") -> Dict[str, Any]:
+    """Uji kirim SMTP sungguhan memakai data contoh (tidak dicatat sebagai pengingat sertifikat)."""
+    if tipe not in TIER_LABEL:
+        tipe = "H-30"
+    sisa = {"H-60": 45, "H-30": 21, "H-7": 5, "EXPIRED": -3}[tipe]
+    exp = today_wib() + timedelta(days=sisa)
     try:
-        from config.database import SessionLocal
-        from models import LogNotifikasiEmail, Pegawai, Sertifikasi
-        db = SessionLocal()
-        try:
-            rows = (
-                db.query(LogNotifikasiEmail, Pegawai, Sertifikasi)
-                .join(Pegawai, LogNotifikasiEmail.id_pegawai == Pegawai.id_pegawai)
-                .outerjoin(Sertifikasi, LogNotifikasiEmail.id_sertifikasi == Sertifikasi.id_sertifikasi)
-                .order_by(LogNotifikasiEmail.waktu_kirim.desc())
-                .limit(500)
-                .all()
-            )
-            enriched: List[Dict[str, Any]] = []
-            for log, peg, sert in rows:
-                item = log.to_dict()
-                item.update({
-                    "nid": peg.nid,
-                    "nama_lengkap": peg.nama_lengkap,
-                    "judul_sertifikasi": sert.judul_sertifikasi if sert else None,
-                    "tgl_expired": sert.tgl_expired.isoformat() if sert and sert.tgl_expired else None,
-                })
-                item.setdefault("id_log", item.get("id_notifikasi"))
-                item["nama"] = item.get("nama_lengkap")
-                item["email"] = item.get("email_tujuan")
-                item["cc"] = item.get("cc_tim_perencanaan")
-                item["cc_email"] = item.get("cc_tim_perencanaan")
-                item["judul"] = item.get("judul_sertifikasi")
-                item["jenis_notifikasi"] = item.get("tipe_pengingat")
-                item["status"] = item.get("status_kirim")
-                item["status_pengiriman"] = item.get("status_kirim")
-                item["tanggal_kirim"] = str(item.get("waktu_kirim") or "")
-                enriched.append(item)
-            return enriched
-        finally:
-            db.close()
+        terbit = exp.replace(year=exp.year - 3)
+    except ValueError:
+        terbit = exp.replace(year=exp.year - 3, day=28)
+    cert = {"id_sertifikasi": 0, "id_pegawai": 0, "nid": "UJI-SMTP", "nama_lengkap": "Penerima Uji Sistem",
+            "kode_sertifikasi": "UJI-01", "judul_sertifikasi": "Sertifikat Contoh (Email Uji Coba)",
+            "nomor_sertifikat": "No. UJI/TDC/" + str(exp.year), "masa_berlaku_tahun": 3,
+            "tgl_terbit": terbit.isoformat(), "tgl_expired": exp.isoformat(), "sisa_hari": sisa}
+    msg, _ = build_message(cert, tipe, to_email, None)
+    msg.replace_header("Subject", "[UJI COBA] " + msg["Subject"])
+    if not smtp_enabled():
+        return {"terkirim": False, "mode": "SMTP_BELUM_DIKONFIGURASI",
+                "pesan": "SMTP_HOST / SMTP_USER / SMTP_PASSWORD belum di-set di environment."}
+    sess = _SmtpSession()
+    try:
+        sess.send(msg, [to_email])
+        return {"terkirim": True, "mode": "LIVE_SMTP_SENT", "ke": to_email, "tipe": tipe,
+                "pengirim": smtp_config()["from"], "pesan": "Email uji terkirim. Periksa Kotak Masuk / Spam."}
     except Exception as exc:
-        print(f"[EMAIL] Gagal membaca log email dari DB: {exc}")
-    return list(reversed(FALLBACK_EMAIL_LOGS))
+        return {"terkirim": False, "mode": "SMTP_ERROR", "ke": to_email, "pesan": f"{type(exc).__name__}: {exc}"}
+    finally:
+        sess.close()
 
+
+# ==============================================================================
+# LOG
+# ==============================================================================
+def list_email_notification_logs(limit: int = 500, id_pegawai: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Riwayat pengiriman dari tabel log_notifikasi_email (data asli; tanpa data contoh)."""
+    from config.database import SessionLocal, init_database
+    from models import LogNotifikasiEmail, Pegawai, Sertifikasi
+    init_database()
+    db = SessionLocal()
+    try:
+        q = (db.query(LogNotifikasiEmail, Pegawai, Sertifikasi)
+             .join(Pegawai, LogNotifikasiEmail.id_pegawai == Pegawai.id_pegawai)
+             .outerjoin(Sertifikasi, LogNotifikasiEmail.id_sertifikasi == Sertifikasi.id_sertifikasi))
+        if id_pegawai is not None:
+            q = q.filter(LogNotifikasiEmail.id_pegawai == int(id_pegawai))
+        rows = q.order_by(LogNotifikasiEmail.waktu_kirim.desc(), LogNotifikasiEmail.id_notifikasi.desc()).limit(int(limit)).all()
+        out: List[Dict[str, Any]] = []
+        for log, peg, sert in rows:
+            item = log.to_dict()
+            item.update({
+                "nid": peg.nid, "nama_lengkap": peg.nama_lengkap, "nama": peg.nama_lengkap,
+                "judul_sertifikasi": sert.judul_sertifikasi if sert else None, "judul": sert.judul_sertifikasi if sert else None,
+                "tgl_expired": sert.tgl_expired.isoformat() if sert and sert.tgl_expired else None,
+                "id_log": item.get("id_notifikasi"), "email": item.get("email_tujuan"),
+                "cc": item.get("cc_tim_perencanaan"), "cc_email": item.get("cc_tim_perencanaan"),
+                "jenis_notifikasi": TIER_LABEL.get(item.get("tipe_pengingat"), item.get("tipe_pengingat")),
+                "status": item.get("status_kirim"), "status_pengiriman": item.get("status_kirim"),
+                "tanggal_kirim": item.get("waktu_kirim"),
+            })
+            out.append(item)
+        return out
+    finally:
+        db.close()

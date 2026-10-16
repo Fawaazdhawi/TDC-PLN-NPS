@@ -9,6 +9,7 @@ import bcrypt
 from sqlalchemy import Column, Integer, String, SmallInteger, DateTime, Enum, ForeignKey, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from config.timeutil import iso_utc
 
 
 class User(Base):
@@ -42,7 +43,7 @@ class User(Base):
             "username_nid": self.username_nid,
             "role": self.role,
             "is_active": self.is_active,
-            "last_login": self.last_login.isoformat() if self.last_login else None,
+            "last_login": iso_utc(self.last_login),
             "nama_lengkap": self.pegawai.nama_lengkap if self.pegawai else None,
             "email_korporat": self.pegawai.email_korporat if self.pegawai else None,
         }

@@ -1,0 +1,203 @@
+/** Data Pegawai: tabel, tambah/ubah, detail personil, hapus (soft delete) & pulihkan (Admin), export per pegawai. */
+import { api } from '../core/api.js';
+import { state, canManage, isAdmin, isViewer } from '../core/store.js';
+import { registerActions } from '../core/actions.js';
+import { registerView } from '../core/session.js';
+import { syncData, mapPegawai } from '../core/data.js';
+import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
+import { toast } from '../ui/toast.js';
+import { paginate, pagerHtml, emptyRow } from '../ui/table.js';
+import { statusPill } from '../ui/charts.js';
+import { ICON } from '../ui/icons.js';
+import { esc, byId } from '../utils/html.js';
+import { fmtDate, toIsoDate } from '../utils/date.js';
+
+let deletedList = null; // pegawai terhapus (khusus Admin, dimuat saat diminta)
+
+function filtered() {
+  const q = (byId('pegSearch')?.value || '').trim().toLowerCase();
+  const unit = byId('pegUnitFilter')?.value || '';
+  let rows = state.pegawai;
+  if (q) rows = rows.filter((p) => `${p.nama} ${p.nid} ${p.email} ${p.unit} ${p.kode_jabatan}`.toLowerCase().includes(q));
+  if (unit) rows = rows.filter((p) => p.unit === unit);
+  return rows.slice().sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+}
+
+export function renderPegTable() {
+  const tbl = byId('pegTable');
+  if (!tbl) return;
+  const sel = byId('pegUnitFilter');
+  if (sel) {
+    const prev = sel.value; const units = [...new Set(state.pegawai.map((p) => p.unit).filter(Boolean))].sort();
+    sel.innerHTML = `<option value="">Semua unit</option>${units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}`;
+    if (units.includes(prev)) sel.value = prev;
+  }
+  const certCount = {}; state.sertifikasi.forEach((s) => { if (!s.is_history) certCount[s.nid] = (certCount[s.nid] || 0) + 1; });
+  const rows = filtered();
+  const pg = paginate(rows, state.page.peg);
+  state.page.peg = pg.page;
+  const can = canManage();
+  const allChecked = pg.items.length > 0 && pg.items.every((p) => state.selectedPeg.has(p.nid));
+  tbl.innerHTML = `<thead><tr>${can ? `<th class="sel-col"><input type="checkbox" aria-label="Pilih semua" data-change="toggleSelectAllPeg" ${allChecked ? 'checked' : ''}></th>` : ''}
+    <th>Pegawai</th><th>Unit kerja</th><th>Jabatan</th><th>Email korporat</th><th class="num-col">Sertifikat</th><th>Aksi</th></tr></thead><tbody>${
+    pg.items.length ? pg.items.map((p) => `<tr>
+      ${can ? `<td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(p.nama)}" data-change="toggleSelectPeg" data-nid="${esc(p.nid)}" ${state.selectedPeg.has(p.nid) ? 'checked' : ''}></td>` : ''}
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(p.nid)}"><b>${esc(p.nama)}</b><small>${esc(p.nid)}</small></button></td>
+      <td>${esc(p.unit || '-')}</td>
+      <td>${p.kode_jabatan && p.kode_jabatan !== 'BELUM-DITENTUKAN' ? `${esc(p.jabatan)}<small class="muted-block">${esc(p.kode_jabatan)}</small>` : '<span class="kode-missing">Belum ditentukan</span>'}</td>
+      <td class="wrap-any">${esc(p.email)}</td><td class="num-col">${certCount[p.nid] || 0}</td>
+      <td class="nowrap row-actions">
+        <button class="btn btn-outline btn-sm" data-action="openPersonil" data-nid="${esc(p.nid)}">Detail</button>
+        <button class="icon-btn" title="Ubah data pegawai" aria-label="Ubah" data-action="openPegawaiForm" data-nid="${esc(p.nid)}" ${can ? '' : 'hidden'}>${ICON.edit}</button>
+        <button class="icon-btn danger" title="Hapus pegawai (dapat dipulihkan Admin)" aria-label="Hapus" data-action="hapusPegawai" data-nid="${esc(p.nid)}" ${can ? '' : 'hidden'}>${ICON.trash}</button>
+      </td></tr>`).join('') : emptyRow(can ? 7 : 6, state.pegawai.length ? 'Tidak ada pegawai yang cocok.' : 'Belum ada data pegawai. Tambahkan manual atau lewat Bulk Import.')}</tbody>`;
+  byId('pegPager').innerHTML = pagerHtml('peg', pg);
+  const bar = byId('pegBulkBar');
+  if (bar) { bar.hidden = state.selectedPeg.size === 0; byId('pegBulkCount').textContent = `${state.selectedPeg.size} dipilih`; }
+  const delWrap = byId('pegDeletedWrap');
+  if (delWrap) delWrap.hidden = !isAdmin();
+  renderDeleted();
+}
+
+function renderDeleted() {
+  const tbl = byId('pegDeletedTable');
+  if (!tbl) return;
+  if (!deletedList) { tbl.innerHTML = ''; return; }
+  tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Unit</th><th>Aksi</th></tr></thead><tbody>${
+    deletedList.length ? deletedList.map((p) => `<tr><td><b>${esc(p.nama)}</b> <small>${esc(p.nid)}</small></td><td>${esc(p.unit)}</td>
+      <td><button class="btn btn-outline btn-sm" data-action="restorePegawai" data-id="${p.id_pegawai}">${ICON.restore} Pulihkan</button></td></tr>`).join('')
+      : emptyRow(3, 'Tidak ada pegawai yang dihapus.')}</tbody>`;
+}
+
+async function loadDeleted(btn) {
+  await withBusy(btn, 'Memuat...', async () => {
+    try {
+      const r = await api.get('/api/pegawai?include_deleted=true');
+      deletedList = (r.data || []).map(mapPegawai).filter((p) => p.deleted);
+      renderDeleted();
+    } catch (e) { toast.err(e.message); }
+  });
+}
+
+async function openPegawaiForm(el) {
+  if (!canManage()) return;
+  const p = el && el.dataset.nid ? state.pegawai.find((x) => x.nid === el.dataset.nid) : null;
+  let jab = state.jabatan;
+  if (!jab.length) { try { jab = (await api.get('/api/jabatan')).data || []; state.jabatan = jab; } catch { jab = []; } }
+  openModal(`<h3>${p ? 'Ubah data pegawai' : 'Tambah pegawai'}</h3>
+    <div class="form-grid two">
+      <label class="field"><span>NID <b class="req">*</b></span><input id="fPegNid" value="${esc(p ? p.nid : '')}" ${p ? 'readonly' : ''} autocomplete="off"></label>
+      <label class="field"><span>Nama lengkap <b class="req">*</b></span><input id="fPegNama" value="${esc(p ? p.nama : '')}"></label>
+      <label class="field full"><span>Email korporat <b class="req">*</b> (tujuan pengingat masa berlaku)</span><input id="fPegEmail" type="email" value="${esc(p ? p.email : '')}" placeholder="nama@plnnusantarapower.co.id"></label>
+      <label class="field"><span>Kode jabatan <b class="req">*</b></span><select id="fPegJabatan">${jab.map((j) => `<option value="${j.id_jabatan}" ${p && p.id_jabatan === j.id_jabatan ? 'selected' : ''}>${esc(j.kode_jabatan)} — ${esc(j.nama_jabatan)}</option>`).join('') || '<option value="">(Master jabatan kosong)</option>'}</select></label>
+      <label class="field"><span>Unit kerja</span><input id="fPegUnit" value="${esc(p ? p.unit : '')}" placeholder="mis. UP Gresik"></label>
+    </div>
+    <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+      <button type="button" class="btn btn-primary" id="btnSavePegawai" data-action="savePegawai" data-id="${p ? p.id_pegawai : ''}">Simpan</button></div>`, { label: 'Data pegawai' });
+}
+
+async function savePegawai(btn) {
+  const id = btn.dataset.id;
+  const body = {
+    nid: byId('fPegNid').value.trim().toUpperCase(), nama_lengkap: byId('fPegNama').value.trim(),
+    email_korporat: byId('fPegEmail').value.trim().toLowerCase(), id_jabatan: Number(byId('fPegJabatan').value),
+    unit_kerja: byId('fPegUnit').value.trim() || 'Belum ditentukan',
+  };
+  if (!body.nid || !body.nama_lengkap || !body.email_korporat) return toast.warn('NID, nama, dan email korporat wajib diisi.', 'Data Belum Lengkap');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email_korporat)) return toast.warn('Format email korporat tidak valid.', 'Data Belum Lengkap');
+  if (!body.id_jabatan) return toast.warn('Pilih kode jabatan.', 'Data Belum Lengkap');
+  await withBusy(btn, 'Menyimpan...', async () => {
+    try {
+      if (id) await api.put(`/api/pegawai/${id}`, body); else await api.post('/api/pegawai', { ...body, status_aktif: 1 });
+      closeModal();
+      toast.ok(`Data ${body.nama_lengkap} (${body.nid}) tersimpan.`);
+      await syncData({ silent: true });
+    } catch (e) { toast.err(e.message, 'Gagal Menyimpan'); }
+  });
+}
+
+async function hapusPegawai(el) {
+  const p = state.pegawai.find((x) => x.nid === el.dataset.nid);
+  if (!p) return;
+  if (!(await confirmDialog(`Hapus ${p.nama} (${p.nid}) dari daftar pegawai?\nData sertifikat, riwayat & scan tetap diarsipkan, akun loginnya dinonaktifkan, dan pengingat email berhenti. Admin dapat memulihkannya.`, { title: 'Hapus Pegawai', confirmText: 'Ya, Hapus' }))) return;
+  try { const r = await api.del(`/api/pegawai/${p.id_pegawai}`); state.selectedPeg.delete(p.nid); toast.ok(r.message); deletedList = null; await syncData({ silent: true }); }
+  catch (e) { toast.err(e.message, 'Gagal Menghapus'); }
+}
+
+async function hapusTerpilih() {
+  const ids = [...state.selectedPeg].map((nid) => state.pegawai.find((p) => p.nid === nid)).filter(Boolean).map((p) => p.id_pegawai);
+  if (!ids.length || !(await confirmDialog(`${ids.length} pegawai terpilih akan dihapus dari daftar (data sertifikat tetap diarsipkan). Lanjutkan?`))) return;
+  try { const r = await api.post('/api/pegawai/bulk-delete', { ids }); state.selectedPeg.clear(); toast.ok(r.message); deletedList = null; await syncData({ silent: true }); }
+  catch (e) { toast.err(e.message, 'Gagal Menghapus'); }
+}
+
+async function restorePegawai(el) {
+  try { const r = await api.post(`/api/pegawai/${el.dataset.id}/restore`); toast.ok(r.message); deletedList = deletedList.filter((p) => String(p.id_pegawai) !== el.dataset.id); await syncData({ silent: true }); }
+  catch (e) { toast.err(e.message, 'Gagal Memulihkan'); }
+}
+
+// ------------------------------------------------------------------ detail personil
+export function personilHtml(p, { withActions = true } = {}) {
+  const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
+  const aktif = certs.filter((s) => !s.is_history).sort((a, b) => a.sisa_hari - b.sisa_hari);
+  const hist = certs.filter((s) => s.is_history);
+  const lats = state.pelatihan.filter((l) => l.nid === p.nid);
+  const pdfBtn = (x, kind) => `<button class="icon-btn pdf ${x.has_pdf ? '' : 'no-pdf'}" title="${x.has_pdf ? 'Pratinjau / unduh' : 'Belum ada scan'}" aria-label="PDF" data-action="previewPdf" data-id="${esc(x.id)}" data-kind="${kind}">${ICON.pdf}</button>`;
+  return `<div class="panel-header"><h3>${esc(p.nama)} <span class="muted">(${esc(p.nid)})</span></h3>
+      <div class="modal-actions-inline">
+        ${withActions && canManage() ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
+        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}">${ICON.download} Export Excel</button></div></div>
+    <div class="detail-grid"><div><span>Jabatan</span>${esc(p.jabatan || '-')} ${p.kode_jabatan ? `<small>(${esc(p.kode_jabatan)})</small>` : ''}</div>
+      <div><span>Unit kerja</span>${esc(p.unit || '-')}</div><div><span>Email korporat</span>${esc(p.email || '-')}</div>
+      <div><span>Sertifikat aktif</span>${aktif.length}</div></div>
+    <h4>Sertifikasi berjalan</h4>
+    <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Berlaku s/d</th><th>Status</th><th>PDF</th></tr></thead><tbody>${
+      aktif.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td>${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
+    <h4>Riwayat sertifikasi (periode lama)</h4>
+    <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
+      hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td>${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
+    <h4>Pelatihan</h4>
+    <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Penyelenggara</th><th>Tanggal</th><th>PDF</th></tr></thead><tbody>${
+      lats.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td>${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>`;
+}
+
+function openPersonil(el) {
+  const nid = el.dataset.nid;
+  if (isViewer() && state.currentUser && state.currentUser.nid !== nid) return toast.info('Anda hanya dapat melihat data Anda sendiri.');
+  const p = state.pegawai.find((x) => x.nid === nid);
+  if (!p) return toast.info('Data pegawai belum termuat. Coba muat ulang.');
+  openModal(personilHtml(p), { wide: true, label: `Detail ${p.nama}` });
+}
+
+function exportPegawaiExcel(el) {
+  if (!window.XLSX) return toast.err('Pustaka Excel belum termuat.');
+  const p = state.pegawai.find((x) => x.nid === el.dataset.nid) || (state.currentUser && state.currentUser.nid === el.dataset.nid ? state.currentUser : null);
+  if (!p) return;
+  const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
+  const lats = state.pelatihan.filter((l) => l.nid === p.nid);
+  const X = window.XLSX;
+  const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, X.utils.json_to_sheet([{ Nama: p.nama, NID: p.nid, Jabatan: p.jabatan, 'Kode Jabatan': p.kode_jabatan, Unit: p.unit, Email: p.email }]), 'Profil');
+  X.utils.book_append_sheet(wb, X.utils.json_to_sheet(certs.map((s) => ({ Judul: s.judul, Kode: s.kode_sertifikasi, Nomor: s.nomor_sertifikat, Lembaga: s.provider,
+    Terbit: toIsoDate(s.tanggal_kegiatan), 'Berlaku Sampai': toIsoDate(s.tanggal_berlaku), Status: s.is_history ? 'Riwayat' : ({ AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status]) }))), 'Sertifikasi');
+  X.utils.book_append_sheet(wb, X.utils.json_to_sheet(lats.map((l) => ({ Judul: l.judul, Penyelenggara: l.provider, Mulai: toIsoDate(l.tanggal_mulai), Selesai: toIsoDate(l.tanggal_selesai) }))), 'Pelatihan');
+  X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${p.nid}.xlsx`);
+}
+
+export function initPegawai() {
+  registerView('pegawai', renderPegTable);
+  registerActions({
+    renderPegTable: () => { state.page.peg = 1; renderPegTable(); },
+    toggleSelectPeg: (el) => { if (el.checked) state.selectedPeg.add(el.dataset.nid); else state.selectedPeg.delete(el.dataset.nid); renderPegTable(); },
+    toggleSelectAllPeg: (el) => { paginate(filtered(), state.page.peg).items.forEach((p) => (el.checked ? state.selectedPeg.add(p.nid) : state.selectedPeg.delete(p.nid))); renderPegTable(); },
+    clearSelectionPeg: () => { state.selectedPeg.clear(); renderPegTable(); },
+    openPegawaiForm,
+    savePegawai,
+    hapusPegawai,
+    hapusPegawaiTerpilih: hapusTerpilih,
+    loadDeletedPegawai: loadDeleted,
+    restorePegawai,
+    openPersonil,
+    exportPegawaiExcel,
+  });
+}

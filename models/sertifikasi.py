@@ -12,6 +12,7 @@ from datetime import date, datetime
 from sqlalchemy import Column, Integer, String, Date, DateTime, Enum, ForeignKey, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from config.timeutil import iso_utc
 from services.pdf_storage_service import build_download_filename
 
 
@@ -31,6 +32,9 @@ class Sertifikasi(Base):
     tgl_expired = Column(Date, nullable=False)
     status_masa_berlaku = Column(Enum("AKTIF", "WARNING", "EXPIRED", name="status_sertifikasi_enum"), default="AKTIF", nullable=False)
     file_pdf_path = Column(String(255), nullable=True)
+    # FASE 3: versi PDF aktif (tabel `dokumen`, BYTEA) & jumlah perpanjangan yang sudah terjadi
+    id_dokumen = Column(Integer, nullable=True, index=True)
+    perpanjangan_ke = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -43,7 +47,8 @@ class Sertifikasi(Base):
         """
         Hitung status masa berlaku berdasarkan sisa hari terhadap hari ini
         """
-        today = date.today()
+        from config.timeutil import today_wib
+        today = today_wib()
         diff_days = (tgl_exp - today).days
 
         if diff_days < 0:
@@ -56,7 +61,8 @@ class Sertifikasi(Base):
     def hitung_sisa_hari(self) -> int:
         if not self.tgl_expired:
             return 0
-        return (self.tgl_expired - date.today()).days
+        from config.timeutil import today_wib
+        return (self.tgl_expired - today_wib()).days
 
     def to_dict(self):
         sisa = self.hitung_sisa_hari()
@@ -78,11 +84,14 @@ class Sertifikasi(Base):
             "tgl_expired": self.tgl_expired.isoformat() if self.tgl_expired else None,
             "status_masa_berlaku": self.status_masa_berlaku,
             "sisa_hari": sisa,
+            "perpanjangan_ke": int(self.perpanjangan_ke or 0),
+            "id_dokumen": self.id_dokumen,
+            "has_pdf": bool(self.id_dokumen),
             "file_pdf_path": self.file_pdf_path,
             "file_name": (
                 build_download_filename(self.pegawai.nid, self.pegawai.nama_lengkap, self.judul_sertifikasi or "Sertifikasi")
                 if self.file_pdf_path and self.pegawai else None
             ),
-            "created_at": self.created_at.isoformat() if self.created_at else None,
-            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "created_at": iso_utc(self.created_at),
+            "updated_at": iso_utc(self.updated_at),
         }

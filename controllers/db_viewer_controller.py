@@ -20,7 +20,7 @@ from config.database import engine, ACTIVE_DB_MODE, ensure_tables_and_seed
 from services.rbac_middleware import require_admin
 
 # Kolom rahasia yang tidak pernah ditampilkan Database Explorer
-HIDDEN_COLUMNS = {"password_hash", "file_base64"}
+HIDDEN_COLUMNS = {"password_hash", "file_base64", "isi"}
 MAX_ROWS = 500
 
 router = APIRouter(tags=["Database Viewer (Theo)"])
@@ -33,7 +33,10 @@ ALLOWED_TABLES = [
     "sertifikasi",
     "riwayat_sertifikasi",
     "pelatihan",
-    "log_notifikasi_email"
+    "log_notifikasi_email",
+    "dokumen",
+    "audit_log",
+    "kpi_snapshot",
 ]
 
 
@@ -479,7 +482,7 @@ erDiagram
     function authHeaders(extra) {
       const h = Object.assign({}, extra || {});
       let t = null;
-      try { t = localStorage.getItem('token'); } catch (e) {}
+      try { t = localStorage.getItem('pln_tdc_token') || localStorage.getItem('token'); } catch (e) {}
       if (t) h['Authorization'] = 'Bearer ' + t;
       return h;
     }

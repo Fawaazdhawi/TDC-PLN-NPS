@@ -8,6 +8,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 from sqlalchemy import Column, Integer, String, SmallInteger, DateTime, ForeignKey, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from config.timeutil import iso_utc
 
 
 class Pegawai(Base):
@@ -20,6 +21,8 @@ class Pegawai(Base):
     email_korporat = Column(String(150), unique=True, nullable=False, index=True)
     unit_kerja = Column(String(100), nullable=False)
     status_aktif = Column(SmallInteger, default=1, nullable=False)
+    # FASE 3: hapus pegawai = soft delete (data sertifikat & riwayat tetap ada untuk audit)
+    deleted_at = Column(DateTime, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -40,6 +43,7 @@ class Pegawai(Base):
             "email_korporat": self.email_korporat,
             "unit_kerja": self.unit_kerja,
             "status_aktif": self.status_aktif,
-            "created_at": self.created_at.isoformat() if self.created_at else None,
-            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "is_deleted": self.deleted_at is not None,
+            "created_at": iso_utc(self.created_at),
+            "updated_at": iso_utc(self.updated_at),
         }

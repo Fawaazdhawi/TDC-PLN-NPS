@@ -19,7 +19,6 @@ from typing import Dict, Any, List, Optional
 from fastapi import HTTPException, status
 
 STORAGE_DIR = os.path.join("storage", "sertifikat")
-os.makedirs(STORAGE_DIR, exist_ok=True)
 
 
 def sanitize_token(text: str) -> str:
@@ -53,11 +52,13 @@ def validate_and_store_single_pdf(
     nid: str,
     nama_pegawai: str,
     kode_sertifikasi: str,
-    tahun: int
+    tahun: int,
+    write_placeholder: bool = False,
 ) -> Dict[str, Any]:
     """
-    Memvalidasi bahwa berkas yang diunggah berformat .pdf (jika gagal -> loop-back ke SertifikasiModalView),
-    lalu menyimpannya dengan nama standar ke folder storage/sertifikat/.
+    Memvalidasi bahwa nama berkas berformat .pdf (jika gagal -> loop-back ke SertifikasiModalView)
+    dan menghitung nama standar. FASE 3: berkas TIDAK lagi ditulis ke disk lokal (Vercel read-only;
+    PDF disimpan di tabel `dokumen`), dan tidak ada lagi berkas "placeholder" palsu.
     """
     if not original_filename or not original_filename.lower().endswith(".pdf"):
         raise HTTPException(
@@ -78,17 +79,13 @@ def validate_and_store_single_pdf(
     relative_path = f"storage/sertifikat/{standard_name}"
     full_disk_path = os.path.join(STORAGE_DIR, standard_name)
 
-    try:
-        if file_bytes is not None:
+    if write_placeholder and file_bytes is not None:  # hanya untuk alat bantu lokal (bukan web)
+        try:
+            os.makedirs(STORAGE_DIR, exist_ok=True)
             with open(full_disk_path, "wb") as fp:
                 fp.write(file_bytes)
-        elif not os.path.exists(full_disk_path):
-            # Buat file placeholder PDF minimal jika dipanggil dari pengujian metadata tanpa binary upload
-            with open(full_disk_path, "wb") as fp:
-                fp.write(b"%PDF-1.4\n% PLN NPS TDC Standardized Certificate PDF\n%%EOF\n")
-    except Exception:
-        # Fallback aman untuk serverless runtime (Vercel/Lambda) dengan filesystem read-only
-        pass
+        except OSError:
+            pass
 
     return {
         "original_filename": original_filename,

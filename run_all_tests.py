@@ -58,6 +58,15 @@ def main():
     # 7. Fase 1: Kelola akun & role tersimpan di database
     run_command("FASE 1: Kelola Akun & Role (Admin) Tersimpan di Database", f'"{py}" tests/test_fase1_kelola_akun.py')
 
+    # 8. Fase 3: Backend hardening (dokumen berversi, import, soft delete, audit, rate limit, migrasi)
+    run_command("FASE 3: Dokumen Berversi, Import Dry-Run, Soft Delete, Audit Log, Rate Limit & Migrasi", f'"{py}" tests/test_fase3_backend.py')
+
+    # 9. Fase 3: Jadwal pengingat email H-60 bulanan / H-30 mingguan / H-7 harian
+    run_command("FASE 3: Pengingat Email H-60 Bulanan, H-30 Mingguan, H-7 Harian (Idempoten)", f'"{py}" tests/test_fase3_reminder.py')
+
+    # 10. Fase 2: Frontend modular (ES modules) — tanpa handler inline, aksi & ID terhubung, cache aset
+    run_command("FASE 2: Frontend Modular ES Modules, Delegasi Event, Cache-Busting & Unit Test Node", f'"{py}" tests/test_fase2_frontend.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

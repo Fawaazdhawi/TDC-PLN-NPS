@@ -1,0 +1,117 @@
+/* Token warna & tema (terang/gelap) — PLN NPS TDC */
+:root {
+  /* PLN Brand Identity */
+  --pln-blue: #0078C1;
+  --pln-blue-hover: #005A94;
+  --pln-navy: #0A3A60;
+  --pln-cyan: #00A2B9;
+  --pln-yellow: #FFD400;
+  --pln-red: #D64545;
+
+  /* LIGHT MODE (Corporate Clean Blue + Subtle Light Gray) */
+  --bg-app: #F8FAFC;
+  --bg-sidebar: #0A3A60; /* PLN Corporate Navy */
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.12);
+  --bg-sidebar-active: #0078C1;
+  --sidebar-text: #FFFFFF;
+  --sidebar-text-muted: #B8D8EB;
+  --sidebar-border: rgba(255, 255, 255, 0.12);
+
+  --bg-card: #FFFFFF;
+  --bg-topbar: #FFFFFF;
+  --border-color: #E2E8F0;
+  --border-subtle: #F1F5F9;
+  --text-main: #0F172A;
+  --text-muted: #64748B;
+  --text-heading: #0A3A60;
+
+  --table-head-bg: #F1F5F9;
+  --table-head-text: #0A3A60;
+  --table-row-bg: #FFFFFF;
+  --table-row-hover: #F8FAFC;
+  --table-border: #E2E8F0;
+
+  --input-bg: #FFFFFF;
+  --input-border: #CBD5E1;
+  --input-text: #0F172A;
+
+  --badge-aktif-bg: #DCFCE7;
+  --badge-aktif-text: #15803D;
+  --badge-warn-bg: #FEF9C3;
+  --badge-warn-text: #A16207;
+  --badge-danger-bg: #FEE2E2;
+  --badge-danger-text: #B91C1C;
+  --badge-history-bg: #F1F5F9;
+  --badge-history-text: #64748B;
+
+  --modal-bg: #FFFFFF;
+  --modal-overlay: rgba(15, 23, 42, 0.65);
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+
+  --cyan: #0284C7;
+  --cyan-light: #E0F2FE;
+  --teal: #0A3A60;
+  --midblue: #0078C1;
+  --gray-m: #64748B;
+  --gray-l: #E2E8F0;
+  --bg-subtle: #F1F5F9;
+  --bg-banner: #005A94;
+  --text-banner: #FFFFFF;
+}
+
+[data-theme="dark"] {
+  /* DARK MODE: Main view in elegant dark charcoal/gray, Sidebar in rich dark navy */
+  --bg-app: #121316; /* Elegant dark charcoal/graphite */
+  --bg-sidebar: #13223E; /* Rich deep navy blue, distinct & slightly brighter than main */
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.09);
+  --bg-sidebar-active: #0078C1;
+  --sidebar-text: #F8FAFC;
+  --sidebar-text-muted: #94A3B8;
+  --sidebar-border: #1F3358;
+
+  --bg-card: #1A1B20; /* Sleek dark graphite surface */
+  --bg-topbar: #16171B;
+  --border-color: #27282F;
+  --border-subtle: #1F2026;
+  --text-main: #F3F4F6;
+  --text-muted: #9CA3AF;
+  --text-heading: #FFFFFF;
+
+  --table-head-bg: #1E2028;
+  --table-head-text: #60A5FA;
+  --table-row-bg: #1A1B20;
+  --table-row-hover: #22242C;
+  --table-border: #27282F;
+
+  --input-bg: #141519;
+  --input-border: #2C2D36;
+  --input-text: #F3F4F6;
+
+  --badge-aktif-bg: rgba(34, 197, 94, 0.16);
+  --badge-aktif-text: #4ADE80;
+  --badge-warn-bg: rgba(234, 179, 8, 0.16);
+  --badge-warn-text: #FACC15;
+  --badge-danger-bg: rgba(239, 68, 68, 0.16);
+  --badge-danger-text: #F87171;
+  --badge-history-bg: rgba(148, 163, 184, 0.16);
+  --badge-history-text: #CBD5E1;
+
+  --modal-bg: #1A1B20;
+  --modal-overlay: rgba(0, 0, 0, 0.82);
+  --shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+
+  --teal: #60A5FA;
+  --midblue: #38BDF8;
+  --gray-m: #9CA3AF;
+  --gray-l: #2A2C35;
+  --bg-subtle: #1E1F25;
+  --bg-banner: #16243E;
+  --text-banner: #F8FAFC;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Segoe UI', Inter, -apple-system, sans-serif; background: var(--bg-app); color: var(--text-main); transition: background-color 0.2s ease, color 0.2s ease; overflow-x: hidden; }
+a { color: inherit; }
+
+

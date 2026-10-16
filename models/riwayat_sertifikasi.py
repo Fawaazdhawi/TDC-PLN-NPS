@@ -8,6 +8,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from config.timeutil import iso_utc
 
 
 class RiwayatSertifikasi(Base):
@@ -23,6 +24,9 @@ class RiwayatSertifikasi(Base):
     tgl_terbit_lama = Column(Date, nullable=False)
     tgl_expired_lama = Column(Date, nullable=False)
     file_pdf_lama_path = Column(String(255), nullable=True)
+    # FASE 3: PDF periode lama menunjuk ke versi dokumen yang TIDAK pernah ditimpa
+    id_dokumen = Column(Integer, nullable=True, index=True)
+    perpanjangan_ke = Column(Integer, nullable=False, default=0, server_default="0")
     archived_at = Column(DateTime, server_default=func.now())
     archived_by_user = Column(Integer, nullable=True)
 
@@ -40,5 +44,8 @@ class RiwayatSertifikasi(Base):
             "tgl_terbit_lama": self.tgl_terbit_lama.isoformat() if self.tgl_terbit_lama else None,
             "tgl_expired_lama": self.tgl_expired_lama.isoformat() if self.tgl_expired_lama else None,
             "file_pdf_lama_path": self.file_pdf_lama_path,
-            "archived_at": self.archived_at.isoformat() if self.archived_at else None,
+            "id_dokumen": self.id_dokumen,
+            "has_pdf": bool(self.id_dokumen),
+            "perpanjangan_ke": int(self.perpanjangan_ke or 0),
+            "archived_at": iso_utc(self.archived_at),
         }

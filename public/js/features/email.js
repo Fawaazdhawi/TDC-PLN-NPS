@@ -1,0 +1,136 @@
+/** Pengingat Email (H-60 bulanan, H-30 mingguan, H-7 harian) + Audit Log persisten (Admin). */
+import { api } from '../core/api.js';
+import { state, isAdmin } from '../core/store.js';
+import { registerActions } from '../core/actions.js';
+import { registerView } from '../core/session.js';
+import { openModal, withBusy } from '../ui/modal.js';
+import { toast } from '../ui/toast.js';
+import { emptyRow, pagerHtml } from '../ui/table.js';
+import { esc, byId } from '../utils/html.js';
+import { fmtDate, fmtDateTime } from '../utils/date.js';
+
+const TIPE = { 'H-60': ['history', 'H-60 · bulanan'], 'H-30': ['warn', 'H-30 · mingguan'], 'H-7': ['expired', 'H-7 · harian'], EXPIRED: ['expired', 'Expired'] };
+let auditPage = 1;
+
+async function loadLogs() {
+  const tbl = byId('emailLogsTable');
+  if (!tbl) return;
+  try {
+    const data = await api.get('/api/notifications/email/logs?limit=500');
+    state.emailLogs = data.logs || [];
+    const info = byId('emailConfigInfo');
+    if (info) {
+      info.innerHTML = `<span class="status ${data.smtp_aktif ? 'aktif' : 'warn'}">${data.smtp_aktif ? 'SMTP aktif' : 'SMTP belum dikonfigurasi (simulasi)'}</span>
+        <span class="status ${data.allowlist_aktif ? 'warn' : 'history'}">${data.allowlist_aktif ? 'Mode uji: hanya penerima di allowlist' : 'Semua penerima'}</span>
+        <span class="muted">CC: ${esc(data.cc_tim_perencanaan_default)}</span>`;
+    }
+    const sent = state.emailLogs.filter((l) => l.status_kirim === 'SENT');
+    byId('emailStatTotal').textContent = sent.length;
+    byId('emailStatWarning').textContent = sent.filter((l) => l.tipe_pengingat !== 'EXPIRED').length;
+    byId('emailStatExpired').textContent = sent.filter((l) => l.tipe_pengingat === 'EXPIRED').length;
+    byId('emailStatFailed').textContent = state.emailLogs.filter((l) => l.status_kirim === 'FAILED').length;
+    tbl.innerHTML = `<thead><tr><th>Waktu</th><th>Pegawai</th><th>Tujuan</th><th>Sertifikat</th><th>Jenis</th><th>Status</th></tr></thead><tbody>${
+      state.emailLogs.length ? state.emailLogs.slice(0, 300).map((l) => { const [cls, label] = TIPE[l.tipe_pengingat] || ['history', l.tipe_pengingat]; return `<tr>
+        <td class="nowrap">${fmtDateTime(l.waktu_kirim)}</td><td><b>${esc(l.nama_lengkap)}</b><small class="muted-block">${esc(l.nid)}</small></td>
+        <td class="wrap-any">${esc(l.email_tujuan)}${l.cc_tim_perencanaan && l.cc_tim_perencanaan !== '-' ? `<small class="muted-block">CC ${esc(l.cc_tim_perencanaan)}</small>` : ''}</td>
+        <td>${esc(l.judul_sertifikasi || '-')}<small class="muted-block">exp. ${fmtDate(l.tgl_expired)}</small></td>
+        <td><span class="status ${cls}">${label}</span></td>
+        <td><span class="status ${l.status_kirim === 'SENT' ? 'aktif' : l.status_kirim === 'FAILED' ? 'expired' : 'history'}" title="${esc(l.pesan_error || '')}">${l.status_kirim === 'SENT' ? 'Terkirim' : l.status_kirim === 'FAILED' ? 'Gagal' : 'Proses'}</span></td></tr>`; }).join('')
+        : emptyRow(6, 'Belum ada email pengingat yang dikirim.')}</tbody>`;
+  } catch (e) { tbl.innerHTML = `<tbody>${emptyRow(6, e.message)}</tbody>`; }
+}
+
+async function showPlan(btn) {
+  await withBusy(btn, 'Memuat...', async () => {
+    try {
+      const data = await api.get('/api/notifications/email/rencana');
+      const label = { AKAN_DIKIRIM: ['aktif', 'Akan dikirim'], SUDAH_TERKIRIM: ['history', 'Sudah terkirim periode ini'], DITAHAN_ALLOWLIST: ['warn', 'Ditahan (mode uji)'] };
+      openModal(`<h3>Rencana pengingat hari ini</h3>
+        <p class="note">Aturan: H-60 sekali sebulan (sisa 31–60 hari), H-30 sekali seminggu (8–30 hari), H-7 setiap hari (0–7 hari), expired setiap 30 hari s/d 90 hari setelah expired. Cron otomatis berjalan 07:30 WIB.</p>
+        <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Pegawai</th><th>Email</th><th>Sertifikat</th><th>Sisa</th><th>Jenis</th><th>Rencana</th></tr></thead><tbody>${
+          data.data.length ? data.data.map((r) => { const [c1, l1] = TIPE[r.tipe_pengingat] || ['history', r.tipe_pengingat]; const [c2, l2] = label[r.status_rencana] || ['history', r.status_rencana];
+            return `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted-block">${esc(r.nid)}</small></td><td class="wrap-any">${esc(r.email_korporat)}</td><td>${esc(r.judul_sertifikasi)}</td>
+              <td class="num-col">${r.sisa_hari}</td><td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`; }).join('')
+            : emptyRow(6, 'Tidak ada pengingat yang jatuh tempo hari ini.')}</tbody></table></div>`, { wide: true, label: 'Rencana pengingat' });
+    } catch (e) { toast.err(e.message); }
+  });
+}
+
+async function triggerScan(btn) {
+  await withBusy(btn, 'Memindai & mengirim...', async () => {
+    try {
+      const r = await api.post('/api/notifications/email/trigger-scan', undefined, { timeout: 120000 });
+      toast.ok(r.message, 'Pemindaian Selesai');
+      await loadLogs();
+      if (isAdmin()) loadAudit();
+    } catch (e) { toast.err(e.message, 'Pemindaian Gagal'); }
+  });
+}
+
+function openTestEmail() {
+  const me = state.currentUser || {};
+  openModal(`<h3>Kirim email uji (SMTP)</h3>
+    <p class="note">Mengirim satu email contoh untuk memastikan SMTP produksi berfungsi. Tidak dicatat sebagai pengingat sertifikat.</p>
+    <div class="form-grid two">
+      <label class="field full"><span>Alamat tujuan</span><input type="email" id="fTestTo" value="${esc(me.email || '')}" placeholder="nama@gmail.com"></label>
+      <label class="field"><span>Tampilan</span><select id="fTestTipe"><option value="H-60">H-60 (bulanan)</option><option value="H-30" selected>H-30 (mingguan)</option><option value="H-7">H-7 (harian)</option><option value="EXPIRED">Expired</option></select></label>
+    </div>
+    <div class="file-info" id="fTestResult" hidden></div>
+    <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
+      <button type="button" class="btn btn-primary" id="btnSendTest" data-action="sendTestEmail">Kirim email uji</button></div>`, { label: 'Email uji' });
+}
+
+async function sendTestEmail(btn) {
+  const to = byId('fTestTo').value.trim();
+  if (!to) return toast.warn('Isi alamat email tujuan.');
+  await withBusy(btn, 'Mengirim...', async () => {
+    const box = byId('fTestResult'); box.hidden = false;
+    try {
+      const r = await api.post('/api/notifications/email/test', { to, tipe: byId('fTestTipe').value }, { timeout: 60000 });
+      box.className = `file-info ${r.terkirim ? '' : 'error'}`;
+      box.textContent = `${r.terkirim ? 'Terkirim' : 'Gagal'} — ${r.pesan}${r.pengirim ? ` (pengirim: ${r.pengirim})` : ''}`;
+    } catch (e) { box.className = 'file-info error'; box.textContent = e.message; }
+  });
+}
+
+async function previewTemplate(el) {
+  try {
+    const res = await api.get(`/api/notifications/email/preview?tipe=${encodeURIComponent(el.dataset.tipe || 'H-30')}`, { raw: true });
+    const htmlText = await res.text();
+    openModal(`<h3>Pratinjau email ${esc(el.dataset.tipe)}</h3><iframe class="email-preview" title="Pratinjau email" sandbox srcdoc="${esc(htmlText)}"></iframe>`, { wide: true, label: 'Pratinjau email' });
+  } catch (e) { toast.err(e.message); }
+}
+
+async function loadAudit() {
+  const tbl = byId('auditTrailTable');
+  const wrap = byId('auditWrap');
+  if (!tbl || !wrap) return;
+  wrap.hidden = !isAdmin();
+  if (!isAdmin()) return;
+  const aksi = byId('auditAksi')?.value || '';
+  const q = byId('auditSearch')?.value.trim() || '';
+  try {
+    const data = await api.get(`/api/audit-log?page=${auditPage}&page_size=50${aksi ? `&aksi=${encodeURIComponent(aksi)}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+    tbl.innerHTML = `<thead><tr><th>Waktu</th><th>Pelaksana</th><th>Aksi</th><th>Entitas</th><th>Rincian</th></tr></thead><tbody>${
+      data.data.length ? data.data.map((l) => `<tr><td class="nowrap">${fmtDateTime(l.waktu)}</td>
+        <td>${l.nid ? `<b>${esc(l.nama || l.nid)}</b><small class="muted-block">${esc(l.nid)} · ${esc(l.role || '')}</small>` : '<span class="muted">Sistem (cron)</span>'}</td>
+        <td><code>${esc(l.aksi)}</code></td><td>${esc(l.entitas)}${l.entitas_id ? ` <small>#${esc(l.entitas_id)}</small>` : ''}</td><td class="wrap-any">${esc(l.rincian)}</td></tr>`).join('')
+        : emptyRow(5, 'Belum ada catatan audit.')}</tbody>`;
+    byId('auditPager').innerHTML = pagerHtml('audit', { page: data.page, pages: data.pages || 1, total: data.total, from: (data.page - 1) * data.page_size + 1, to: Math.min(data.page * data.page_size, data.total) });
+  } catch (e) { tbl.innerHTML = `<tbody>${emptyRow(5, e.message)}</tbody>`; }
+}
+
+export function initEmail() {
+  registerView('email', () => { loadLogs(); auditPage = 1; loadAudit(); });
+  registerActions({
+    reloadEmailLogs: () => loadLogs(),
+    showReminderPlan: showPlan,
+    triggerEmailScan: triggerScan,
+    openTestEmail,
+    sendTestEmail,
+    previewEmailTemplate: previewTemplate,
+    reloadAudit: () => { auditPage = 1; loadAudit(); },
+  });
+}
+export { loadAudit };
+export function gotoAuditPage(page) { auditPage = page; loadAudit(); }

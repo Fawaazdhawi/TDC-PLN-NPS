@@ -5,7 +5,7 @@ Referensi Diagram: diagram_aset/mvc_1_auth_login.png (View -> Controller -> Mode
 """
 
 from typing import Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from services.auth_service import (
@@ -15,13 +15,17 @@ from services.auth_service import (
     create_access_token,
     mark_last_login,
     is_production,
+    check_login_rate_limit,
+    record_login_attempt,
     DEFAULT_BCRYPT_HASH,
     ROLE_ROUTING_AND_PERMISSIONS
 )
 from services.rbac_middleware import (
     get_current_user,
-    require_admin
+    require_admin,
+    invalidate_account_cache,
 )
+from services.audit_service import record_audit, _client_ip
 
 router = APIRouter(prefix="/api/auth", tags=["1. Auth & RBAC 4 Aktor (Dafa - Day 1)"])
 
@@ -32,7 +36,7 @@ class LoginRequest(BaseModel):
 
 
 @router.post("/login", summary="Login Pengguna & Routing Otomatis 4 Aktor (MVC 1)")
-def login(payload: LoginRequest) -> Dict[str, Any]:
+def login(payload: LoginRequest, request: Request) -> Dict[str, Any]:
     """
     Mengimplementasikan alur Swimlane Diagram MVC 1 (mvc_1_auth_login.png):
     1. [View -> Controller] Menerima NID & Password dari LoginView.
@@ -65,11 +69,16 @@ def login(payload: LoginRequest) -> Dict[str, Any]:
             }
         )
 
+    # Step 1b (FASE 3): Rate limit — maks. 5 gagal/NID atau 20 gagal/IP dalam 15 menit
+    client_ip = _client_ip(request)
+    check_login_rate_limit(nid_clean, client_ip)
+
     # Step 2: Query ke Model (users JOIN pegawai JOIN kode_jabatan)
     user_record = fetch_user_by_nid(nid_clean)
 
     # Step 3a: Jika NID tidak terdaftar di database -> Loop-back ke LoginView
     if not user_record:
+        record_login_attempt(nid_clean, client_ip, False)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -104,6 +113,7 @@ def login(payload: LoginRequest) -> Dict[str, Any]:
 
     # Step 4: Verifikasi Password Hash Bcrypt -> Jika salah, Loop-back ke LoginView
     if not verify_password(pwd_clean, user_record["password_hash"]):
+        record_login_attempt(nid_clean, client_ip, False)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
@@ -140,6 +150,7 @@ def login(payload: LoginRequest) -> Dict[str, Any]:
     # Step 5: Login Sukses -> Buat JWT & Tentukan Routing View 4 Aktor
     access_token = create_access_token(user_record)
     mark_last_login(user_record["id_user"])
+    record_login_attempt(nid_clean, client_ip, True)
     role = user_record["role"]
     role_meta = ROLE_ROUTING_AND_PERMISSIONS.get(role, ROLE_ROUTING_AND_PERMISSIONS["viewer"])
 
@@ -212,10 +223,12 @@ def change_my_password(
             raise HTTPException(status_code=401, detail={"status": "error", "error_code": "INVALID_PASSWORD",
                                 "message": "Password lama salah."})
         user.password_hash = hash_password(payload.password_baru)
+        record_audit("GANTI_PASSWORD", "Akun", user.username_nid, "Mengganti password akun sendiri", current_user, db=db)
         db.commit()
+        invalidate_account_cache(user.id_user)
     finally:
         db.close()
-    return {"status": "success", "message": "Password berhasil diganti."}
+    return {"status": "success", "message": "Password berhasil diganti. Silakan login kembali dengan password baru."}
 
 
 @router.get("/rbac-matrix", summary="Lihat Matriks Hak Akses 4 Role Aktor (Before vs After UNESA)")

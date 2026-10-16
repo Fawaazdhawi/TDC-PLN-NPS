@@ -1,132 +1,164 @@
 """
-Controller Notifikasi Email Korporat Otomatis (H-60 & H-30) + CC Tim Perencanaan TDC
-PIC: Ahmad Dafa Salam (Dafa) — Day 3 (Sprint Selasa–Jumat)
-Referensi Diagram: diagram_aset/mvc_4_dashboard_manajemen_email.png (Alur B)
+Controller Pengingat Email (H-60 bulanan, H-30 mingguan, H-7 harian, EXPIRED) + CC Tim Perencanaan TDC
+PIC: Ahmad Dafa Salam (Dafa)
 """
 
 import hmac
 import os
+import re
 from typing import Dict, Any, Optional
-from fastapi import APIRouter, Depends, Header, HTTPException, status
 
-from services.rbac_middleware import require_admin_or_staff, require_report_access
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from services.rbac_middleware import require_admin, require_admin_or_staff, require_report_access
 from services.auth_service import is_production
-from services.email_service import (
-    run_daily_email_reminder_scan,
-    list_email_notification_logs,
-    CC_TIM_PERENCANAAN_TDC
-)
+from services.audit_service import record_audit
+from services import email_service as mail
 
 
 def verify_cron_secret(authorization: Optional[str] = Header(None)) -> None:
     """
-    Endpoint cron hanya boleh dipanggil oleh penjadwal resmi.
-    Vercel Cron otomatis mengirim header 'Authorization: Bearer <CRON_SECRET>' bila env CRON_SECRET di-set.
+    Endpoint cron hanya boleh dipanggil penjadwal resmi.
+    Vercel Cron otomatis mengirim 'Authorization: Bearer <CRON_SECRET>' bila env CRON_SECRET di-set.
     """
     secret = os.getenv("CRON_SECRET", "").strip()
     if not secret:
         if is_production():
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="CRON_SECRET belum di-set di environment Vercel; pengingat otomatis tidak dijalankan."
-            )
-        return  # Pengembangan lokal tanpa secret
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                detail="CRON_SECRET belum di-set di environment Vercel; pengingat otomatis tidak dijalankan.")
+        return
     expected = f"Bearer {secret}"
     if not authorization or not hmac.compare_digest(authorization.strip(), expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Cron secret tidak valid.")
 
-router = APIRouter(
-    prefix="/api/notifications/email",
-    tags=["3. Notifikasi Email Otomatis H-60 & H-30 + CC Tim Perencanaan TDC (Dafa - Day 3)"]
-)
+
+router = APIRouter(prefix="/api/notifications/email", tags=["3. Pengingat Email H-60/H-30/H-7 + CC Tim Perencanaan TDC"])
 
 
-@router.post(
-    "/trigger-scan",
-    summary="Jalankan Pengecekan & Pengiriman Pengingat Email Otomatis"
-)
+def _summary_message(r: Dict[str, Any], prefix: str) -> str:
+    parts = [f"{prefix}: {r['emails_triggered_count']} email diproses"]
+    if r.get("emails_failed_count"):
+        parts.append(f"{r['emails_failed_count']} gagal kirim")
+    parts.append(f"{r['skipped_already_notified_count']} dilewati (sudah dikirim periode ini)")
+    if r.get("blocked_by_allowlist_count"):
+        parts.append(f"{r['blocked_by_allowlist_count']} ditahan allowlist uji")
+    if r.get("deferred_to_next_run_count"):
+        parts.append(f"{r['deferred_to_next_run_count']} ditunda ke putaran berikutnya")
+    if not r.get("smtp_aktif"):
+        parts.append("SMTP belum aktif — email hanya disimulasikan")
+    return ", ".join(parts) + "."
+
+
+@router.post("/trigger-scan", summary="Jalankan pemindaian pengingat sekarang (idempoten)")
 def trigger_email_reminder_scan(
+    request: Request,
     force_resend: bool = False,
-    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
-    Mengimplementasikan Alur B pada Diagram MVC 4 (mvc_4_dashboard_manajemen_email.png):
-    - Memindai tabel `sertifikasi` untuk mencari sertifikat dengan sisa masa berlaku <= 60 hari (H-60),
-      <= 30 hari (H-30), atau sudah lewat (EXPIRED).
-    - Mengirim email pengingat ke `pegawai.email_korporat` dan CC ke `perencanaan.tdc@plnnusantarapower.co.id`.
-    - Mencatat bukti pengiriman ke tabel `log_notifikasi_email` agar tidak terkirim ganda.
+    Menjalankan aturan yang sama dengan cron harian. Pengingat yang sudah terkirim pada periodenya
+    TIDAK dikirim ulang. force_resend=true hanya untuk Admin (uji kirim ulang).
     """
-    scan_result = run_daily_email_reminder_scan(force_resend=force_resend)
+    if force_resend and current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Kirim ulang paksa hanya untuk Admin TDC.")
+    result = mail.run_daily_email_reminder_scan(force_resend=force_resend)
+    record_audit("PINDAI_PENGINGAT", "Email", None,
+                 _summary_message(result, "Pemindaian manual" + (" (paksa)" if force_resend else "")), current_user, request)
     return {
         "status": "success",
-        "message": (
-            f"Pemindaian pengingat email selesai: {scan_result['emails_triggered_count']} email dikirim "
-            f"(CC: {CC_TIM_PERENCANAAN_TDC}), {scan_result['skipped_already_notified_count']} dilewati karena sudah pernah dikirim."
-        ),
-        "result": scan_result,
-        "mvc_trace": {
-            "view_origin": "ReminderPanelView / CronScheduler (07:30 WIB)",
-            "controller": "EmailNotificationController.trigger_scan",
-            "model_queried": "SertifikasiModel -> EmailNotificationModel (log_notifikasi_email)",
-            "next_view": "EmailTemplateView & ReminderPanelView"
-        }
+        "message": _summary_message(result, "Pemindaian selesai"),
+        "result": result,
+        "mvc_trace": {"view_origin": "ReminderPanelView", "controller": "EmailNotificationController.trigger_scan",
+                      "model_queried": "SertifikasiModel -> EmailNotificationModel (log_notifikasi_email)"},
     }
 
 
-@router.get(
-    "/logs",
-    summary="Lihat Riwayat Log Pengiriman Email Pengingat (log_notifikasi_email)"
-)
+@router.get("/logs", summary="Riwayat log pengiriman email pengingat")
 def get_email_notification_logs(
-    current_user: Dict[str, Any] = Depends(require_report_access)
+    limit: int = 500,
+    current_user: Dict[str, Any] = Depends(require_report_access),
 ) -> Dict[str, Any]:
-    """Mengambil seluruh daftar riwayat pengiriman notifikasi email untuk ditampilkan di ReminderPanelView."""
-    logs = list_email_notification_logs()
+    logs = mail.list_email_notification_logs(limit=min(max(1, limit), 2000))
     return {
         "status": "success",
         "total_logs": len(logs),
-        "cc_tim_perencanaan_default": CC_TIM_PERENCANAAN_TDC,
+        "cc_tim_perencanaan_default": mail.CC_TIM_PERENCANAAN_TDC,
+        "smtp_aktif": mail.smtp_enabled(),
+        "allowlist_aktif": bool(mail._allowlist()),
+        "jadwal": {"H-60": "1x per bulan (sisa 31–60 hari)", "H-30": "1x per minggu (sisa 8–30 hari)",
+                   "H-7": "1x per hari (sisa 0–7 hari)",
+                   "EXPIRED": f"1x per 30 hari, maks. {mail.EXPIRED_MAX_DAYS} hari setelah expired",
+                   "cron": "Setiap hari 07:30 WIB (Vercel Cron)"},
         "logs": logs,
-        "mvc_trace": {
-            "view_target": "ReminderPanelView",
-            "controller": "EmailNotificationController.get_logs",
-            "model_queried": "EmailNotificationModel (log_notifikasi_email)"
-        }
     }
 
 
-@router.get(
-    "/cron-daily",
-    summary="Vercel Cron Trigger Otomatis Harian (07:30 WIB / 00:30 UTC)"
-)
-def cron_daily_email_reminder(_: None = Depends(verify_cron_secret)) -> Dict[str, Any]:
-    """
-    Endpoint khusus yang dipanggil secara terjadwal oleh Vercel Cron.
-    Dilindungi CRON_SECRET dan SELALU idempoten (tanpa force_resend) agar pegawai tidak menerima
-    pengingat ganda. Kirim ulang paksa hanya bisa lewat tombol Admin/Staff (trigger-scan).
-    """
+@router.get("/rencana", summary="Pratinjau pengingat yang jatuh tempo hari ini (tanpa mengirim)")
+def get_reminder_plan(current_user: Dict[str, Any] = Depends(require_admin_or_staff)) -> Dict[str, Any]:
+    from config.database import SessionLocal, init_database
+    from services.sertifikasi_service import list_all_sertifikasi
+    plan = mail.plan_reminders(list_all_sertifikasi())
+    init_database()
+    db = SessionLocal()
     try:
-        scan_result = run_daily_email_reminder_scan(force_resend=False)
-        return {
-            "status": "success",
-            "message": (
-                f"Vercel Cron harian sukses: {scan_result['emails_triggered_count']} email dikirim "
-                f"(CC: {CC_TIM_PERENCANAAN_TDC}), {scan_result['skipped_already_notified_count']} dilewati (idempotent)."
-            ),
-            "result": scan_result,
-            "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)",
-            "mvc_trace": {
-                "view_origin": "Cloud Scheduler / Vercel Cron (30 0 * * *)",
-                "controller": "EmailNotificationController.cron_daily_email_reminder",
-                "model_queried": "SertifikasiModel -> EmailNotificationModel (log_notifikasi_email)",
-                "next_view": "EmailTemplateView & ReminderPanelView"
-            }
-        }
+        claimed = mail._already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
+    finally:
+        db.close()
+    rows = []
+    for c, tier, key in plan:
+        rows.append({
+            "id_sertifikasi": c["id_sertifikasi"], "nid": c["nid"], "nama_lengkap": c["nama_lengkap"],
+            "judul_sertifikasi": c["judul_sertifikasi"], "email_korporat": c.get("email_korporat"),
+            "tgl_expired": c["tgl_expired"], "sisa_hari": c["sisa_hari"], "tipe_pengingat": tier,
+            "status_rencana": "SUDAH_TERKIRIM" if (int(c["id_sertifikasi"]), tier, key) in claimed
+            else ("DITAHAN_ALLOWLIST" if not mail.is_recipient_allowed(c.get("email_korporat") or "") else "AKAN_DIKIRIM"),
+        })
+    return {"status": "success", "total": len(rows), "data": rows}
+
+
+class TestEmailRequest(BaseModel):
+    to: str = Field(..., description="Alamat email tujuan uji")
+    tipe: str = Field("H-30", description="H-60 / H-30 / H-7 / EXPIRED")
+
+
+@router.post("/test", summary="Kirim email UJI ke satu alamat (Admin) — verifikasi SMTP produksi")
+def send_test_email_endpoint(payload: TestEmailRequest, request: Request,
+                             current_user: Dict[str, Any] = Depends(require_admin)) -> Dict[str, Any]:
+    to = payload.to.strip()
+    if not re.match(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$", to):
+        raise HTTPException(status_code=400, detail="Format alamat email tidak valid.")
+    if not mail.is_recipient_allowed(to):
+        raise HTTPException(status_code=403, detail="Alamat ini tidak ada di EMAIL_RECIPIENT_ALLOWLIST (mode uji).")
+    res = mail.send_test_email(to, payload.tipe.upper())
+    record_audit("UJI_EMAIL", "Email", None, f"Uji SMTP ke {to}: {res['mode']}", current_user, request)
+    return {"status": "success" if res["terkirim"] else "error", **res}
+
+
+@router.get("/preview", response_class=HTMLResponse, summary="Pratinjau tampilan email pengingat")
+def preview_email(tipe: str = "H-30", current_user: Dict[str, Any] = Depends(require_admin_or_staff)):
+    from datetime import timedelta
+    from config.timeutil import today_wib
+    tipe = tipe.upper() if tipe.upper() in mail.TIER_LABEL else "H-30"
+    sisa = {"H-60": 45, "H-30": 21, "H-7": 5, "EXPIRED": -3}[tipe]
+    exp = today_wib() + timedelta(days=sisa)
+    cert = {"nid": "9510004D", "nama_lengkap": "Contoh Pegawai", "kode_sertifikasi": "SKT-KIT-01",
+            "judul_sertifikasi": "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", "nomor_sertifikat": "No. 088/DJK/2023",
+            "masa_berlaku_tahun": 3, "tgl_terbit": exp.replace(year=exp.year - 3).isoformat(), "tgl_expired": exp.isoformat(),
+            "sisa_hari": sisa}
+    return HTMLResponse(mail.render_official_email_html(cert, tipe), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/cron-daily", summary="Vercel Cron harian 07:30 WIB (00:30 UTC)")
+def cron_daily_email_reminder(_: None = Depends(verify_cron_secret)) -> Dict[str, Any]:
+    """Dipanggil Vercel Cron. Dilindungi CRON_SECRET dan SELALU idempoten (tanpa force_resend)."""
+    try:
+        result = mail.run_daily_email_reminder_scan(force_resend=False)
+        record_audit("CRON_PENGINGAT", "Email", None, _summary_message(result, "Cron harian"))
+        return {"status": "success", "message": _summary_message(result, "Vercel Cron harian"),
+                "result": result, "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)"}
     except Exception as exc:
         print(f"[CRON] Scan pengingat gagal: {exc!r}")
-        return {
-            "status": "partial_error",
-            "message": "Eksekusi scan reminder menghadapi kendala. Periksa log Vercel.",
-            "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)"
-        }
-
+        return {"status": "partial_error", "message": "Eksekusi scan pengingat menghadapi kendala. Periksa log Vercel.",
+                "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)"}

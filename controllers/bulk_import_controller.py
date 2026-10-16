@@ -111,6 +111,37 @@ def download_template():
         col_letter = ws.cell(row=1, column=idx).column_letter
         ws.column_dimensions[col_letter].width = width
 
+    # Sheet petunjuk (sheet pertama tetap template 10 kolom baku)
+    ws2 = wb.create_sheet("Petunjuk")
+    petunjuk = [
+        ["Kolom", "Wajib?", "Keterangan"],
+        ["NID", "Ya", "Nomor Induk Pegawai (huruf/angka). Pegawai baru otomatis didaftarkan."],
+        ["Nama_Pegawai", "Ya", "Nama lengkap pegawai."],
+        ["Email_Korporat", "Ya untuk pegawai baru", "Tujuan email pengingat masa berlaku. Tidak boleh dipakai pegawai lain."],
+        ["Kode_Jabatan", "Tidak", "Harus terdaftar di Master Kode Jabatan. Kosong = 'BELUM-DITENTUKAN'."],
+        ["Kategori_Data", "Ya", "SERTIFIKASI atau PELATIHAN. Pelatihan tidak memiliki masa kedaluwarsa."],
+        ["Kode_Sertifikasi", "Ya untuk SERTIFIKASI", "Harus terdaftar di Master Sertifikasi (menentukan masa berlaku 3/5 tahun)."],
+        ["Nomor_Sertifikat", "Ya untuk SERTIFIKASI", "Sesuai yang tertera di dokumen."],
+        ["Judul_Sertifikasi_Atau_Pelatihan", "Ya", "Judul sertifikat / pelatihan."],
+        ["Tahun", "Ya", "4 digit; untuk SERTIFIKASI harus sama dengan tahun tanggal terbit."],
+        ["Tanggal_Terbit_Atau_Mulai", "Ya untuk SERTIFIKASI", "Format YYYY-MM-DD (atau sel bertipe tanggal)."],
+        ["Masa_Berlaku_Tahun (opsional)", "Tidak", "Kolom tambahan ke-11: 3 atau 5 untuk menimpa durasi master."],
+        ["Unit_Kerja (opsional)", "Tidak", "Kolom tambahan: unit kerja pegawai."],
+        ["", "", ""],
+        ["Aturan", "", "Baris dengan [Nama + NID + Judul + Tahun] yang sama di-SKIP (anti-duplikat)."],
+        ["", "", "NID + Judul sama tetapi tanggal terbit LEBIH BARU = PERPANJANGAN (periode lama masuk riwayat)."],
+        ["", "", "NID + Judul sama tetapi tanggal terbit LEBIH LAMA = disimpan sebagai ARSIP riwayat."],
+        ["", "", "Gunakan tombol 'Pratinjau' di menu Bulk Import untuk melihat hasil per baris sebelum menyimpan."],
+    ]
+    for r in petunjuk:
+        ws2.append(r)
+    for col_idx in range(1, 4):
+        ws2.cell(row=1, column=col_idx).fill = PLN_TEAL_FILL
+        ws2.cell(row=1, column=col_idx).font = HEADER_FONT
+    ws2.column_dimensions["A"].width = 34
+    ws2.column_dimensions["B"].width = 22
+    ws2.column_dimensions["C"].width = 100
+
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
@@ -124,237 +155,36 @@ def download_template():
 
 
 # ==============================================================================
-# 2. BULK IMPORT EXCEL DENGAN DEDUPLIKASI 4 PARAMETER
+# 2. BULK IMPORT EXCEL (FASE 3: validasi per baris, dry-run, satu transaksi, perpanjangan otomatis)
 # ==============================================================================
 
 @router.post("/api/import/excel")
 async def import_excel(
     file: UploadFile = File(...),
-    db: Session = Depends(get_db),
+    dry_run: bool = Query(False, description="true = pratinjau saja (tidak menyimpan apa pun)"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """
-    Parser Bulk Ingestion Excel dengan Validasi Anti-Duplikat 4 Parameter:
-    [Nama Pegawai + NID + Judul + Tahun]
+    Import massal dengan aturan Anti-Duplikat 4 Parameter [Nama + NID + Judul + Tahun].
+    - dry_run=true  -> pratinjau hasil per baris (BARU / DUPLIKAT / PERPANJANGAN / ARSIP / ERROR), tidak ada yang disimpan.
+    - dry_run=false -> menyimpan dalam satu transaksi; baris error dilaporkan dan dilewati.
     """
-    if not file.filename.lower().endswith((".xlsx", ".xls", ".csv")):
-        raise HTTPException(
-            status_code=400,
-            detail="Berkas tidak valid. Harap mengunggah file spreadsheet Excel (.xlsx) atau CSV (.csv)."
-        )
-
+    from services.import_service import run_import
     content = await file.read()
-    if file.filename.lower().endswith(".csv"):
-        import csv
-        text_content = content.decode("utf-8-sig", errors="replace")
-        csv_reader = list(csv.reader(io.StringIO(text_content)))
-        wb = Workbook()
-        ws = wb.active
-        for r_row in csv_reader:
-            ws.append(r_row)
-    else:
-        try:
-            wb = load_workbook(filename=io.BytesIO(content), data_only=True)
-        except Exception as e:
-            raise HTTPException(status_code=400, detail=f"Gagal membaca file Excel: {str(e)}")
+    if len(content) > 4 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Ukuran berkas maksimal 4 MB.")
+    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=dry_run)
 
-    ws = wb.active
-    if not ws:
-        raise HTTPException(status_code=400, detail="Sheet Excel kosong.")
 
-    # Validasi Header Row 1
-    row1 = [str(cell.value or "").strip().lower() for cell in ws[1]]
-    required_keywords = ["nid", "nama", "kategori", "tahun"]
-    has_valid_headers = all(any(kw in h for h in row1) for kw in required_keywords)
-
-    if not has_valid_headers:
-        raise HTTPException(
-            status_code=400,
-            detail="Format header kolom tidak sesuai template baku TDC. Harap gunakan tombol Download Template."
-        )
-
-    total_rows_read = 0
-    inserted_count = 0
-    skipped_duplicates_count = 0
-    skipped_details = []
-
-    # Baca baris demi baris mulai baris 2
-    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-        if not row or not any(row):
-            continue
-
-        nid_val = str(row[0] or "").strip()
-        nama_val = str(row[1] or "").strip()
-        email_val = str(row[2] or "").strip()
-        kode_jabatan_val = str(row[3] or "").strip()
-        kategori_val = str(row[4] or "SERTIFIKASI").strip().upper()
-        kode_sert_val = str(row[5] or "").strip()
-        nomor_sert_val = str(row[6] or "").strip()
-        judul_val = str(row[7] or "").strip()
-        tahun_val_raw = row[8]
-        tgl_val_raw = row[9]
-        masa_berlaku_raw = row[10] if len(row) > 10 else None
-
-        if not nid_val or not nama_val or not judul_val:
-            continue
-
-        total_rows_read += 1
-
-        # Parsing Tahun
-        try:
-            tahun_val = int(tahun_val_raw)
-        except (ValueError, TypeError):
-            tahun_val = date.today().year
-
-        # Parsing Tanggal Terbit / Mulai
-        if isinstance(tgl_val_raw, (date, datetime)):
-            tgl_terbit_val = tgl_val_raw.date() if isinstance(tgl_val_raw, datetime) else tgl_val_raw
-        elif isinstance(tgl_val_raw, str) and tgl_val_raw.strip():
-            try:
-                tgl_terbit_val = datetime.strptime(tgl_val_raw.strip(), "%Y-%m-%d").date()
-            except ValueError:
-                tgl_terbit_val = date.today()
-        else:
-            tgl_terbit_val = date.today()
-
-        # 1. Cari atau Buat Pegawai
-        pegawai = db.query(Pegawai).filter(Pegawai.nid == nid_val.upper()).first()
-        if not pegawai:
-            id_jbt = 1
-            if kode_jabatan_val:
-                jbt = db.query(KodeJabatan).filter(KodeJabatan.kode_jabatan == kode_jabatan_val.upper()).first()
-                if jbt:
-                    id_jbt = jbt.id_jabatan
-
-            default_email = email_val.lower() if email_val else f"{nid_val.lower()}@plnnusantarapower.co.id"
-
-            pegawai = Pegawai(
-                nid=nid_val.upper(),
-                nama_lengkap=nama_val,
-                id_jabatan=id_jbt,
-                email_korporat=default_email,
-                unit_kerja="Unit Pelaksana TDC / Pembangkitan",
-                status_aktif=1
-            )
-            db.add(pegawai)
-            db.commit()
-            db.refresh(pegawai)
-        else:
-            updated = False
-            if nama_val and pegawai.nama_lengkap != nama_val:
-                pegawai.nama_lengkap = nama_val
-                updated = True
-            if email_val and pegawai.email_korporat != email_val.lower():
-                pegawai.email_korporat = email_val.lower()
-                updated = True
-            if updated:
-                db.commit()
-                db.refresh(pegawai)
-
-        id_pegawai = pegawai.id_pegawai
-
-        # 2. VALIDASI ANTI-DUPLIKAT 4 PARAMETER: [Nama Pegawai + NID + Judul + Tahun]
-        if kategori_val == "SERTIFIKASI":
-            existing_sert = db.query(Sertifikasi).filter(
-                Sertifikasi.id_pegawai == id_pegawai,
-                func.lower(Sertifikasi.judul_sertifikasi) == judul_val.strip().lower(),
-                Sertifikasi.tahun_sertifikasi == tahun_val
-            ).first()
-
-            if existing_sert:
-                skipped_duplicates_count += 1
-                skipped_details.append({
-                    "nid": nid_val.upper(),
-                    "nama": nama_val,
-                    "judul": judul_val,
-                    "tahun": tahun_val,
-                    "reason": "Duplikat [Nama + NID + Judul + Tahun]"
-                })
-                continue  # SKIP: JANGAN INSERT & JANGAN TIMPA
-
-            # Ambil masa berlaku 3 atau 5 tahun dari master jenis sertifikasi atau kolom Excel
-            id_master = 1
-            masa_tahun = 3
-            if kode_sert_val:
-                master = db.query(MasterJenisSertifikasi).filter(
-                    MasterJenisSertifikasi.kode_sertifikasi == kode_sert_val.upper()
-                ).first()
-                if master:
-                    id_master = master.id_jenis_sertifikasi
-                    masa_tahun = master.masa_berlaku_tahun
-
-            # Jika penginput mencantumkan durasi eksplisit (3 atau 5) di kolom ke-11 Excel:
-            if masa_berlaku_raw is not None:
-                try:
-                    dur_val = int(str(masa_berlaku_raw).strip())
-                    if dur_val in (3, 5):
-                        masa_tahun = dur_val
-                except (ValueError, TypeError):
-                    pass
-
-            try:
-                tgl_exp = tgl_terbit_val.replace(year=tgl_terbit_val.year + masa_tahun)
-            except ValueError:
-                tgl_exp = tgl_terbit_val.replace(month=2, day=28, year=tgl_terbit_val.year + masa_tahun)
-
-            status_exp = Sertifikasi.hitung_status(tgl_exp)
-
-            new_sert = Sertifikasi(
-                id_pegawai=id_pegawai,
-                id_jenis_sertifikasi=id_master,
-                nomor_sertifikat=nomor_sert_val or f"SERT-{nid_val}-{tahun_val}",
-                judul_sertifikasi=judul_val,
-                tahun_sertifikasi=tahun_val,
-                tgl_terbit=tgl_terbit_val,
-                tgl_expired=tgl_exp,
-                status_masa_berlaku=status_exp,
-                file_pdf_path=None
-            )
-            db.add(new_sert)
-            db.commit()
-            inserted_count += 1
-
-        else:
-            # KATEGORI: PELATIHAN (NON-EXPIRED)
-            existing_pelatihan = db.query(Pelatihan).filter(
-                Pelatihan.id_pegawai == id_pegawai,
-                func.lower(Pelatihan.judul_pelatihan) == judul_val.strip().lower(),
-                Pelatihan.tahun_pelaksanaan == tahun_val
-            ).first()
-
-            if existing_pelatihan:
-                skipped_duplicates_count += 1
-                skipped_details.append({
-                    "nid": nid_val.upper(),
-                    "nama": nama_val,
-                    "judul": judul_val,
-                    "tahun": tahun_val,
-                    "reason": "Duplikat [Nama + NID + Judul + Tahun]"
-                })
-                continue
-
-            new_pelatihan = Pelatihan(
-                id_pegawai=id_pegawai,
-                judul_pelatihan=judul_val,
-                penyelenggara="Divisi TDC PT PLN NPS",
-                tahun_pelaksanaan=tahun_val,
-                tgl_mulai=tgl_terbit_val,
-                tgl_selesai=tgl_terbit_val,
-                file_sertifikat_path=None,
-                is_non_expired=1
-            )
-            db.add(new_pelatihan)
-            db.commit()
-            inserted_count += 1
-
-    # Response JSON Sesuai Kontrak Bagian 4 Integrasi
-    return {
-        "status": "success",
-        "total_rows_read": total_rows_read,
-        "inserted_count": inserted_count,
-        "skipped_duplicates_count": skipped_duplicates_count,
-        "skipped_details": skipped_details
-    }
+@router.post("/api/import/excel/preview")
+async def import_excel_preview(
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
+):
+    """Alias pratinjau (dry-run) agar mudah dipanggil dari UI."""
+    from services.import_service import run_import
+    content = await file.read()
+    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=True)
 
 
 # ==============================================================================
@@ -389,7 +219,10 @@ def export_excel(
             cell.fill = PLN_TEAL_FILL
             cell.font = HEADER_FONT
 
-        query_sert = db.query(Sertifikasi)
+        from sqlalchemy.orm import joinedload
+        query_sert = (db.query(Sertifikasi).join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                      .options(joinedload(Sertifikasi.pegawai), joinedload(Sertifikasi.master_jenis))
+                      .filter(Pegawai.deleted_at.is_(None)))
         if tahun:
             query_sert = query_sert.filter(Sertifikasi.tahun_sertifikasi == tahun)
 
@@ -405,7 +238,7 @@ def export_excel(
                 s.tahun_sertifikasi,
                 s.tgl_terbit.isoformat() if s.tgl_terbit else "",
                 s.tgl_expired.isoformat() if s.tgl_expired else "",
-                s.status_masa_berlaku,
+                Sertifikasi.hitung_status(s.tgl_expired) if s.tgl_expired else s.status_masa_berlaku,
                 s.hitung_sisa_hari()
             ])
 
@@ -423,7 +256,9 @@ def export_excel(
             cell.fill = PLN_BLUE_FILL
             cell.font = HEADER_FONT
 
-        query_pel = db.query(Pelatihan)
+        from sqlalchemy.orm import joinedload as _jl
+        query_pel = (db.query(Pelatihan).join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+                     .options(_jl(Pelatihan.pegawai)).filter(Pegawai.deleted_at.is_(None)))
         if tahun:
             query_pel = query_pel.filter(Pelatihan.tahun_pelaksanaan == tahun)
 
