@@ -133,23 +133,95 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
 </html>"""
 
 
-def is_already_sent(id_sertifikasi: int, tipe_pengingat: str) -> bool:
-    """Mengecek apakah notifikasi untuk id_sertifikasi dan tipe_pengingat tersebut sudah pernah dikirim hari ini."""
+def _window_start_for(cert: Optional[Dict[str, Any]]) -> Optional[datetime]:
+    """Awal jendela pengingat periode sertifikat saat ini (agar setelah perpanjangan, pengingat dimulai lagi)."""
+    if not cert or not cert.get("tgl_expired"):
+        return None
+    try:
+        from datetime import timedelta
+        exp = datetime.strptime(str(cert["tgl_expired"])[:10], "%Y-%m-%d")
+        return exp - timedelta(days=61)
+    except Exception:
+        return None
+
+
+def is_already_sent(id_sertifikasi: int, tipe_pengingat: str, cert: Optional[Dict[str, Any]] = None) -> bool:
+    """
+    Anti-spam: mengecek apakah pengingat (id_sertifikasi + tipe) untuk periode masa berlaku saat ini sudah terkirim.
+    - H-7 : maksimal 1x per hari.
+    - H-60 / H-30 / EXPIRED : 1x per periode masa berlaku.
+    Sumber kebenaran adalah tabel log_notifikasi_email di database (berlaku lintas instance serverless),
+    ditambah cache memori proses.
+    """
     today_str = datetime.now().strftime("%Y-%m-%d")
+    window_start = _window_start_for(cert)
+
+    def _match(waktu_str: str) -> bool:
+        if tipe_pengingat == "H-7":
+            return waktu_str.startswith(today_str)
+        if window_start is not None:
+            return waktu_str[:19] >= window_start.strftime("%Y-%m-%d %H:%M:%S")
+        return True
+
     for log_item in FALLBACK_EMAIL_LOGS:
         if (
             int(log_item["id_sertifikasi"]) == int(id_sertifikasi)
             and log_item["tipe_pengingat"] == tipe_pengingat
             and log_item["status_kirim"] == "SENT"
+            and _match(str(log_item.get("waktu_kirim", "")))
         ):
-            waktu = str(log_item.get("waktu_kirim", ""))
-            # Jika H-7 (Daily Urgent Countdown): dicek per tanggal hari ini
-            if tipe_pengingat == "H-7":
-                if waktu.startswith(today_str):
+            return True
+
+    try:
+        from config.database import SessionLocal
+        from models import LogNotifikasiEmail
+        db = SessionLocal()
+        try:
+            q = db.query(LogNotifikasiEmail).filter(
+                LogNotifikasiEmail.id_sertifikasi == int(id_sertifikasi),
+                LogNotifikasiEmail.tipe_pengingat == tipe_pengingat,
+                LogNotifikasiEmail.status_kirim == "SENT",
+            )
+            for row in q.all():
+                waktu = row.waktu_kirim.strftime("%Y-%m-%d %H:%M:%S") if row.waktu_kirim else ""
+                if _match(waktu):
                     return True
-            else:
-                return True
+        finally:
+            db.close()
+    except Exception as exc:
+        print(f"[EMAIL] Cek log anti-spam di DB gagal: {exc}")
     return False
+
+
+def _persist_email_log(id_sert: int, id_pegawai: int, to_email: str, cc_email: str,
+                       tipe_pengingat: str, status_kirim: str, pesan_error: Optional[str]) -> Optional[int]:
+    """Menyimpan log pengiriman ke tabel log_notifikasi_email (Neon) agar anti-spam berlaku lintas instance."""
+    try:
+        from config.database import SessionLocal
+        from models import LogNotifikasiEmail
+        db = SessionLocal()
+        try:
+            row = LogNotifikasiEmail(
+                id_sertifikasi=int(id_sert),
+                id_pegawai=int(id_pegawai),
+                email_tujuan=to_email,
+                cc_tim_perencanaan=cc_email or CC_TIM_PERENCANAAN_TDC,
+                tipe_pengingat=tipe_pengingat,
+                status_kirim=status_kirim,
+                waktu_kirim=datetime.now(),
+                pesan_error=pesan_error,
+            )
+            db.add(row)
+            db.commit()
+            return row.id_notifikasi
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except Exception as exc:
+        print(f"[EMAIL] Gagal menyimpan log email ke DB: {exc}")
+        return None
 
 
 def send_single_reminder_email(
@@ -167,7 +239,7 @@ def send_single_reminder_email(
     to_email = cert.get("email_korporat") or f"{cert['nid'].lower()}@plnnusantarapower.co.id"
     cc_email = CC_TIM_PERENCANAAN_TDC
 
-    if not force_resend and is_already_sent(id_sert, tipe_pengingat):
+    if not force_resend and is_already_sent(id_sert, tipe_pengingat, cert):
         return {
             "skipped": True,
             "reason": f"Notifikasi {tipe_pengingat} untuk sertifikasi ID {id_sert} sudah pernah dikirim sebelumnya."
@@ -250,33 +322,9 @@ def send_single_reminder_email(
             pesan_error = str(smtp_err)
             delivery_mode = "SMTP_ERROR"
 
-    log_id = len(FALLBACK_EMAIL_LOGS) + 1
-    try:
-        conn = get_mysql_connection()
-        with conn:
-            with conn.cursor() as cur:
-                sql = """
-                    INSERT INTO log_notifikasi_email (
-                        id_sertifikasi, id_pegawai, email_tujuan,
-                        cc_tim_perencanaan, tipe_pengingat, status_kirim, pesan_error
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
-                """
-                cur.execute(
-                    sql,
-                    (
-                        id_sert,
-                        int(cert["id_pegawai"]),
-                        to_email,
-                        cc_email,
-                        tipe_pengingat,
-                        status_kirim,
-                        pesan_error
-                    )
-                )
-                log_id = cur.lastrowid
-                conn.commit()
-    except Exception:
-        pass
+    log_id = _persist_email_log(
+        id_sert, int(cert["id_pegawai"]), to_email, cc_email, tipe_pengingat, status_kirim, pesan_error
+    ) or (len(FALLBACK_EMAIL_LOGS) + 1)
 
     log_entry = {
         "id_notifikasi": log_id,
@@ -494,39 +542,44 @@ def get_default_seed_email_logs() -> List[Dict[str, Any]]:
 
 
 def list_email_notification_logs() -> List[Dict[str, Any]]:
-    """Mengambil daftar riwayat pengiriman notifikasi email dari tabel `log_notifikasi_email`."""
+    """Mengambil daftar riwayat pengiriman notifikasi email dari tabel `log_notifikasi_email` (data asli)."""
     try:
-        conn = get_mysql_connection()
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    SELECT l.*, p.nid, p.nama_lengkap, s.judul_sertifikasi, s.tgl_expired
-                    FROM log_notifikasi_email l
-                    INNER JOIN pegawai p ON l.id_pegawai = p.id_pegawai
-                    INNER JOIN sertifikasi s ON l.id_sertifikasi = s.id_sertifikasi
-                    ORDER BY l.waktu_kirim DESC
-                    """
-                )
-                rows = list(cur.fetchall())
-                if rows:
-                    enriched = []
-                    for r in rows:
-                        item = dict(r)
-                        item.setdefault("id_log", item.get("id_notifikasi"))
-                        item.setdefault("nama", item.get("nama_lengkap"))
-                        item.setdefault("email", item.get("email_tujuan"))
-                        item.setdefault("cc", item.get("cc_tim_perencanaan"))
-                        item.setdefault("cc_email", item.get("cc_tim_perencanaan"))
-                        item.setdefault("judul", item.get("judul_sertifikasi"))
-                        item.setdefault("jenis_notifikasi", item.get("tipe_pengingat"))
-                        item.setdefault("status", item.get("status_kirim"))
-                        item.setdefault("status_pengiriman", item.get("status_kirim"))
-                        item.setdefault("tanggal_kirim", str(item.get("waktu_kirim", "")))
-                        enriched.append(item)
-                    return enriched
-    except Exception:
-        pass
-    if FALLBACK_EMAIL_LOGS:
-        return list(reversed(FALLBACK_EMAIL_LOGS))
-    return get_default_seed_email_logs()
+        from config.database import SessionLocal
+        from models import LogNotifikasiEmail, Pegawai, Sertifikasi
+        db = SessionLocal()
+        try:
+            rows = (
+                db.query(LogNotifikasiEmail, Pegawai, Sertifikasi)
+                .join(Pegawai, LogNotifikasiEmail.id_pegawai == Pegawai.id_pegawai)
+                .outerjoin(Sertifikasi, LogNotifikasiEmail.id_sertifikasi == Sertifikasi.id_sertifikasi)
+                .order_by(LogNotifikasiEmail.waktu_kirim.desc())
+                .limit(500)
+                .all()
+            )
+            enriched: List[Dict[str, Any]] = []
+            for log, peg, sert in rows:
+                item = log.to_dict()
+                item.update({
+                    "nid": peg.nid,
+                    "nama_lengkap": peg.nama_lengkap,
+                    "judul_sertifikasi": sert.judul_sertifikasi if sert else None,
+                    "tgl_expired": sert.tgl_expired.isoformat() if sert and sert.tgl_expired else None,
+                })
+                item.setdefault("id_log", item.get("id_notifikasi"))
+                item["nama"] = item.get("nama_lengkap")
+                item["email"] = item.get("email_tujuan")
+                item["cc"] = item.get("cc_tim_perencanaan")
+                item["cc_email"] = item.get("cc_tim_perencanaan")
+                item["judul"] = item.get("judul_sertifikasi")
+                item["jenis_notifikasi"] = item.get("tipe_pengingat")
+                item["status"] = item.get("status_kirim")
+                item["status_pengiriman"] = item.get("status_kirim")
+                item["tanggal_kirim"] = str(item.get("waktu_kirim") or "")
+                enriched.append(item)
+            return enriched
+        finally:
+            db.close()
+    except Exception as exc:
+        print(f"[EMAIL] Gagal membaca log email dari DB: {exc}")
+    return list(reversed(FALLBACK_EMAIL_LOGS))
+

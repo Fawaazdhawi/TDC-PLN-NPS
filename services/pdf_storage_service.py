@@ -9,6 +9,7 @@ Mendukung:
 
 import os
 import re
+import unicodedata
 import json
 import base64
 import urllib.request
@@ -29,6 +30,26 @@ SUPABASE_BUCKET = os.getenv("SUPABASE_BUCKET", "sertifikat-tdc")
 GITHUB_PAT = os.getenv("GITHUB_STORAGE_PAT", "")
 GITHUB_REPO = os.getenv("GITHUB_STORAGE_REPO", "DapppMC/pln-nps-monitoring-tdc")
 GITHUB_BRANCH = os.getenv("GITHUB_STORAGE_BRANCH", "pdf-vault")
+
+
+def _clean_filename_part(value: str) -> str:
+    """Huruf/angka/tanda hubung dipertahankan; selain itu (spasi, &, titik, kurung, dll.) menjadi '_'."""
+    text = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode("ascii")
+    text = re.sub(r"[^A-Za-z0-9-]+", "_", text.strip())
+    return re.sub(r"_+", "_", text).strip("_")
+
+
+def build_download_filename(nid: str, nama: str, judul: str) -> str:
+    """
+    FORMAT BAKU NAMA FILE UNDUHAN (keputusan pemilik proyek, 16 Okt 2026):
+        {NID}_{Nama}_{JudulSertifikasi}.pdf
+    Contoh: 9510004D_Budi_Santoso_Ahli_K3_Umum_Keselamatan_Ketenagalistrikan.pdf
+    Aturan pembersihan identik dengan buildFileName() di frontend dan dipakai juga oleh
+    aplikasi "sertifikat manager" (pemecah PDF) agar nama file selalu cocok.
+    """
+    parts = [_clean_filename_part(nid).upper(), _clean_filename_part(nama), _clean_filename_part(judul)]
+    base = "_".join(p for p in parts if p)
+    return f"{base or 'sertifikat'}.pdf"
 
 
 def build_standardized_pdf_filename(nid: str, nama: str, kode_atau_judul: str, tahun: int) -> str:
@@ -205,11 +226,15 @@ def save_pdf_to_neon(id_sertifikasi: int, file_bytes: bytes, filename: str) -> s
             """), {"id": id_sertifikasi, "name": filename, "b64": b64, "size": len(file_bytes)})
             db.commit()
             return f"/api/sertifikasi/{id_sertifikasi}/download-pdf"
+        except Exception:
+            db.rollback()
+            raise
         finally:
             db.close()
     except Exception as e:
+        # Tidak lagi diam-diam mengembalikan path lokal palsu: pemanggil wajib tahu upload gagal.
         print(f"Gagal simpan PDF ke Neon: {e}")
-        return f"/storage/sertifikat/{filename}"
+        raise
 
 
 def get_pdf_from_neon(id_sertifikasi: int) -> Optional[Dict[str, Any]]:
@@ -259,11 +284,14 @@ def save_pelatihan_pdf_to_neon(id_pelatihan: int, file_bytes: bytes, filename: s
             """), {"id": id_pelatihan, "name": filename, "b64": b64, "size": len(file_bytes)})
             db.commit()
             return f"/api/pelatihan/{id_pelatihan}/download-pdf"
+        except Exception:
+            db.rollback()
+            raise
         finally:
             db.close()
     except Exception as e:
         print(f"Gagal simpan PDF pelatihan ke Neon: {e}")
-        return f"/storage/pelatihan/{filename}"
+        raise
 
 
 def get_pelatihan_pdf_from_neon(id_pelatihan: int) -> Optional[Dict[str, Any]]:

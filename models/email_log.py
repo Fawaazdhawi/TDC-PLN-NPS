@@ -18,7 +18,7 @@ class LogNotifikasiEmail(Base):
     id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), nullable=False)
     email_tujuan = Column(String(150), nullable=False)
     cc_tim_perencanaan = Column(String(150), default="perencanaan.tdc@plnnusantarapower.co.id", nullable=False)
-    tipe_pengingat = Column(Enum("H-60", "H-30", "EXPIRED", name="tipe_pengingat_enum"), nullable=False)
+    tipe_pengingat = Column(Enum("H-60", "H-30", "H-7", "EXPIRED", name="tipe_pengingat_enum"), nullable=False)
     status_kirim = Column(Enum("SENT", "FAILED", "PENDING", name="status_kirim_enum"), default="PENDING", nullable=False)
     waktu_kirim = Column(DateTime, server_default=func.now())
     pesan_error = Column(Text, nullable=True)

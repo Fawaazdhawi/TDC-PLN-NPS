@@ -4,24 +4,36 @@ PIC: Ahmad Dafa Salam (Dafa) — Day 3 (Sprint Selasa–Jumat)
 Referensi Diagram: diagram_aset/mvc_4_dashboard_manajemen_email.png (Alur B)
 """
 
+import hmac
+import os
 from typing import Dict, Any, Optional
-from fastapi import APIRouter, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 
-from services.rbac_middleware import get_current_user, security_scheme
+from services.rbac_middleware import require_admin_or_staff, require_report_access
+from services.auth_service import is_production
 from services.email_service import (
     run_daily_email_reminder_scan,
     list_email_notification_logs,
     CC_TIM_PERENCANAAN_TDC
 )
 
-def get_demo_or_auth_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme)
-) -> Dict[str, Any]:
-    if credentials and credentials.credentials:
-        return get_current_user(credentials)
-    # Fallback aman demo mode (Admin TDC)
-    return {"role": "admin", "nid": "8810001A", "nama_lengkap": "Admin TDC"}
+
+def verify_cron_secret(authorization: Optional[str] = Header(None)) -> None:
+    """
+    Endpoint cron hanya boleh dipanggil oleh penjadwal resmi.
+    Vercel Cron otomatis mengirim header 'Authorization: Bearer <CRON_SECRET>' bila env CRON_SECRET di-set.
+    """
+    secret = os.getenv("CRON_SECRET", "").strip()
+    if not secret:
+        if is_production():
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="CRON_SECRET belum di-set di environment Vercel; pengingat otomatis tidak dijalankan."
+            )
+        return  # Pengembangan lokal tanpa secret
+    expected = f"Bearer {secret}"
+    if not authorization or not hmac.compare_digest(authorization.strip(), expected):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Cron secret tidak valid.")
 
 router = APIRouter(
     prefix="/api/notifications/email",
@@ -35,7 +47,7 @@ router = APIRouter(
 )
 def trigger_email_reminder_scan(
     force_resend: bool = False,
-    current_user: Dict[str, Any] = Depends(get_demo_or_auth_user)
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ) -> Dict[str, Any]:
     """
     Mengimplementasikan Alur B pada Diagram MVC 4 (mvc_4_dashboard_manajemen_email.png):
@@ -66,7 +78,7 @@ def trigger_email_reminder_scan(
     summary="Lihat Riwayat Log Pengiriman Email Pengingat (log_notifikasi_email)"
 )
 def get_email_notification_logs(
-    current_user: Dict[str, Any] = Depends(get_demo_or_auth_user)
+    current_user: Dict[str, Any] = Depends(require_report_access)
 ) -> Dict[str, Any]:
     """Mengambil seluruh daftar riwayat pengiriman notifikasi email untuk ditampilkan di ReminderPanelView."""
     logs = list_email_notification_logs()
@@ -87,13 +99,14 @@ def get_email_notification_logs(
     "/cron-daily",
     summary="Vercel Cron Trigger Otomatis Harian (07:30 WIB / 00:30 UTC)"
 )
-def cron_daily_email_reminder(force_resend: bool = True) -> Dict[str, Any]:
+def cron_daily_email_reminder(_: None = Depends(verify_cron_secret)) -> Dict[str, Any]:
     """
     Endpoint khusus yang dipanggil secara terjadwal oleh Vercel Cron.
-    Menjalankan pemindaian sertifikasi H-60 dan H-30 otomatis tanpa perlu otentikasi interaktif.
+    Dilindungi CRON_SECRET dan SELALU idempoten (tanpa force_resend) agar pegawai tidak menerima
+    pengingat ganda. Kirim ulang paksa hanya bisa lewat tombol Admin/Staff (trigger-scan).
     """
     try:
-        scan_result = run_daily_email_reminder_scan(force_resend=force_resend)
+        scan_result = run_daily_email_reminder_scan(force_resend=False)
         return {
             "status": "success",
             "message": (
@@ -110,10 +123,10 @@ def cron_daily_email_reminder(force_resend: bool = True) -> Dict[str, Any]:
             }
         }
     except Exception as exc:
+        print(f"[CRON] Scan pengingat gagal: {exc!r}")
         return {
             "status": "partial_error",
-            "message": f"Eksekusi scan reminder menghadapi kendala: {str(exc)}",
-            "error_detail": repr(exc),
+            "message": "Eksekusi scan reminder menghadapi kendala. Periksa log Vercel.",
             "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)"
         }
 

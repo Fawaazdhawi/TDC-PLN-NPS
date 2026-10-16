@@ -30,9 +30,16 @@ from services.sertifikasi_service import (
     delete_pelatihan,
     delete_pelatihan_bulk,
     update_sertifikasi_pdf_path,
-    FALLBACK_PELATIHAN_LIST,
-    FALLBACK_MASTER_SERTIFIKASI
+    list_master_sertifikasi_options,
+    get_sertifikasi_owner_id,
+    get_pelatihan_owner_id,
+    update_pelatihan_pdf_path,
+    get_standard_download_name,
+    get_riwayat_pdf,
+    _db_error,
 )
+
+MAX_PDF_BYTES = 4 * 1024 * 1024  # Batas aman body request Vercel Serverless (maks 4.5 MB)
 from services.pdf_storage_service import upload_pdf_binary
 
 router = APIRouter(prefix="/api", tags=["2. Sertifikasi 3/5 Thn, History ACID, & Dashboard Manajemen (Dafa - Day 2)"])
@@ -102,7 +109,7 @@ def get_master_sertifikasi_options(
     """Mengembalikan pilihan Kode Sertifikasi beserta durasi masa berlakunya (3 Tahun atau 5 Tahun)."""
     return {
         "status": "success",
-        "data": list(FALLBACK_MASTER_SERTIFIKASI.values())
+        "data": list_master_sertifikasi_options()
     }
 
 
@@ -215,9 +222,12 @@ def get_riwayat_sertifikasi_endpoint(
     current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ) -> Dict[str, Any]:
     """Mengambil daftar sertifikat periode lama dari tabel `riwayat_sertifikasi` untuk Modal History."""
+    if current_user.get("role") == "viewer":
+        owner = get_sertifikasi_owner_id(id_sertifikasi)
+        if owner is None:
+            raise HTTPException(status_code=404, detail="Sertifikasi tidak ditemukan.")
+        assert_viewer_self_access(current_user, owner)
     history_rows = list_riwayat_by_sertifikasi(id_sertifikasi)
-    if history_rows and current_user.get("role") == "viewer":
-        assert_viewer_self_access(current_user, int(history_rows[0]["id_pegawai"]))
 
     return {
         "status": "success",
@@ -236,22 +246,24 @@ def get_riwayat_sertifikasi_endpoint(
 def get_all_riwayat_endpoint(
     current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ) -> Dict[str, Any]:
-    """Mengambil seluruh riwayat arsip perpanjangan sertifikasi dari database."""
+    """Mengambil seluruh riwayat arsip perpanjangan sertifikasi dari database (Viewer: hanya miliknya)."""
+    from config.database import SessionLocal
+    from models import RiwayatSertifikasi, Pegawai
     rows = []
     try:
-        from config.database import SessionLocal
-        from models import RiwayatSertifikasi
         db = SessionLocal()
         try:
-            items = db.query(RiwayatSertifikasi).order_by(RiwayatSertifikasi.id_riwayat.desc()).all()
-            rows = [item.to_dict() for item in items]
+            q = db.query(RiwayatSertifikasi, Pegawai).join(Pegawai, RiwayatSertifikasi.id_pegawai == Pegawai.id_pegawai)
+            if current_user.get("role") == "viewer":
+                q = q.filter(RiwayatSertifikasi.id_pegawai == int(current_user.get("id_pegawai", -1)))
+            for r, p in q.order_by(RiwayatSertifikasi.id_riwayat.desc()).all():
+                d = r.to_dict()
+                d.update({"nid": p.nid, "nama_lengkap": p.nama_lengkap})
+                rows.append(d)
         finally:
             db.close()
-    except Exception:
-        pass
-    if not rows:
-        from services.sertifikasi_service import FALLBACK_RIWAYAT_LIST
-        rows = list(FALLBACK_RIWAYAT_LIST)
+    except Exception as exc:
+        raise _db_error(exc, "RiwayatModalView")
     return {
         "status": "success",
         "total": len(rows),
@@ -266,25 +278,21 @@ def get_all_riwayat_endpoint(
 def get_pelatihan_list(
     current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ) -> Dict[str, Any]:
+    from config.database import SessionLocal
+    from models import Pelatihan
     rows = []
     try:
-        from config.database import SessionLocal
-        from models import Pelatihan
         db = SessionLocal()
         try:
-            items = db.query(Pelatihan).order_by(Pelatihan.id_pelatihan.desc()).all()
-            for item in items:
+            q = db.query(Pelatihan)
+            if current_user.get("role") == "viewer":
+                q = q.filter(Pelatihan.id_pegawai == int(current_user.get("id_pegawai", -1)))
+            for item in q.order_by(Pelatihan.id_pelatihan.desc()).all():
                 rows.append(item.to_dict())
         finally:
             db.close()
-    except Exception:
-        pass
-
-    if not rows:
-        rows = list(FALLBACK_PELATIHAN_LIST)
-
-    if current_user.get("role") == "viewer":
-        rows = [r for r in rows if int(r.get("id_pegawai", 0)) == int(current_user.get("id_pegawai", -1))]
+    except Exception as exc:
+        raise _db_error(exc, "PelatihanTableView")
 
     return {
         "status": "success",
@@ -391,6 +399,7 @@ async def upload_sertifikasi_pdf_endpoint(
     kode_sertifikasi: str = Form(...),
     tahun: int = Form(...),
     file: UploadFile = File(...),
+    judul: Optional[str] = Form(default=None),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ) -> Dict[str, Any]:
     """Mengunggah berkas PDF scan sertifikat asli ke Cloud Storage $0 (Neon Cloud DB / Supabase / GitHub Vault)."""
@@ -405,27 +414,35 @@ async def upload_sertifikasi_pdf_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Berkas bukan dokumen PDF yang valid (magic bytes mismatch)."
         )
-    if len(file_bytes) > 4 * 1024 * 1024:  # Batas aman 4 MB untuk Vercel Serverless (maks 4.5 MB)
+    if len(file_bytes) > MAX_PDF_BYTES:  # Batas aman 4 MB untuk Vercel Serverless (maks 4.5 MB)
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="Ukuran berkas PDF maksimal adalah 4 MB (batas Serverless)."
         )
 
-    from services.pdf_storage_service import build_standardized_pdf_filename, save_pdf_to_neon, upload_pdf_binary
-    filename = build_standardized_pdf_filename(nid, nama, kode_sertifikasi, tahun)
+    from services.pdf_storage_service import build_download_filename, save_pdf_to_neon, upload_pdf_binary
+    if get_sertifikasi_owner_id(id_sertifikasi) is None:
+        raise HTTPException(status_code=404, detail="Sertifikasi tidak ditemukan; simpan data sertifikat terlebih dahulu.")
+    filename = build_download_filename(nid, nama, judul or kode_sertifikasi)
 
     # 1. Simpan langsung ke Neon Cloud PostgreSQL (100% Shared Cross-Device & Permanen)
-    neon_url = save_pdf_to_neon(id_sertifikasi, file_bytes, filename)
+    try:
+        neon_url = save_pdf_to_neon(id_sertifikasi, file_bytes, filename)
+    except Exception as exc:
+        raise _db_error(exc)
     update_sertifikasi_pdf_path(id_sertifikasi, neon_url)
 
-    # 2. Jalankan upload sekunder jika ada Supabase/GitHub
-    storage_res = upload_pdf_binary(
-        file_bytes=file_bytes,
-        nid=nid,
-        nama=nama,
-        kode_atau_judul=kode_sertifikasi,
-        tahun=tahun
-    )
+    # 2. Salinan sekunder (Supabase/GitHub) bersifat opsional & tidak menggagalkan upload utama
+    try:
+        storage_res = upload_pdf_binary(
+            file_bytes=file_bytes,
+            nid=nid,
+            nama=nama,
+            kode_atau_judul=kode_sertifikasi,
+            tahun=tahun
+        )
+    except Exception as exc:
+        storage_res = {"status": "skipped", "note": f"Salinan sekunder dilewati: {exc}"}
     storage_res["file_pdf_path"] = neon_url
 
     return {
@@ -441,18 +458,27 @@ async def upload_sertifikasi_pdf_endpoint(
 def download_sertifikasi_pdf_endpoint(
     id_sertifikasi: int,
     filename: Optional[str] = None,
-    download: Optional[bool] = False
+    download: Optional[bool] = False,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ):
     import urllib.parse
     from fastapi.responses import Response
     from services.pdf_storage_service import get_pdf_from_neon
+    owner = get_sertifikasi_owner_id(id_sertifikasi)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sertifikasi tidak ditemukan.")
+    assert_viewer_self_access(current_user, owner)
     doc = get_pdf_from_neon(id_sertifikasi)
     if not doc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Berkas fisik PDF belum tersedia di database cloud untuk sertifikat ini."
         )
-    out_filename = filename or doc["file_name"] or f"sertifikat_{id_sertifikasi}.pdf"
+    # Catatan: rute "/{filename}" terdaftar lebih dulu sehingga "/download-pdf" ikut tertangkap sebagai nama file.
+    # Itulah asal nama "download-pdf.pdf" — kini diabaikan dan memakai nama baku.
+    if filename and filename.lower() in ("download-pdf", "download-pdf.pdf"):
+        filename = None
+    out_filename = filename or get_standard_download_name("sertifikasi", id_sertifikasi) or doc["file_name"] or f"sertifikat_{id_sertifikasi}.pdf"
     if not out_filename.endswith(".pdf"):
         out_filename += ".pdf"
 
@@ -465,7 +491,7 @@ def download_sertifikasi_pdf_endpoint(
         media_type=doc["mime_type"],
         headers={
             "Content-Disposition": f'{disp_mode}; filename="{clean_fn}"; filename*=UTF-8\'\'{encoded_fn}',
-            "Cache-Control": "public, max-age=86400"
+            "Cache-Control": "private, no-store"
         }
     )
 
@@ -482,9 +508,20 @@ async def upload_pelatihan_pdf_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Berkas bukan dokumen PDF yang valid (magic bytes mismatch)."
         )
+    if len(file_bytes) > MAX_PDF_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Ukuran berkas PDF maksimal adalah 4 MB (batas Serverless)."
+        )
+    if get_pelatihan_owner_id(id_pelatihan) is None:
+        raise HTTPException(status_code=404, detail="Data pelatihan tidak ditemukan; simpan data pelatihan terlebih dahulu.")
     from services.pdf_storage_service import save_pelatihan_pdf_to_neon
     fname = file.filename or f"pelatihan_{id_pelatihan}.pdf"
-    neon_url = save_pelatihan_pdf_to_neon(id_pelatihan, file_bytes, fname)
+    try:
+        neon_url = save_pelatihan_pdf_to_neon(id_pelatihan, file_bytes, fname)
+    except Exception as exc:
+        raise _db_error(exc, "PelatihanModalView")
+    update_pelatihan_pdf_path(id_pelatihan, neon_url)
     return {
         "status": "success",
         "message": f"Berkas PDF pelatihan berhasil disimpan ke Cloud Database sebagai {fname}",
@@ -497,18 +534,27 @@ async def upload_pelatihan_pdf_endpoint(
 def download_pelatihan_pdf_endpoint(
     id_pelatihan: int,
     filename: Optional[str] = None,
-    download: Optional[bool] = False
+    download: Optional[bool] = False,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ):
     import urllib.parse
     from fastapi.responses import Response
     from services.pdf_storage_service import get_pelatihan_pdf_from_neon
+    owner = get_pelatihan_owner_id(id_pelatihan)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Data pelatihan tidak ditemukan.")
+    assert_viewer_self_access(current_user, owner)
     doc = get_pelatihan_pdf_from_neon(id_pelatihan)
     if not doc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Berkas fisik PDF belum tersedia di database cloud untuk pelatihan ini."
         )
-    out_filename = filename or doc["file_name"] or f"pelatihan_{id_pelatihan}.pdf"
+    # Catatan: rute "/{filename}" terdaftar lebih dulu sehingga "/download-pdf" ikut tertangkap sebagai nama file.
+    # Itulah asal nama "download-pdf.pdf" — kini diabaikan dan memakai nama baku.
+    if filename and filename.lower() in ("download-pdf", "download-pdf.pdf"):
+        filename = None
+    out_filename = filename or get_standard_download_name("pelatihan", id_pelatihan) or doc["file_name"] or f"pelatihan_{id_pelatihan}.pdf"
     if not out_filename.endswith(".pdf"):
         out_filename += ".pdf"
 
@@ -521,10 +567,43 @@ def download_pelatihan_pdf_endpoint(
         media_type=doc["mime_type"],
         headers={
             "Content-Disposition": f'{disp_mode}; filename="{clean_fn}"; filename*=UTF-8\'\'{encoded_fn}',
-            "Cache-Control": "public, max-age=86400"
+            "Cache-Control": "private, no-store"
         }
     )
 
 
 
 
+
+
+@router.get("/riwayat/{id_riwayat}/download-pdf", summary="Unduh Scan PDF Sertifikat Periode Lama (Arsip)")
+@router.get("/riwayat/{id_riwayat}/{filename}", summary="Unduh Scan PDF Arsip dengan Nama File Standar")
+def download_riwayat_pdf_endpoint(
+    id_riwayat: int,
+    filename: Optional[str] = None,
+    download: Optional[bool] = False,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated)
+):
+    import urllib.parse
+    from fastapi.responses import Response
+    doc = get_riwayat_pdf(id_riwayat)
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Arsip riwayat tidak ditemukan.")
+    assert_viewer_self_access(current_user, int(doc["id_pegawai"]))
+    if not doc["bytes"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan PDF untuk periode lama ini tidak tersedia.")
+    if filename and filename.lower() in ("download-pdf", "download-pdf.pdf"):
+        filename = None
+    out_filename = filename or doc["file_name"] or f"riwayat_{id_riwayat}.pdf"
+    if not out_filename.endswith(".pdf"):
+        out_filename += ".pdf"
+    clean_fn = out_filename.replace('"', '').replace('\n', '').replace('\r', '')
+    disp_mode = "attachment" if download else "inline"
+    return Response(
+        content=doc["bytes"],
+        media_type=doc["mime_type"],
+        headers={
+            "Content-Disposition": f'{disp_mode}; filename="{clean_fn}"; filename*=UTF-8\'\'{urllib.parse.quote(clean_fn)}',
+            "Cache-Control": "private, no-store"
+        }
+    )

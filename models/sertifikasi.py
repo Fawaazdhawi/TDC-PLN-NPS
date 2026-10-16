@@ -12,6 +12,7 @@ from datetime import date, datetime
 from sqlalchemy import Column, Integer, String, Date, DateTime, Enum, ForeignKey, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from config.database import Base
+from services.pdf_storage_service import build_download_filename
 
 
 class Sertifikasi(Base):
@@ -79,7 +80,7 @@ class Sertifikasi(Base):
             "sisa_hari": sisa,
             "file_pdf_path": self.file_pdf_path,
             "file_name": (
-                f"{self.pegawai.nid}_{self.pegawai.nama_lengkap}_{self.judul_sertifikasi or 'Sertifikasi'}_{self.tahun_sertifikasi or (self.tgl_terbit.year if self.tgl_terbit else 2026)}.pdf"
+                build_download_filename(self.pegawai.nid, self.pegawai.nama_lengkap, self.judul_sertifikasi or "Sertifikasi")
                 if self.file_pdf_path and self.pegawai else None
             ),
             "created_at": self.created_at.isoformat() if self.created_at else None,

@@ -5,20 +5,51 @@ Referensi Diagram: diagram_aset/mvc_1_auth_login.png (View -> Controller -> Mode
 """
 
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 import bcrypt
 import jwt
+from fastapi import HTTPException, status
 import pymysql
 from pymysql.cursors import DictCursor
 
-# Konfigurasi JWT
-JWT_SECRET_KEY = os.getenv(
-    "JWT_SECRET_KEY",
-    "pln-nps-divisi-tdc-enterprise-jwt-secret-key-2026-mvc-secure"
-)
+# ==============================================================================
+# KONFIGURASI KEAMANAN (WAJIB DARI ENVIRONMENT DI PRODUKSI)
+# ==============================================================================
+def is_production() -> bool:
+    """True di deployment produksi Vercel (VERCEL_ENV=production) atau jika APP_ENV=production."""
+    return os.getenv("VERCEL_ENV", "").lower() == "production" or os.getenv("APP_ENV", "").lower() == "production"
+
+
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "12"))
+_EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(48)
+
+
+def get_jwt_secret() -> str:
+    """
+    JWT secret WAJIB diambil dari env JWT_SECRET_KEY (min. 32 karakter) di produksi.
+    Secret bawaan yang dulu tertulis di kode sudah dihapus karena siapa pun yang membaca repo
+    bisa memalsukan token admin. Di laptop pengembang tanpa env, dipakai secret acak per proses.
+    """
+    secret = os.getenv("JWT_SECRET_KEY", "").strip()
+    if secret:
+        if is_production() and len(secret) < 32:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={"status": "error", "error_code": "WEAK_JWT_SECRET",
+                        "message": "Konfigurasi server belum aman: JWT_SECRET_KEY minimal 32 karakter."}
+            )
+        return secret
+    if is_production():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "error", "error_code": "JWT_SECRET_NOT_SET",
+                    "message": "Konfigurasi server belum lengkap: environment variable JWT_SECRET_KEY belum di-set di Vercel."}
+        )
+    return _EPHEMERAL_DEV_SECRET
+
 
 # Hash bcrypt riil untuk password default 'pln12345'
 DEFAULT_BCRYPT_HASH = "$2b$12$gDPbjRc5CzPThL1s4zourOM9jrkqM1pTkpfI/o8nmd8PAl.VKY5DO"
@@ -101,70 +132,6 @@ ROLE_ROUTING_AND_PERMISSIONS: Dict[str, Dict[str, Any]] = {
     }
 }
 
-# ==============================================================================
-# DATA SEEDER CADANGAN (SINKRON 100% DENGAN database_schema.sql)
-# Dipakai otomatis jika service MySQL lokal belum dinyalakan saat pengembangan/testing
-# ==============================================================================
-FALLBACK_SEED_USERS: Dict[str, Dict[str, Any]] = {
-    "8810001A": {
-        "id_user": 1,
-        "id_pegawai": 1,
-        "username_nid": "8810001A",
-        "password_hash": DEFAULT_BCRYPT_HASH,
-        "role": "admin",
-        "is_active": 1,
-        "nama_lengkap": "Risanto Wibowo",
-        "email_korporat": "risanto.wibowo@plnnusantarapower.co.id",
-        "unit_kerja": "Divisi TDC Pusat",
-        "id_jabatan": 1,
-        "kode_jabatan": "JBT-TDC-01",
-        "nama_jabatan": "Senior Officer Administrasi Sistem TDC"
-    },
-    "9210002B": {
-        "id_user": 2,
-        "id_pegawai": 2,
-        "username_nid": "9210002B",
-        "password_hash": DEFAULT_BCRYPT_HASH,
-        "role": "staff",
-        "is_active": 1,
-        "nama_lengkap": "Sekar Ayu Ningrum",
-        "email_korporat": "sekar.ayu@plnnusantarapower.co.id",
-        "unit_kerja": "Divisi TDC Pusat",
-        "id_jabatan": 2,
-        "kode_jabatan": "JBT-TDC-02",
-        "nama_jabatan": "Officer Operasional Pelatihan & Sertifikasi"
-    },
-    "8510003C": {
-        "id_user": 3,
-        "id_pegawai": 3,
-        "username_nid": "8510003C",
-        "password_hash": DEFAULT_BCRYPT_HASH,
-        "role": "manajemen",
-        "is_active": 1,
-        "nama_lengkap": "Hendra Kusuma (Manajemen)",
-        "email_korporat": "hendra.kusuma@plnnusantarapower.co.id",
-        "unit_kerja": "Manajemen TDC",
-        "id_jabatan": 3,
-        "kode_jabatan": "JBT-MGT-01",
-        "nama_jabatan": "Manajer Perencanaan & Pengembangan Kompetensi"
-    },
-    "9510004D": {
-        "id_user": 4,
-        "id_pegawai": 4,
-        "username_nid": "9510004D",
-        "password_hash": DEFAULT_BCRYPT_HASH,
-        "role": "viewer",
-        "is_active": 1,
-        "nama_lengkap": "Budi Santoso",
-        "email_korporat": "budi.santoso@plnnusantarapower.co.id",
-        "unit_kerja": "Unit Pembangkitan Gresik",
-        "id_jabatan": 4,
-        "kode_jabatan": "JBT-KIT-01",
-        "nama_jabatan": "Teknisi Pemeliharaan Turbin & Generator"
-    }
-}
-
-
 def get_mysql_connection():
     """Membuka koneksi ke database MySQL 8.0 sesuai konfigurasi environment."""
     return pymysql.connect(
@@ -181,44 +148,75 @@ def get_mysql_connection():
 def fetch_user_by_nid(username_nid: str) -> Optional[Dict[str, Any]]:
     """
     [Layer Model: UserModel JOIN PegawaiModel JOIN JabatanModel]
-    Mencari data akun berdasarkan NID di MySQL 8.0.
-    Jika MySQL lokal belum aktif, otomatis menggunakan data seeder standar.
+    Mencari akun berdasarkan NID langsung di database aktif (Neon PostgreSQL di produksi).
+    Tidak ada lagi fallback ke daftar akun seed di kode: akun yang dibuat di database
+    sekarang benar-benar bisa login, dan akun yang tidak ada di database tidak bisa login.
     """
     normalized_nid = username_nid.strip().upper()
+    from sqlalchemy import func
+    from config.database import SessionLocal, ensure_tables_and_seed
+    from models import User, Pegawai
+
     try:
-        conn = get_mysql_connection()
-        with conn:
-            with conn.cursor() as cur:
-                sql = """
-                    SELECT
-                        u.id_user,
-                        u.id_pegawai,
-                        u.username_nid,
-                        u.password_hash,
-                        u.role,
-                        u.is_active,
-                        p.nama_lengkap,
-                        p.email_korporat,
-                        p.unit_kerja,
-                        j.id_jabatan,
-                        j.kode_jabatan,
-                        j.nama_jabatan
-                    FROM users u
-                    INNER JOIN pegawai p ON u.id_pegawai = p.id_pegawai
-                    INNER JOIN kode_jabatan j ON p.id_jabatan = j.id_jabatan
-                    WHERE UPPER(u.username_nid) = %s
-                    LIMIT 1
-                """
-                cur.execute(sql, (normalized_nid,))
-                row = cur.fetchone()
-                if row:
-                    # Update waktu last_login
-                    cur.execute("UPDATE users SET last_login = NOW() WHERE id_user = %s", (row["id_user"],))
-                    conn.commit()
-                return row
+        ensure_tables_and_seed()
+        db = SessionLocal()
+        try:
+            user = (
+                db.query(User)
+                .join(Pegawai, User.id_pegawai == Pegawai.id_pegawai)
+                .filter(func.upper(User.username_nid) == normalized_nid)
+                .first()
+            )
+            if not user:
+                return None
+            peg = user.pegawai
+            jab = peg.jabatan if peg else None
+            record = {
+                "id_user": user.id_user,
+                "id_pegawai": user.id_pegawai,
+                "username_nid": user.username_nid,
+                "password_hash": user.password_hash,
+                "role": user.role,
+                "is_active": user.is_active,
+                "nama_lengkap": peg.nama_lengkap if peg else user.username_nid,
+                "email_korporat": peg.email_korporat if peg else None,
+                "unit_kerja": peg.unit_kerja if peg else None,
+                "id_jabatan": jab.id_jabatan if jab else None,
+                "kode_jabatan": jab.kode_jabatan if jab else None,
+                "nama_jabatan": jab.nama_jabatan if jab else None,
+            }
+            return record
+        finally:
+            db.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "status": "error",
+                "error_code": "DATABASE_UNAVAILABLE",
+                "message": "Database sedang tidak dapat dihubungi. Silakan coba lagi beberapa saat.",
+            }
+        ) from exc
+
+
+def mark_last_login(id_user: int) -> None:
+    """Mencatat waktu login terakhir (best-effort, tidak menggagalkan login)."""
+    try:
+        from datetime import datetime as _dt
+        from config.database import SessionLocal
+        from models import User
+        db = SessionLocal()
+        try:
+            u = db.query(User).filter(User.id_user == int(id_user)).first()
+            if u:
+                u.last_login = _dt.now()
+                db.commit()
+        finally:
+            db.close()
     except Exception:
-        # Fallback ke seeder jika MySQL belum dinyalakan di laptop lokal
-        return FALLBACK_SEED_USERS.get(normalized_nid)
+        pass
 
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
@@ -255,9 +253,9 @@ def create_access_token(user_record: Dict[str, Any]) -> str:
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(hours=JWT_EXPIRE_HOURS)).timestamp())
     }
-    return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+    return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 
 def decode_access_token(token: str) -> Dict[str, Any]:
     """Mendekode dan memvalidasi masa berlaku JWT Token."""
-    return jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
+    return jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])

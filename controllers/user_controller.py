@@ -1,0 +1,129 @@
+"""
+Controller Kelola Akun Login & Role (Khusus Admin TDC)
+Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
+
+Menggantikan menu "Kelola User & Role" lama yang hanya mengubah tampilan di browser
+(perubahan role tidak pernah tersimpan). Kini role & akun tersimpan di database.
+"""
+
+import secrets
+import string
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from config.database import get_db
+from models import Pegawai, User
+from services.auth_service import hash_password
+from services.rbac_middleware import require_admin
+
+router = APIRouter(prefix="/api/users", tags=["Kelola Akun & Role (Admin)"])
+
+ROLES = ("admin", "staff", "manajemen", "viewer")
+
+
+def _temp_password() -> str:
+    alphabet = string.ascii_letters + string.digits
+    while True:
+        pw = "".join(secrets.choice(alphabet) for _ in range(12))
+        if any(c.isdigit() for c in pw) and any(c.isupper() for c in pw) and any(c.islower() for c in pw):
+            return pw
+
+
+def _user_dict(u: User) -> Dict[str, Any]:
+    p = u.pegawai
+    return {
+        "id_user": u.id_user,
+        "id_pegawai": u.id_pegawai,
+        "nid": u.username_nid,
+        "nama_lengkap": p.nama_lengkap if p else None,
+        "unit_kerja": p.unit_kerja if p else None,
+        "role": u.role,
+        "is_active": bool(u.is_active),
+        "last_login": u.last_login.isoformat() if u.last_login else None,
+    }
+
+
+def _get_user(db: Session, nid: str) -> User:
+    u = db.query(User).filter(func.upper(User.username_nid) == nid.strip().upper()).first()
+    if not u:
+        raise HTTPException(status_code=404, detail=f"Akun dengan NID {nid} tidak ditemukan.")
+    return u
+
+
+class CreateUserRequest(BaseModel):
+    nid: str = Field(..., description="NID pegawai yang sudah terdaftar")
+    role: str = Field("viewer", description="admin / staff / manajemen / viewer")
+
+
+class UpdateUserRequest(BaseModel):
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+@router.get("", summary="Daftar akun login")
+def list_users(db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
+    users = db.query(User).order_by(User.role.asc(), User.username_nid.asc()).all()
+    return {"status": "success", "total": len(users), "data": [_user_dict(u) for u in users]}
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, summary="Buat akun login untuk pegawai")
+def create_user(payload: CreateUserRequest, db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
+    role = payload.role.strip().lower()
+    if role not in ROLES:
+        raise HTTPException(status_code=400, detail=f"Role harus salah satu dari: {', '.join(ROLES)}.")
+    nid = payload.nid.strip().upper()
+    peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == nid).first()
+    if not peg:
+        raise HTTPException(status_code=404, detail=f"Pegawai dengan NID {nid} belum terdaftar.")
+    if db.query(User).filter(User.id_pegawai == peg.id_pegawai).first():
+        raise HTTPException(status_code=409, detail="Pegawai ini sudah memiliki akun.")
+    temp = _temp_password()
+    user = User(id_pegawai=peg.id_pegawai, username_nid=peg.nid, password_hash=hash_password(temp), role=role, is_active=1)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return {
+        "status": "success",
+        "message": "Akun dibuat. Password sementara hanya ditampilkan sekali — sampaikan langsung ke pemilik akun.",
+        "data": _user_dict(user),
+        "password_sementara": temp,
+    }
+
+
+@router.put("/{nid}", summary="Ubah role / status aktif akun")
+def update_user(nid: str, payload: UpdateUserRequest, db: Session = Depends(get_db),
+                current_user: Dict[str, Any] = Depends(require_admin)):
+    user = _get_user(db, nid)
+    is_self = int(current_user.get("id_user", -1)) == user.id_user
+    if payload.role is not None:
+        role = payload.role.strip().lower()
+        if role not in ROLES:
+            raise HTTPException(status_code=400, detail=f"Role harus salah satu dari: {', '.join(ROLES)}.")
+        if is_self and role != "admin":
+            raise HTTPException(status_code=400, detail="Anda tidak dapat menurunkan role akun Anda sendiri.")
+        user.role = role
+    if payload.is_active is not None:
+        if is_self and not payload.is_active:
+            raise HTTPException(status_code=400, detail="Anda tidak dapat menonaktifkan akun Anda sendiri.")
+        user.is_active = 1 if payload.is_active else 0
+    db.commit()
+    db.refresh(user)
+    return {"status": "success", "message": "Akun diperbarui. Perubahan role berlaku saat pengguna login berikutnya.", "data": _user_dict(user)}
+
+
+@router.post("/{nid}/reset-password", summary="Reset password akun (password sementara baru)")
+def reset_password(nid: str, db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
+    user = _get_user(db, nid)
+    temp = _temp_password()
+    user.password_hash = hash_password(temp)
+    db.commit()
+    return {
+        "status": "success",
+        "message": "Password direset. Password sementara hanya ditampilkan sekali.",
+        "nid": user.username_nid,
+        "password_sementara": temp,
+    }

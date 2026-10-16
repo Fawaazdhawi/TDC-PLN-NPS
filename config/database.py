@@ -20,35 +20,61 @@ DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_NAME = os.getenv("DB_NAME", "db_monitoring_tdc_pln")
 
 MYSQL_URL = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset=utf8mb4"
-os.makedirs("storage", exist_ok=True)
 SQLITE_FALLBACK_URL = "sqlite:///./storage/db_monitoring_tdc_pln.sqlite"
 
 Base = declarative_base()
 
 
+def _normalize_db_url(raw: str) -> str:
+    raw = raw.strip()
+    if raw.startswith("postgres://"):
+        return raw.replace("postgres://", "postgresql+psycopg2://", 1)
+    if raw.startswith("postgresql://"):
+        return raw.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return raw
+
+
+def _guard_test_database(url: str) -> None:
+    """
+    Pagar pengaman test: saat PLN_TESTING=1, test DILARANG memakai DATABASE_URL produksi
+    yang tertulis di file .env (mencegah test menulis ke Neon produksi).
+    """
+    if os.getenv("PLN_TESTING") != "1":
+        return
+    try:
+        from dotenv import dotenv_values
+        env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+        prod_url = (dotenv_values(env_path).get("DATABASE_URL") or "").strip()
+    except Exception:
+        prod_url = ""
+    if prod_url and _normalize_db_url(prod_url) == url:
+        raise RuntimeError(
+            "DITOLAK: Test mencoba memakai DATABASE_URL produksi dari .env. "
+            "Set TEST_DATABASE_URL ke database test terpisah (mis. branch Neon) atau kosongkan agar memakai SQLite sementara."
+        )
+
+
 def _build_active_engine():
     """
-    1. Mencoba terkoneksi ke DATABASE_URL (Cloud PostgreSQL / Supabase / Neon / Render / Railway).
-    2. Mencoba terkoneksi ke MySQL 8.0 lokal.
-    3. Jika keduanya belum diset, otomatis beralih ke database lokal permanen (storage/db_monitoring_tdc_pln.sqlite)
-       agar sistem selalu siap dijalankan di laptop tim maupun saat di-deploy online internasional.
+    1. Jika DATABASE_URL di-set (Neon PostgreSQL di Vercel), SELALU gunakan database tersebut.
+       TIDAK ADA lagi fallback diam-diam ke SQLite/MySQL saat Neon lambat bangun (cold start),
+       karena fallback diam-diam itulah penyebab data "kembali ke default". Jika Neon sedang
+       tidak bisa dihubungi, request akan gagal dengan jelas dan sukses lagi begitu Neon aktif.
+    2. Tanpa DATABASE_URL (pengembangan lokal): coba MySQL 8.0 lokal, lalu SQLite lokal.
     """
-    raw_db_url = os.getenv("DATABASE_URL")
+    raw_db_url = os.getenv("DATABASE_URL", "").strip()
     if raw_db_url:
-        if raw_db_url.startswith("postgres://"):
-            raw_db_url = raw_db_url.replace("postgres://", "postgresql+psycopg2://", 1)
-        elif raw_db_url.startswith("postgresql://"):
-            raw_db_url = raw_db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
-        try:
-            cloud_eng = create_engine(
-                raw_db_url,
-                pool_pre_ping=True
-            )
-            with cloud_eng.connect() as conn:
-                conn.execute(text("SELECT 1"))
-            return cloud_eng, "CLOUD_POSTGRESQL"
-        except Exception:
-            pass
+        url = _normalize_db_url(raw_db_url)
+        _guard_test_database(url)
+        if url.startswith("sqlite"):
+            return create_engine(url, connect_args={"check_same_thread": False}), "LOCAL_PERSISTENT_DB"
+        cloud_eng = create_engine(
+            url,
+            pool_pre_ping=True,
+            pool_recycle=300,
+            connect_args={"connect_timeout": 10}
+        )
+        return cloud_eng, "CLOUD_POSTGRESQL"
 
     try:
         mysql_eng = create_engine(
@@ -63,6 +89,7 @@ def _build_active_engine():
             conn.execute(text("SELECT 1"))
         return mysql_eng, "MYSQL_8.0"
     except Exception:
+        os.makedirs("storage", exist_ok=True)
         sqlite_eng = create_engine(
             SQLITE_FALLBACK_URL,
             connect_args={"check_same_thread": False}
@@ -74,15 +101,54 @@ engine, ACTIVE_DB_MODE = _build_active_engine()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def ensure_tables_and_seed():
+_SCHEMA_READY = False
+
+
+def _apply_lightweight_migrations() -> None:
+    """Migrasi kecil idempoten yang dibutuhkan kode saat ini (dijalankan sekali per proses)."""
+    # Tabel penyimpanan scan PDF (sebelumnya dibuat manual di Neon dan tidak tercatat di kode).
+    # CREATE TABLE IF NOT EXISTS tidak mengubah tabel yang sudah ada di produksi.
+    try:
+        with engine.begin() as conn:
+            for tbl, key in (("dokumen_sertifikasi", "id_sertifikasi"), ("dokumen_pelatihan", "id_pelatihan"), ("dokumen_riwayat", "id_riwayat")):
+                conn.execute(text(f"""
+                    CREATE TABLE IF NOT EXISTS {tbl} (
+                        {key} INTEGER PRIMARY KEY,
+                        file_name VARCHAR(255),
+                        mime_type VARCHAR(100),
+                        file_base64 TEXT,
+                        file_size INTEGER,
+                        uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                """))
+    except Exception as exc:  # pragma: no cover
+        print(f"[DB] Pembuatan tabel dokumen dilewati: {exc}")
+
+    if engine.dialect.name != "postgresql":
+        return
+    try:
+        # Tipe pengingat H-7 sudah dipakai email engine tetapi belum ada di enum Postgres.
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            exists = conn.execute(text("SELECT 1 FROM pg_type WHERE typname = 'tipe_pengingat_enum'")).first()
+            if exists:
+                conn.execute(text("ALTER TYPE tipe_pengingat_enum ADD VALUE IF NOT EXISTS 'H-7'"))
+    except Exception as exc:  # pragma: no cover - dicatat, tidak menghentikan aplikasi
+        print(f"[DB] Migrasi ringan dilewati: {exc}")
+
+
+def ensure_tables_and_seed(force: bool = False):
     """
     Memastikan ke-8 tabel relasional beserta data awal (Kode Jabatan, Pegawai, 4 Role Users,
     & Master Kode Sertifikasi 3/5 Tahun) selalu tersedia di database aktif.
     """
+    global _SCHEMA_READY
+    if _SCHEMA_READY and not force:
+        return
     import models  # noqa: F401
     from models import KodeJabatan, Pegawai, User, MasterJenisSertifikasi, Sertifikasi
 
     Base.metadata.create_all(bind=engine)
+    _apply_lightweight_migrations()
     db = SessionLocal()
     try:
         if db.query(KodeJabatan).count() == 0:
@@ -151,8 +217,10 @@ def ensure_tables_and_seed():
                 )
             ])
             db.commit()
-    except Exception:
+        _SCHEMA_READY = True
+    except Exception as exc:
         db.rollback()
+        print(f"[DB] ensure_tables_and_seed gagal: {exc}")
     finally:
         db.close()
 
@@ -182,5 +250,5 @@ def test_db_connection() -> dict:
         return {
             "connected": False,
             "mode": ACTIVE_DB_MODE,
-            "message": f"Gagal terkoneksi ke database: {str(e)}"
+            "message": "Gagal terkoneksi ke database." + ("" if os.getenv("VERCEL_ENV") == "production" else f" ({type(e).__name__})")
         }
