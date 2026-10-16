@@ -1,16 +1,45 @@
 {
   "version": 2,
+  "regions": [
+    "sin1"
+  ],
   "builds": [
-    { "src": "main.py", "use": "@vercel/python" },
-    { "src": "public/**", "use": "@vercel/static" }
+    {
+      "src": "main.py",
+      "use": "@vercel/python"
+    },
+    {
+      "src": "public/**",
+      "use": "@vercel/static"
+    }
   ],
   "routes": [
-    { "src": "/public/js/(.*)", "headers": { "cache-control": "public, max-age=0, must-revalidate" }, "continue": true },
-    { "src": "/public/(css|img)/(.*)", "headers": { "cache-control": "public, max-age=86400" }, "continue": true },
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "main.py" }
+    {
+      "src": "/public/js/(.*)",
+      "headers": {
+        "cache-control": "public, max-age=0, must-revalidate"
+      },
+      "continue": true
+    },
+    {
+      "src": "/public/(css|img)/(.*)",
+      "headers": {
+        "cache-control": "public, max-age=86400"
+      },
+      "continue": true
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "main.py"
+    }
   ],
   "crons": [
-    { "path": "/api/notifications/email/cron-daily", "schedule": "30 0 * * *" }
+    {
+      "path": "/api/notifications/email/cron-daily",
+      "schedule": "30 0 * * *"
+    }
   ]
 }

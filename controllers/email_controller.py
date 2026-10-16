@@ -87,6 +87,7 @@ def get_email_notification_logs(
         "cc_tim_perencanaan_default": mail.CC_TIM_PERENCANAAN_TDC,
         "smtp_aktif": mail.smtp_enabled(),
         "allowlist_aktif": bool(mail._allowlist()),
+        "allowlist": mail.allowlist_masked(),
         "jadwal": {"H-60": "1x per bulan (sisa 31–60 hari)", "H-30": "1x per minggu (sisa 8–30 hari)",
                    "H-7": "1x per hari (sisa 0–7 hari)",
                    "EXPIRED": f"1x per 30 hari, maks. {mail.EXPIRED_MAX_DAYS} hari setelah expired",
@@ -130,7 +131,8 @@ def send_test_email_endpoint(payload: TestEmailRequest, request: Request,
     if not re.match(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$", to):
         raise HTTPException(status_code=400, detail="Format alamat email tidak valid.")
     if not mail.is_recipient_allowed(to):
-        raise HTTPException(status_code=403, detail="Alamat ini tidak ada di EMAIL_RECIPIENT_ALLOWLIST (mode uji).")
+        raise HTTPException(status_code=403, detail="Alamat ini tidak ada di EMAIL_RECIPIENT_ALLOWLIST (mode uji). "
+                            f"Isi allowlist saat ini: {', '.join(mail.allowlist_masked()) or '-'}.")
     res = mail.send_test_email(to, payload.tipe.upper())
     record_audit("UJI_EMAIL", "Email", None, f"Uji SMTP ke {to}: {res['mode']}", current_user, request)
     return {"status": "success" if res["terkirim"] else "error", **res}

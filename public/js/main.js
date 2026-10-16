@@ -18,6 +18,7 @@ import { initEmail, gotoAuditPage } from './features/email.js';
 import { initJabatan } from './features/jabatan.js';
 import { initUsers, renderUsers } from './features/users.js';
 import { initPribadi } from './features/pribadi.js';
+import { initReset } from './features/reset.js';
 import { byId } from './utils/html.js';
 
 const PAGERS = { sert: renderSertTable, lat: renderLatTable, peg: renderPegTable, riw: renderHistory, user: renderUsers };
@@ -37,6 +38,7 @@ function boot() {
   initJabatan();
   initUsers();
   initPribadi();
+  initReset();
   registerActions({
     gotoPage: (el) => {
       const key = el.dataset.pager; const page = Number(el.dataset.page) || 1;

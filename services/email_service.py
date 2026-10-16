@@ -20,6 +20,7 @@ email HANYA dikirim ke alamat yang ada di daftar itu (termasuk CC). Sertifikat l
 """
 
 import os
+import re
 import smtplib
 import time
 from datetime import timedelta
@@ -125,8 +126,27 @@ def reminder_period_key(tgl_expired: str, sisa_hari: int, tier: str, today=None)
 
 
 def _allowlist() -> List[str]:
+    """Daftar penerima mode uji. Toleran terhadap salah ketik umum saat mengisi env Vercel:
+    tanda kutip, spasi, BOM / karakter tak terlihat, pemisah ';' atau baris baru, format "Nama <email>"."""
     raw = _env("EMAIL_RECIPIENT_ALLOWLIST")
-    return [x.strip().lower() for x in raw.split(",") if x.strip()]
+    raw = re.sub(r"[\ufeff\u200b\u200c\u200d\u00a0]", "", raw or "")
+    out = []
+    for part in re.split(r"[,;\s]+", raw):
+        m = re.search(r"<([^>]+)>", part)
+        item = (m.group(1) if m else part).strip().strip("\"'`<>").strip().lower()
+        if item:
+            out.append(item)
+    return out
+
+
+def allowlist_masked() -> List[str]:
+    """Allowlist tersamar untuk diagnosa di UI (mis. ahm***13@gmail.com)."""
+    def mask(a: str) -> str:
+        if "@" not in a:
+            return a
+        local, dom = a.split("@", 1)
+        return (local[:3] + "***" + local[-2:] if len(local) > 6 else local[:1] + "***") + "@" + dom
+    return [mask(a) for a in _allowlist()]
 
 
 def is_recipient_allowed(email: str) -> bool:

@@ -156,6 +156,27 @@ class _Ctx:
                     .filter(Pelatihan.id_pegawai.in_(ids)).all():
                 self.pel_keys.add((p[0], p[1].strip().lower(), int(p[2])))
         self.batch_keys = set()
+        self.new_nids = set()
+
+
+def _precreate_pegawai(db, validated, ctx: "_Ctx") -> None:
+    """Membuat SEMUA pegawai baru sekaligus lalu satu kali flush (INSERT batch).
+    Sebelumnya tiap pegawai baru = 1 round-trip ke database; 300 baris = 300 round-trip."""
+    from models import Pegawai
+    fresh = []
+    for _row, v in validated:
+        if v["nid"] in ctx.pegawai or v["nid"] in ctx.new_nids:
+            continue
+        jab = ctx.jabatan[v["kode_jab"]] if v["kode_jab"] else _ensure_placeholder_jabatan(db, ctx)
+        peg = Pegawai(nid=v["nid"], nama_lengkap=v["nama"], id_jabatan=jab.id_jabatan, email_korporat=v["email"],
+                      unit_kerja=v["unit"] or "Belum ditentukan", status_aktif=1)
+        fresh.append(peg)
+        ctx.pegawai[v["nid"]] = peg
+        ctx.email_owner[v["email"]] = v["nid"]
+        ctx.new_nids.add(v["nid"])
+    if fresh:
+        db.add_all(fresh)
+        db.flush()
 
 
 def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, str]]]:
@@ -284,7 +305,8 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     from models import Pegawai, Sertifikasi, Pelatihan, RiwayatSertifikasi
     from services.sertifikasi_service import add_years_safely, status_from_days
 
-    created_peg = False
+    created_peg = v["nid"] in ctx.new_nids
+    ctx.new_nids.discard(v["nid"])
     peg = ctx.pegawai.get(v["nid"])
     if peg is None:
         jab = ctx.jabatan[v["kode_jab"]] if v["kode_jab"] else _ensure_placeholder_jabatan(db, ctx)
@@ -414,6 +436,8 @@ def run_import(content: bytes, filename: str, user: Optional[Dict[str, Any]] = N
         def apply_all(safe: bool):
             nonlocal pegawai_baru
             out = []
+            if not safe:
+                _precreate_pegawai(db, validated, ctx)
             for row, v in validated:
                 if safe:
                     sp = db.begin_nested()

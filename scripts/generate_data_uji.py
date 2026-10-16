@@ -480,8 +480,13 @@ def write_readme(out, acuan, files, pdfs):
               "Semua PDF bertuliskan **DOKUMEN UJI SISTEM (BUKAN SERTIFIKAT ASLI)**.", "",
               "## Uji pengingat email", "",
               "1. Impor `23_tim_dafa_fawaz_theo_email_asli.xlsx` (dan 03, 05, 06, 07, 08 bila ingin volume lebih).",
-              "2. Login Admin → menu **Notifikasi Email** → *Lihat rencana hari ini* → *Jalankan sekarang* (atau tunggu cron 07:30 WIB).",
-              "3. Jalankan lagi di hari yang sama → 0 email (idempoten). Esok hari: hanya H-7 yang terkirim lagi; H-30 seminggu sekali.",
+              "2. Login Admin → menu **Pengingat Email** → *Lihat rencana hari ini* → *Jalankan pengecekan sekarang* (atau tunggu cron 07:30 WIB).",
+              "3. Jalankan lagi di hari yang sama → 0 email (idempoten). Esok hari: hanya H-7 yang terkirim lagi; H-30 seminggu sekali.", "",
+              "## Mengulang uji dari awal", "",
+              "Menu **Bulk Import** → panel *3 · Zona uji — reset data* (khusus Admin, hanya selama mode uji) →",
+              "*Reset data uji…* → ketik `RESET DATA UJI` + password Admin. Sertifikasi, riwayat, pelatihan, PDF, log email",
+              "dan pegawai tanpa akun dihapus; akun login & master data tetap. Lalu mulai lagi dari berkas 01.",
+              "Jika menguji di hari lain, jalankan ulang skrip ini dulu agar sisa hari H-7/H-30/H-60 tetap tepat.",
               ]
     with open(os.path.join(out, "README.md"), "w", encoding="utf-8") as fp:
         fp.write("\n".join(lines) + "\n")

@@ -21,7 +21,7 @@ async function loadLogs() {
     const info = byId('emailConfigInfo');
     if (info) {
       info.innerHTML = `<span class="status ${data.smtp_aktif ? 'aktif' : 'warn'}">${data.smtp_aktif ? 'SMTP aktif' : 'SMTP belum dikonfigurasi (simulasi)'}</span>
-        <span class="status ${data.allowlist_aktif ? 'warn' : 'history'}">${data.allowlist_aktif ? 'Mode uji: hanya penerima di allowlist' : 'Semua penerima'}</span>
+        <span class="status ${data.allowlist_aktif ? 'warn' : 'history'}" title="${esc((data.allowlist || []).join(', '))}">${data.allowlist_aktif ? `Mode uji: hanya ${(data.allowlist || []).length} penerima (${esc((data.allowlist || []).join(', '))})` : 'Semua penerima'}</span>
         <span class="muted">CC: ${esc(data.cc_tim_perencanaan_default)}</span>`;
     }
     const sent = state.emailLogs.filter((l) => l.status_kirim === 'SENT');
