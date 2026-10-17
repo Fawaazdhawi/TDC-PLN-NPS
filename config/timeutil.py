@@ -2,7 +2,7 @@
 Utilitas waktu tunggal untuk seluruh aplikasi.
 
 Server Vercel & Neon berjalan dalam UTC, sedangkan pengguna & aturan bisnis (H-60/H-30/H-7,
-cron 07:30) memakai Waktu Indonesia Barat. Semua perhitungan "hari ini" WAJIB lewat modul ini
+cron pagi 09.00–10.00 WIB) memakai Waktu Indonesia Barat. Semua perhitungan "hari ini" WAJIB lewat modul ini
 agar status sertifikat dan jadwal pengingat tidak bergeser satu hari antara 00:00–07:00 WIB.
 """
 

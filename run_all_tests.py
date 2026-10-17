@@ -67,6 +67,9 @@ def main():
     # 10. Fase 2: Frontend modular (ES modules) — tanpa handler inline, aksi & ID terhubung, cache aset
     run_command("FASE 2: Frontend Modular ES Modules, Delegasi Event, Cache-Busting & Unit Test Node", f'"{py}" tests/test_fase2_frontend.py')
 
+    # 11. Zona uji: Reset Data Uji (Admin) — aman, satu transaksi, akun & master tetap
+    run_command("ZONA UJI: Reset Data Uji (Admin, Konfirmasi + Password, Akun & Master Tetap)", f'"{py}" tests/test_reset_data.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

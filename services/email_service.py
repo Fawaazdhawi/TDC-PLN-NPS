@@ -2,7 +2,7 @@
 Service Pengingat Email Masa Berlaku Sertifikat (FASE 3 — ditulis ulang)
 PIC: Ahmad Dafa Salam (Dafa)
 
-JADWAL PENGINGAT (desain: bulanan → mingguan → harian), dijalankan Vercel Cron 07:30 WIB:
+JADWAL PENGINGAT (desain: bulanan → mingguan → harian), dijalankan Vercel Cron setiap pagi 09.00–10.00 WIB (02:00 UTC):
 - H-60  (sisa 31–60 hari) : 1x per bulan  → praktis sekali saat masuk jendela 60 hari
 - H-30  (sisa 8–30 hari)  : 1x per minggu → sisa 30, 23, 16, 9 hari (atau hari pertama masuk tiap minggu)
 - H-7   (sisa 0–7 hari)   : 1x per hari   → setiap hari sampai tanggal expired
@@ -20,6 +20,7 @@ email HANYA dikirim ke alamat yang ada di daftar itu (termasuk CC). Sertifikat l
 """
 
 import os
+import re
 import smtplib
 import time
 from datetime import timedelta
@@ -125,8 +126,27 @@ def reminder_period_key(tgl_expired: str, sisa_hari: int, tier: str, today=None)
 
 
 def _allowlist() -> List[str]:
+    """Daftar penerima mode uji. Toleran terhadap salah ketik umum saat mengisi env Vercel:
+    tanda kutip, spasi, BOM / karakter tak terlihat, pemisah ';' atau baris baru, format "Nama <email>"."""
     raw = _env("EMAIL_RECIPIENT_ALLOWLIST")
-    return [x.strip().lower() for x in raw.split(",") if x.strip()]
+    raw = re.sub(r"[\ufeff\u200b\u200c\u200d\u00a0]", "", raw or "")
+    out = []
+    for part in re.split(r"[,;\s]+", raw):
+        m = re.search(r"<([^>]+)>", part)
+        item = (m.group(1) if m else part).strip().strip("\"'`<>").strip().lower()
+        if item:
+            out.append(item)
+    return out
+
+
+def allowlist_masked() -> List[str]:
+    """Allowlist tersamar untuk diagnosa di UI (mis. ahm***13@gmail.com)."""
+    def mask(a: str) -> str:
+        if "@" not in a:
+            return a
+        local, dom = a.split("@", 1)
+        return (local[:3] + "***" + local[-2:] if len(local) > 6 else local[:1] + "***") + "@" + dom
+    return [mask(a) for a in _allowlist()]
 
 
 def is_recipient_allowed(email: str) -> bool:
@@ -406,7 +426,7 @@ def plan_reminders(certs: List[Dict[str, Any]], today=None) -> List[Tuple[Dict[s
 def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: Optional[int] = None,
                                   only_ids: Optional[List[int]] = None) -> Dict[str, Any]:
     """
-    [Scheduler Harian 07:30 WIB] Memindai sertifikat, mengirim pengingat yang jatuh tempo sesuai jadwal
+    [Scheduler Harian 09.00–10.00 WIB] Memindai sertifikat, mengirim pengingat yang jatuh tempo sesuai jadwal
     H-60 bulanan / H-30 mingguan / H-7 harian, lalu memperbarui snapshot KPI bulanan.
     force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
     """

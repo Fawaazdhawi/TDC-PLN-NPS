@@ -87,10 +87,11 @@ def get_email_notification_logs(
         "cc_tim_perencanaan_default": mail.CC_TIM_PERENCANAAN_TDC,
         "smtp_aktif": mail.smtp_enabled(),
         "allowlist_aktif": bool(mail._allowlist()),
+        "allowlist": mail.allowlist_masked(),
         "jadwal": {"H-60": "1x per bulan (sisa 31–60 hari)", "H-30": "1x per minggu (sisa 8–30 hari)",
                    "H-7": "1x per hari (sisa 0–7 hari)",
                    "EXPIRED": f"1x per 30 hari, maks. {mail.EXPIRED_MAX_DAYS} hari setelah expired",
-                   "cron": "Setiap hari 07:30 WIB (Vercel Cron)"},
+                   "cron": "Setiap pagi 09.00–10.00 WIB (Vercel Cron 02:00 UTC; paket Hobby memicu di menit acak dalam jam itu)"},
         "logs": logs,
     }
 
@@ -130,7 +131,8 @@ def send_test_email_endpoint(payload: TestEmailRequest, request: Request,
     if not re.match(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$", to):
         raise HTTPException(status_code=400, detail="Format alamat email tidak valid.")
     if not mail.is_recipient_allowed(to):
-        raise HTTPException(status_code=403, detail="Alamat ini tidak ada di EMAIL_RECIPIENT_ALLOWLIST (mode uji).")
+        raise HTTPException(status_code=403, detail="Alamat ini tidak ada di EMAIL_RECIPIENT_ALLOWLIST (mode uji). "
+                            f"Isi allowlist saat ini: {', '.join(mail.allowlist_masked()) or '-'}.")
     res = mail.send_test_email(to, payload.tipe.upper())
     record_audit("UJI_EMAIL", "Email", None, f"Uji SMTP ke {to}: {res['mode']}", current_user, request)
     return {"status": "success" if res["terkirim"] else "error", **res}
@@ -150,15 +152,15 @@ def preview_email(tipe: str = "H-30", current_user: Dict[str, Any] = Depends(req
     return HTMLResponse(mail.render_official_email_html(cert, tipe), headers={"Cache-Control": "no-store"})
 
 
-@router.get("/cron-daily", summary="Vercel Cron harian 07:30 WIB (00:30 UTC)")
+@router.get("/cron-daily", summary="Vercel Cron harian 09.00–10.00 WIB (02:00 UTC)")
 def cron_daily_email_reminder(_: None = Depends(verify_cron_secret)) -> Dict[str, Any]:
     """Dipanggil Vercel Cron. Dilindungi CRON_SECRET dan SELALU idempoten (tanpa force_resend)."""
     try:
         result = mail.run_daily_email_reminder_scan(force_resend=False)
         record_audit("CRON_PENGINGAT", "Email", None, _summary_message(result, "Cron harian"))
         return {"status": "success", "message": _summary_message(result, "Vercel Cron harian"),
-                "result": result, "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)"}
+                "result": result, "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian)"}
     except Exception as exc:
         print(f"[CRON] Scan pengingat gagal: {exc!r}")
         return {"status": "partial_error", "message": "Eksekusi scan pengingat menghadapi kendala. Periksa log Vercel.",
-                "cron_schedule": "00:30 UTC / 07:30 WIB (Harian)"}
+                "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian)"}

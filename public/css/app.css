@@ -186,3 +186,11 @@ button.sync-pill { font-family: inherit; font-size: 11px; }
 .dot-indicator.danger { background: #EF4444; }
 section.view { min-width: 0; }
 #sertTable td:nth-child(3), #latTable td:nth-child(3) { min-width: 230px; }
+/* Zona uji: reset data */
+.danger-zone { border: 1px solid var(--badge-danger-bg); border-left: 4px solid var(--badge-danger-text); }
+.reset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.reset-grid h4 { margin: 0 0 6px; font-size: 13px; color: var(--text-heading); }
+.count-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; }
+.count-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 12px; font-size: 12.5px; border-bottom: 1px solid var(--border-subtle); }
+.count-list li:last-child { border-bottom: 0; }
+@media (max-width: 720px) { .reset-grid { grid-template-columns: 1fr; } }

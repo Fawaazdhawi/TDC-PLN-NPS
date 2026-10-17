@@ -6,7 +6,7 @@ Repository utama proyek kerja praktik / magang **Tim Teknik Komputer ITS** di **
 
 ## 🧭 Status Arsitektur Terkini (Fase 0–3, Oktober 2026)
 
-**Stack:** FastAPI (MVC) · Neon PostgreSQL · Vercel (serverless + Cron 07:30 WIB) · frontend ES modules tanpa bundler.
+**Stack:** FastAPI (MVC) · Neon PostgreSQL · Vercel (serverless + Cron harian 09.00–10.00 WIB) · frontend ES modules tanpa bundler.
 
 | Area | Lokasi | Ringkasan |
 | :--- | :--- | :--- |

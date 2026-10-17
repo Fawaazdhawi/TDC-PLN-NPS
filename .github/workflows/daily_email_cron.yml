@@ -1,6 +1,6 @@
 name: "Picu Manual Pengingat Email (Cadangan Vercel Cron)"
 
-# Penjadwal utama pengingat adalah Vercel Cron (vercel.json, 07:30 WIB).
+# Penjadwal utama pengingat adalah Vercel Cron (vercel.json, 06.00–07.00 WIB).
 # Workflow ini HANYA dijalankan manual bila Vercel Cron bermasalah. Selalu idempoten:
 # pengingat yang sudah terkirim pada periodenya tidak akan dikirim ulang.
 # Secret: CRON_SECRET (nilai sama dengan env CRON_SECRET di Vercel), APP_URL (opsional).

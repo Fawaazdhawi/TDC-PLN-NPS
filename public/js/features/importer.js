@@ -14,6 +14,7 @@ import { confirmDialog, setBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
 import { prepareUpload } from './pdf.js';
+import { renderResetZone } from './reset.js';
 
 let queue = [];       // [{ file, preview, committed }]
 let pdfQueue = [];    // [{ file, status, pesan }]
@@ -55,7 +56,8 @@ function renderQueue() {
   const pending = queue.filter((q) => q.preview && !q.committed && !q.error);
   byId('importActions').hidden = !pending.length;
   const n = pending.reduce((a, q) => a + q.preview.inserted_count + q.preview.renewed_count + q.preview.archived_count, 0);
-  byId('btnCommitImport').textContent = `Simpan ${pending.length} berkas (${n} baris berubah)`;
+  const btn = byId('btnCommitImport');
+  if (!btn.hasAttribute('aria-busy')) btn.textContent = `Simpan ${pending.length} berkas (${n} baris berubah)`;
 }
 
 async function handleFiles(files) {
@@ -91,7 +93,7 @@ async function commitImport(btn) {
     renderQueue();
   }
   setBusy(btn, false);
-  if (ok) { toast.ok(`${ok} berkas tersimpan ke database.`, 'Import Selesai'); await syncData({ silent: true }); }
+  if (ok) { toast.ok(`${ok} berkas tersimpan ke database.`, 'Import Selesai'); await syncData({ silent: true }); renderResetZone(); }
 }
 
 function cancelImport() {
@@ -168,7 +170,7 @@ function installDropzones() {
 }
 
 export function initImporter() {
-  registerView('import', () => { installDropzones(); renderQueue(); renderPdfQueue(); });
+  registerView('import', () => { installDropzones(); renderQueue(); renderPdfQueue(); renderResetZone(); });
   registerActions({
     pickImportFiles: (el) => handleFiles(el.files || []),
     commitImport,
