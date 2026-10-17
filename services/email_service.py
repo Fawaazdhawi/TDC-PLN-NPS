@@ -2,7 +2,7 @@
 Service Pengingat Email Masa Berlaku Sertifikat (FASE 3 — ditulis ulang)
 PIC: Ahmad Dafa Salam (Dafa)
 
-JADWAL PENGINGAT (desain: bulanan → mingguan → harian), dijalankan Vercel Cron setiap pagi 06.00–07.00 WIB (23:00 UTC):
+JADWAL PENGINGAT (desain: bulanan → mingguan → harian), dijalankan Vercel Cron setiap pagi 09.00–10.00 WIB (02:00 UTC):
 - H-60  (sisa 31–60 hari) : 1x per bulan  → praktis sekali saat masuk jendela 60 hari
 - H-30  (sisa 8–30 hari)  : 1x per minggu → sisa 30, 23, 16, 9 hari (atau hari pertama masuk tiap minggu)
 - H-7   (sisa 0–7 hari)   : 1x per hari   → setiap hari sampai tanggal expired
@@ -426,7 +426,7 @@ def plan_reminders(certs: List[Dict[str, Any]], today=None) -> List[Tuple[Dict[s
 def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: Optional[int] = None,
                                   only_ids: Optional[List[int]] = None) -> Dict[str, Any]:
     """
-    [Scheduler Harian 06.00–07.00 WIB] Memindai sertifikat, mengirim pengingat yang jatuh tempo sesuai jadwal
+    [Scheduler Harian 09.00–10.00 WIB] Memindai sertifikat, mengirim pengingat yang jatuh tempo sesuai jadwal
     H-60 bulanan / H-30 mingguan / H-7 harian, lalu memperbarui snapshot KPI bulanan.
     force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
     """

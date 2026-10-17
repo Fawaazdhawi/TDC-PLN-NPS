@@ -39,7 +39,7 @@
   "crons": [
     {
       "path": "/api/notifications/email/cron-daily",
-      "schedule": "0 23 * * *"
+      "schedule": "0 2 * * *"
     }
   ]
 }

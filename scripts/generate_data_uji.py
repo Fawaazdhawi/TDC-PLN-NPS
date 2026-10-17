@@ -253,7 +253,7 @@ def build(acuan: date, out: str, with_pdf: bool = True):
         rows05.append(g.sert_row(p, "SKT-KIT-01", sisa, pdf="digital" if i < 2 else None))
     add("05_h7_sisa_0_sampai_7_hari_pengingat_harian.xlsx", rows05,
         ["Skenario: sisa 0, 2, 5, 7 hari → pengingat HARIAN (H-7) setiap hari s.d. tanggal expired.",
-         "Hasil import: 4 BARU. Setiap cron pagi (06.00–07.00 WIB): 1 email per sertifikat."])
+         "Hasil import: 4 BARU. Setiap cron pagi (09.00–10.00 WIB): 1 email per sertifikat."])
     rows06 = []
     for i, sisa in enumerate([8, 14, 23, 30]):
         p = g.person(["fawaz", "theo", "dafa", "fawaz"][i], "h30-")
@@ -480,7 +480,7 @@ def write_readme(out, acuan, files, pdfs):
               "Semua PDF bertuliskan **DOKUMEN UJI SISTEM (BUKAN SERTIFIKAT ASLI)**.", "",
               "## Uji pengingat email", "",
               "1. Impor `23_tim_dafa_fawaz_theo_email_asli.xlsx` (dan 03, 05, 06, 07, 08 bila ingin volume lebih).",
-              "2. Login Admin → menu **Pengingat Email** → *Lihat rencana hari ini* → *Jalankan pengecekan sekarang* (atau tunggu cron otomatis setiap pagi 06.00–07.00 WIB).",
+              "2. Login Admin → menu **Pengingat Email** → *Lihat rencana hari ini* → *Jalankan pengecekan sekarang* (atau tunggu cron otomatis setiap pagi 09.00–10.00 WIB).",
               "3. Jalankan lagi di hari yang sama → 0 email (idempoten). Esok hari: hanya H-7 yang terkirim lagi; H-30 seminggu sekali.", "",
               "## Mengulang uji dari awal", "",
               "Menu **Bulk Import** → panel *3 · Zona uji — reset data* (khusus Admin, hanya selama mode uji) →",

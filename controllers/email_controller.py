@@ -91,7 +91,7 @@ def get_email_notification_logs(
         "jadwal": {"H-60": "1x per bulan (sisa 31–60 hari)", "H-30": "1x per minggu (sisa 8–30 hari)",
                    "H-7": "1x per hari (sisa 0–7 hari)",
                    "EXPIRED": f"1x per 30 hari, maks. {mail.EXPIRED_MAX_DAYS} hari setelah expired",
-                   "cron": "Setiap pagi 06.00–07.00 WIB (Vercel Cron 23:00 UTC; paket Hobby memicu di menit acak dalam jam itu)"},
+                   "cron": "Setiap pagi 09.00–10.00 WIB (Vercel Cron 02:00 UTC; paket Hobby memicu di menit acak dalam jam itu)"},
         "logs": logs,
     }
 
@@ -152,15 +152,15 @@ def preview_email(tipe: str = "H-30", current_user: Dict[str, Any] = Depends(req
     return HTMLResponse(mail.render_official_email_html(cert, tipe), headers={"Cache-Control": "no-store"})
 
 
-@router.get("/cron-daily", summary="Vercel Cron harian 06.00–07.00 WIB (23:00 UTC)")
+@router.get("/cron-daily", summary="Vercel Cron harian 09.00–10.00 WIB (02:00 UTC)")
 def cron_daily_email_reminder(_: None = Depends(verify_cron_secret)) -> Dict[str, Any]:
     """Dipanggil Vercel Cron. Dilindungi CRON_SECRET dan SELALU idempoten (tanpa force_resend)."""
     try:
         result = mail.run_daily_email_reminder_scan(force_resend=False)
         record_audit("CRON_PENGINGAT", "Email", None, _summary_message(result, "Cron harian"))
         return {"status": "success", "message": _summary_message(result, "Vercel Cron harian"),
-                "result": result, "cron_schedule": "23:00 UTC / 06.00–07.00 WIB (Harian)"}
+                "result": result, "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian)"}
     except Exception as exc:
         print(f"[CRON] Scan pengingat gagal: {exc!r}")
         return {"status": "partial_error", "message": "Eksekusi scan pengingat menghadapi kendala. Periksa log Vercel.",
-                "cron_schedule": "23:00 UTC / 06.00–07.00 WIB (Harian)"}
+                "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian)"}
