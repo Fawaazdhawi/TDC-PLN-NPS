@@ -12,6 +12,7 @@ FASE 3 (hardening):
 - Dashboard memakai agregasi GROUP BY di database.
 """
 
+import re
 from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional, Tuple
 
@@ -1133,15 +1134,20 @@ def match_pdf_filename(filename: str) -> Dict[str, Any]:
         if not peg:
             return {"cocok": False, "pesan": f"NID {parsed['nid']} tidak ditemukan di data pegawai."}
         kandidat = []
+        target_norm = re.sub(r"[^a-z0-9]", "", target)
         for s in db.query(Sertifikasi).filter(Sertifikasi.id_pegawai == peg.id_pegawai).all():
             nama = build_download_filename(peg.nid, peg.nama_lengkap, s.judul_sertifikasi)
-            if nama.lower() == target:
+            nama_norm = re.sub(r"[^a-z0-9]", "", nama.lower())
+            path_norm = re.sub(r"[^a-z0-9]", "", s.file_pdf_path.lower()) if s.file_pdf_path else ""
+            if nama.lower() == target or target_norm == nama_norm or (path_norm and target_norm in path_norm) or (path_norm and path_norm in target_norm):
                 return {"cocok": True, "jenis": "sertifikasi", "id": s.id_sertifikasi, "file_name": nama,
                         "sudah_ada_pdf": bool(s.id_dokumen), "pegawai": peg.nama_lengkap}
             kandidat.append(nama)
         for p in db.query(Pelatihan).filter(Pelatihan.id_pegawai == peg.id_pegawai).all():
             nama = build_download_filename(peg.nid, peg.nama_lengkap, p.judul_pelatihan)
-            if nama.lower() == target:
+            nama_norm = re.sub(r"[^a-z0-9]", "", nama.lower())
+            path_norm = re.sub(r"[^a-z0-9]", "", p.file_sertifikat_path.lower()) if p.file_sertifikat_path else ""
+            if nama.lower() == target or target_norm == nama_norm or (path_norm and target_norm in path_norm) or (path_norm and path_norm in target_norm):
                 return {"cocok": True, "jenis": "pelatihan", "id": p.id_pelatihan, "file_name": nama,
                         "sudah_ada_pdf": bool(p.id_dokumen), "pegawai": peg.nama_lengkap}
             kandidat.append(nama)
