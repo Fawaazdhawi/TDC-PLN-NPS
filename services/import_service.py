@@ -43,16 +43,23 @@ _HEADER_ALIASES = {
     "namapegawai": "Nama_Pegawai", "nama": "Nama_Pegawai", "namalengkap": "Nama_Pegawai",
     "emailkorporat": "Email_Korporat", "email": "Email_Korporat",
     "kodejabatan": "Kode_Jabatan", "jabatan": "Kode_Jabatan",
-    "kategoridata": "Kategori_Data", "kategori": "Kategori_Data",
-    "kodesertifikasi": "Kode_Sertifikasi",
+    "kategoridata": "Kategori_Data", "kategori": "Kategori_Data", "tipedokumen": "Kategori_Data",
+    "jenisdokumensertifikasipelatihan": "Kategori_Data", "jenisdokumen": "Kategori_Data",
+    "kodesertifikasi": "Kode_Sertifikasi", "kodesertifikat": "Kode_Sertifikasi",
     "nomorsertifikat": "Nomor_Sertifikat", "nosertifikat": "Nomor_Sertifikat",
     "judulsertifikasiataupelatihan": "Judul_Sertifikasi_Atau_Pelatihan", "judul": "Judul_Sertifikasi_Atau_Pelatihan",
+    "judulsertifikasipelatihan": "Judul_Sertifikasi_Atau_Pelatihan",
+    "judulsertifikatpelatihan": "Judul_Sertifikasi_Atau_Pelatihan", "judulsertifikat": "Judul_Sertifikasi_Atau_Pelatihan",
     "tahun": "Tahun",
     "tanggalterbitataumulai": "Tanggal_Terbit_Atau_Mulai", "tanggalterbit": "Tanggal_Terbit_Atau_Mulai",
     "tanggal": "Tanggal_Terbit_Atau_Mulai", "tglterbit": "Tanggal_Terbit_Atau_Mulai",
     "masaberlakutahun": "Masa_Berlaku_Tahun", "masaberlaku": "Masa_Berlaku_Tahun",
     "unitkerja": "Unit_Kerja", "unit": "Unit_Kerja",
-    "tanggalselesai": "Tanggal_Selesai", "penyelenggara": "Penyelenggara",
+    "tanggalselesai": "Tanggal_Selesai", "tanggalexpired": "Tanggal_Selesai", "tglexpired": "Tanggal_Selesai",
+    "penyelenggara": "Penyelenggara", "lembagapenyelenggara": "Penyelenggara", "lembaga": "Penyelenggara",
+    "namafilebaru": "Nama_File_PDF", "namafilepdf": "Nama_File_PDF", "namafile": "Nama_File_PDF",
+    "levelkhususskp": "Level_SKP", "perankompetensikhususskp": "Peran_SKP",
+    "statusvalidasi": "Status_Validasi", "keteranganalasanreview": "Catatan",
 }
 
 
@@ -107,7 +114,8 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
         raise HTTPException(status_code=400, detail="Sheet Excel kosong.")
     header = [_HEADER_ALIASES.get(_norm_header(h)) for h in matrix[0]]
     required = ["NID", "Nama_Pegawai", "Kategori_Data", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun"]
-    missing = [h for h in required if h not in header]
+    has_date = ("Tanggal_Terbit_Atau_Mulai" in header or "Tanggal_Selesai" in header)
+    missing = [h for h in required if h not in header and not (h == "Tahun" and has_date)]
     if missing:
         raise HTTPException(status_code=400, detail=(
             "Format header kolom tidak sesuai template baku TDC (kolom tidak ditemukan: " + ", ".join(missing) +
@@ -120,6 +128,15 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
         for col, key in enumerate(header):
             if key and col < len(raw) and key not in rec:
                 rec[key] = raw[col]
+        # Otomatis derive Tahun jika kolom Tahun tidak ada tetapi ada Tanggal Terbit / Selesai
+        if ("Tahun" not in rec or not _cell_str(rec.get("Tahun"))) and rec.get("Tanggal_Terbit_Atau_Mulai"):
+            t_val, _ = _parse_date_cell(rec.get("Tanggal_Terbit_Atau_Mulai"))
+            if t_val:
+                rec["Tahun"] = t_val.year
+        elif ("Tahun" not in rec or not _cell_str(rec.get("Tahun"))) and rec.get("Tanggal_Selesai"):
+            t_val, _ = _parse_date_cell(rec.get("Tanggal_Selesai"))
+            if t_val:
+                rec["Tahun"] = t_val.year
         # Kompatibilitas: kolom ke-11 tanpa header dulu dibaca sebagai masa berlaku (3/5)
         if "Masa_Berlaku_Tahun" not in rec and len(raw) > 10 and len(matrix[0]) <= 10 and _cell_str(raw[10]):
             rec["Masa_Berlaku_Tahun"] = raw[10]
@@ -134,6 +151,7 @@ class _Ctx:
 
     def __init__(self, db, rows):
         from models import Pegawai, KodeJabatan, MasterJenisSertifikasi, Sertifikasi, Pelatihan, RiwayatSertifikasi
+        self.db = db
         nids = {(_cell_str(r.get("NID"))).upper() for r in rows if _cell_str(r.get("NID"))}
         emails = {(_cell_str(r.get("Email_Korporat"))).lower() for r in rows if _cell_str(r.get("Email_Korporat"))}
         self.pegawai = {p.nid.upper(): p for p in db.query(Pegawai).filter(Pegawai.nid.in_(nids)).all()} if nids else {}
@@ -196,6 +214,8 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     unit = _cell_str(row.get("Unit_Kerja"))
     penyelenggara = _cell_str(row.get("Penyelenggara"))
 
+    nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
+
     if not nid:
         err("NID", "NID wajib diisi")
     elif not re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]{2,29}", nid):
@@ -204,9 +224,9 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         err("Nama_Pegawai", "Nama pegawai wajib diisi")
     if not judul:
         err("Judul_Sertifikasi_Atau_Pelatihan", "Judul wajib diisi")
-    if kategori_raw.startswith("SERT"):
+    if kategori_raw.startswith("SERT") or "SERTIFIKAT" in kategori_raw or "SKP" in kategori_raw:
         kategori = "SERTIFIKASI"
-    elif kategori_raw.startswith("PEL") or "LATIH" in kategori_raw:
+    elif kategori_raw.startswith("PEL") or "LATIH" in kategori_raw or "COURSE" in kategori_raw:
         kategori = "PELATIHAN"
     else:
         kategori = None
@@ -244,9 +264,20 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         if owner and owner != nid:
             err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
     if peg is None and not email and nid:
-        err("Email_Korporat", "Email korporat wajib diisi untuk pegawai baru (tujuan pengingat masa berlaku)")
+        if nama_file_pdf:
+            clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
+            email = f"{clean_n}@plnnusantarapower.co.id"
+        else:
+            err("Email_Korporat", "Email korporat wajib diisi untuk pegawai baru (tujuan pengingat masa berlaku)")
     if kode_jab and kode_jab not in ctx.jabatan:
-        err("Kode_Jabatan", f"Kode jabatan '{kode_jab}' belum terdaftar di Master Kode Jabatan")
+        if nama_file_pdf:
+            matched_jab = next((j for j in ctx.jabatan.values() if j.nama_jabatan.strip().lower() == kode_jab.strip().lower()), None)
+            if matched_jab:
+                kode_jab = matched_jab.kode_jabatan
+            else:
+                kode_jab = ""  # fallback ke PLACEHOLDER_JABATAN
+        else:
+            err("Kode_Jabatan", f"Kode jabatan '{kode_jab}' belum terdaftar di Master Kode Jabatan")
     if peg is not None and peg.deleted_at is not None:
         err("NID", f"Pegawai {nid} sudah dihapus dari sistem; pulihkan terlebih dahulu sebelum mengimpor datanya")
 
@@ -254,7 +285,37 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     master = None
     if kategori == "SERTIFIKASI":
         if not kode_sert:
-            err("Kode_Sertifikasi", "Kode sertifikasi wajib diisi untuk kategori SERTIFIKASI")
+            # 1. Coba auto-match judul dengan master_jenis_sertifikasi yang sudah terdaftar
+            norm_j = judul.strip().lower()
+            matched_m = None
+            for m in ctx.master.values():
+                mj_norm = m.nama_sertifikasi.strip().lower()
+                if mj_norm == norm_j or mj_norm in norm_j or norm_j in mj_norm:
+                    matched_m = m
+                    break
+            if matched_m:
+                kode_sert = matched_m.kode_sertifikasi
+                master = matched_m
+                masa = int(master.masa_berlaku_tahun)
+            else:
+                # 2. Cek durasi dari Masa_Berlaku_Tahun atau selisih tanggal terbit & selesai
+                masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
+                calc_masa = None
+                if masa_raw:
+                    try:
+                        mv = int(float(masa_raw))
+                        if mv in (1, 2, 3, 4, 5):
+                            calc_masa = mv
+                    except ValueError:
+                        pass
+                if not calc_masa and tgl and tgl_selesai:
+                    calc_masa = 5 if (tgl_selesai - tgl).days > 365 * 3.5 else 3
+                if calc_masa:
+                    master = _ensure_dynamic_master(ctx, judul, calc_masa)
+                    kode_sert = master.kode_sertifikasi
+                    masa = calc_masa
+                else:
+                    err("Kode_Sertifikasi", "Kode sertifikasi wajib diisi untuk kategori SERTIFIKASI")
         else:
             master = ctx.master.get(kode_sert)
             if master is None:
@@ -271,7 +332,10 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
             except ValueError:
                 err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' harus 3 atau 5")
         if not nomor:
-            err("Nomor_Sertifikat", "Nomor sertifikat wajib diisi sesuai dokumen")
+            if nama_file_pdf:
+                nomor = f"REG-{nid}-{tahun}"
+            else:
+                err("Nomor_Sertifikat", "Nomor sertifikat wajib diisi sesuai dokumen")
         if not tgl:
             err("Tanggal_Terbit_Atau_Mulai", "Tanggal terbit wajib diisi untuk menghitung masa berlaku")
         if tgl and tahun and tgl.year != tahun:
@@ -284,8 +348,29 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     return {
         "row": row["_row"], "nid": nid, "nama": nama, "email": email, "kode_jab": kode_jab, "kategori": kategori,
         "kode_sert": kode_sert, "nomor": nomor, "judul": judul, "tahun": tahun, "tgl": tgl, "tgl_selesai": tgl_selesai,
-        "masa": masa, "master": master, "unit": unit, "penyelenggara": penyelenggara,
+        "masa": masa, "master": master, "unit": unit, "penyelenggara": penyelenggara, "nama_file_pdf": nama_file_pdf,
     }, []
+
+
+def _ensure_dynamic_master(ctx: _Ctx, judul: str, masa: int):
+    from models import MasterJenisSertifikasi
+    slug = re.sub(r"[^A-Za-z0-9]", "", judul.upper())[:10]
+    kode = f"SKT-{slug}" if slug else "SKT-GEN-01"
+    existing = ctx.master.get(kode)
+    if existing:
+        return existing
+    new_m = MasterJenisSertifikasi(
+        kode_sertifikasi=kode,
+        nama_sertifikasi=judul[:200],
+        masa_berlaku_tahun=masa,
+        lembaga_penerbit="Auto-Slicer Ingest",
+        kategori_bidang="Umum"
+    )
+    if ctx.db:
+        ctx.db.add(new_m)
+        ctx.db.flush()
+    ctx.master[kode] = new_m
+    return new_m
 
 
 def _ensure_placeholder_jabatan(db, ctx: _Ctx):
@@ -337,9 +422,10 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     if v["kategori"] == "PELATIHAN":
         if (peg.id_pegawai, judul_l, v["tahun"]) in ctx.pel_keys:
             return {"aksi": "DUPLIKAT", "pesan": "Duplikat [Nama + NID + Judul + Tahun] — data sudah ada", "pegawai_baru": created_peg}
+        pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v.get("nama_file_pdf") else None
         db.add(Pelatihan(id_pegawai=peg.id_pegawai, judul_pelatihan=v["judul"],
                          penyelenggara=v["penyelenggara"] or "Divisi TDC PT PLN NPS", tahun_pelaksanaan=v["tahun"],
-                         tgl_mulai=v["tgl"], tgl_selesai=v["tgl_selesai"] or v["tgl"], file_sertifikat_path=None, is_non_expired=1))
+                         tgl_mulai=v["tgl"], tgl_selesai=v["tgl_selesai"] or v["tgl"], file_sertifikat_path=pdf_path, is_non_expired=1))
         ctx.pel_keys.add((peg.id_pegawai, judul_l, v["tahun"]))
         ctx.batch_keys.add(dedup_key)
         return {"aksi": "BARU", "pesan": "Pelatihan baru (non-expired)", "pegawai_baru": created_peg}
@@ -394,9 +480,10 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         ctx.batch_keys.add(dedup_key)
         return {"aksi": "ARSIP", "pesan": "Periode lebih lama dari data aktif — disimpan sebagai arsip riwayat", "pegawai_baru": created_peg}
 
+    pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v.get("nama_file_pdf") else None
     s = Sertifikasi(id_pegawai=peg.id_pegawai, id_jenis_sertifikasi=v["master"].id_jenis_sertifikasi,
                     nomor_sertifikat=v["nomor"], judul_sertifikasi=v["judul"], tahun_sertifikasi=v["tahun"],
-                    tgl_terbit=v["tgl"], tgl_expired=tgl_exp, status_masa_berlaku=status_now, file_pdf_path=None,
+                    tgl_terbit=v["tgl"], tgl_expired=tgl_exp, status_masa_berlaku=status_now, file_pdf_path=pdf_path,
                     perpanjangan_ke=0)
     db.add(s)
     ctx.sert.setdefault((peg.id_pegawai, judul_l), []).append(s)
