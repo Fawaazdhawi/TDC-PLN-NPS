@@ -103,7 +103,17 @@ _MIGRATION_LOCK_KEY = 772026  # kunci advisory PostgreSQL khusus migrasi aplikas
 
 
 def run_migrations() -> None:
-    """Menjalankan `alembic upgrade head` secara programatik (idempoten)."""
+    """Menjalankan `alembic upgrade head` secara programatik (idempoten & tahan deadlock)."""
+    # Fast path: bila skema sudah berada di head ('0002_fase3'), tidak perlu Alembic atau lock
+    try:
+        with engine.connect() as check_conn:
+            res = check_conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
+            if res == "0002_fase3":
+                return
+    except Exception:
+        # Tabel alembic_version belum ada atau database baru dibuat -> lanjut migrasi
+        pass
+
     from alembic import command
     from alembic.config import Config
 
@@ -111,16 +121,19 @@ def run_migrations() -> None:
     cfg.set_main_option("script_location", os.path.join(ROOT_DIR, "migrations"))
     with engine.connect() as conn:
         if engine.dialect.name == "postgresql":
-            conn.execute(text("SELECT pg_advisory_lock(:k)"), {"k": _MIGRATION_LOCK_KEY})
-            conn.commit()
+            try:
+                conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+                conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _MIGRATION_LOCK_KEY})
+            except Exception:
+                # Bila instance lain sedang memegang lock migrasi, lanjutkan agar request tidak hang
+                return
         try:
             cfg.attributes["connection"] = conn
             command.upgrade(cfg, "head")
             conn.commit()
-        finally:
-            if engine.dialect.name == "postgresql":
-                conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _MIGRATION_LOCK_KEY})
-                conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
 
 def _seed_allowed() -> bool:

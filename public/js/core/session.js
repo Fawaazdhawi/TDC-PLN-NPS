@@ -80,6 +80,7 @@ function applyRoleToNav() {
   const show = (id, on) => { const el = byId(id); if (el) el.style.display = on ? '' : 'none'; };
   show('sec-admin', isAdmin());
   show('nav-dbviewer', isAdmin());
+  show('nav-reset', isAdmin());
   show('sec-pribadi', true);
   const badge = byId('roleBadge');
   if (badge) { badge.textContent = ROLE_LABEL[state.role] || state.role; badge.className = `badge-role role-${state.role}`; }
@@ -106,19 +107,32 @@ async function enterApp(user) {
   state.role = user.role;
   byId('loginScreen').style.display = 'none';
   byId('appRoot').style.display = 'flex';
+  document.body.classList.add('ready');
   applyRoleToNav();
   const fromHash = (location.hash || '').replace('#', '');
   activateView(fromHash || HOME[state.role]);
   startIdleTimer();
-  try { await syncData(); } catch (err) { toast.err(err.message || 'Gagal memuat data dari server.', 'Sinkronisasi', { aksi: { label: 'Coba lagi', onClick: () => syncData().catch(() => {}) } }); }
+  syncData().catch((err) => {
+    toast.err(err.message || 'Gagal memuat data dari server.', 'Sinkronisasi', { aksi: { label: 'Coba lagi', onClick: () => syncData().catch(() => {}) } });
+  });
 }
 
 export async function restoreSession() {
-  if (!getToken()) return false;
+  if (!getToken()) {
+    document.body.classList.add('ready');
+    return false;
+  }
   try {
     const data = await api.get('/api/auth/me');
-    if (data && data.user && data.user.role) { await enterApp(data.user); return true; }
-  } catch { setToken(null); }
+    if (data && data.user && data.user.role) {
+      await enterApp(data.user);
+      return true;
+    }
+  } catch {
+    setToken(null);
+  } finally {
+    document.body.classList.add('ready');
+  }
   return false;
 }
 
