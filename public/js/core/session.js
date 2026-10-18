@@ -30,11 +30,12 @@ export const VIEW_TITLES = {
   email: 'Pengingat Email & Audit',
   kode: 'Kelola Kode Jabatan (Khusus Admin)',
   user: 'Kelola User & Hak Akses',
+  zonaUji: 'Zona Uji — Reset Data (Khusus Admin)',
 };
 
 /** Akses tampilan per peran (selaras dengan RBAC backend). */
 const VIEW_ACCESS = {
-  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'dataPribadi'],
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'zonaUji', 'dataPribadi'],
   staff: ['dashboard', 'sertifikasi', 'pelatihan', 'history', 'pegawai', 'import', 'email', 'dataPribadi'],
   manajemen: ['dashboardManajemen', 'dataPribadi'],
   viewer: ['dataPribadi'],
@@ -136,10 +137,86 @@ export async function restoreSession() {
   return false;
 }
 
+let cachedAccounts = [];
+let accountsLoaded = false;
+
+export async function loadRegisteredAccounts() {
+  if (accountsLoaded && cachedAccounts.length) return cachedAccounts;
+  try {
+    const res = await api.get('/api/auth/registered-accounts');
+    if (res && Array.isArray(res.accounts)) {
+      cachedAccounts = res.accounts;
+      accountsLoaded = true;
+    }
+  } catch (e) {
+    console.warn('Gagal memuat daftar akun terdaftar:', e);
+  }
+  return cachedAccounts;
+}
+
+function renderLoginSuggestions(accounts) {
+  const box = byId('loginSuggestions');
+  if (!box) return;
+  if (!accounts.length) {
+    box.innerHTML = '';
+    box.hidden = true;
+    return;
+  }
+  box.innerHTML = accounts.slice(0, 8).map((acc) => `
+    <div class="login-suggestion-item" data-action="pickLoginAccount" data-nid="${esc(acc.nid)}">
+      <div class="lsi-top">
+        <span class="lsi-nama">${esc(acc.nama)}</span>
+        <span class="lsi-badge role-${esc(acc.role)}">${esc(acc.role_label || acc.role)}</span>
+      </div>
+      <div class="lsi-sub">
+        <span class="lsi-nid">NID: <b>${esc(acc.nid)}</b></span>
+        ${acc.unit ? `<span class="lsi-unit">· ${esc(acc.unit)}</span>` : ''}
+      </div>
+    </div>
+  `).join('');
+  box.hidden = false;
+}
+
+export async function onLoginNidInput(el) {
+  const query = (el.value || '').trim().toLowerCase();
+  const box = byId('loginSuggestions');
+  if (!box) return;
+  if (!query) {
+    box.innerHTML = '';
+    box.hidden = true;
+    return;
+  }
+  const accounts = await loadRegisteredAccounts();
+  const filtered = accounts.filter((acc) => {
+    const nama = (acc.nama || '').toLowerCase();
+    const nid = (acc.nid || '').toLowerCase();
+    return nama.includes(query) || nid.includes(query);
+  });
+  renderLoginSuggestions(filtered);
+}
+
+export function pickLoginAccount(el) {
+  const nid = el.dataset.nid;
+  if (!nid) return;
+  const nidInput = byId('loginNid');
+  if (nidInput) {
+    nidInput.value = nid;
+  }
+  const box = byId('loginSuggestions');
+  if (box) {
+    box.innerHTML = '';
+    box.hidden = true;
+  }
+  const passInput = byId('loginPass');
+  if (passInput) passInput.focus();
+}
+
 async function doLogin(el) {
   const nid = byId('loginNid').value.trim();
   const pass = byId('loginPass').value;
   const err = byId('loginError');
+  const box = byId('loginSuggestions');
+  if (box) { box.innerHTML = ''; box.hidden = true; }
   if (!nid || !pass) { err.textContent = 'NID dan password wajib diisi.'; return; }
   err.textContent = '';
   const btn = byId('btnLogin');
@@ -163,6 +240,8 @@ export function doLogout(reason) {
   resetData();
   stopIdleTimer();
   closeModal();
+  const box = byId('loginSuggestions');
+  if (box) { box.innerHTML = ''; box.hidden = true; }
   byId('loginScreen').style.display = 'flex';
   byId('appRoot').style.display = 'none';
   byId('loginNid').value = '';
@@ -253,7 +332,21 @@ export function initSession() {
   try { if (localStorage.getItem('pln_sb_collapsed') === '1') toggleSidebar(); } catch { /* abaikan */ }
   const today = byId('todayDate');
   if (today) today.textContent = fmtDate(todayWib());
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMobileNav(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      toggleMobileNav(false);
+      const box = byId('loginSuggestions');
+      if (box) box.hidden = true;
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const box = byId('loginSuggestions');
+    if (!box || box.hidden) return;
+    if (!e.target.closest('.login-field-wrap')) {
+      box.hidden = true;
+    }
+  });
+  loadRegisteredAccounts();
   window.addEventListener('hashchange', () => { if (state.currentUser) activateView((location.hash || '').replace('#', ''), { push: false }); });
   registerActions({
     doLogin,
@@ -268,6 +361,8 @@ export function initSession() {
     submitChangePassword,
     syncNow: async () => { try { await syncData(); toast.ok('Data terbaru sudah dimuat dari database cloud.', 'Sinkronisasi'); } catch (e) { toast.err(e.message, 'Sinkronisasi Gagal'); } },
     openDbViewer: () => window.open('/db-viewer', '_blank', 'noopener'),
+    onLoginNidInput,
+    pickLoginAccount,
   });
 }
 

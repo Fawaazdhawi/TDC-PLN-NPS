@@ -254,3 +254,43 @@ def verify_kode_jabatan_permission(current_user: Dict[str, Any] = Depends(requir
         "user_nid": current_user.get("nid"),
         "role": current_user.get("role")
     }
+
+
+@router.get("/registered-accounts", summary="Daftar Akun Terdaftar untuk Autocomplete Login")
+def get_registered_accounts() -> Dict[str, Any]:
+    """
+    Mengembalikan daftar publik (NID, nama lengkap, role, unit) dari seluruh akun aktif
+    untuk fitur autocomplete / deteksi akun saat login di LoginView.
+    Data aman tanpa password hash atau informasi sensitif.
+    """
+    from config.database import SessionLocal, ensure_tables_and_seed
+    from models import User, Pegawai
+
+    try:
+        ensure_tables_and_seed()
+        db = SessionLocal()
+        try:
+            users = (
+                db.query(User)
+                .join(Pegawai, User.id_pegawai == Pegawai.id_pegawai)
+                .filter(User.is_active == 1)
+                .order_by(Pegawai.nama_lengkap.asc())
+                .all()
+            )
+            accounts = []
+            for u in users:
+                peg = u.pegawai
+                role_meta = ROLE_ROUTING_AND_PERMISSIONS.get(u.role, {})
+                accounts.append({
+                    "nid": u.username_nid,
+                    "nama": peg.nama_lengkap if peg else u.username_nid,
+                    "role": u.role,
+                    "role_label": role_meta.get("role_label", u.role),
+                    "unit": peg.unit_kerja if (peg and peg.unit_kerja) else "Divisi TDC"
+                })
+            return {"status": "success", "accounts": accounts}
+        finally:
+            db.close()
+    except Exception:
+        return {"status": "success", "accounts": []}
+
