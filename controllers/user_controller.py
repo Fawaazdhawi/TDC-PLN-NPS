@@ -58,6 +58,11 @@ def _get_user(db: Session, nid: str) -> User:
 class CreateUserRequest(BaseModel):
     nid: str = Field(..., description="NID pegawai yang sudah terdaftar")
     role: str = Field("viewer", description="admin / staff / manajemen / viewer")
+    password: Optional[str] = Field(None, description="Password kustom awal (opsional, jika kosong di-generate acak)")
+
+
+class ResetPasswordRequest(BaseModel):
+    password: Optional[str] = Field(None, description="Password baru yang ditentukan admin (opsional, jika kosong dibuat acak)")
 
 
 class UpdateUserRequest(BaseModel):
@@ -82,7 +87,8 @@ def create_user(payload: CreateUserRequest, db: Session = Depends(get_db), curre
         raise HTTPException(status_code=404, detail=f"Pegawai dengan NID {nid} belum terdaftar.")
     if db.query(User).filter(User.id_pegawai == peg.id_pegawai).first():
         raise HTTPException(status_code=409, detail="Pegawai ini sudah memiliki akun.")
-    temp = _temp_password()
+    custom_pw = payload.password.strip() if (payload.password and payload.password.strip()) else None
+    temp = custom_pw if custom_pw else _temp_password()
     user = User(id_pegawai=peg.id_pegawai, username_nid=peg.nid, password_hash=hash_password(temp), role=role, is_active=1)
     db.add(user)
     record_audit("BUAT_AKUN", "Akun", peg.nid, f"Membuat akun {role} untuk {peg.nama_lengkap} ({peg.nid})", current_user, db=db)
@@ -90,9 +96,10 @@ def create_user(payload: CreateUserRequest, db: Session = Depends(get_db), curre
     db.refresh(user)
     return {
         "status": "success",
-        "message": "Akun dibuat. Password sementara hanya ditampilkan sekali — sampaikan langsung ke pemilik akun.",
+        "message": "Akun dibuat. Sampaikan password ke pemilik akun.",
         "data": _user_dict(user),
         "password_sementara": temp,
+        "is_custom": bool(custom_pw),
     }
 
 
@@ -120,17 +127,29 @@ def update_user(nid: str, payload: UpdateUserRequest, db: Session = Depends(get_
     return {"status": "success", "message": "Akun diperbarui. Perubahan berlaku dalam beberapa detik.", "data": _user_dict(user)}
 
 
-@router.post("/{nid}/reset-password", summary="Reset password akun (password sementara baru)")
-def reset_password(nid: str, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_admin)):
+@router.post("/{nid}/reset-password", summary="Reset atau atur ulang password akun (kustom atau acak)")
+def reset_password(nid: str, payload: Optional[ResetPasswordRequest] = None, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_admin)):
     user = _get_user(db, nid)
-    temp = _temp_password()
-    user.password_hash = hash_password(temp)
-    record_audit("RESET_PASSWORD", "Akun", user.username_nid, "Password direset oleh Admin (sesi lama dicabut)", current_user, db=db)
+    custom_pw = payload.password.strip() if (payload and payload.password and payload.password.strip()) else None
+    if custom_pw:
+        final_pw = custom_pw
+        audit_msg = f"Password diatur kustom oleh Admin (sesi lama dicabut)"
+        msg = f"Password akun {user.username_nid} berhasil diatur ulang."
+        is_custom = True
+    else:
+        final_pw = _temp_password()
+        audit_msg = "Password direset acak oleh Admin (sesi lama dicabut)"
+        msg = "Password direset. Password sementara hanya ditampilkan sekali."
+        is_custom = False
+
+    user.password_hash = hash_password(final_pw)
+    record_audit("RESET_PASSWORD", "Akun", user.username_nid, audit_msg, current_user, db=db)
     db.commit()
     invalidate_account_cache(user.id_user)
     return {
         "status": "success",
-        "message": "Password direset. Password sementara hanya ditampilkan sekali.",
+        "message": msg,
         "nid": user.username_nid,
-        "password_sementara": temp,
+        "password_sementara": final_pw,
+        "is_custom": is_custom,
     }

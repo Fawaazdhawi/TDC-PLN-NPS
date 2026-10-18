@@ -7,6 +7,7 @@ import { api } from '../core/api.js';
 import { isAdmin } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { syncData } from '../core/data.js';
+import { activateView } from '../core/session.js';
 import { openModal, closeModal, withBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId } from '../utils/html.js';
@@ -69,6 +70,14 @@ async function runResetData() {
   });
 }
 
+export function goToResetZone() {
+  activateView('import');
+  setTimeout(() => {
+    const el = byId('resetZone');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
+}
+
 export function initReset() {
-  registerActions({ reloadResetZone: () => renderResetZone(), openResetData, runResetData });
+  registerActions({ reloadResetZone: () => renderResetZone(), openResetData, runResetData, goToResetZone });
 }

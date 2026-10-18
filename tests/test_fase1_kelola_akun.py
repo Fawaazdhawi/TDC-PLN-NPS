@@ -63,6 +63,39 @@ class TestKelolaAkun(unittest.TestCase):
         self.assertEqual(client.put("/api/users/8810001A", headers=self.admin, json={"is_active": False}).status_code, 400)
         self.assertEqual(client.put("/api/users/8810001A", headers=self.admin, json={"role": "superuser"}).status_code, 400)
 
+    def test_05_custom_password_reset_dan_create(self):
+        # Buat pegawai baru
+        r = client.post("/api/pegawai", headers=self.staff, json={
+            "nid": "7799999P", "nama_lengkap": "Pegawai Custom Pass", "id_jabatan": 1,
+            "email_korporat": "custom.pass@plnnusantarapower.co.id", "unit_kerja": "TDC"})
+        self.assertEqual(r.status_code, 201)
+
+        # Buat akun dengan password kustom '123456'
+        c = client.post("/api/users", headers=self.admin, json={
+            "nid": "7799999P", "role": "viewer", "password": "123456"
+        })
+        self.assertEqual(c.status_code, 201)
+        self.assertEqual(c.json()["password_sementara"], "123456")
+        self.assertTrue(c.json()["is_custom"])
+
+        # Login dengan password kustom
+        login_res = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "123456"})
+        self.assertEqual(login_res.status_code, 200)
+
+        # Admin reset password dengan password kustom baru 'plncustom99'
+        rst = client.post("/api/users/7799999P/reset-password", headers=self.admin, json={"password": "plncustom99"})
+        self.assertEqual(rst.status_code, 200)
+        self.assertEqual(rst.json()["password_sementara"], "plncustom99")
+        self.assertTrue(rst.json()["is_custom"])
+
+        # Login dengan password baru berhasil
+        login_new = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "plncustom99"})
+        self.assertEqual(login_new.status_code, 200)
+
+        # Password lama 123456 sudah tidak bisa dipakai
+        login_old = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "123456"})
+        self.assertEqual(login_old.status_code, 401)
+
 
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=2).result

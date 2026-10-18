@@ -23,6 +23,10 @@
 </head>
 <body>
 <noscript><div class="callout danger noscript">Aplikasi ini membutuhkan JavaScript. Aktifkan JavaScript di browser Anda.</div></noscript>
+<div id="initialLoader" class="initial-loader" aria-live="polite">
+  <div class="il-spinner"></div>
+  <div class="il-text">Memuat Sistem Monitoring PLN NPS TDC...</div>
+</div>
 
 <!-- ============================== LOGIN ============================== -->
 <main class="login-wrap" id="loginScreen">
@@ -80,6 +84,8 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 12 0v1"></path><path d="M19 8v6M16 11h6"></path></svg><span>Kelola User &amp; Role</span></button>
       <button type="button" data-action="openDbViewer" id="nav-dbviewer" title="Database Explorer">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg><span>Database Explorer</span></button>
+      <button type="button" data-action="goToResetZone" id="nav-reset" class="admin-only" title="Zona Uji — Reset Data">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg><span>Zona Uji (Reset Data)</span></button>
 
       <div class="section-label" id="sec-pribadi">Akun Saya</div>
       <button type="button" data-view="dataPribadi" data-action="navigate" id="nav-dataPribadi" title="Data Pribadi">

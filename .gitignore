@@ -37,3 +37,5 @@ storage/
 data_uji/
 # Keluaran uji E2E Playwright
 e2e_out/
+_handoff/
+Dokumentasi_Uji/
