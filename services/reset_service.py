@@ -189,11 +189,18 @@ def run_restore_baseline(db) -> Dict[str, Any]:
             ("riwayat_sertifikasi", "id_riwayat"),
             ("pelatihan", "id_pelatihan"),
             ("dokumen", "id_dokumen"),
-            ("log_notifikasi_email", "id_log"),
+            ("log_notifikasi_email", "id_notifikasi"),
         ]
         for t, col in seq_map:
             try:
-                db.execute(text(f"SELECT setval(pg_get_serial_sequence('{t}', '{col}'), coalesce(max({col}), 1)) FROM {t}"))
+                db.execute(text(f"""
+                    DO $$
+                    BEGIN
+                        PERFORM setval(pg_get_serial_sequence('{t}', '{col}'), coalesce((SELECT max({col}) FROM {t}), 1));
+                    EXCEPTION WHEN OTHERS THEN
+                        NULL;
+                    END $$;
+                """))
             except Exception:
                 pass
 
