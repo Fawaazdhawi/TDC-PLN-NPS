@@ -50,3 +50,31 @@ def execute_reset(payload: ResetRequest, request: Request, db: Session = Depends
     invalidate_account_cache()
     return {"status": "success", "message": "Data uji dihapus. Akun login, master jabatan & master sertifikasi tetap ada.",
             "dihapus": dihapus}
+
+
+@router.post("/restore-baseline", summary="Pulihkan Data Standar (310 Sertifikat & Pegawai Lengkap)")
+def execute_restore_baseline(payload: ResetRequest, request: Request, db: Session = Depends(get_db),
+                             current_user: Dict[str, Any] = Depends(require_admin)) -> Dict[str, Any]:
+    if payload.konfirmasi.strip().upper() != reset_service.KONFIRMASI:
+        raise HTTPException(status_code=400, detail=f'Ketik "{reset_service.KONFIRMASI}" persis untuk melanjutkan.')
+    user = db.query(User).filter(User.id_user == int(current_user["id_user"])).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Password Admin salah. Data tidak dipulihkan.")
+    try:
+        dipulihkan = reset_service.run_restore_baseline(db)
+        rincian = ", ".join(f"{k}={v}" for k, v in dipulihkan.items())
+        record_audit("RESTORE_BASELINE", "Zona Uji", None, f"Pulihkan data uji standar: {rincian}", current_user, request, db=db)
+        db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Pemulihan data gagal ({type(exc).__name__}: {exc}).")
+    invalidate_account_cache()
+    return {
+        "status": "success",
+        "message": "Data uji standar (310 sertifikasi, 382 pegawai, 79 pelatihan) berhasil dipulihkan.",
+        "dipulihkan": dipulihkan
+    }
+

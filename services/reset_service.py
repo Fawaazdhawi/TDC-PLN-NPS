@@ -95,3 +95,107 @@ def run_reset(db) -> Dict[str, Any]:
         "DELETE FROM kode_jabatan WHERE kode_jabatan = :k "
         "AND id_jabatan NOT IN (SELECT id_jabatan FROM pegawai)"), {"k": PLACEHOLDER_JABATAN})
     return before
+
+
+def run_restore_baseline(db) -> Dict[str, Any]:
+    """
+    Memulihkan dataset standar lengkap (~310 sertifikasi, 382 pegawai, 79 pelatihan)
+    dari snapshot bawaan storage/baseline_demo_snapshot.json.gz dalam 1 transaksi ACID.
+    Memungkinkan siklus pengujian & demo berulang:
+    Reset ke Nol -> Uji Mandiri -> Pulihkan Data Standar.
+    """
+    if not reset_status()["aktif"]:
+        raise HTTPException(status_code=403, detail=reset_status()["alasan"])
+
+    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    snapshot_path = os.path.join(root_dir, "data", "baseline_demo_snapshot.json.gz")
+    if not os.path.exists(snapshot_path):
+        snapshot_path = os.path.join(root_dir, "storage", "baseline_demo_snapshot.json.gz")
+    if not os.path.exists(snapshot_path):
+        raise HTTPException(status_code=500, detail="Berkas snapshot standar 'baseline_demo_snapshot.json.gz' tidak ditemukan.")
+
+    import gzip
+    import json
+    import base64
+    from datetime import date, datetime
+    from sqlalchemy import Table, MetaData, text
+
+    with gzip.open(snapshot_path, "rb") as f:
+        snapshot = json.loads(f.read().decode("utf-8"))
+
+    # 1. Bersihkan data operasional lama
+    run_reset(db)
+
+    # 2. Sisipkan data snapshot per tabel
+    bind = db.get_bind()
+    from models import Pegawai, Sertifikasi, RiwayatSertifikasi, Pelatihan, Dokumen, LogNotifikasiEmail
+    tables_order = [
+        ("pegawai", Pegawai.__table__),
+        ("sertifikasi", Sertifikasi.__table__),
+        ("riwayat_sertifikasi", RiwayatSertifikasi.__table__),
+        ("pelatihan", Pelatihan.__table__),
+        ("dokumen", Dokumen.__table__),
+        ("log_notifikasi_email", LogNotifikasiEmail.__table__),
+    ]
+
+    existing_by_nid = {r[1]: r[0] for r in db.execute(text("SELECT id_pegawai, nid FROM pegawai")).fetchall()}
+    id_pegawai_map = {}
+    restored_summary = {}
+
+    for tbl_name, tbl in tables_order:
+        raw_rows = snapshot.get(tbl_name, [])
+        if not raw_rows:
+            continue
+        col_map = {c.name: str(c.type).lower() for c in tbl.columns}
+
+        parsed_rows = []
+        for r in raw_rows:
+            if tbl_name == "pegawai":
+                nid_val = r.get("nid")
+                if nid_val in existing_by_nid:
+                    id_pegawai_map[r.get("id_pegawai")] = existing_by_nid[nid_val]
+                    continue
+                id_pegawai_map[r.get("id_pegawai")] = r.get("id_pegawai")
+
+            row_dict = {}
+            for k, v in r.items():
+                if k not in col_map:
+                    continue
+                t = col_map[k]
+                if v is not None:
+                    if "date" in t and "time" not in t and isinstance(v, str):
+                        v = date.fromisoformat(v.split("T")[0])
+                    elif ("time" in t or "timestamp" in t) and isinstance(v, str):
+                        v = datetime.fromisoformat(v)
+                    elif ("binary" in t or "blob" in t or "bytea" in t) and isinstance(v, str):
+                        v = base64.b64decode(v)
+                row_dict[k] = v
+
+            if tbl_name in ("sertifikasi", "riwayat_sertifikasi", "pelatihan") and row_dict.get("id_pegawai") in id_pegawai_map:
+                row_dict["id_pegawai"] = id_pegawai_map[row_dict["id_pegawai"]]
+
+            parsed_rows.append(row_dict)
+
+        if parsed_rows:
+            db.execute(tbl.insert(), parsed_rows)
+
+        restored_summary[tbl_name] = len(raw_rows)
+
+    # 3. Sinkronkan sequence ID di PostgreSQL jika bukan SQLite
+    if bind.dialect.name == "postgresql":
+        seq_map = [
+            ("pegawai", "id_pegawai"),
+            ("sertifikasi", "id_sertifikasi"),
+            ("riwayat_sertifikasi", "id_riwayat"),
+            ("pelatihan", "id_pelatihan"),
+            ("dokumen", "id_dokumen"),
+            ("log_notifikasi_email", "id_log"),
+        ]
+        for t, col in seq_map:
+            try:
+                db.execute(text(f"SELECT setval(pg_get_serial_sequence('{t}', '{col}'), coalesce(max({col}), 1)) FROM {t}"))
+            except Exception:
+                pass
+
+    return restored_summary
+

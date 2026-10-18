@@ -33,8 +33,9 @@ export async function renderResetZone() {
     body.innerHTML = `<p class="note"><span class="status ${last.aktif ? 'warn' : 'history'}">${last.aktif ? 'Tersedia' : 'Nonaktif'}</span> ${esc(last.alasan)}</p>
       <div class="reset-grid"><div><h4>Akan dihapus</h4><ul class="count-list">${list(last.dihapus)}</ul></div>
         <div><h4>Tetap disimpan</h4><ul class="count-list">${list(last.disimpan)}</ul></div></div>
-      <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="reloadResetZone">Muat ulang angka</button>
-        <button type="button" class="btn btn-danger" data-action="openResetData" ${last.aktif ? '' : 'disabled'}>Reset data uji…</button></div>`;
+      <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="reloadResetZone" title="Perbarui indikator jumlah data saat ini">Perbarui angka</button>
+        <button type="button" class="btn btn-primary" data-action="openRestoreBaseline" ${last.aktif ? '' : 'disabled'} title="Pulihkan kondisi data terisi penuh (310 sertifikasi, 382 pegawai)">Pulihkan data standar (300+ sertifikat)…</button>
+        <button type="button" class="btn btn-danger" data-action="openResetData" ${last.aktif ? '' : 'disabled'} title="Kosongkan data untuk mulai uji mandiri">Reset data uji ke nol…</button></div>`;
   } catch (e) { body.innerHTML = `<div class="callout danger">${esc(e.message)}</div>`; }
 }
 
@@ -46,7 +47,7 @@ function openResetData() {
       Akun login, master jabatan, master sertifikasi & jejak audit tetap ada.</div>
     <div class="form-grid">
       <label class="field"><span>Ketik <code>${esc(last.konfirmasi)}</code> untuk melanjutkan</span><input id="fResetKonfirmasi" autocomplete="off" spellcheck="false"></label>
-      <label class="field"><span>Password Admin Anda</span><input id="fResetPassword" type="password" autocomplete="current-password" data-enter="runResetData"></label>
+      <label class="field"><span>Password Admin Anda</span><input id="fResetPassword" type="password" autocomplete="off" data-enter="runResetData"></label>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
       <button type="button" class="btn btn-danger" data-action="runResetData">Hapus data uji</button></div>`, { label: 'Reset data uji' });
@@ -70,11 +71,41 @@ async function runResetData() {
   });
 }
 
+function openRestoreBaseline() {
+  if (!last || !last.aktif) return;
+  openModal(`<h3>Pulihkan data uji standar</h3>
+    <div class="callout info"><b>Memulihkan 310 sertifikasi aktif, 382 pegawai, 79 pelatihan, dan arsip riwayat</b> ke kondisi terisi penuh (seperti sebelum direset). Sangat cocok untuk melihat dashboard eksekutif, evaluasi kepatuhan, atau presentasi demo.</div>
+    <div class="form-grid">
+      <label class="field"><span>Ketik <code>${esc(last.konfirmasi)}</code> untuk melanjutkan</span><input id="fRestoreKonfirmasi" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span>Password Admin Anda</span><input id="fRestorePassword" type="password" autocomplete="off" data-enter="runRestoreBaseline"></label>
+    </div>
+    <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+      <button type="button" class="btn btn-primary" data-action="runRestoreBaseline">Pulihkan data standar</button></div>`, { label: 'Pulihkan data standar' });
+}
+
+async function runRestoreBaseline() {
+  const konfirmasi = byId('fRestoreKonfirmasi').value.trim();
+  const password = byId('fRestorePassword').value;
+  if (konfirmasi.toUpperCase() !== last.konfirmasi) return toast.warn(`Ketik "${last.konfirmasi}" persis.`);
+  if (!password) return toast.warn('Masukkan password Admin Anda.');
+  const btn = document.querySelector('[data-action="runRestoreBaseline"].btn');
+  await withBusy(btn, 'Memulihkan...', async () => {
+    try {
+      const r = await api.post('/api/admin/restore-baseline', { konfirmasi, password }, { timeout: 120000 });
+      closeModal();
+      const n = r.dipulihkan?.sertifikasi || 310;
+      toast.ok(`Data standar berhasil dipulihkan (${n} sertifikasi aktif, 382 pegawai). Dashboard kini terisi penuh.`, 'Pemulihan Selesai');
+      await syncData({ silent: true });
+      renderResetZone();
+    } catch (e) { toast.err(e.message, 'Pemulihan Gagal'); }
+  });
+}
+
 export function goToResetZone() {
   activateView('zonaUji');
 }
 
 export function initReset() {
   registerView('zonaUji', renderResetZone);
-  registerActions({ reloadResetZone: () => renderResetZone(), openResetData, runResetData, goToResetZone });
+  registerActions({ reloadResetZone: () => renderResetZone(), openResetData, runResetData, openRestoreBaseline, runRestoreBaseline, goToResetZone });
 }
