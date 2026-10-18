@@ -80,6 +80,19 @@ def run_day1_tests():
         assert res_forbid.status_code == 403
         print(f"[PASS] 5b. Guard Kode Jabatan diakses {forbidden_role.upper():9s} -> 403 Forbidden (Ditolak Sesuai Aturan)")
 
+    # 6. Test Endpoint Daftar Akun Terdaftar untuk Autocomplete Login
+    res_accounts = client.get("/api/auth/registered-accounts")
+    assert res_accounts.status_code == 200
+    data_accounts = res_accounts.json()
+    assert data_accounts["status"] == "success"
+    assert isinstance(data_accounts["accounts"], list)
+    assert len(data_accounts["accounts"]) >= 4
+    # Pastikan data aman (tanpa password_hash) dan memiliki kunci nid & nama
+    first_acc = data_accounts["accounts"][0]
+    assert "nid" in first_acc and "nama" in first_acc and "role" in first_acc
+    assert "password_hash" not in first_acc
+    print(f"[PASS] 6. Endpoint Registered-Accounts -> 200 OK ({len(data_accounts['accounts'])} akun terdeteksi untuk autocomplete)")
+
     print("=" * 72)
     print("SEMUA PENGUJIAN DAY 1 (DAFA) LULUS 100% TANPA ERROR!")
     print("=" * 72)

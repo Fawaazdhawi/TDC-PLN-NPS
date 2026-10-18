@@ -36,11 +36,13 @@
       <div><div class="lb-title">PLN NPS TDC</div><div class="lb-sub">Sistem Monitoring Terpadu</div></div>
     </div>
     <h2>Masuk ke Sistem</h2>
-    <p class="sub">Monitoring Pelatihan &amp; Sertifikasi Pegawai — PT PLN Nusantara Power Services</p>
-    <label for="loginNid">NID Pegawai</label>
-    <input id="loginNid" placeholder="Masukkan NID pegawai" autocomplete="username" autocapitalize="characters" spellcheck="false" data-enter="doLogin">
+    <label for="loginNid">NID Pegawai atau Nama Pengguna</label>
+    <div class="login-field-wrap">
+      <input id="loginNid" placeholder="Ketik nama atau NID (cth: Teo / 9924003C)" autocomplete="off" autocapitalize="off" spellcheck="false" data-input="onLoginNidInput" data-enter="doLogin">
+      <div id="loginSuggestions" class="login-suggestions" hidden></div>
+    </div>
     <label for="loginPass">Password</label>
-    <input id="loginPass" type="password" placeholder="Masukkan password" autocomplete="current-password" data-enter="doLogin">
+    <input id="loginPass" type="password" placeholder="Masukkan password" autocomplete="off" data-enter="doLogin">
     <div class="login-error" id="loginError" role="alert" aria-live="polite"></div>
     <button type="button" class="btn btn-primary" id="btnLogin" data-action="doLogin">Masuk</button>
     <p class="login-foot">Lupa password? Hubungi Admin TDC untuk reset.</p>
@@ -84,7 +86,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 12 0v1"></path><path d="M19 8v6M16 11h6"></path></svg><span>Kelola User &amp; Role</span></button>
       <button type="button" data-action="openDbViewer" id="nav-dbviewer" title="Database Explorer">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg><span>Database Explorer</span></button>
-      <button type="button" data-action="goToResetZone" id="nav-reset" class="admin-only" title="Zona Uji — Reset Data">
+      <button type="button" data-view="zonaUji" data-action="navigate" id="nav-reset" class="admin-only" title="Zona Uji — Reset Data">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg><span>Zona Uji (Reset Data)</span></button>
 
       <div class="section-label" id="sec-pribadi">Akun Saya</div>
@@ -333,11 +335,6 @@
           </div>
           <div class="table-scroll-container-sm"><table id="pdfQueueTable" class="mini-table"></table></div>
         </div>
-        <div class="panel danger-zone" id="resetZone" hidden>
-          <div class="panel-header wrap"><div><h3>3 · Zona uji — reset data (khusus Admin)</h3>
-            <p class="note">Mengosongkan data hasil uji supaya skenario import bisa diulang dari awal. Hanya tersedia selama <b>mode uji</b> (variabel <code>EMAIL_RECIPIENT_ALLOWLIST</code> terisi); otomatis nonaktif setelah go-live.</p></div></div>
-          <div id="resetZoneBody"><div class="skeleton-line"></div></div>
-        </div>
       </section>
 
       <!-- ===================== EMAIL & AUDIT ===================== -->
@@ -410,6 +407,26 @@
           </div>
           <div class="table-scroll-container"><table id="userMgmtTable"></table></div>
           <div id="userPager"></div>
+        </div>
+      </section>
+
+      <!-- ===================== ZONA UJI ===================== -->
+      <section class="view" id="view-zonaUji" aria-label="Zona uji reset data">
+        <div class="panel banner danger-banner">
+          <div>
+            <span class="banner-tag danger-tag">Mode Uji Terisolasi</span>
+            <h2>Zona Uji — Reset Data Sistem</h2>
+            <p>Khusus Admin TDC. Mengosongkan data hasil pengujian (sertifikasi, riwayat arsip, pelatihan, scan PDF, log pengingat email, dan pegawai tanpa akun) agar skenario uji mandiri atau bulk import dapat diulang dari awal. Seluruh akun pengguna, master jabatan, dan master sertifikasi tetap aman tersimpan di database.</p>
+          </div>
+        </div>
+        <div class="panel danger-zone" id="resetZone">
+          <div class="panel-header wrap">
+            <div>
+              <h3>Reset data uji ke kondisi awal</h3>
+              <p class="note">Hanya tersedia selama <b>mode uji</b> (variabel <code>ALLOW_DATA_RESET=1</code> atau <code>EMAIL_RECIPIENT_ALLOWLIST</code> terisi); otomatis nonaktif permanen setelah go-live di produksi.</p>
+            </div>
+          </div>
+          <div id="resetZoneBody"><div class="skeleton-line"></div></div>
         </div>
       </section>
     </main>
