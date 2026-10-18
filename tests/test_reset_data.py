@@ -107,7 +107,29 @@ class TestResetDataUji(unittest.TestCase):
         res = _import_some(admin)
         self.assertEqual(res["inserted_count"], 2)
 
+    def test_04_restore_baseline_memulihkan_data_standar(self):
+        os.environ["ALLOW_DATA_RESET"] = "1"
+        admin = _login("8810001A")
+        # 1. Reset dulu ke nol
+        r_reset = client.post("/api/admin/reset-data", headers=admin, json={"konfirmasi": KONF, "password": "pln12345"})
+        self.assertEqual(r_reset.status_code, 200)
+
+        # 2. Restore baseline snapshot
+        r_restore = client.post("/api/admin/restore-baseline", headers=admin, json={"konfirmasi": KONF, "password": "pln12345"})
+        self.assertEqual(r_restore.status_code, 200, r_restore.text)
+        data = r_restore.json()
+        self.assertEqual(data["status"], "success")
+        self.assertGreaterEqual(data["dipulihkan"]["sertifikasi"], 300)
+        self.assertGreaterEqual(data["dipulihkan"]["pegawai"], 300)
+
+        # 3. Verifikasi API sertifikasi dan pegawai kini terisi kembali
+        sert_list = client.get("/api/sertifikasi", headers=admin).json()["data"]
+        self.assertGreaterEqual(len(sert_list), 300)
+        peg_list = client.get("/api/pegawai", headers=admin).json()["data"]
+        self.assertGreaterEqual(len(peg_list), 300)
+
 
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=2).result
     sys.exit(0 if result.wasSuccessful() else 1)
+
