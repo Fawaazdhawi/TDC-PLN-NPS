@@ -42,9 +42,9 @@ function renderActionQueue() {
   const card = (cls, kind, label, num, hint) => `<button type="button" class="action-card ${cls}" data-action="openActionQueue" data-kind="${kind}">
       <span class="ac-top"><span class="ac-label">${label}</span><span class="ac-go">Lihat daftar →</span></span>
       <span class="ac-num">${num}</span><span class="ac-hint">${hint}</span></button>`;
-  el.innerHTML = card('bad', 'expired', 'Sudah Expired', exp, 'Perlu diperpanjang segera')
-    + card('warn', 'd30', 'Expired ≤ 30 hari', d30, 'Pengingat mingguan (H-30) & harian (H-7)')
-    + card('soon', 'd60', 'Expired 31–60 hari', d60, 'Pemberitahuan awal bulanan (H-60)');
+  el.innerHTML = card('bad', 'expired', 'Sudah Expired', exp, 'Perlu perpanjangan segera')
+    + card('warn', 'd30', 'Expired ≤ 30 hari', d30, 'Masa berlaku ≤ 30 hari')
+    + card('soon', 'd60', 'Expired 31–60 hari', d60, 'Masa berlaku 31–60 hari');
 }
 
 function renderKpiTrend() {

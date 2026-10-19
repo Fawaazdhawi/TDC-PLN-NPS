@@ -314,5 +314,19 @@ export function initSertifikasi() {
     unduhSertifikasiTerpilih: unduhTerpilih,
     exportSertExcel: exportExcel,
     gotoImport: () => activateView('import'),
+    toggleAdvancedFilter: () => {
+      const el = byId('sertAdvancedFilters');
+      const btn = byId('btnToggleAdvFilter');
+      if (el) {
+        const isHidden = el.hasAttribute('hidden');
+        if (isHidden) {
+          el.removeAttribute('hidden');
+          if (btn) btn.classList.add('active');
+        } else {
+          el.setAttribute('hidden', '');
+          if (btn) btn.classList.remove('active');
+        }
+      }
+    },
   });
 }

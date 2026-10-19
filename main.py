@@ -153,10 +153,14 @@ _INDEX_CACHE: Dict[str, str] = {}
 
 
 def _render_index() -> str:
-    if "html" not in _INDEX_CACHE or os.getenv("PLN_ENV", "").lower() in ("dev", "development"):
-        with open(os.path.join(BASE_DIR, "views", "index.html"), "r", encoding="utf-8") as f:
-            _INDEX_CACHE["html"] = f.read().replace("__ASSET_VERSION__", ASSET_VERSION)
-    return _INDEX_CACHE["html"]
+    is_prod = os.getenv("VERCEL_ENV", "").lower() == "production" or os.getenv("APP_ENV", "").lower() == "production"
+    if is_prod and "html" in _INDEX_CACHE:
+        return _INDEX_CACHE["html"]
+    with open(os.path.join(BASE_DIR, "views", "index.html"), "r", encoding="utf-8") as f:
+        rendered = f.read().replace("__ASSET_VERSION__", _asset_version())
+    if is_prod:
+        _INDEX_CACHE["html"] = rendered
+    return rendered
 
 
 def _image(*names: str, media: str = "image/png"):

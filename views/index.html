@@ -36,16 +36,16 @@
       <div><div class="lb-title">PLN NPS TDC</div><div class="lb-sub">Sistem Monitoring Terpadu</div></div>
     </div>
     <h2>Masuk ke Sistem</h2>
-    <label for="loginNid">NID Pegawai atau Nama Pengguna</label>
+    <label for="loginNid">NID atau Nama Pengguna</label>
     <div class="login-field-wrap">
-      <input id="loginNid" placeholder="Ketik nama atau NID (cth: Teo / 9924003C)" autocomplete="off" autocapitalize="off" spellcheck="false" data-input="onLoginNidInput" data-enter="doLogin">
+      <input id="loginNid" placeholder="Ketik nama atau NID..." autocomplete="off" autocapitalize="off" spellcheck="false" data-input="onLoginNidInput" data-enter="doLogin">
       <div id="loginSuggestions" class="login-suggestions" hidden></div>
     </div>
     <label for="loginPass">Password</label>
     <input id="loginPass" type="password" placeholder="Masukkan password" autocomplete="off" data-enter="doLogin">
     <div class="login-error" id="loginError" role="alert" aria-live="polite"></div>
     <button type="button" class="btn btn-primary" id="btnLogin" data-action="doLogin">Masuk</button>
-    <p class="login-foot">Lupa password? Hubungi Admin TDC untuk reset.</p>
+    <p class="login-foot">Lupa password? Hubungi Admin TDC.</p>
   </div>
 </main>
 
@@ -84,8 +84,6 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg><span>Kelola Jabatan</span></button>
       <button type="button" data-view="user" data-action="navigate" id="nav-user" title="Kelola User &amp; Role">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 12 0v1"></path><path d="M19 8v6M16 11h6"></path></svg><span>Kelola User &amp; Role</span></button>
-      <button type="button" data-action="openDbViewer" id="nav-dbviewer" title="Database Explorer">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg><span>Database Explorer</span></button>
       <button type="button" data-view="zonaUji" data-action="navigate" id="nav-reset" class="admin-only" title="Zona Uji — Reset Data">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg><span>Zona Uji (Reset Data)</span></button>
 
@@ -109,7 +107,7 @@
         <button type="button" class="mobile-nav-btn" id="mobileNavBtn" data-action="toggleMobileNav" aria-label="Buka menu navigasi" aria-controls="appSidebar" aria-expanded="false">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
         </button>
-        <div class="title-block"><h2 id="pageTitle">Dashboard</h2><div class="sub">PT PLN Nusantara Power Services · Data per <span id="todayDate"></span></div></div>
+        <div class="title-block"><h2 id="pageTitle">Dashboard</h2><div class="sub">PLN NPS TDC · <span id="todayDate"></span></div></div>
       </div>
       <div class="topbar-right">
         <button type="button" id="cloudSyncIndicator" class="sync-pill synced" data-action="syncNow" title="Status sinkronisasi database cloud. Klik untuk memuat ulang data.">
@@ -128,24 +126,50 @@
       <section class="view active" id="view-dashboard" aria-label="Dashboard">
         <div class="panel banner">
           <div><span class="banner-tag">Ringkasan Operasional TDC</span>
-            <h2>Dashboard Monitoring Pelatihan &amp; Sertifikasi</h2>
-            <p>Apa yang harus ditindaklanjuti hari ini, dihitung langsung dari database.</p></div>
+            <h2>Monitoring Sertifikasi &amp; Pelatihan</h2>
+            <p>Ringkasan status sertifikasi dan pelatihan pegawai terkini.</p></div>
           <div class="banner-filter"><label for="mainDashYearFilter">Filter tahun</label><select id="mainDashYearFilter" data-change="renderDashboard"></select></div>
         </div>
         <div class="action-grid" id="actionGrid"></div>
-        <div class="kpi-grid kpi-4" id="kpiTrend"></div>
+        <div class="kpi-grid kpi-4" id="kpiTrend" hidden></div>
         <div class="kpi-grid kpi-4" id="mainDashKpiGrid"></div>
         <div class="chart-row">
-          <div class="panel"><div class="panel-title-block"><h3>Perbandingan status sertifikasi</h3>
-            <div class="panel-subtitle"><span class="dot-indicator aktif"></span> Aktif · <span class="dot-indicator warn"></span> Akan expired (≤ 60 hari) · <span class="dot-indicator danger"></span> Expired</div></div>
+          <div class="panel"><div class="panel-title-block"><h3>Perbandingan Status Sertifikasi</h3>
+            <div class="panel-subtitle"><span class="dot-indicator aktif"></span> Aktif · <span class="dot-indicator warn"></span> Akan expired · <span class="dot-indicator danger"></span> Expired</div></div>
             <div class="chart-wrap" id="mainDashBarChartWrap"></div></div>
-          <div class="panel"><div class="panel-title-block"><h3>Komposisi masa berlaku</h3><div class="panel-subtitle">Persentase kepatuhan sertifikasi kompetensi</div></div>
+          <div class="panel"><div class="panel-title-block"><h3>Komposisi Masa Berlaku</h3><div class="panel-subtitle">Tingkat kepatuhan sertifikasi kompetensi</div></div>
             <div class="chart-wrap" id="mainDashDonutChartWrap"></div></div>
         </div>
-        <div class="panel"><div class="panel-header"><h3>Kepatuhan per unit kerja</h3><span class="muted">Diurutkan dari yang paling banyak expired</span></div>
-          <div class="table-scroll-container-sm"><table id="unitTableMain"></table></div></div>
+        <div class="dashboard-split-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Sertifikat Segera Berakhir</h3>
+                <span class="muted">Perlu perpanjangan segera</span>
+              </div>
+              <div class="reminder-control-bar">
+                <select class="reminder-sel" id="reminderMonths" data-change="renderReminderTable" aria-label="Jangka waktu pengingat">
+                  <option value="1">1 bulan (mendesak)</option>
+                  <option value="2" selected>2 bulan (standar H-60)</option>
+                  <option value="3">3 bulan (perencanaan)</option>
+                  <option value="6">6 bulan (awal)</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-scroll-container-sm"><table id="reminderTable"></table></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Kepatuhan per Unit Kerja</h3>
+                <span class="muted">Berdasarkan unit kerja</span>
+              </div>
+            </div>
+            <div class="table-scroll-container-sm"><table id="unitTableMain"></table></div>
+          </div>
+        </div>
         <div class="panel toggle-panel">
-          <div><h4>Rincian data pegawai &amp; sertifikat</h4><div class="muted">Disembunyikan secara default agar tampilan tetap ringkas.</div></div>
+          <div><h4>Rincian Data Pegawai &amp; Sertifikat</h4><div class="muted">Klik untuk membuka rincian tabel lengkap.</div></div>
           <button type="button" class="btn btn-outline" data-action="toggleDetail" data-target="mainDetailWrapper" aria-expanded="false" aria-controls="mainDetailWrapper"><span class="toggle-text">Lihat detail tabel</span></button>
         </div>
         <div id="mainDetailWrapper" hidden>
@@ -157,39 +181,43 @@
             <div class="table-scroll-container"><table id="mainDetailTable"></table></div>
           </div>
         </div>
-        <div class="panel">
-          <div class="panel-header"><h3>Sertifikat yang akan berakhir</h3></div>
-          <div class="reminder-control-bar">
-            <label for="reminderMonths">Tampilkan yang berakhir dalam</label>
-            <select class="reminder-sel" id="reminderMonths" data-change="renderReminderTable"><option value="1">1 bulan (mendesak)</option><option value="2" selected>2 bulan (standar H-60)</option><option value="3">3 bulan (perencanaan)</option><option value="6">6 bulan (awal)</option></select>
-            <span class="muted">termasuk yang sudah expired</span>
+        <details class="panel activity-panel">
+          <summary class="activity-summary">
+            <div>
+              <span class="summary-title">Aktivitas Terkini</span>
+              <span class="muted">Pencatatan data terbaru</span>
+            </div>
+            <span class="link-highlight">Buka / Tutup ▾</span>
+          </summary>
+          <div class="horiz-pair" style="margin-top:14px;">
+            <div class="sub-panel">
+              <div class="panel-header"><h4>Sertifikasi Terbaru</h4><button type="button" class="link-highlight" data-action="goToHistory">Riwayat &amp; arsip →</button></div>
+              <div class="table-scroll-container-sm"><table id="dashSertHistTable"></table></div>
+            </div>
+            <div class="sub-panel">
+              <div class="panel-header"><h4>Pelatihan Terbaru</h4><button type="button" class="link-highlight" data-action="navigate" data-view="pelatihan">Data pelatihan →</button></div>
+              <div class="table-scroll-container-sm"><table id="dashLatHistTable"></table></div>
+            </div>
           </div>
-          <div class="table-scroll-container-sm"><table id="reminderTable"></table></div>
-        </div>
-        <div class="horiz-pair">
-          <div class="panel"><div class="panel-header"><h3>Sertifikasi terbaru dicatat</h3><button type="button" class="link-highlight" data-action="goToHistory">Riwayat &amp; arsip →</button></div>
-            <div class="table-scroll-container-sm"><table id="dashSertHistTable"></table></div></div>
-          <div class="panel"><div class="panel-header"><h3>Pelatihan terbaru dicatat</h3><button type="button" class="link-highlight" data-action="navigate" data-view="pelatihan">Data pelatihan →</button></div>
-            <div class="table-scroll-container-sm"><table id="dashLatHistTable"></table></div></div>
-        </div>
+        </details>
       </section>
 
       <!-- ===================== DASHBOARD MANAJEMEN ===================== -->
       <section class="view" id="view-dashboardManajemen" aria-label="Dashboard eksekutif">
         <div class="panel banner">
-          <div><span class="banner-tag">Executive Management View</span>
-            <h2>Rekap Kepatuhan Sertifikasi Kompetensi</h2>
-            <p>Analisa masa berlaku kompetensi pegawai PT PLN Nusantara Power Services.</p></div>
+          <div><span class="banner-tag">Eksekutif</span>
+            <h2>Rekap Kepatuhan Sertifikasi</h2>
+            <p>Ringkasan eksekutif masa berlaku sertifikasi kompetensi pegawai.</p></div>
           <div class="banner-filter"><label for="manajemenYearFilter">Filter tahun</label><select id="manajemenYearFilter" data-change="renderManajemen"></select></div>
         </div>
         <div class="kpi-grid kpi-4" id="manajemenKpiGrid"></div>
         <div class="chart-row">
-          <div class="panel"><div class="panel-title-block"><h3>Perbandingan status</h3></div><div class="chart-wrap" id="manajemenBarChartWrap"></div></div>
-          <div class="panel"><div class="panel-title-block"><h3>Komposisi masa berlaku</h3></div><div class="chart-wrap" id="manajemenDonutChartWrap"></div></div>
+          <div class="panel"><div class="panel-title-block"><h3>Perbandingan Status</h3></div><div class="chart-wrap" id="manajemenBarChartWrap"></div></div>
+          <div class="panel"><div class="panel-title-block"><h3>Komposisi Masa Berlaku</h3></div><div class="chart-wrap" id="manajemenDonutChartWrap"></div></div>
         </div>
-        <div class="panel"><div class="panel-header"><h3>Kepatuhan per unit kerja</h3></div><div class="table-scroll-container-sm"><table id="unitTableManajemen"></table></div></div>
+        <div class="panel"><div class="panel-header"><h3>Kepatuhan per Unit Kerja</h3></div><div class="table-scroll-container-sm"><table id="unitTableManajemen"></table></div></div>
         <div class="panel toggle-panel">
-          <div><h4>Rincian sertifikat pegawai</h4><div class="muted">Buka untuk melihat data per pegawai.</div></div>
+          <div><h4>Rincian Sertifikat Pegawai</h4><div class="muted">Klik untuk melihat data per pegawai.</div></div>
           <button type="button" class="btn btn-outline" data-action="toggleDetail" data-target="manajemenDetailWrapper" aria-expanded="false" aria-controls="manajemenDetailWrapper"><span class="toggle-text">Lihat detail tabel</span></button>
         </div>
         <div id="manajemenDetailWrapper" hidden>
@@ -218,15 +246,26 @@
           </div>
         </div>
         <div class="kpi-grid kpi-5" id="kpiGridSert"></div>
-        <div class="toolbar">
-          <input type="search" id="sertSearch" placeholder="Cari nama / NID / judul / nomor..." data-input="renderSertTable" aria-label="Cari sertifikasi">
-          <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="WARNING">Akan expired (≤ 60 hari)</option><option value="EXPIRED">Expired</option></select>
+        <div class="toolbar toolbar-main">
+          <input type="search" id="sertSearch" placeholder="Cari nama pegawai, NID, judul sertifikat, nomor..." data-input="renderSertTable" aria-label="Cari sertifikasi" style="flex:1;min-width:240px;">
+          <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status">
+            <option value="">Semua status</option>
+            <option value="AKTIF">🟢 Aktif</option>
+            <option value="WARNING">🟡 Akan expired (≤ 60 hari)</option>
+            <option value="EXPIRED">🔴 Expired</option>
+          </select>
           <button type="button" class="btn btn-outline chip" id="sertRangeChip" data-action="clearSertRange" hidden title="Hapus filter sisa hari"></button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="toggleAdvancedFilter" id="btnToggleAdvFilter" title="Tampilkan filter tambahan">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+            Filter Tambahan ▾
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export Excel</button>
+        </div>
+        <div class="toolbar toolbar-sub" id="sertAdvancedFilters" hidden>
           <select id="sertJenisFilter" data-change="renderSertTable" aria-label="Filter lembaga"><option value="">Semua lembaga</option></select>
           <select id="sertYearFilter" data-change="renderSertTable" aria-label="Filter tahun terbit"><option value="">Semua tahun terbit</option></select>
           <select id="sertJudulFilter" data-change="renderSertTable" aria-label="Filter judul"><option value="">Semua judul</option></select>
           <select id="sertSort" data-change="renderSertTable" aria-label="Urutkan"><option value="sisa">Urut: sisa hari tersedikit</option><option value="terbaru">Urut: terbit terbaru</option><option value="nama">Urut: nama pegawai</option><option value="judul">Urut: judul</option></select>
-          <button type="button" class="btn btn-outline" data-action="exportSertExcel">Export Excel</button>
         </div>
         <div class="bulk-bar" id="sertBulkBar" hidden>
           <span id="sertBulkCount">0 dipilih</span>
@@ -275,7 +314,7 @@
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
         </div>
-        <p class="note">Setiap perpanjangan memindahkan periode lama (beserta scan PDF-nya) ke arsip ini — tidak ada data yang tertimpa.</p>
+        <p class="note">Arsip riwayat sertifikasi yang telah diperpanjang.</p>
         <div class="toolbar"><input type="search" id="histSearch" placeholder="Cari nama / NID / judul..." data-input="renderHistory" aria-label="Cari riwayat"></div>
         <div class="panel table-panel"><div class="table-scroll-container"><table id="histSertTable"></table></div><div id="histPager"></div></div>
       </section>
@@ -294,8 +333,8 @@
         </div>
         <div class="panel table-panel"><div class="table-scroll-container"><table id="pegTable"></table></div><div id="pegPager"></div></div>
         <div class="panel" id="pegDeletedWrap" hidden>
-          <div class="panel-header"><h3>Pegawai yang dihapus (dapat dipulihkan)</h3><button type="button" class="btn btn-outline btn-sm" data-action="loadDeletedPegawai">Tampilkan / muat ulang</button></div>
-          <p class="note">Hapus pegawai bersifat <i>soft delete</i>: data sertifikat &amp; PDF tetap tersimpan dan bisa dipulihkan oleh Admin.</p>
+          <div class="panel-header"><h3>Pegawai yang Dihapus (Dapat Dipulihkan)</h3><button type="button" class="btn btn-outline btn-sm" data-action="loadDeletedPegawai">Muat ulang</button></div>
+          <p class="note">Data pegawai nonaktif dapat dipulihkan sewaktu-waktu oleh Admin.</p>
           <div class="table-scroll-container-sm"><table id="pegDeletedTable"></table></div>
         </div>
       </section>
@@ -304,13 +343,13 @@
       <section class="view" id="view-import" aria-label="Bulk import">
         <div class="panel">
           <div class="panel-header wrap">
-            <div><h3>1 · Import data dari Excel / CSV</h3>
-              <p class="note">Sistem memeriksa setiap baris terlebih dahulu (<b>pratinjau</b>) — tidak ada yang tersimpan sebelum Anda menekan <b>Simpan</b>. Anti-duplikat 4 parameter: <b>Nama + NID + Judul + Tahun</b>. Sertifikat dengan NID &amp; judul sama tetapi tanggal terbit lebih baru otomatis dicatat sebagai <b>perpanjangan</b> (periode lama masuk arsip).</p></div>
-            <button type="button" class="btn btn-primary" data-action="downloadTemplate">Unduh template Excel baku</button>
+            <div><h3>1 · Import Data Excel / CSV</h3>
+              <p class="note">Unggah data massal pegawai, pelatihan, dan sertifikasi sesuai format template.</p></div>
+            <button type="button" class="btn btn-primary" data-action="downloadTemplate">Unduh template Excel</button>
           </div>
           <label class="upload-box dropzone" id="dropZone" for="fileInput">
-            <b>Tarik &amp; letakkan berkas .xlsx / .csv di sini, atau klik untuk memilih</b>
-            <small>Bisa beberapa berkas sekaligus · template 10 kolom: NID, Nama_Pegawai, Email_Korporat, Kode_Jabatan, Kategori_Data, Kode_Sertifikasi, Nomor_Sertifikat, Judul_Sertifikasi_Atau_Pelatihan, Tahun, Tanggal_Terbit_Atau_Mulai (petunjuk lengkap di sheet "Petunjuk")</small>
+            <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
+            <small>Mendukung format .xlsx, .xlsm, atau .csv.</small>
             <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xlsm,.csv" data-change="pickImportFiles">
           </label>
           <div class="toolbar import-filter">
@@ -324,8 +363,8 @@
           </div>
         </div>
         <div class="panel">
-          <div class="panel-header wrap"><div><h3>2 · Unggah scan PDF massal berdasarkan nama berkas</h3>
-            <p class="note">Beri nama berkas <code>{NID}_{Nama}_{Judul}.pdf</code> (format aplikasi sertifikat manager). Sistem mencocokkan otomatis ke sertifikat / pelatihan yang sudah ada, lalu mengompres scan menjadi ≤ 500 KB tanpa mengurangi keterbacaan.</p></div></div>
+          <div class="panel-header wrap"><div><h3>2 · Unggah Scan PDF Massal</h3>
+            <p class="note">Format nama berkas: <code>{NID}_{Nama}_{Judul}.pdf</code>. Dokumen dicocokkan otomatis ke data sertifikat.</p></div></div>
           <div class="toolbar">
             <label class="btn btn-outline" for="pdfFiles">Pilih berkas PDF<input type="file" id="pdfFiles" class="visually-hidden" multiple accept="application/pdf,.pdf" data-change="pickPdfs"></label>
             <label class="check"><input type="checkbox" id="pdfTimpa"> Timpa scan yang sudah ada</label>
@@ -341,12 +380,12 @@
       <section class="view" id="view-email" aria-label="Pengingat email">
         <div class="panel">
           <div class="panel-header wrap">
-            <div><h3>Pengingat email otomatis</h3>
-              <p class="note">Jadwal berjenjang: <b>H-60 sekali sebulan</b> (sisa 31–60 hari), <b>H-30 sekali seminggu</b> (8–30 hari), <b>H-7 setiap hari</b> (0–7 hari), lalu pemberitahuan expired tiap 30 hari selama 90 hari. Dikirim ke email korporat pegawai dengan CC Tim Perencanaan TDC. Cron otomatis setiap pagi 09.00–10.00 WIB (berjalan di server, tanpa laptop); tombol di bawah aman ditekan berkali-kali (tidak mengirim ganda dalam satu periode).</p></div>
+            <div><h3>Pengingat Email Otomatis</h3>
+              <p class="note">Notifikasi masa berlaku sertifikat (H-60, H-30, H-7, &amp; Expired) ke email pegawai dan CC Perencanaan TDC.</p></div>
             <div class="btn-row">
-              <button type="button" class="btn btn-outline" data-action="showReminderPlan">Lihat rencana hari ini</button>
+              <button type="button" class="btn btn-outline" data-action="showReminderPlan">Rencana hari ini</button>
               <button type="button" class="btn btn-outline admin-only" data-action="openTestEmail">Kirim email uji</button>
-              <button type="button" class="btn btn-primary" data-action="triggerEmailScan">Jalankan pengecekan sekarang</button>
+              <button type="button" class="btn btn-primary" data-action="triggerEmailScan">Jalankan pengecekan</button>
             </div>
           </div>
           <div class="chip-row" id="emailConfigInfo"></div>
@@ -367,7 +406,7 @@
           <div class="table-scroll-container"><table id="emailLogsTable"></table></div>
         </div>
         <div class="panel" id="auditWrap" hidden>
-          <div class="panel-header wrap"><div><h3>Jejak audit</h3><p class="note">Tersimpan permanen di database: perubahan data, import, perpanjangan, unggah PDF, hapus/pulihkan, perubahan akun &amp; password, dan pemindaian email.</p></div></div>
+          <div class="panel-header wrap"><div><h3>Jejak Audit</h3><p class="note">Riwayat aktivitas dan perubahan data sistem yang tersimpan permanen.</p></div></div>
           <div class="toolbar">
             <input type="search" id="auditSearch" placeholder="Cari rincian / NID..." data-enter="reloadAudit" aria-label="Cari audit">
             <select id="auditAksi" data-change="reloadAudit" aria-label="Filter aksi"><option value="">Semua aksi</option><option value="TAMBAH_SERTIFIKASI">Tambah sertifikasi</option><option value="PERPANJANGAN">Perpanjangan</option><option value="HAPUS_SERTIFIKASI">Hapus sertifikasi</option><option value="TAMBAH_PELATIHAN">Tambah pelatihan</option><option value="HAPUS_PELATIHAN">Hapus pelatihan</option><option value="UNGGAH_PDF">Unggah PDF</option><option value="IMPORT_EXCEL">Bulk import</option><option value="TAMBAH_PEGAWAI">Tambah pegawai</option><option value="UBAH_PEGAWAI">Ubah pegawai</option><option value="HAPUS_PEGAWAI">Hapus pegawai</option><option value="PULIHKAN_PEGAWAI">Pulihkan pegawai</option><option value="TAMBAH_JABATAN">Tambah jabatan</option><option value="UBAH_JABATAN">Ubah jabatan</option><option value="HAPUS_JABATAN">Hapus jabatan</option><option value="TAMBAH_MASTER">Tambah master sertifikasi</option><option value="UBAH_MASTER">Ubah master sertifikasi</option><option value="HAPUS_MASTER">Hapus master sertifikasi</option><option value="BUAT_AKUN">Buat akun</option><option value="UBAH_AKUN">Ubah akun</option><option value="RESET_PASSWORD">Reset password</option><option value="GANTI_PASSWORD">Ganti password</option><option value="PINDAI_PENGINGAT">Pemindaian email manual</option><option value="CRON_PENGINGAT">Cron email harian</option><option value="UJI_EMAIL">Email uji</option></select>
@@ -381,14 +420,14 @@
       <!-- ===================== KODE JABATAN ===================== -->
       <section class="view" id="view-kode" aria-label="Kelola jabatan">
         <div class="panel">
-          <div class="panel-header wrap"><div><h3>Master kode jabatan</h3><p class="note">Hanya Admin TDC. Kode yang masih dipakai pegawai tidak dapat dihapus.</p></div>
+          <div class="panel-header wrap"><div><h3>Master Kode Jabatan</h3><p class="note">Daftar kode jabatan resmi pegawai.</p></div>
             <button type="button" class="btn btn-primary" data-action="openJabatanForm">+ Tambah kode jabatan</button></div>
           <div class="toolbar"><input type="search" id="kodeSearch" placeholder="Cari kode / nama / divisi..." data-input="renderKode" aria-label="Cari kode jabatan"></div>
           <div class="table-scroll-container-sm"><table id="kodeMasterTable"></table></div>
         </div>
         <div class="panel">
-          <div class="panel-header"><h3>Pegawai tanpa kode jabatan (<span id="kodeMissingCount">0</span>)</h3></div>
-          <p class="note">Pegawai baru dari Bulk Import yang kolom Kode_Jabatan-nya kosong / tidak dikenal ditandai <code>BELUM-DITENTUKAN</code>. Tetapkan jabatannya di sini.</p>
+          <div class="panel-header"><h3>Pegawai Tanpa Kode Jabatan (<span id="kodeMissingCount">0</span>)</h3></div>
+          <p class="note">Tetapkan kode jabatan untuk pegawai yang belum terdata.</p>
           <div class="table-scroll-container-sm"><table id="kodeMissingTable"></table></div>
         </div>
       </section>
@@ -399,7 +438,7 @@
       <!-- ===================== KELOLA USER ===================== -->
       <section class="view" id="view-user" aria-label="Kelola user">
         <div class="panel">
-          <div class="panel-header wrap"><div><h3>Kelola user &amp; hak akses</h3><p class="note">Perubahan role / status aktif berlaku dalam hitungan detik tanpa perlu logout. Reset password langsung mencabut sesi lama.</p></div>
+          <div class="panel-header wrap"><div><h3>Kelola Pengguna &amp; Hak Akses</h3><p class="note">Manajemen akun pengguna, peran akses, dan reset kata sandi.</p></div>
             <button type="button" class="btn btn-primary" data-action="openCreateUser">+ Buat akun</button></div>
           <div class="toolbar">
             <input type="search" id="userSearch" placeholder="Cari nama / NID..." data-input="renderUsers" aria-label="Cari user">
@@ -414,16 +453,16 @@
       <section class="view" id="view-zonaUji" aria-label="Zona uji reset data">
         <div class="panel banner danger-banner">
           <div>
-            <span class="banner-tag danger-tag">Mode Uji Terisolasi</span>
-            <h2>Zona Uji — Reset Data Sistem</h2>
-            <p>Khusus Admin TDC. Mengosongkan data hasil pengujian (sertifikasi, riwayat arsip, pelatihan, scan PDF, log pengingat email, dan pegawai tanpa akun) agar skenario uji mandiri atau bulk import dapat diulang dari awal. Seluruh akun pengguna, master jabatan, dan master sertifikasi tetap aman tersimpan di database.</p>
+            <span class="banner-tag danger-tag">Mode Uji</span>
+            <h2>Zona Uji — Reset Data Transaksi</h2>
+            <p>Mengembalikan data transaksi uji ke kondisi awal. Akun dan data master tetap aman.</p>
           </div>
         </div>
         <div class="panel danger-zone" id="resetZone">
           <div class="panel-header wrap">
             <div>
-              <h3>Reset data uji ke kondisi awal</h3>
-              <p class="note">Hanya tersedia selama <b>mode uji</b> (variabel <code>ALLOW_DATA_RESET=1</code> atau <code>EMAIL_RECIPIENT_ALLOWLIST</code> terisi); otomatis nonaktif permanen setelah go-live di produksi.</p>
+              <h3>Reset Data Uji</h3>
+              <p class="note">Fitur pengujian untuk memastikan validasi alur sistem sebelum operasional penuh.</p>
             </div>
           </div>
           <div id="resetZoneBody"><div class="skeleton-line"></div></div>

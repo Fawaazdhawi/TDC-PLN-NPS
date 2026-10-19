@@ -80,7 +80,6 @@ function applyRoleToNav() {
   $$('.nav button[data-view]').forEach((b) => { b.style.display = allowed.has(b.dataset.view) ? '' : 'none'; });
   const show = (id, on) => { const el = byId(id); if (el) el.style.display = on ? '' : 'none'; };
   show('sec-admin', isAdmin());
-  show('nav-dbviewer', isAdmin());
   show('nav-reset', isAdmin());
   show('sec-pribadi', true);
   const badge = byId('roleBadge');
@@ -360,7 +359,6 @@ export function initSession() {
     openChangePassword,
     submitChangePassword,
     syncNow: async () => { try { await syncData(); toast.ok('Data terbaru sudah dimuat dari database cloud.', 'Sinkronisasi'); } catch (e) { toast.err(e.message, 'Sinkronisasi Gagal'); } },
-    openDbViewer: () => window.open('/db-viewer', '_blank', 'noopener'),
     onLoginNidInput,
     pickLoginAccount,
   });

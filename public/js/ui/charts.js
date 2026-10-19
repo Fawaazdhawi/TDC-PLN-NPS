@@ -8,13 +8,16 @@ export function pct(n, total) { return total ? Number(((n / total) * 100).toFixe
 
 export function kpiCards(counts, labelTahun) {
   const total = counts.AKTIF + counts.WARNING + counts.EXPIRED;
-  const card = (cls, color, num, sub, label) => `<div class="kpi ${cls}" style="border-left-color:${color}">
-      <div class="num" style="color:${color}">${num}${sub ? ` <span class="kpi-sub">(${sub}%)</span>` : ''}</div>
-      <div class="label">${label}</div></div>`;
+  const card = (cls, color, num, sub, label) => `<div class="kpi ${cls}">
+      <div class="kpi-top"><span class="label">${label}</span></div>
+      <div class="kpi-body">
+        <span class="num">${num}</span>
+        ${sub !== null ? `<span class="kpi-pill ${cls || 'aktif'}">${sub}%</span>` : ''}
+      </div></div>`;
   return card('', 'var(--text-heading)', total, null, `Total Sertifikasi (${esc(labelTahun)})`)
-    + card('', TEXT_WARNA.AKTIF, counts.AKTIF, pct(counts.AKTIF, total), '<span class="dot-indicator aktif"></span> Aktif / berlaku aman')
-    + card('warn', TEXT_WARNA.WARNING, counts.WARNING, pct(counts.WARNING, total), '<span class="dot-indicator warn"></span> Akan expired (≤ 60 hari)')
-    + card('danger', TEXT_WARNA.EXPIRED, counts.EXPIRED, pct(counts.EXPIRED, total), '<span class="dot-indicator danger"></span> Expired / kedaluwarsa');
+    + card('aktif', TEXT_WARNA.AKTIF, counts.AKTIF, pct(counts.AKTIF, total), '<span class="dot-indicator aktif"></span> Aktif / Aman')
+    + card('warn', TEXT_WARNA.WARNING, counts.WARNING, pct(counts.WARNING, total), '<span class="dot-indicator warn"></span> Akan Expired (≤ 60h)')
+    + card('danger', TEXT_WARNA.EXPIRED, counts.EXPIRED, pct(counts.EXPIRED, total), '<span class="dot-indicator danger"></span> Expired');
 }
 
 export function barChart(counts) {
