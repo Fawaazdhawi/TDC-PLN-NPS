@@ -59,6 +59,8 @@ _HEADER_ALIASES = {
     "penyelenggara": "Penyelenggara", "lembagapenyelenggara": "Penyelenggara", "lembaga": "Penyelenggara",
     "namafilebaru": "Nama_File_PDF", "namafilepdf": "Nama_File_PDF", "namafile": "Nama_File_PDF",
     "levelkhususskp": "Level_SKP", "perankompetensikhususskp": "Peran_SKP",
+    "level": "Level_SKP", "peran": "Peran_SKP", "perankompetensi": "Peran_SKP",
+    "fileasal": "File_Asal", "namafileasal": "File_Asal",
     "statusvalidasi": "Status_Validasi", "keteranganalasanreview": "Catatan",
 }
 
@@ -215,6 +217,9 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     penyelenggara = _cell_str(row.get("Penyelenggara"))
 
     nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
+    level_skp = _cell_str(row.get("Level_SKP"))
+    peran_skp = _cell_str(row.get("Peran_SKP"))
+    file_asal = _cell_str(row.get("File_Asal"))
 
     if not nid:
         err("NID", "NID wajib diisi")
@@ -222,12 +227,31 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         err("NID", f"NID '{nid}' tidak valid (huruf/angka, 3–30 karakter)")
     if not nama:
         err("Nama_Pegawai", "Nama pegawai wajib diisi")
+
+    # Penyesuaian judul jika ada parameter Level / Peran SKP atau nama file asal
+    if level_skp or peran_skp:
+        if judul.upper() in ("CERTIFICATE", "SERTIFIKAT", "SKP", "", "NONE", "-"):
+            parts = [p for p in ["SKP", peran_skp, f"({level_skp})" if level_skp else ""] if p]
+            judul = " ".join(parts)
+        elif level_skp and level_skp.lower() not in judul.lower():
+            judul = f"{judul} ({level_skp})"
+    elif judul.upper() in ("CERTIFICATE", "SERTIFIKAT", "", "NONE", "-") and file_asal:
+        clean_asal = re.sub(r"(?i)\.pdf$", "", file_asal)
+        clean_asal = re.sub(r"(?i)\s*fp-\d+$", "", clean_asal)
+        clean_asal = re.sub(r"(?i)^sertifikat\s*(peserta\s*pelatihan\s*|peseserta\s*pelatihan\s*|peserta\s*|pelatihan\s*)?", "", clean_asal).strip()
+        if clean_asal:
+            judul = clean_asal
+
     if not judul:
         err("Judul_Sertifikasi_Atau_Pelatihan", "Judul wajib diisi")
     if kategori_raw.startswith("SERT") or "SERTIFIKAT" in kategori_raw or "SKP" in kategori_raw:
         kategori = "SERTIFIKASI"
     elif kategori_raw.startswith("PEL") or "LATIH" in kategori_raw or "COURSE" in kategori_raw:
         kategori = "PELATIHAN"
+    elif level_skp or peran_skp:
+        kategori = "SERTIFIKASI"
+    elif nama_file_pdf:
+        kategori = "SERTIFIKASI"
     else:
         kategori = None
         err("Kategori_Data", f"Kategori '{kategori_raw or '(kosong)'}' tidak dikenal (isi SERTIFIKASI atau PELATIHAN)")
@@ -264,13 +288,20 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         if owner and owner != nid:
             err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
     if peg is None and not email and nid:
-        if nama_file_pdf:
+        if nama_file_pdf or level_skp:
             clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
-            email = f"{clean_n}@plnnusantarapower.co.id"
+            cand_email = f"{clean_n}@plnnusantarapower.co.id"
+            from models import Pegawai
+            exists_email = ctx.db.query(Pegawai).filter(Pegawai.email_korporat == cand_email, Pegawai.nid != nid).first() if ctx.db else None
+            if exists_email or (ctx.email_owner.get(cand_email) and ctx.email_owner.get(cand_email) != nid):
+                email = f"{clean_n}.{nid.lower()}@plnnusantarapower.co.id"
+            else:
+                email = cand_email
+            ctx.email_owner[email] = nid
         else:
             err("Email_Korporat", "Email korporat wajib diisi untuk pegawai baru (tujuan pengingat masa berlaku)")
     if kode_jab and kode_jab not in ctx.jabatan:
-        if nama_file_pdf:
+        if nama_file_pdf or level_skp:
             matched_jab = next((j for j in ctx.jabatan.values() if j.nama_jabatan.strip().lower() == kode_jab.strip().lower()), None)
             if matched_jab:
                 kode_jab = matched_jab.kode_jabatan
@@ -310,6 +341,9 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
                         pass
                 if not calc_masa and tgl and tgl_selesai:
                     calc_masa = 5 if (tgl_selesai - tgl).days > 365 * 3.5 else 3
+                if not calc_masa and (nama_file_pdf or level_skp or peran_skp or not kode_sert):
+                    calc_masa = 3  # Standar default masa berlaku sertifikasi PLN (3 tahun)
+
                 if calc_masa:
                     master = _ensure_dynamic_master(ctx, judul, calc_masa)
                     kode_sert = master.kode_sertifikasi
@@ -326,13 +360,13 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         if masa_raw:
             try:
                 mv = int(float(masa_raw))
-                if mv not in (3, 5):
+                if mv not in (1, 2, 3, 4, 5):
                     raise ValueError
                 masa = mv
             except ValueError:
-                err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' harus 3 atau 5")
+                err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' harus antara 1 sampai 5 tahun")
         if not nomor:
-            if nama_file_pdf:
+            if nama_file_pdf or level_skp:
                 nomor = f"REG-{nid}-{tahun}"
             else:
                 err("Nomor_Sertifikat", "Nomor sertifikat wajib diisi sesuai dokumen")
@@ -354,7 +388,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
 
 def _ensure_dynamic_master(ctx: _Ctx, judul: str, masa: int):
     from models import MasterJenisSertifikasi
-    slug = re.sub(r"[^A-Za-z0-9]", "", judul.upper())[:10]
+    slug = re.sub(r"[^A-Za-z0-9]", "", judul.upper())[:30]
     kode = f"SKT-{slug}" if slug else "SKT-GEN-01"
     existing = ctx.master.get(kode)
     if existing:

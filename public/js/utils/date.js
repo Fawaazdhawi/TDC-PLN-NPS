@@ -18,10 +18,17 @@ export function parseDateOnly(s) {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
-/** Parse timestamp server (UTC, berakhiran Z) menjadi Date. */
+/** Parse timestamp server (UTC) menjadi Date. Menangani format berakhiran 'Z' maupun naive UTC ISO/SQL string. */
 export function parseTimestamp(s) {
   if (!s) return null;
-  const d = new Date(s);
+  if (s instanceof Date) return Number.isNaN(s.getTime()) ? null : s;
+  let str = String(s).trim();
+  // Bila format datetime belum memiliki zona waktu ('Z' atau offset '+/-HH:mm'),
+  // tambahkan 'Z' karena kolom TIMESTAMP di database disimpan dalam UTC tanpa zona.
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(str)) {
+    str = str.replace(' ', 'T') + 'Z';
+  }
+  const d = new Date(str);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 

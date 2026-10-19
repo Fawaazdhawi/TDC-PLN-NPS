@@ -16,6 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from config.database import get_db
+from config.timeutil import iso_utc
 from models import Pegawai, User
 from services.auth_service import hash_password
 from services.rbac_middleware import require_admin, invalidate_account_cache
@@ -44,7 +45,7 @@ def _user_dict(u: User) -> Dict[str, Any]:
         "unit_kerja": p.unit_kerja if p else None,
         "role": u.role,
         "is_active": bool(u.is_active),
-        "last_login": u.last_login.isoformat() if u.last_login else None,
+        "last_login": iso_utc(u.last_login),
     }
 
 

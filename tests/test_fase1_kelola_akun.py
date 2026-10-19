@@ -96,6 +96,13 @@ class TestKelolaAkun(unittest.TestCase):
         login_old = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "123456"})
         self.assertEqual(login_old.status_code, 401)
 
+        # Verifikasi last_login berakhiran 'Z' (ISO UTC) agar frontend memformatnya ke WIB dengan benar
+        users_resp = client.get("/api/users", headers=self.admin)
+        self.assertEqual(users_resp.status_code, 200)
+        u_custom = next((u for u in users_resp.json()["data"] if u["nid"] == "7799999P"), None)
+        self.assertIsNotNone(u_custom)
+        self.assertTrue(u_custom.get("last_login", "").endswith("Z"), f"last_login harus berakhiran 'Z': {u_custom.get('last_login')}")
+
 
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=2).result
