@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
 
-from config.timeutil import now_utc_naive, now_wib, today_wib
+from config.timeutil import iso_utc, now_utc_naive, now_wib, today_wib
 
 load_dotenv()
 
@@ -390,7 +390,7 @@ def _deliver(db, cert: Dict[str, Any], tipe: str, key: str, smtp: Optional[_Smtp
         except Exception as exc:
             status_kirim, err, mode = "FAILED", f"{type(exc).__name__}: {exc}", "SMTP_ERROR"
     _finish(db, log_id, status_kirim, err)
-    waktu = now_wib().strftime("%Y-%m-%d %H:%M:%S")
+    waktu = iso_utc(now_utc_naive())
     log = {
         "id_notifikasi": log_id, "id_log": log_id, "id": log_id,
         "id_sertifikasi": int(cert["id_sertifikasi"]), "id_pegawai": int(cert["id_pegawai"]),

@@ -32,3 +32,16 @@ test('addYears menangani 29 Februari', () => {
   assert.equal(toIsoDate(addYears(parseDateOnly('2024-02-29'), 4)), '2028-02-29');
   assert.equal(toIsoDate(addYears(parseDateOnly('2026-10-16'), 5)), '2031-10-16');
 });
+
+test('parseTimestamp dan fmtDateTime mengonversi waktu UTC ke WIB (+7 jam)', async () => {
+  const { fmtDateTime, parseTimestamp } = await import('../../public/js/utils/date.js');
+  // Format standar dengan akhiran Z
+  assert.equal(fmtDateTime('2026-10-19T01:38:00Z'), '19 Okt 2026, 08.38 WIB');
+  // Format ISO tanpa Z (naive UTC dari kolom TIMESTAMP)
+  assert.equal(fmtDateTime('2026-10-19T01:38:00'), '19 Okt 2026, 08.38 WIB');
+  // Format SQL tanpa Z
+  assert.equal(fmtDateTime('2026-10-19 01:38:00'), '19 Okt 2026, 08.38 WIB');
+  // Nilai kosong / null
+  assert.equal(fmtDateTime(null), '-');
+  assert.equal(fmtDateTime(''), '-');
+});
