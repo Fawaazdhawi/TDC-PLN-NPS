@@ -200,7 +200,7 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
     terbit = escape(_fmt_tanggal(cert.get("tgl_terbit", "")))
     expired = escape(_fmt_tanggal(cert.get("tgl_expired", "")))
     cc = escape(CC_TIM_PERENCANAAN_TDC)
-    link = escape(APP_BASE_URL)
+    link = escape((APP_BASE_URL or "").strip() or "https://pln-nps-monitoring-tdc.vercel.app")
     return f"""<!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pengingat Masa Berlaku Sertifikat — PLN Nusantara Power Services</title></head>
@@ -220,7 +220,7 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
 <tr><td style="padding:8px 12px;border:1px solid #E2E8F0;background:#F8FAFC;font-weight:700;">Berlaku Sampai</td><td style="padding:8px 12px;border:1px solid #E2E8F0;font-weight:700;color:{warna};">{expired}</td></tr>
 </table>
 <p style="margin:16px 0 0;">Mohon koordinasikan perpanjangan sertifikat dengan Tim Perencanaan TDC. Setelah sertifikat baru terbit, unggah scan-nya melalui Admin/Staff TDC agar pengingat berhenti.</p>
-<p style="margin:16px 0 0;"><a href="{link}" style="display:inline-block;background:#003366;color:#FFFFFF;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:700;">Buka Sistem Monitoring</a></p>
+<p style="margin:16px 0 0;"><a href="{link}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#003366;color:#FFFFFF;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:700;cursor:pointer;">Buka Sistem Monitoring</a></p>
 <p style="margin:16px 0 0;font-size:12.5px;color:#475569;">Tembusan: Tim Perencanaan TDC ({cc}) untuk penganggaran dan penjadwalan perpanjangan.</p>
 </td></tr>
 <tr><td style="background:#F8FAFC;padding:12px 24px;font-size:12px;color:#64748B;text-align:center;">Email otomatis — mohon tidak membalas ke alamat pengirim. Divisi TDC PT PLN Nusantara Power Services.</td></tr>

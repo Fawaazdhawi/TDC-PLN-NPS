@@ -97,7 +97,7 @@ async function previewTemplate(el) {
   try {
     const res = await api.get(`/api/notifications/email/preview?tipe=${encodeURIComponent(el.dataset.tipe || 'H-30')}`, { raw: true });
     const htmlText = await res.text();
-    openModal(`<h3>Pratinjau email ${esc(el.dataset.tipe)}</h3><iframe class="email-preview" title="Pratinjau email" sandbox srcdoc="${esc(htmlText)}"></iframe>`, { wide: true, label: 'Pratinjau email' });
+    openModal(`<h3>Pratinjau email ${esc(el.dataset.tipe)}</h3><iframe class="email-preview" title="Pratinjau email" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" srcdoc="${esc(htmlText)}"></iframe>`, { wide: true, label: 'Pratinjau email' });
   } catch (e) { toast.err(e.message); }
 }
 
