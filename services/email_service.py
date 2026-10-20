@@ -64,6 +64,17 @@ MAX_PER_RUN = int(_env("EMAIL_MAX_PER_RUN", "40") or 40)
 TIME_BUDGET_SECONDS = float(_env("EMAIL_TIME_BUDGET_SECONDS", "45") or 45)
 APP_BASE_URL = _env("APP_BASE_URL", "https://pln-nps-monitoring-tdc.vercel.app")
 
+
+def app_base_url() -> str:
+    """Mengembalikan URL resmi sistem monitoring (fallback prioritas ke domain Vercel)."""
+    raw = (os.getenv("APP_BASE_URL") or APP_BASE_URL or "").strip()
+    if not raw or "localhost" in raw:
+        return "https://pln-nps-monitoring-tdc.vercel.app"
+    if not raw.startswith("http://") and not raw.startswith("https://"):
+        raw = f"https://{raw}"
+    return raw.rstrip("/")
+
+
 EMAIL_OUTBOX_DIR = os.path.join("storage", "email_outbox")
 try:
     os.makedirs(EMAIL_OUTBOX_DIR, exist_ok=True)
@@ -200,9 +211,10 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
     terbit = escape(_fmt_tanggal(cert.get("tgl_terbit", "")))
     expired = escape(_fmt_tanggal(cert.get("tgl_expired", "")))
     cc = escape(CC_TIM_PERENCANAAN_TDC)
-    link = escape((APP_BASE_URL or "").strip() or "https://pln-nps-monitoring-tdc.vercel.app")
+    link = escape(app_base_url())
     return f"""<!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base target="_blank">
 <title>Pengingat Masa Berlaku Sertifikat — PLN Nusantara Power Services</title></head>
 <body style="margin:0;padding:24px 12px;background:#F1F5F9;font-family:Segoe UI,Arial,sans-serif;color:#0F172A;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:10px;overflow:hidden;">
@@ -220,7 +232,16 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
 <tr><td style="padding:8px 12px;border:1px solid #E2E8F0;background:#F8FAFC;font-weight:700;">Berlaku Sampai</td><td style="padding:8px 12px;border:1px solid #E2E8F0;font-weight:700;color:{warna};">{expired}</td></tr>
 </table>
 <p style="margin:16px 0 0;">Mohon koordinasikan perpanjangan sertifikat dengan Tim Perencanaan TDC. Setelah sertifikat baru terbit, unggah scan-nya melalui Admin/Staff TDC agar pengingat berhenti.</p>
-<p style="margin:16px 0 0;"><a href="{link}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#003366;color:#FFFFFF;text-decoration:none;padding:10px 16px;border-radius:6px;font-weight:700;cursor:pointer;">Buka Sistem Monitoring</a></p>
+<div style="margin:20px 0 12px;text-align:left;">
+  <!--[if mso]>
+  <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{link}" style="height:42px;v-text-anchor:middle;width:240px;" arcsize="14%" stroke="f" fillcolor="#003366">
+    <w:anchorlock/>
+    <center style="color:#ffffff;font-family:sans-serif;font-size:14px;font-weight:bold;">Buka Sistem Monitoring &rarr;</center>
+  </v:roundrect>
+  <![endif]-->
+  <a href="{link}" target="_blank" rel="noopener noreferrer" style="background:#003366;background-color:#003366;border:1px solid #002244;border-radius:6px;color:#FFFFFF;display:inline-block;font-family:Segoe UI,Arial,sans-serif;font-size:14px;font-weight:700;line-height:42px;text-align:center;text-decoration:none;width:auto;padding:0 24px;-webkit-text-size-adjust:none;mso-hide:all;cursor:pointer;">Buka Sistem Monitoring &rarr;</a>
+</div>
+<p style="margin:8px 0 0;font-size:12px;color:#64748B;">Atau akses langsung melalui browser: <a href="{link}" target="_blank" rel="noopener noreferrer" style="color:#0078C1;text-decoration:underline;font-weight:600;">{link}</a></p>
 <p style="margin:16px 0 0;font-size:12.5px;color:#475569;">Tembusan: Tim Perencanaan TDC ({cc}) untuk penganggaran dan penjadwalan perpanjangan.</p>
 </td></tr>
 <tr><td style="background:#F8FAFC;padding:12px 24px;font-size:12px;color:#64748B;text-align:center;">Email otomatis — mohon tidak membalas ke alamat pengirim. Divisi TDC PT PLN Nusantara Power Services.</td></tr>
@@ -229,12 +250,13 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
 
 def render_plain_text(cert: Dict[str, Any], tipe: str) -> str:
     _, headline, _ = _headline(cert, tipe)
+    link = app_base_url()
     return (f"{headline}\n\nYth. {cert.get('nama_lengkap')} (NID {cert.get('nid')}),\n\n"
             f"Sertifikat : [{cert.get('kode_sertifikasi')}] {cert.get('judul_sertifikasi')}\n"
             f"Nomor      : {cert.get('nomor_sertifikat')}\n"
             f"Berlaku s/d: {_fmt_tanggal(cert.get('tgl_expired', ''))}\n\n"
             f"Mohon koordinasikan perpanjangan dengan Tim Perencanaan TDC ({CC_TIM_PERENCANAAN_TDC}).\n"
-            f"Sistem Monitoring: {APP_BASE_URL}\n")
+            f"Buka Sistem Monitoring: {link}\n")
 
 
 def build_message(cert: Dict[str, Any], tipe: str, to_email: str, cc_email: Optional[str]) -> Tuple[MIMEMultipart, str]:

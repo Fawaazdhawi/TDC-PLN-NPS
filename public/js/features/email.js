@@ -95,9 +95,16 @@ async function sendTestEmail(btn) {
 
 async function previewTemplate(el) {
   try {
-    const res = await api.get(`/api/notifications/email/preview?tipe=${encodeURIComponent(el.dataset.tipe || 'H-30')}`, { raw: true });
+    const tipe = el.dataset.tipe || 'H-30';
+    const res = await api.get(`/api/notifications/email/preview?tipe=${encodeURIComponent(tipe)}`, { raw: true });
     const htmlText = await res.text();
-    openModal(`<h3>Pratinjau email ${esc(el.dataset.tipe)}</h3><iframe class="email-preview" title="Pratinjau email" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" srcdoc="${esc(htmlText)}"></iframe>`, { wide: true, label: 'Pratinjau email' });
+    openModal(`
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
+        <h3 style="margin:0;">Pratinjau Email ${esc(tipe)}</h3>
+        <a href="https://pln-nps-monitoring-tdc.vercel.app" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="text-decoration:none;">Buka Sistem Monitoring &rarr;</a>
+      </div>
+      <iframe class="email-preview" title="Pratinjau email" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation allow-scripts" srcdoc="${esc(htmlText)}"></iframe>
+    `, { wide: true, label: 'Pratinjau email' });
   } catch (e) { toast.err(e.message); }
 }
 
