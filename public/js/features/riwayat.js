@@ -20,7 +20,14 @@ export function renderHistory() {
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Nomor lama</th><th>Periode</th><th>Diarsipkan</th><th>Scan lama</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((s) => `<tr>
       <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
-      <td>${esc(s.judul)}<small class="muted-block">${s.perpanjangan_ke ? `Periode perpanjangan ke-${s.perpanjangan_ke}` : 'Periode awal'}${s.resource_code ? ` · [${esc(s.resource_code)}]` : ''}${s.level_skp ? ` · ${esc(s.level_skp)}` : ''}</small></td>
+      <td>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+          <span><b>${esc(s.judul)}</b></span>
+          ${s.resource_code ? `<span class="badge-rc" title="Resource Code: ${esc(s.resource_code)}">${esc(s.resource_code)}</span>` : ''}
+          ${s.level_skp ? `<span class="badge-lvl" title="Jenjang SKP: ${esc(s.level_skp)}">${esc(s.level_skp)}</span>` : ''}
+        </div>
+        <small class="muted-block">${s.perpanjangan_ke ? `Periode perpanjangan ke-${s.perpanjangan_ke}` : 'Periode awal'}${s.peran_skp ? ` · ${esc(s.peran_skp)}` : ''}</small>
+      </td>
       <td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td>
       <td class="nowrap">${fmtDateTime(s.created_at)}</td>
       <td>${s.has_pdf ? `<button class="icon-btn pdf" title="Pratinjau arsip" aria-label="Pratinjau arsip" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button>` : '<span class="no-scan">Tidak ada</span>'}</td>

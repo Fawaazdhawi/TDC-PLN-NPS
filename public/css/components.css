@@ -293,6 +293,40 @@
   border-color: var(--pln-blue);
 }
 /* Distinct Role Badges & Colors (Admin Royal Blue vs Staff Emerald/Teal) */
+.badge-rc {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: rgba(0, 120, 193, 0.12);
+  color: #0078C1;
+  border: 1px solid rgba(0, 120, 193, 0.35);
+  letter-spacing: 0.5px;
+}
+[data-theme="dark"] .badge-rc {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.4);
+}
+.badge-lvl {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+[data-theme="dark"] .badge-lvl {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.4);
+}
 .badge-role {
   display: inline-flex;
   align-items: center;

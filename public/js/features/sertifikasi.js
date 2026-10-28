@@ -91,7 +91,14 @@ export function renderSertTable() {
     </tr></thead><tbody>${pg.items.length ? pg.items.map((s) => `<tr>
       <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(s.judul)}" data-change="toggleSelectSert" data-id="${esc(s.id)}" ${state.selected.has(s.id) ? 'checked' : ''}></td>
       <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
-      <td>${esc(s.judul)}<small class="muted-block">${esc(s.kode_sertifikasi || '-')} · ${/^no\.?\s/i.test(s.nomor_sertifikat || '') ? '' : 'No. '}${esc(s.nomor_sertifikat || '-')}${s.resource_code ? ` · <b>[${esc(s.resource_code)}]</b>` : ''}${s.level_skp ? ` · <b>${esc(s.level_skp)}${s.peran_skp ? ' (' + esc(s.peran_skp) + ')' : ''}</b>` : ''}</small></td>
+      <td>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+          <span><b>${esc(s.judul)}</b></span>
+          ${s.resource_code ? `<span class="badge-rc" title="Resource Code: ${esc(s.resource_code)}">${esc(s.resource_code)}</span>` : ''}
+          ${s.level_skp ? `<span class="badge-lvl" title="Jenjang SKP: ${esc(s.level_skp)}">${esc(s.level_skp)}</span>` : ''}
+        </div>
+        <small class="muted-block">${esc(s.kode_sertifikasi || '-')} · ${/^no\.?\s/i.test(s.nomor_sertifikat || '') ? '' : 'No. '}${esc(s.nomor_sertifikat || '-')}${s.peran_skp ? ` · ${esc(s.peran_skp)}` : ''}</small>
+      </td>
       <td>${esc(s.provider)}</td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)}</td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td>
       <td>${sisaBar(s.sisa_hari)}</td><td class="num-col">${s.perpanjangan_ke || '-'}</td><td>${statusPill(s.status)}</td>
       <td class="nowrap row-actions">

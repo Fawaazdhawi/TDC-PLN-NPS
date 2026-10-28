@@ -92,7 +92,14 @@ function detailTable(tableId, certs, searchId, statusId, withActions) {
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th>${withActions ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${
     shown.length ? shown.map((s) => `<tr>
       <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
-      <td>${esc(s.judul)}<small class="muted-block">${esc(s.kode_sertifikasi || '-')}${s.resource_code ? ' · [' + esc(s.resource_code) + ']' : ''}${s.level_skp ? ' · ' + esc(s.level_skp) : ''}</small></td>
+      <td>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+          <span><b>${esc(s.judul)}</b></span>
+          ${s.resource_code ? `<span class="badge-rc" title="Resource Code: ${esc(s.resource_code)}">${esc(s.resource_code)}</span>` : ''}
+          ${s.level_skp ? `<span class="badge-lvl" title="Jenjang SKP: ${esc(s.level_skp)}">${esc(s.level_skp)}</span>` : ''}
+        </div>
+        <small class="muted-block">${esc(s.kode_sertifikasi || '-')}</small>
+      </td>
       <td>${esc(s.provider)}</td><td>${fmtDate(s.tanggal_berlaku)}</td><td>${sisaBar(s.sisa_hari)}</td><td>${statusPill(s.status)}</td>
       ${withActions ? `<td class="nowrap"><button class="icon-btn" title="Riwayat" aria-label="Riwayat" data-action="openRiwayat" data-id="${esc(s.id)}">${ICON.history}</button>
         <button class="icon-btn pdf" title="Pratinjau PDF" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button></td>` : ''}
