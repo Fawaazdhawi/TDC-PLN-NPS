@@ -72,6 +72,8 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg><span>Dashboard Eksekutif</span></button>
       <button type="button" data-view="sertifikasi" data-action="navigate" id="nav-sertifikasi" title="Monitoring Sertifikasi">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg><span>Monitoring Sertifikasi</span></button>
+      <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan" title="Data Pelatihan">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg><span>Data Pelatihan</span></button>
       <button type="button" data-view="pegawai" data-action="navigate" id="nav-pegawai" title="Data Pegawai">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>Data Pegawai</span></button>
       <button type="button" data-view="email" data-action="navigate" id="nav-email" title="Pengingat Email">
@@ -247,7 +249,10 @@
         </div>
         <div class="kpi-grid kpi-5" id="kpiGridSert"></div>
         <div class="toolbar toolbar-main">
-          <input type="search" id="sertSearch" placeholder="Cari nama pegawai, NID, judul sertifikat, nomor..." data-input="renderSertTable" aria-label="Cari sertifikasi" style="flex:1;min-width:240px;">
+          <input type="search" id="sertSearch" placeholder="Cari nama pegawai, NID, judul sertifikat, nomor, resource code..." data-input="renderSertTable" aria-label="Cari sertifikasi" style="flex:1;min-width:220px;">
+          <select id="sertUnitFilter" data-change="renderSertTable" aria-label="Filter unit kerja">
+            <option value="">Semua unit kerja</option>
+          </select>
           <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status">
             <option value="">Semua status</option>
             <option value="AKTIF">🟢 Aktif</option>
@@ -262,6 +267,7 @@
           <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export Excel</button>
         </div>
         <div class="toolbar toolbar-sub" id="sertAdvancedFilters" hidden>
+          <select id="sertResourceFilter" data-change="renderSertTable" aria-label="Filter resource code"><option value="">Semua resource code</option></select>
           <select id="sertJenisFilter" data-change="renderSertTable" aria-label="Filter lembaga"><option value="">Semua lembaga</option></select>
           <select id="sertYearFilter" data-change="renderSertTable" aria-label="Filter tahun terbit"><option value="">Semua tahun terbit</option></select>
           <select id="sertJudulFilter" data-change="renderSertTable" aria-label="Filter judul"><option value="">Semua judul</option></select>
@@ -269,7 +275,7 @@
         </div>
         <div class="bulk-bar" id="sertBulkBar" hidden>
           <span id="sertBulkCount">0 dipilih</span>
-          <button type="button" class="btn btn-outline btn-sm" data-action="unduhSertifikasiTerpilih">Unduh PDF terpilih</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="unduhSertifikasiTerpilih">Unduh ZIP terpilih</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export terpilih</button>
           <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteSert" data-action="hapusSertifikasiTerpilih">Hapus terpilih</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionSert">Batal pilih</button>
@@ -293,12 +299,13 @@
         <div class="kpi-grid kpi-4" id="kpiGridLat"></div>
         <div class="toolbar">
           <input type="search" id="latSearch" placeholder="Cari nama / NID / judul pelatihan..." data-input="renderLatTable" aria-label="Cari pelatihan">
+          <select id="latUnitFilter" data-change="renderLatTable" aria-label="Filter unit kerja"><option value="">Semua unit kerja</option></select>
           <select id="latYearFilter" data-change="renderLatTable" aria-label="Filter tahun"><option value="">Semua tahun</option></select>
           <button type="button" class="btn btn-outline" data-action="exportLatExcel">Export Excel</button>
         </div>
         <div class="bulk-bar" id="latBulkBar" hidden>
           <span id="latBulkCount">0 dipilih</span>
-          <button type="button" class="btn btn-outline btn-sm" data-action="unduhPelatihanTerpilih">Unduh PDF terpilih</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="unduhPelatihanTerpilih">Unduh ZIP terpilih</button>
           <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteLat" data-action="hapusPelatihanTerpilih">Hapus terpilih</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionLat">Batal pilih</button>
         </div>
@@ -324,6 +331,7 @@
         <div class="toolbar">
           <input type="search" id="pegSearch" placeholder="Cari nama / NID / email..." data-input="renderPegTable" aria-label="Cari pegawai">
           <select id="pegUnitFilter" data-change="renderPegTable" aria-label="Filter unit"><option value="">Semua unit</option></select>
+          <button type="button" class="btn btn-outline manage-only" data-action="openEllipseSyncModal">Sinkronisasi Mutasi SDM (Ellipse / GSheets)</button>
           <button type="button" class="btn btn-primary manage-only" data-action="openPegawaiForm">+ Tambah pegawai</button>
         </div>
         <div class="bulk-bar" id="pegBulkBar" hidden>
@@ -344,8 +352,11 @@
         <div class="panel">
           <div class="panel-header wrap">
             <div><h3>1 · Import Data Excel / CSV</h3>
-              <p class="note">Unggah data massal pegawai, pelatihan, dan sertifikasi sesuai format template.</p></div>
-            <button type="button" class="btn btn-primary" data-action="downloadTemplate">Unduh template Excel</button>
+              <p class="note">Unggah data massal pegawai, pelatihan, dan sertifikasi (mendukung 10 kolom baku TDC &amp; 4 format Certificate Manager v3.0).</p></div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-outline" data-action="downloadCertManagerTemplate">Template Cert Manager (17 Kolom)</button>
+              <button type="button" class="btn btn-primary" data-action="downloadTemplate">Unduh template Excel</button>
+            </div>
           </div>
           <label class="upload-box dropzone" id="dropZone" for="fileInput">
             <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
@@ -380,25 +391,29 @@
       <section class="view" id="view-email" aria-label="Pengingat email">
         <div class="panel">
           <div class="panel-header wrap">
-            <div><h3>Pengingat Email Otomatis</h3>
-              <p class="note">Notifikasi masa berlaku sertifikat (H-60, H-30, H-7, &amp; Expired) ke email pegawai dan CC Perencanaan TDC.</p></div>
+            <div><h3>Pengingat Email Otomatis (TDC: H-30 &amp; H-20)</h3>
+              <p class="note">Jadwal pengingat TDC 2x kirim sebelum kedaluwarsa: <b>H-30</b> (sisa 21–30 hari, 1x kirim) &amp; <b>H-20</b> (sisa 1–20 hari, 1x kirim) ke email pegawai dan CC Perencanaan TDC.</p></div>
             <div class="btn-row">
+              <button type="button" class="btn btn-outline" data-action="scanEmailCandidates">1. Cek / Scan Daftar Jatuh Tempo</button>
+              <button type="button" class="btn btn-primary" data-action="sendEmailRemindersTdc">2. Kirim Email Notifikasi</button>
               <button type="button" class="btn btn-outline" data-action="showReminderPlan">Rencana hari ini</button>
               <button type="button" class="btn btn-outline admin-only" data-action="openTestEmail">Kirim email uji</button>
-              <button type="button" class="btn btn-primary" data-action="triggerEmailScan">Jalankan pengecekan</button>
+              <button type="button" class="btn btn-outline" data-action="triggerEmailScan">Jalankan pengecekan</button>
             </div>
           </div>
           <div class="chip-row" id="emailConfigInfo"></div>
           <div class="kpi-grid kpi-4">
             <div class="kpi"><div class="num" id="emailStatTotal">–</div><div class="label">Pengingat terkirim</div></div>
-            <div class="kpi warn"><div class="num" id="emailStatWarning">–</div><div class="label">H-60 / H-30 / H-7</div></div>
+            <div class="kpi warn"><div class="num" id="emailStatWarning">–</div><div class="label">H-30 / H-20 / Pra-Expired</div></div>
             <div class="kpi danger"><div class="num" id="emailStatExpired">–</div><div class="label">Pemberitahuan expired</div></div>
             <div class="kpi"><div class="num" id="emailStatFailed">–</div><div class="label">Gagal kirim</div></div>
           </div>
+          <div id="emailScanCandidatesBox" hidden style="margin-bottom:14px;"></div>
           <div class="toolbar">
             <span class="muted">Pratinjau tampilan email:</span>
             <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-60">H-60</button>
             <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-30">H-30</button>
+            <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-20">H-20</button>
             <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-7">H-7</button>
             <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="EXPIRED">Expired</button>
             <button type="button" class="btn btn-outline btn-sm" data-action="reloadEmailLogs">Muat ulang log</button>

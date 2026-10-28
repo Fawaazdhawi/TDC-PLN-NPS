@@ -230,6 +230,7 @@ def query_sertifikasi(
     q: Optional[str] = None,
     tahun: Optional[int] = None,
     kode_sertifikasi: Optional[str] = None,
+    resource_code: Optional[str] = None,
     unit_kerja: Optional[str] = None,
     sisa_min: Optional[int] = None,
     sisa_max: Optional[int] = None,
@@ -259,6 +260,8 @@ def query_sertifikasi(
                 query = query.filter(Sertifikasi.tahun_sertifikasi == int(tahun))
             if kode_sertifikasi:
                 query = query.filter(MasterJenisSertifikasi.kode_sertifikasi == kode_sertifikasi.strip().upper())
+            if resource_code:
+                query = query.filter(Sertifikasi.resource_code == resource_code.strip().upper())
             if unit_kerja:
                 query = query.filter(Pegawai.unit_kerja == unit_kerja)
             if sisa_min is not None:
@@ -269,7 +272,8 @@ def query_sertifikasi(
                 like = f"%{escape_like(q.strip())}%"
                 query = query.filter(or_(Pegawai.nama_lengkap.ilike(like, escape="\\"), Pegawai.nid.ilike(like, escape="\\"),
                                          Sertifikasi.judul_sertifikasi.ilike(like, escape="\\"),
-                                         Sertifikasi.nomor_sertifikat.ilike(like, escape="\\")))
+                                         Sertifikasi.nomor_sertifikat.ilike(like, escape="\\"),
+                                         Sertifikasi.resource_code.ilike(like, escape="\\")))
             col_name = SORT_FIELDS.get((sort or "tgl_expired").lower(), "tgl_expired")
             col = getattr(Pegawai, col_name) if col_name in ("nama_lengkap", "nid", "unit_kerja") else getattr(Sertifikasi, col_name)
             col = col.desc() if (order or "asc").lower() == "desc" else col.asc()
@@ -343,6 +347,11 @@ def create_new_sertifikasi(
     original_pdf_filename: str = "sertifikat_upload.pdf",
     pdf_bytes: Optional[bytes] = None,
     user: Optional[Dict[str, Any]] = None,
+    resource_code: Optional[str] = None,
+    level_skp: Optional[str] = None,
+    peran_skp: Optional[str] = None,
+    institute_code: Optional[str] = None,
+    subfolder_ftp: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Menambahkan sertifikasi baru:
@@ -356,6 +365,7 @@ def create_new_sertifikasi(
     from services.audit_service import record_audit
     from services.dokumen_service import attach_pdf_to_sertifikasi, validate_pdf_upload
     from services.pdf_storage_service import build_download_filename
+    from services.import_service import normalize_level_skp, resolve_resource_and_institute
 
     nomor = (nomor_sertifikat or "").strip()
     if not nomor:
@@ -373,6 +383,14 @@ def create_new_sertifikasi(
     if pdf_bytes is not None:
         validate_pdf_upload(pdf_bytes)
     judul_final = (judul_sertifikasi or "").strip() or master["nama_sertifikasi"]
+    norm_lvl = normalize_level_skp(level_skp)
+    rc_resolved, ic_resolved = resolve_resource_and_institute(
+        judul=judul_final,
+        peran_skp=peran_skp,
+        level_skp=norm_lvl,
+        resource_code_in=resource_code,
+        institute_code_in=institute_code,
+    )
     doc_meta = None
     try:
         db = _session()
@@ -390,6 +408,8 @@ def create_new_sertifikasi(
                 judul_sertifikasi=judul_final, tahun_sertifikasi=int(tahun_sertifikasi),
                 tgl_terbit=_parse_date(calc["tgl_terbit"]), tgl_expired=_parse_date(calc["tgl_expired"]),
                 status_masa_berlaku=calc["status_masa_berlaku"], file_pdf_path=None, perpanjangan_ke=0,
+                resource_code=rc_resolved, level_skp=norm_lvl, peran_skp=(peran_skp or "").strip() or None,
+                institute_code=ic_resolved, subfolder_ftp=(subfolder_ftp or "").strip() or None,
             )
             db.add(sert_db)
             db.flush()
@@ -421,6 +441,7 @@ def create_new_sertifikasi(
         "nid": pegawai["nid"],
         "nama_lengkap": pegawai["nama_lengkap"],
         "email_korporat": pegawai["email_korporat"],
+        "unit_kerja": pegawai["unit_kerja"],
         "id_jenis_sertifikasi": int(id_jenis_sertifikasi),
         "kode_sertifikasi": master["kode_sertifikasi"],
         "masa_berlaku_tahun": int(master["masa_berlaku_tahun"]),
@@ -432,6 +453,11 @@ def create_new_sertifikasi(
         "sisa_hari": calc["sisa_hari"],
         "status_masa_berlaku": calc["status_masa_berlaku"],
         "warna_indikator": calc["warna_indikator"],
+        "resource_code": rc_resolved,
+        "level_skp": norm_lvl,
+        "peran_skp": (peran_skp or "").strip() or None,
+        "institute_code": ic_resolved,
+        "subfolder_ftp": (subfolder_ftp or "").strip() or None,
         # Nama baku hasil auto-rename (kompatibilitas). Status penyimpanan PDF sebenarnya ada di `pdf_tersimpan`.
         "file_pdf_path": pdf_info["file_pdf_path"],
         "standardized_pdf_name": pdf_info["standardized_filename"],
@@ -453,14 +479,20 @@ def renew_existing_sertifikasi(
     original_pdf_filename: str = "sertifikat_perpanjangan.pdf",
     pdf_bytes: Optional[bytes] = None,
     user: Optional[Dict[str, Any]] = None,
+    old_pdf_bytes: Optional[bytes] = None,
+    old_pdf_filename: str = "scan_sertifikat_lama.pdf",
+    require_old_pdf: bool = False,
 ) -> Dict[str, Any]:
     """
     Dalam SATU transaksi:
     1. Kunci baris sertifikat (SELECT ... FOR UPDATE di PostgreSQL).
-    2. INSERT salinan periode lama ke `riwayat_sertifikasi` (beserta pointer versi PDF lamanya).
-    3. UPDATE sertifikat ke periode baru (+3/+5 tahun dari master), perpanjangan_ke + 1.
-    4. Bila PDF baru dikirim, simpan sebagai versi dokumen baru.
-    5. COMMIT — atau ROLLBACK seluruhnya (data & PDF lama tidak pernah hilang).
+    2. Jika `old_pdf_bytes` dilampirkan, unggah terlebih dahulu sebagai scan periode lama sebelum diarsipkan.
+    3. Jika `require_old_pdf=True` (aturan Mas Risanto R-05: "Kalau scan sertifikat sebelumnya gak ada, gak bisa diperpanjang"),
+       tolak perpanjangan apabila sertifikat periode lama belum memiliki scan PDF (`id_dokumen` / `file_pdf_path`).
+    4. INSERT salinan periode lama ke `riwayat_sertifikasi` (beserta pointer versi PDF lamanya).
+    5. UPDATE sertifikat ke periode baru (+3/+5 tahun dari master), perpanjangan_ke + 1.
+    6. Bila PDF baru dikirim, simpan sebagai versi dokumen baru.
+    7. COMMIT — atau ROLLBACK seluruhnya (data & PDF lama tidak pernah hilang).
     """
     from sqlalchemy.exc import IntegrityError
     from models import Sertifikasi, RiwayatSertifikasi
@@ -475,6 +507,8 @@ def renew_existing_sertifikasi(
                                                      "mvc_trace": {"loop_back_view": "SertifikasiModalView"}})
     if pdf_bytes is not None:
         validate_pdf_upload(pdf_bytes)
+    if old_pdf_bytes is not None:
+        validate_pdf_upload(old_pdf_bytes)
     tgl_baru = _parse_date(tgl_terbit_baru)
     try:
         db = _session()
@@ -496,9 +530,34 @@ def renew_existing_sertifikasi(
                            f"({sert_db.tgl_terbit.isoformat()}).",
                 "mvc_trace": {"loop_back_view": "SertifikasiModalView"}})
 
+        peg = sert_db.pegawai
+        if old_pdf_bytes is not None:
+            attach_pdf_to_sertifikasi(
+                db,
+                sert_db,
+                old_pdf_bytes,
+                build_download_filename(peg.nid if peg else "", peg.nama_lengkap if peg else "", sert_db.judul_sertifikasi),
+                archived_by_user_id,
+            )
+            db.flush()
+
+        # Validasi R-05 (Diskusi Ke-2 Mas Risanto [28:31-28:41]): Scan sertifikat sebelumnya wajib ada sebelum diperpanjang
+        if require_old_pdf and not sert_db.id_dokumen:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "status": "error",
+                    "error_code": "SCAN_LAMA_WAJIB",
+                    "message": (
+                        "Perpanjangan tidak dapat diproses karena scan PDF sertifikat periode lama belum diunggah. "
+                        "Silakan lampirkan scan sertifikat periode lama pada form perpanjangan atau unggah scan lama terlebih dahulu."
+                    ),
+                    "mvc_trace": {"loop_back_view": "SertifikasiModalView"},
+                },
+            )
+
         master = sert_db.master_jenis.to_dict() if sert_db.master_jenis else get_master_jenis_sertifikasi(sert_db.id_jenis_sertifikasi)
         calc_baru = calculate_expiry_and_status(tgl_baru.isoformat(), int(master["masa_berlaku_tahun"]))
-        peg = sert_db.pegawai
 
         # Step A: Arsipkan periode lama (data & pointer PDF lama TETAP STAY)
         riwayat_db = RiwayatSertifikasi(
@@ -513,6 +572,11 @@ def renew_existing_sertifikasi(
             file_pdf_lama_path=sert_db.file_pdf_path,
             id_dokumen=sert_db.id_dokumen,
             perpanjangan_ke=int(sert_db.perpanjangan_ke or 0),
+            resource_code=sert_db.resource_code,
+            level_skp=sert_db.level_skp,
+            peran_skp=sert_db.peran_skp,
+            institute_code=sert_db.institute_code,
+            subfolder_ftp=sert_db.subfolder_ftp,
             archived_by_user=archived_by_user_id,
         )
         db.add(riwayat_db)
@@ -684,7 +748,7 @@ def create_new_pelatihan(
 
 
 def list_pelatihan(id_pegawai: Optional[int] = None, q: Optional[str] = None, tahun: Optional[int] = None,
-                   page: Optional[int] = None, page_size: int = 50) -> Dict[str, Any]:
+                   unit_kerja: Optional[str] = None, page: Optional[int] = None, page_size: int = 50) -> Dict[str, Any]:
     from sqlalchemy import or_
     from sqlalchemy.orm import joinedload
     from models import Pelatihan, Pegawai
@@ -697,6 +761,8 @@ def list_pelatihan(id_pegawai: Optional[int] = None, q: Optional[str] = None, ta
                 query = query.filter(Pelatihan.id_pegawai == int(id_pegawai))
             if tahun:
                 query = query.filter(Pelatihan.tahun_pelaksanaan == int(tahun))
+            if unit_kerja:
+                query = query.filter(Pegawai.unit_kerja == unit_kerja)
             if q and q.strip():
                 like = f"%{escape_like(q.strip())}%"
                 query = query.filter(or_(Pegawai.nama_lengkap.ilike(like, escape="\\"), Pegawai.nid.ilike(like, escape="\\"),
@@ -794,6 +860,14 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail:
             }
             pelatihan_tahun_ini = (db.query(func.count(Pelatihan.id_pelatihan)).join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
                                    .filter(Pegawai.deleted_at.is_(None), Pelatihan.tahun_pelaksanaan == (tahun or today.year)).scalar() or 0)
+            rc_q = (db.query(Sertifikasi.resource_code, func.count(Sertifikasi.id_sertifikasi))
+                    .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                    .filter(Pegawai.deleted_at.is_(None), Sertifikasi.resource_code.isnot(None)))
+            if tahun:
+                rc_q = rc_q.filter(or_(Sertifikasi.tahun_sertifikasi == int(tahun),
+                                       extract("year", Sertifikasi.tgl_expired) == int(tahun)))
+            per_rc = [{"resource_code": rc, "total": int(cnt)} for rc, cnt in rc_q.group_by(Sertifikasi.resource_code).all() if rc]
+            per_rc.sort(key=lambda x: -x["total"])
             trend = [s.to_dict() for s in db.query(KpiSnapshot).order_by(KpiSnapshot.bulan.desc()).limit(12).all()][::-1]
         finally:
             db.close()
@@ -814,6 +888,7 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail:
         "antrian_tindakan": antrian,
         "pelatihan_tahun_ini": pelatihan_tahun_ini,
         "per_unit": unit_rows,
+        "per_resource_code": per_rc,
         "tren_bulanan": trend,
         "warna_standar": dict(WARNA),
         "manajemen_ui_config": {"hide_detail_table_by_default": True, "toggle_button_label": "Lihat Detail"},
@@ -1160,3 +1235,226 @@ def match_pdf_filename(filename: str) -> Dict[str, Any]:
 def func_upper(col):
     from sqlalchemy import func
     return func.upper(col)
+
+
+# ==============================================================================
+# BULK DOWNLOAD ZIP (SERTIFIKASI & PELATIHAN) + MANIFEST 17 KOLOM & FTP STRUCTURE (R-08)
+# ==============================================================================
+def _ftp_category_for_sertifikasi(s) -> str:
+    judul = (s.judul_sertifikasi or "").lower()
+    if s.institute_code == "D002" or s.level_skp or "ketenagalistrikan" in judul or "djk" in judul or "pltd" in judul or "turbin" in judul or "generator" in judul:
+        return "Sertifikat Ketenagalistrikan"
+    if "lingkungan" in judul or "plb3" in judul or "ppa" in judul or "ppu" in judul or "amdal" in judul:
+        return "Sertifikat Lingkungan"
+    if "bnsp" in judul or "lsp" in judul:
+        return "Sertifikat BNSP"
+    if "k3" in judul or "kemnaker" in judul or "kebakaran" in judul or "p3k" in judul or "ketinggian" in judul:
+        return "Sertifikat K3"
+    return "Sertifikat Ketenagalistrikan"
+
+
+def build_sertifikasi_bulk_zip(
+    ids: Optional[List[int]] = None,
+    folder_mode: str = "flat",
+    include_manifest: bool = True,
+    viewer_id_pegawai: Optional[int] = None,
+) -> Tuple[bytes, int, int]:
+    """
+    Mengemas seluruh sertifikat terpilih ke dalam satu arsip `.zip` di memori (`io.BytesIO`),
+    lengkap dengan berkas PDF dan `manifest_export.xlsx` (format 17 kolom Certificate Manager v3.0).
+    Mendukung struktur folder:
+    - `flat`: `{NID}_{Nama}_{Judul}.pdf`
+    - `ftp_synology`: `{Kategori FTP}/{Tahun}/{Subfolder}/{NID}_{Nama}_{Judul}.pdf` (siap upload ke NAS Synology).
+    Mengembalikan `(zip_bytes, total_records, pdf_included_count)`.
+    """
+    import io
+    import zipfile
+    from openpyxl import Workbook
+    from sqlalchemy.orm import joinedload
+    from models import Sertifikasi, Pegawai
+    from services.dokumen_service import read_dokumen
+    from services.pdf_storage_service import build_download_filename, _clean_filename_part
+    from services.import_service import CERT_MANAGER_17_HEADERS
+
+    db = _session()
+    try:
+        q = (
+            db.query(Sertifikasi)
+            .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+            .options(joinedload(Sertifikasi.pegawai), joinedload(Sertifikasi.master_jenis))
+            .filter(Pegawai.deleted_at.is_(None))
+        )
+        if viewer_id_pegawai is not None:
+            q = q.filter(Sertifikasi.id_pegawai == int(viewer_id_pegawai))
+        if ids:
+            clean_ids = [int(i) for i in ids if str(i).isdigit() or isinstance(i, int)]
+            if clean_ids:
+                q = q.filter(Sertifikasi.id_sertifikasi.in_(clean_ids))
+        items = q.order_by(Sertifikasi.id_sertifikasi.asc()).all()
+
+        buf = io.BytesIO()
+        used_paths = set()
+        pdf_count = 0
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Manifest_Cert_Manager_v3"
+        ws.append(list(CERT_MANAGER_17_HEADERS))
+
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for idx, s in enumerate(items, start=1):
+                peg = s.pegawai
+                nid = peg.nid if peg else "NONID"
+                nama = peg.nama_lengkap if peg else "Pegawai"
+                jab = (peg.jabatan.nama_jabatan if (peg and peg.jabatan) else "-")
+                unit = peg.unit_kerja if peg else "-"
+                base_fname = build_download_filename(nid, nama, s.judul_sertifikasi or "Sertifikasi")
+
+                if (folder_mode or "flat").lower() == "ftp_synology":
+                    cat_folder = _ftp_category_for_sertifikasi(s)
+                    yr_folder = str(s.tahun_sertifikasi or (s.tgl_terbit.year if s.tgl_terbit else today_wib().year))
+                    sub_folder = _clean_filename_part(s.subfolder_ftp or s.resource_code or (s.master_jenis.kode_sertifikasi if s.master_jenis else "UMUM"))
+                    arc_path = f"{cat_folder}/{yr_folder}/{sub_folder}/{base_fname}"
+                else:
+                    arc_path = base_fname
+
+                if arc_path in used_paths:
+                    stem, ext = (arc_path[:-4], ".pdf") if arc_path.lower().endswith(".pdf") else (arc_path, ".pdf")
+                    arc_path = f"{stem}_{s.tahun_sertifikasi}_{s.id_sertifikasi}{ext}"
+                used_paths.add(arc_path)
+
+                has_doc = False
+                if s.id_dokumen:
+                    doc = read_dokumen(db, s.id_dokumen)
+                    if doc and doc.get("bytes"):
+                        zf.writestr(arc_path, doc["bytes"])
+                        pdf_count += 1
+                        has_doc = True
+
+                tipe_dok = "SKP Ketenagalistrikan" if (s.level_skp or s.institute_code == "D002") else "Sertifikat Standar"
+                ws.append([
+                    idx,
+                    s.file_pdf_path or base_fname,
+                    base_fname,
+                    nid,
+                    nama,
+                    jab,
+                    unit,
+                    tipe_dok,
+                    s.judul_sertifikasi,
+                    s.level_skp or "-",
+                    s.peran_skp or "-",
+                    s.resource_code or "-",
+                    s.nomor_sertifikat,
+                    s.tgl_terbit.isoformat() if s.tgl_terbit else "",
+                    s.tgl_expired.isoformat() if s.tgl_expired else "",
+                    "VALID" if has_doc else "BELUM_ADA_SCAN",
+                    f"Path ZIP: {arc_path}" if has_doc else "Scan PDF belum diunggah",
+                ])
+
+            if include_manifest:
+                xl_buf = io.BytesIO()
+                wb.save(xl_buf)
+                zf.writestr("manifest_export.xlsx", xl_buf.getvalue())
+
+        return buf.getvalue(), len(items), pdf_count
+    finally:
+        db.close()
+
+
+def build_pelatihan_bulk_zip(
+    ids: Optional[List[int]] = None,
+    folder_mode: str = "flat",
+    include_manifest: bool = True,
+    viewer_id_pegawai: Optional[int] = None,
+) -> Tuple[bytes, int, int]:
+    """Mengemas bukti PDF pelatihan terpilih + `manifest_export.xlsx` ke dalam satu file `.zip`."""
+    import io
+    import zipfile
+    from openpyxl import Workbook
+    from sqlalchemy.orm import joinedload
+    from models import Pelatihan, Pegawai
+    from services.dokumen_service import read_dokumen
+    from services.pdf_storage_service import build_download_filename, _clean_filename_part
+    from services.import_service import CERT_MANAGER_17_HEADERS
+
+    db = _session()
+    try:
+        q = (
+            db.query(Pelatihan)
+            .join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+            .options(joinedload(Pelatihan.pegawai))
+            .filter(Pegawai.deleted_at.is_(None))
+        )
+        if viewer_id_pegawai is not None:
+            q = q.filter(Pelatihan.id_pegawai == int(viewer_id_pegawai))
+        if ids:
+            clean_ids = [int(i) for i in ids if str(i).isdigit() or isinstance(i, int)]
+            if clean_ids:
+                q = q.filter(Pelatihan.id_pelatihan.in_(clean_ids))
+        items = q.order_by(Pelatihan.id_pelatihan.asc()).all()
+
+        buf = io.BytesIO()
+        used_paths = set()
+        pdf_count = 0
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Manifest_Pelatihan_TDC"
+        ws.append(list(CERT_MANAGER_17_HEADERS))
+
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for idx, p in enumerate(items, start=1):
+                peg = p.pegawai
+                nid = peg.nid if peg else "NONID"
+                nama = peg.nama_lengkap if peg else "Pegawai"
+                jab = (peg.jabatan.nama_jabatan if (peg and peg.jabatan) else "-")
+                unit = peg.unit_kerja if peg else "-"
+                base_fname = build_download_filename(nid, nama, p.judul_pelatihan or "Pelatihan")
+
+                if (folder_mode or "flat").lower() == "ftp_synology":
+                    yr_folder = str(p.tahun_pelaksanaan or today_wib().year)
+                    sub_folder = _clean_filename_part(p.penyelenggara or "TDC")
+                    arc_path = f"Sertifikat Akademi (Diklat & Pelatihan)/{yr_folder}/{sub_folder}/{base_fname}"
+                else:
+                    arc_path = base_fname
+
+                if arc_path in used_paths:
+                    stem, ext = (arc_path[:-4], ".pdf") if arc_path.lower().endswith(".pdf") else (arc_path, ".pdf")
+                    arc_path = f"{stem}_{p.tahun_pelaksanaan}_{p.id_pelatihan}{ext}"
+                used_paths.add(arc_path)
+
+                has_doc = False
+                if p.id_dokumen:
+                    doc = read_dokumen(db, p.id_dokumen)
+                    if doc and doc.get("bytes"):
+                        zf.writestr(arc_path, doc["bytes"])
+                        pdf_count += 1
+                        has_doc = True
+
+                ws.append([
+                    idx,
+                    p.file_sertifikat_path or base_fname,
+                    base_fname,
+                    nid,
+                    nama,
+                    jab,
+                    unit,
+                    "Pelatihan",
+                    p.judul_pelatihan,
+                    "-",
+                    "-",
+                    "-",
+                    f"PLT-{nid}-{p.tahun_pelaksanaan}",
+                    p.tgl_mulai.isoformat() if p.tgl_mulai else "",
+                    "NON-EXPIRED",
+                    "VALID" if has_doc else "BELUM_ADA_SCAN",
+                    p.penyelenggara or "Divisi TDC PT PLN NPS",
+                ])
+
+            if include_manifest:
+                xl_buf = io.BytesIO()
+                wb.save(xl_buf)
+                zf.writestr("manifest_export.xlsx", xl_buf.getvalue())
+
+        return buf.getvalue(), len(items), pdf_count
+    finally:
+        db.close()

@@ -91,8 +91,8 @@ function detailTable(tableId, certs, searchId, statusId, withActions) {
   const shown = rows.slice(0, 300);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th>${withActions ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${
     shown.length ? shown.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}</small></button></td>
-      <td>${esc(s.judul)}<small class="muted-block">${esc(s.kode_sertifikasi || '-')}</small></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td>${esc(s.judul)}<small class="muted-block">${esc(s.kode_sertifikasi || '-')}${s.resource_code ? ' · [' + esc(s.resource_code) + ']' : ''}${s.level_skp ? ' · ' + esc(s.level_skp) : ''}</small></td>
       <td>${esc(s.provider)}</td><td>${fmtDate(s.tanggal_berlaku)}</td><td>${sisaBar(s.sisa_hari)}</td><td>${statusPill(s.status)}</td>
       ${withActions ? `<td class="nowrap"><button class="icon-btn" title="Riwayat" aria-label="Riwayat" data-action="openRiwayat" data-id="${esc(s.id)}">${ICON.history}</button>
         <button class="icon-btn pdf" title="Pratinjau PDF" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button></td>` : ''}

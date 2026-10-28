@@ -39,15 +39,56 @@ REGULAR_FONT = Font(name="Segoe UI", size=10)
 # ==============================================================================
 
 @router.get("/api/import/template")
-def download_template():
+def download_template(
+    format: Optional[str] = Query(None, description="Kosong/standard = 10 kolom baku TDC; cert_manager = 17 kolom Certificate Manager v3.0"),
+):
     """
-    Mengunduh Template Excel Baku (.xlsx) untuk Ingestion Masal TDC
-    Header 10 Kolom Wajib Standar TDC:
-    1. NID | 2. Nama_Pegawai | 3. Email_Korporat | 4. Kode_Jabatan | 5. Kategori_Data
-    6. Kode_Sertifikasi | 7. Nomor_Sertifikat | 8. Judul_Sertifikasi_Atau_Pelatihan | 9. Tahun | 10. Tanggal_Terbit_Atau_Mulai
+    Mengunduh Template Excel Baku (.xlsx) untuk Ingestion Masal TDC.
+    - Default (tanpa parameter `format`): Header 10 Kolom Wajib Standar TDC.
+    - `format=cert_manager` (atau `v3`): Header 17 Kolom Certificate Manager v3.0 (`data.xlsx` / `manifest_slice.xlsx`).
     """
+    from services.import_service import CERT_MANAGER_17_HEADERS
     wb = Workbook()
     ws = wb.active
+
+    if (format or "").strip().lower() in ("cert_manager", "v3", "cert-slicer"):
+        ws.title = "Manifest_Cert_Manager_v3"
+        headers = list(CERT_MANAGER_17_HEADERS)
+        ws.append(headers)
+        for col_idx, _ in enumerate(headers, start=1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = PLN_TEAL_FILL
+            cell.font = HEADER_FONT
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws.row_dimensions[1].height = 26
+        ws.append([
+            1,
+            "Sertifikat_DJK_PLTD_Budi.pdf",
+            "9510004D_Budi_Santoso_Pengoperasian_PLTD_Level_2.pdf",
+            "9510004D",
+            "Budi Santoso",
+            "Teknisi Pemeliharaan Turbin & Generator",
+            "Unit Pembangkitan Gresik",
+            "SKP Ketenagalistrikan",
+            "Sertifikasi Kompetensi Pengoperasian PLTD",
+            "Level 2 - PELAKSANA MADYA",
+            "Pengoperasian PLTD",
+            "B6P5",
+            "No. 142/DJK/2026",
+            "2026-02-15",
+            "2029-02-15",
+            "VALID",
+            "-",
+        ])
+        output = io.BytesIO()
+        wb.save(output)
+        output.seek(0)
+        return Response(
+            content=output.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="Template_Cert_Manager_v3_17Kolom.xlsx"'},
+        )
+
     ws.title = "Template_Import_TDC"
 
     headers = [
@@ -208,7 +249,8 @@ def export_excel(
     if not kategori or kategori == "SERTIFIKASI":
         ws_sert = wb.create_sheet(title="Rekap_Sertifikasi")
         headers_sert = [
-            "ID", "NID", "Nama Pegawai", "Email Korporat", "Kode Sertifikasi",
+            "ID", "NID", "Nama Pegawai", "Unit Kerja", "Email Korporat", "Kode Sertifikasi",
+            "Resource Code", "Level SKP", "Peran SKP",
             "Nomor Sertifikat", "Judul Sertifikasi", "Tahun", "Tgl Terbit",
             "Tgl Expired", "Status", "Sisa Hari"
         ]
@@ -231,8 +273,12 @@ def export_excel(
                 s.id_sertifikasi,
                 s.pegawai.nid if s.pegawai else "",
                 s.pegawai.nama_lengkap if s.pegawai else "",
+                s.pegawai.unit_kerja if s.pegawai else "",
                 s.pegawai.email_korporat if s.pegawai else "",
                 s.master_jenis.kode_sertifikasi if s.master_jenis else "",
+                s.resource_code or "-",
+                s.level_skp or "-",
+                s.peran_skp or "-",
                 s.nomor_sertifikat,
                 s.judul_sertifikasi,
                 s.tahun_sertifikasi,

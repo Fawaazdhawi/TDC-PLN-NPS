@@ -40,6 +40,11 @@ class CreateSertifikasiRequest(BaseModel):
     tahun_sertifikasi: int = Field(..., description="Tahun sertifikasi (4 digit)")
     tgl_terbit: str = Field(..., description="Tanggal terbit format YYYY-MM-DD")
     nama_file_pdf: str = Field(default="scan_sertifikat.pdf", description="Nama file PDF yang diunggah")
+    resource_code: Optional[str] = Field(default=None, description="Kode Resource 4 karakter korporat (mis. B6P5, N010)")
+    level_skp: Optional[str] = Field(default=None, description="Jenjang Level SKP 1-9 (mis. Level 2 - PELAKSANA MADYA)")
+    peran_skp: Optional[str] = Field(default=None, description="Peran kompetensi khusus SKP")
+    institute_code: Optional[str] = Field(default=None, description="Kode institusi D001 / D002")
+    subfolder_ftp: Optional[str] = Field(default=None, description="Subfolder kategori arsip FTP Synology")
 
 
 class RenewSertifikasiRequest(BaseModel):
@@ -47,6 +52,14 @@ class RenewSertifikasiRequest(BaseModel):
     tahun_sertifikasi_baru: int = Field(..., description="Tahun perpanjangan baru (4 digit)")
     tgl_terbit_baru: str = Field(..., description="Tanggal terbit baru format YYYY-MM-DD")
     nama_file_pdf_baru: str = Field(default="scan_perpanjangan.pdf", description="Nama file PDF sertifikat baru")
+    require_old_pdf: bool = Field(default=False, description="Wajibkan sertifikat lama sudah punya scan PDF sebelum diperpanjang")
+    enforce_old_scan: bool = Field(default=False, description="Alias require_old_pdf")
+
+
+class BulkDownloadZipRequest(BaseModel):
+    ids: Optional[List[int]] = Field(default=None, description="Daftar ID yang akan diunduh ke dalam .ZIP (kosong = semua)")
+    folder_mode: str = Field(default="flat", description="flat | ftp_synology")
+    include_manifest: bool = Field(default=True, description="Sertakan manifest_export.xlsx format 17 kolom Cert Manager v3.0")
 
 
 class CreatePelatihanRequest(BaseModel):
@@ -107,6 +120,55 @@ def get_dashboard_summary_endpoint(
 
 
 # ==============================================================================
+# 1.5. BOOTSTRAP TERPADU (ANTI COLD-START LAG & POOL STARVATION)
+# ==============================================================================
+@router.get("/bootstrap", summary="Kompilasi Data Awal Sistem (1 Koneksi DB Tunggal, Anti Cold-Start Lag)")
+def get_bootstrap_data(
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+) -> Dict[str, Any]:
+    """
+    Menyajikan seluruh dataset inisial dasbor & tabel dalam SATU round-trip HTTP dan SATU sesi DB:
+    - Mengeliminasi connection pool starvation pada serverless / Neon PostgreSQL cold start.
+    - Menghindari 7 request paralel bersamaan yang membuat indikator status DB sempat merah.
+    """
+    from models import MasterJenisSertifikasi, Pegawai, KodeJabatan
+    from config.database import SessionLocal, init_database
+    from sqlalchemy.orm import joinedload
+
+    init_database()
+    role = current_user.get("role")
+    is_viewer = (role == "viewer")
+    viewer_peg_id = int(current_user["id_pegawai"]) if is_viewer and current_user.get("id_pegawai") else None
+
+    # Sertifikasi, Pelatihan, Riwayat
+    sert_res = svc.query_sertifikasi(id_pegawai=viewer_peg_id)
+    lat_res = svc.list_pelatihan(id_pegawai=viewer_peg_id)
+    riw_rows = svc.list_all_riwayat(id_pegawai=viewer_peg_id)
+    dash_res = svc.get_executive_dashboard_summary(include_detail=False) if not is_viewer else None
+
+    with SessionLocal() as db:
+        master_rows = [m.to_dict() for m in db.query(MasterJenisSertifikasi).order_by(MasterJenisSertifikasi.kode_sertifikasi.asc()).all()]
+        peg_q = db.query(Pegawai).options(joinedload(Pegawai.jabatan)).filter(Pegawai.deleted_at.is_(None))
+        if is_viewer and viewer_peg_id:
+            peg_q = peg_q.filter(Pegawai.id_pegawai == viewer_peg_id)
+        peg_rows = [p.to_dict() for p in peg_q.order_by(Pegawai.nama_lengkap.asc()).all()]
+        jab_rows = [j.to_dict() for j in db.query(KodeJabatan).order_by(KodeJabatan.kode_jabatan.asc()).all()] if role in ("admin", "staff", "manajemen") else []
+
+    return {
+        "status": "success",
+        "data": {
+            "master": master_rows,
+            "pegawai": peg_rows,
+            "sertifikasi": sert_res.get("data", []),
+            "pelatihan": lat_res.get("data", []),
+            "riwayat": riw_rows,
+            "dashboard": dash_res,
+            "jabatan": jab_rows,
+        },
+    }
+
+
+# ==============================================================================
 # 2. DAFTAR & INPUT SERTIFIKASI
 # ==============================================================================
 @router.get("/master-sertifikasi-options", summary="Daftar Referensi Kode Sertifikasi & Durasi 3/5 Tahun")
@@ -117,10 +179,12 @@ def get_master_sertifikasi_options(current_user: Dict[str, Any] = Depends(requir
 @router.get("/sertifikasi", summary="Daftar Sertifikasi (filter/sort/pagination di server; Viewer otomatis hanya miliknya)")
 def get_sertifikasi_list(
     id_pegawai: Optional[int] = None,
+    nid: Optional[str] = Query(None, description="Filter berdasarkan NID pegawai"),
     status_masa_berlaku: Optional[str] = Query(None, description="AKTIF / WARNING / EXPIRED"),
-    q: Optional[str] = Query(None, description="Cari nama / NID / judul / nomor sertifikat"),
+    q: Optional[str] = Query(None, description="Cari nama / NID / judul / nomor sertifikat / Resource Code"),
     tahun: Optional[int] = None,
     kode_sertifikasi: Optional[str] = None,
+    resource_code: Optional[str] = None,
     unit_kerja: Optional[str] = None,
     sisa_min: Optional[int] = Query(None, description="Sisa hari minimum (mis. 0)"),
     sisa_max: Optional[int] = Query(None, description="Sisa hari maksimum (mis. 30)"),
@@ -132,9 +196,9 @@ def get_sertifikasi_list(
 ) -> Dict[str, Any]:
     if current_user.get("role") == "viewer":
         id_pegawai = int(current_user["id_pegawai"])
-    res = svc.query_sertifikasi(id_pegawai=id_pegawai, status_value=status_masa_berlaku, q=q, tahun=tahun,
-                                kode_sertifikasi=kode_sertifikasi, unit_kerja=unit_kerja, sisa_min=sisa_min,
-                                sisa_max=sisa_max, sort=sort, order=order, page=page, page_size=page_size)
+    res = svc.query_sertifikasi(id_pegawai=id_pegawai, status_value=status_masa_berlaku, q=nid or q, tahun=tahun,
+                                kode_sertifikasi=kode_sertifikasi, resource_code=resource_code, unit_kerja=unit_kerja,
+                                sisa_min=sisa_min, sisa_max=sisa_max, sort=sort, order=order, page=page, page_size=page_size)
     return {"status": "success", **res}
 
 
@@ -148,6 +212,8 @@ def create_sertifikasi_endpoint(
         nomor_sertifikat=payload.nomor_sertifikat, judul_sertifikasi=payload.judul_sertifikasi or "",
         tahun_sertifikasi=payload.tahun_sertifikasi, tgl_terbit=payload.tgl_terbit,
         original_pdf_filename=payload.nama_file_pdf, user=current_user,
+        resource_code=payload.resource_code, level_skp=payload.level_skp, peran_skp=payload.peran_skp,
+        institute_code=payload.institute_code, subfolder_ftp=payload.subfolder_ftp,
     )
     return {
         "status": "success",
@@ -166,6 +232,11 @@ async def create_sertifikasi_with_pdf_endpoint(
     tahun_sertifikasi: int = Form(...),
     tgl_terbit: str = Form(...),
     judul_sertifikasi: Optional[str] = Form(default=""),
+    resource_code: Optional[str] = Form(default=None),
+    level_skp: Optional[str] = Form(default=None),
+    peran_skp: Optional[str] = Form(default=None),
+    institute_code: Optional[str] = Form(default=None),
+    subfolder_ftp: Optional[str] = Form(default=None),
     file: Optional[UploadFile] = File(default=None),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
@@ -174,7 +245,8 @@ async def create_sertifikasi_with_pdf_endpoint(
         id_pegawai=id_pegawai, id_jenis_sertifikasi=id_jenis_sertifikasi, nomor_sertifikat=nomor_sertifikat,
         judul_sertifikasi=judul_sertifikasi or "", tahun_sertifikasi=tahun_sertifikasi, tgl_terbit=tgl_terbit,
         original_pdf_filename=(file.filename if file and file.filename else "scan_sertifikat.pdf"),
-        pdf_bytes=raw, user=current_user,
+        pdf_bytes=raw, user=current_user, resource_code=resource_code, level_skp=level_skp,
+        peran_skp=peran_skp, institute_code=institute_code, subfolder_ftp=subfolder_ftp,
     )
     msg = f"Sertifikasi tersimpan (berlaku s/d {record['tgl_expired']})"
     msg += " beserta scan PDF." if record["pdf_tersimpan"] else ". Scan PDF belum dilampirkan."
@@ -188,13 +260,15 @@ async def create_sertifikasi_with_pdf_endpoint(
 def renew_sertifikasi_endpoint(
     id_sertifikasi: int,
     payload: RenewSertifikasiRequest,
+    require_old_pdf: bool = Query(False, description="Set true untuk menolak perpanjangan jika scan PDF lama belum ada"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
+    enforce_old = bool(require_old_pdf or payload.require_old_pdf or payload.enforce_old_scan)
     result = svc.renew_existing_sertifikasi(
         id_sertifikasi=id_sertifikasi, nomor_sertifikat_baru=payload.nomor_sertifikat_baru,
         tahun_sertifikasi_baru=payload.tahun_sertifikasi_baru, tgl_terbit_baru=payload.tgl_terbit_baru,
         archived_by_user_id=int(current_user["id_user"]), original_pdf_filename=payload.nama_file_pdf_baru,
-        user=current_user,
+        user=current_user, require_old_pdf=enforce_old,
     )
     return {
         "status": "success",
@@ -214,17 +288,22 @@ async def renew_sertifikasi_with_pdf_endpoint(
     nomor_sertifikat_baru: str = Form(...),
     tgl_terbit_baru: str = Form(...),
     tahun_sertifikasi_baru: Optional[int] = Form(default=None),
+    require_old_pdf: bool = Form(default=True, description="Aturan TDC: wajib ada scan sertifikat lama sebelum diperpanjang"),
     file: UploadFile = File(...),
+    file_lama: Optional[UploadFile] = File(default=None, description="Opsional: unggah scan sertifikat lama jika periode sebelumnya belum punya scan PDF"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     raw = await _read_upload(file)
     if raw is None:
         raise HTTPException(status_code=400, detail="Scan PDF sertifikat baru wajib dilampirkan untuk perpanjangan.")
+    raw_old = await _read_upload(file_lama)
     tahun = tahun_sertifikasi_baru or int(str(tgl_terbit_baru)[:4])
     result = svc.renew_existing_sertifikasi(
         id_sertifikasi=id_sertifikasi, nomor_sertifikat_baru=nomor_sertifikat_baru, tahun_sertifikasi_baru=tahun,
         tgl_terbit_baru=tgl_terbit_baru, archived_by_user_id=int(current_user["id_user"]),
         original_pdf_filename=file.filename or "scan_perpanjangan.pdf", pdf_bytes=raw, user=current_user,
+        old_pdf_bytes=raw_old, old_pdf_filename=(file_lama.filename if file_lama and file_lama.filename else "scan_sertifikat_lama.pdf"),
+        require_old_pdf=require_old_pdf,
     )
     return {"status": "success",
             "message": "Perpanjangan & scan PDF baru tersimpan. Data dan scan periode lama tersimpan di riwayat.",
@@ -264,6 +343,7 @@ def get_all_riwayat_endpoint(current_user: Dict[str, Any] = Depends(require_any_
 def get_pelatihan_list(
     q: Optional[str] = None,
     tahun: Optional[int] = None,
+    unit_kerja: Optional[str] = None,
     id_pegawai: Optional[int] = None,
     page: Optional[int] = Query(None, ge=1),
     page_size: int = Query(50, ge=1, le=500),
@@ -271,7 +351,7 @@ def get_pelatihan_list(
 ) -> Dict[str, Any]:
     if current_user.get("role") == "viewer":
         id_pegawai = int(current_user.get("id_pegawai", -1))
-    res = svc.list_pelatihan(id_pegawai=id_pegawai, q=q, tahun=tahun, page=page, page_size=page_size)
+    res = svc.list_pelatihan(id_pegawai=id_pegawai, q=q, tahun=tahun, unit_kerja=unit_kerja, page=page, page_size=page_size)
     return {"status": "success", "is_non_expired_rule": True, **res}
 
 
@@ -458,3 +538,100 @@ def dokumen_statistik(current_user: Dict[str, Any] = Depends(require_admin)) -> 
         return {"status": "success", "data": storage_usage(db)}
     finally:
         db.close()
+
+
+# ==============================================================================
+# 7. BULK DOWNLOAD .ZIP (SERTIFIKASI & PELATIHAN) + STRUKTUR FTP SYNOLOGY (R-08)
+# ==============================================================================
+@router.post("/sertifikasi/bulk-download-zip", summary="Unduh Massal Sertifikasi Terpilih sebagai .ZIP Tunggal")
+def bulk_download_sertifikasi_zip_endpoint(
+    payload: BulkDownloadZipRequest,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    viewer_id = int(current_user["id_pegawai"]) if current_user.get("role") == "viewer" else None
+    zip_bytes, total_rows, pdf_count = svc.build_sertifikasi_bulk_zip(
+        ids=payload.ids,
+        folder_mode=payload.folder_mode,
+        include_manifest=payload.include_manifest,
+        viewer_id_pegawai=viewer_id,
+    )
+    fname = "Paket_FTP_Synology_Sertifikasi_TDC.zip" if payload.folder_mode == "ftp_synology" else "Paket_Sertifikasi_TDC_PLN.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "X-Total-Records": str(total_rows),
+            "X-PDF-Included": str(pdf_count),
+        },
+    )
+
+
+@router.post("/pelatihan/bulk-download-zip", summary="Unduh Massal Bukti Pelatihan Terpilih sebagai .ZIP Tunggal")
+def bulk_download_pelatihan_zip_endpoint(
+    payload: BulkDownloadZipRequest,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    viewer_id = int(current_user["id_pegawai"]) if current_user.get("role") == "viewer" else None
+    zip_bytes, total_rows, pdf_count = svc.build_pelatihan_bulk_zip(
+        ids=payload.ids,
+        folder_mode=payload.folder_mode,
+        include_manifest=payload.include_manifest,
+        viewer_id_pegawai=viewer_id,
+    )
+    fname = "Paket_FTP_Synology_Pelatihan_TDC.zip" if payload.folder_mode == "ftp_synology" else "Paket_Pelatihan_TDC_PLN.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "X-Total-Records": str(total_rows),
+            "X-PDF-Included": str(pdf_count),
+        },
+    )
+
+
+# ==============================================================================
+# 8. PENCARIAN KATALOG ARSIP FTP SYNOLOGY (82.989 FILE — R-10) & ALIAS EMAIL (R-04)
+# ==============================================================================
+@router.get("/ftp-catalog/summary", summary="Ringkasan Katalog Arsip NAS/FTP Synology TDC (6.214 Folder, 82.989 File)")
+def get_ftp_catalog_summary_endpoint(
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+) -> Dict[str, Any]:
+    from services.ftp_catalog_service import get_ftp_catalog_summary
+    return get_ftp_catalog_summary()
+
+
+@router.get("/ftp-catalog/search", summary="Cari Lokasi Berkas Scan di Katalog Arsip NAS/FTP Synology TDC")
+def search_ftp_catalog_endpoint(
+    q: Optional[str] = Query(None, description="Kata kunci nama pegawai / NID / judul sertifikat"),
+    nid: Optional[str] = Query(None, description="Filter NID pegawai"),
+    year: Optional[int] = Query(None, description="Filter tahun (mis. 2021..2026)"),
+    category: Optional[str] = Query(None, description="Filter kategori folder FTP"),
+    limit: int = Query(50, ge=1, le=200),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+) -> Dict[str, Any]:
+    from services.ftp_catalog_service import search_ftp_catalog
+    return search_ftp_catalog(q=q, nid=nid, year=year, category=category, limit=limit)
+
+
+@router.get("/email/scan-candidates", summary="Alias R-04: Scan kandidat penerima email H-30 & H-20 tanpa mengirim")
+def alias_scan_email_candidates(
+    schedule_mode: str = "TDC_2X",
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import email_service as mail
+    return mail.scan_reminder_candidates(schedule_mode=schedule_mode)
+
+
+@router.post("/email/send-reminders", summary="Alias R-04: Kirim email notifikasi untuk kandidat H-30 & H-20")
+def alias_send_email_reminders(
+    schedule_mode: str = "TDC_2X",
+    force_resend: bool = False,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import email_service as mail
+    if force_resend and current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Kirim ulang paksa hanya untuk Admin TDC.")
+    res = mail.run_daily_email_reminder_scan(force_resend=force_resend, schedule_mode=schedule_mode)
+    return {"status": "success", "result": res}

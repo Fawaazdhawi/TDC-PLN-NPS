@@ -5,7 +5,7 @@ Aturan Bisnis: email_korporat WAJIB (NOT NULL UNIQUE) untuk notifikasi email SMT
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
-from sqlalchemy import Column, Integer, String, SmallInteger, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, String, SmallInteger, Date, DateTime, ForeignKey, func
 from sqlalchemy.orm import relationship
 from config.database import Base
 from config.timeutil import iso_utc
@@ -23,6 +23,12 @@ class Pegawai(Base):
     status_aktif = Column(SmallInteger, default=1, nullable=False)
     # FASE 3: hapus pegawai = soft delete (data sertifikat & riwayat tetap ada untuk audit)
     deleted_at = Column(DateTime, nullable=True, index=True)
+    # FASE 4: Metadata Data Master SDM (Ellipse) & Mutasi Pegawai
+    tgl_mutasi = Column(Date, nullable=True)
+    direktorat = Column(String(150), nullable=True)
+    subdit = Column(String(150), nullable=True)
+    fungsi = Column(String(150), nullable=True)
+    jenjang = Column(String(80), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -43,6 +49,11 @@ class Pegawai(Base):
             "email_korporat": self.email_korporat,
             "unit_kerja": self.unit_kerja,
             "status_aktif": self.status_aktif,
+            "tgl_mutasi": self.tgl_mutasi.isoformat() if self.tgl_mutasi else None,
+            "direktorat": self.direktorat,
+            "subdit": self.subdit,
+            "fungsi": self.fungsi,
+            "jenjang": self.jenjang,
             "is_deleted": self.deleted_at is not None,
             "created_at": iso_utc(self.created_at),
             "updated_at": iso_utc(self.updated_at),

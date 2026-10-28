@@ -55,15 +55,17 @@ def _summary_message(r: Dict[str, Any], prefix: str) -> str:
 def trigger_email_reminder_scan(
     request: Request,
     force_resend: bool = False,
+    schedule_mode: str = "DEFAULT",
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
-    Menjalankan aturan yang sama dengan cron harian. Pengingat yang sudah terkirim pada periodenya
-    TIDAK dikirim ulang. force_resend=true hanya untuk Admin (uji kirim ulang).
+    Menjalankan aturan yang sama dengan cron harian (atau mode TDC_2X: H-30 & H-20).
+    Pengingat yang sudah terkirim pada periodenya TIDAK dikirim ulang.
+    force_resend=true hanya untuk Admin (uji kirim ulang).
     """
     if force_resend and current_user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Kirim ulang paksa hanya untuk Admin TDC.")
-    result = mail.run_daily_email_reminder_scan(force_resend=force_resend)
+    result = mail.run_daily_email_reminder_scan(force_resend=force_resend, schedule_mode=schedule_mode)
     record_audit("PINDAI_PENGINGAT", "Email", None,
                  _summary_message(result, "Pemindaian manual" + (" (paksa)" if force_resend else "")), current_user, request)
     return {
@@ -72,6 +74,59 @@ def trigger_email_reminder_scan(
         "result": result,
         "mvc_trace": {"view_origin": "ReminderPanelView", "controller": "EmailNotificationController.trigger_scan",
                       "model_queried": "SertifikasiModel -> EmailNotificationModel (log_notifikasi_email)"},
+    }
+
+
+@router.get("/scan-candidates", summary="Langkah 1: Scan daftar kandidat jatuh tempo (H-30 & H-20) tanpa mengirim email")
+def scan_email_candidates(
+    schedule_mode: str = "TDC_2X",
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    """
+    Memindai sertifikat yang masuk jendela H-30 (21-30 hari) dan H-20 (1-20 hari) tanpa mengirim email,
+    sehingga admin dapat memeriksa daftar kandidat sebelum menekan tombol Kirim Email.
+    """
+    return mail.scan_reminder_candidates(schedule_mode=schedule_mode)
+
+
+class SendRemindersRequest(BaseModel):
+    schedule_mode: str = Field(default="TDC_2X", description="TDC_2X (H-30 & H-20) atau DEFAULT")
+    force_resend: bool = Field(default=False, description="Khusus Admin: kirim ulang meski sudah terkirim")
+    only_ids: Optional[list[int]] = Field(default=None, description="Opsional: filter ID sertifikasi tertentu")
+
+
+@router.post("/send-reminders", summary="Langkah 2: Kirim email notifikasi untuk kandidat jatuh tempo (H-30 & H-20)")
+def send_email_reminders(
+    request: Request,
+    payload: Optional[SendRemindersRequest] = None,
+    schedule_mode: str = "TDC_2X",
+    force_resend: bool = False,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    mode = payload.schedule_mode if payload else schedule_mode
+    force = payload.force_resend if payload else force_resend
+    only_ids = payload.only_ids if payload else None
+    if force and current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Kirim ulang paksa hanya untuk Admin TDC.")
+    result = mail.run_daily_email_reminder_scan(
+        force_resend=force,
+        only_ids=only_ids,
+        schedule_mode=mode,
+    )
+    record_audit(
+        "KIRIM_PENGINGAT_TDC",
+        "Email",
+        mode,
+        _summary_message(result, f"Pengiriman email mode {mode}"),
+        current_user,
+        request,
+    )
+    return {
+        "status": "success",
+        "message": _summary_message(result, f"Pengiriman email ({mode}) selesai"),
+        "total_emails_dispatched": result.get("emails_triggered_count", 0),
+        "emails_triggered_count": result.get("emails_triggered_count", 0),
+        "result": result,
     }
 
 
@@ -97,10 +152,13 @@ def get_email_notification_logs(
 
 
 @router.get("/rencana", summary="Pratinjau pengingat yang jatuh tempo hari ini (tanpa mengirim)")
-def get_reminder_plan(current_user: Dict[str, Any] = Depends(require_admin_or_staff)) -> Dict[str, Any]:
+def get_reminder_plan(
+    schedule_mode: str = "DEFAULT",
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
     from config.database import SessionLocal, init_database
     from services.sertifikasi_service import list_all_sertifikasi
-    plan = mail.plan_reminders(list_all_sertifikasi())
+    plan = mail.plan_reminders(list_all_sertifikasi(), schedule_mode=schedule_mode)
     init_database()
     db = SessionLocal()
     try:
@@ -143,7 +201,7 @@ def preview_email(tipe: str = "H-30", current_user: Dict[str, Any] = Depends(req
     from datetime import timedelta
     from config.timeutil import today_wib
     tipe = tipe.upper() if tipe.upper() in mail.TIER_LABEL else "H-30"
-    sisa = {"H-60": 45, "H-30": 21, "H-7": 5, "EXPIRED": -3}[tipe]
+    sisa = {"H-60": 45, "H-30": 25, "H-20": 15, "H-7": 5, "EXPIRED": -3}[tipe]
     exp = today_wib() + timedelta(days=sisa)
     cert = {"nid": "9510004D", "nama_lengkap": "Contoh Pegawai", "kode_sertifikasi": "SKT-KIT-01",
             "judul_sertifikasi": "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", "nomor_sertifikat": "No. 088/DJK/2023",

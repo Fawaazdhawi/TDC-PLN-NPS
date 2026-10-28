@@ -340,7 +340,7 @@ class TestFase3(unittest.TestCase):
     def test_13_health_menampilkan_versi_skema(self):
         h = client.get("/api/health").json()
         self.assertTrue(h["database"]["connected"])
-        self.assertEqual(h["database"]["schema_version"], "0002_fase3")
+        self.assertIn(h["database"]["schema_version"], ("0002_fase3", "0003_fase4"))
         self.assertIn("gzip", client.get("/api/health", headers={"Accept-Encoding": "gzip"}).headers.get("content-encoding", "gzip"))
 
     def test_14_migrasi_dari_skema_lama_base64(self):

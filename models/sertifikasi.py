@@ -35,6 +35,12 @@ class Sertifikasi(Base):
     # FASE 3: versi PDF aktif (tabel `dokumen`, BYTEA) & jumlah perpanjangan yang sudah terjadi
     id_dokumen = Column(Integer, nullable=True, index=True)
     perpanjangan_ke = Column(Integer, nullable=False, default=0, server_default="0")
+    # FASE 4 (Diskusi 2 TDC & Certificate Manager v3.0): Resource Code, Level SKP 1-9, Peran SKP, Institute Code, Subfolder FTP
+    resource_code = Column(String(20), nullable=True, index=True)
+    level_skp = Column(String(40), nullable=True)
+    peran_skp = Column(String(200), nullable=True)
+    institute_code = Column(String(10), nullable=True)
+    subfolder_ftp = Column(String(150), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
@@ -73,6 +79,10 @@ class Sertifikasi(Base):
             "nama_lengkap": self.pegawai.nama_lengkap if self.pegawai else None,
             "email_korporat": self.pegawai.email_korporat if self.pegawai else None,
             "unit_kerja": self.pegawai.unit_kerja if self.pegawai else None,
+            "jabatan": (
+                self.pegawai.jabatan.nama_jabatan
+                if (self.pegawai and self.pegawai.jabatan) else None
+            ),
             "id_jenis_sertifikasi": self.id_jenis_sertifikasi,
             "kode_sertifikasi": self.master_jenis.kode_sertifikasi if self.master_jenis else None,
             "nama_sertifikasi": self.master_jenis.nama_sertifikasi if self.master_jenis else None,
@@ -85,6 +95,11 @@ class Sertifikasi(Base):
             "status_masa_berlaku": self.status_masa_berlaku,
             "sisa_hari": sisa,
             "perpanjangan_ke": int(self.perpanjangan_ke or 0),
+            "resource_code": self.resource_code,
+            "level_skp": self.level_skp,
+            "peran_skp": self.peran_skp,
+            "institute_code": self.institute_code,
+            "subfolder_ftp": self.subfolder_ftp,
             "id_dokumen": self.id_dokumen,
             "has_pdf": bool(self.id_dokumen),
             "file_pdf_path": self.file_pdf_path,

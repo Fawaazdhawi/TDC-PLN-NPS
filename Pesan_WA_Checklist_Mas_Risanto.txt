@@ -1,0 +1,34 @@
+Selamat siang Mas Risanto, mohon izin menyampaikan rekap checklist tindak lanjut dari hasil diskusi kita tadi Mas 🙏
+
+Sebelum pertemuan evaluasi kita berikutnya, berikut adalah rincian poin dan fitur yang sedang kami kerjakan:
+
+📋 *CHECKLIST RENCANA PENGEMBANGAN SPRINT INI:*
+
+*1. Pemisahan Halaman Sertifikasi vs Pelatihan*
+[ ] Memisahkan menu/tab antara *Sertifikasi* (punya masa expired 3/5 tahun) dan *Pelatihan* (non-expired), agar staf TDC bisa fokus memantau sertifikasi yang butuh perpanjangan.
+
+*2. Notifikasi Pengingat Email Resmi*
+[ ] Menyesuaikan frekuensi pengingat menjadi 2 kali saja: *H-30* dan *H-20* (pengingat mingguan ditiadakan agar tidak menumpuk di inbox).
+[ ] Memisahkan tombol: *Pengecekan/Scan Daftar* (untuk tinjauan awal) terpisah dari tombol *Eksekusi Kirim Email* ke pegawai dan CC ke Tim Perencanaan TDC.
+
+*3. Validasi Prasyarat Perpanjangan*
+[ ] Mengunci form perpanjangan: berkas scan sertifikat periode lama *wajib sudah ada* di sistem, perpanjangan tidak bisa diproses jika berkas fisik scan lama belum terupload.
+
+*4. Filter Operasional Unit & Unduh Massal (Bulk Download)*
+[ ] Menambahkan filter tabel berdasarkan *Unit Kerja (UP)* (Paiton, Gresik, Pacitan, Amurang, dll.) dan Nama Pegawai.
+[ ] Menambahkan checkbox multi-select pada tabel untuk unduh massal berkas PDF scan terpilih (format ZIP).
+
+*5. Perbaikan Tampilan Form Input (Searchable Select)*
+[ ] Mengubah dropdown Kode Sertifikasi menjadi *Searchable Dropdown* (bisa diketik pencariannya) agar memudahkan staf memilih di antara ratusan kode sertifikasi.
+
+*6. Pembaruan Data Mutasi Pegawai (Sync Ellipse)*
+[ ] Menambahkan fitur import/sync berkala Data Master SDM Ellipse di menu Pengaturan Admin untuk memperbarui mutasi dan rotasi pegawai bulanan.
+
+*7. Standarisasi Judul & Ingest Arsip FTP via Certificate Manager*
+[ ] Menerapkan format baku SKTTK: `{Jenjang Level} + {Peran Jabatan} + {Jenis Unit Pembangkit}` (contoh: *Analis Muda Operator Control Room Unit PLTU Batubara*).
+[ ] Mengolah arsip scan dari server FTP (3–5 tahun terakhir) menggunakan aplikasi lokal *Certificate Manager* untuk di-slice dan di-OCR menjadi file PDF rapi + Excel rekap siap import.
+
+---
+Kira-kira dari poin-poin di atas, apakah sudah cukup mewakili seluruh kebutuhan kita sebelum pertemuan selanjutnya Mas, atau ada arahan dan tambahan lain yang perlu kami masukkan?
+
+Terima kasih banyak atas arahan dan bimbingannya tadi Mas Risanto! 🙏

@@ -16,6 +16,11 @@ dist/
 *.log
 scratch/
 
+# Large media & audio recordings (kept locally, not in git repo)
+Diskusi Ke-dua.m4a
+Diskusi Ke-dua.zip
+*.m4a
+
 # Zip packages (already inside repo as markdown & assets)
 Paket_AGY_Theo.zip
 Paket_AGY_Fawwaz.zip

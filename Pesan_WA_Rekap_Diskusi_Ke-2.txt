@@ -1,0 +1,38 @@
+*REKAP LENGKAP & NOTULENSI DISKUSI KE-2 BARENG MAS RISANTO (TDC)*
+📅 *Topik:* Evaluasi Fitur Monitoring, Demo Certificate Manager, & Rencana Aksi Lanjutan
+
+Halo Mas Risanto, ini rekap lengkap hasil evaluasi dan diskusi kita tadi Mas, sudah kami rangkum poin-poin penting dan tindak lanjutnya agar bisa Mas periksa/ACC:
+
+*1. NOTIFIKASI PENGINGAT EMAIL*
+• *Frekuensi Pengingat:* Disepakati pengiriman 2 kali saja, yaitu pada *H-30* dan *H-20* sebelum masa berlaku habis (pengingat mingguan ditiadakan agar tidak menumpuk di inbox pegawai & Tim Perencanaan TDC).
+• *Pemisahan Fitur Scan vs Kirim:* Tombol pengecekan (scan daftar sertifikat warning) dan eksekusi pengiriman email resmi dipisahkan, jadi staf bisa meninjau daftarnya dulu sebelum kirim.
+
+*2. VALIDASI PERPANJANGAN & PEMISAHAN TAB*
+• *Syarat Perpanjangan:* File scan PDF sertifikat lama *wajib ada* di sistem. Jika berkas fisik scan lama belum terupload, sistem akan menolak perpanjangan demi kepatuhan audit.
+• *Pemisahan Tampilan:* Tab/Menu *Pelatihan* (non-expired) dan *Sertifikasi* (punya expired 3/5 tahun) dipisah total di halaman utama agar staf lebih fokus memantau sertifikasi yang butuh perpanjangan.
+
+*3. KLASIFIKASI LEMBAGA, LEVEL, & FORMAT JUDUL*
+• *3 Rumpun Sertifikasi:*
+  1. *ESDM (SKTTK):* Masa berlaku standar 5 tahun.
+  2. *BNSP:* Masa berlaku 3 atau 5 tahun sesuai skema LSP.
+  3. *Kemnaker:* Operator (Sertifikat + Lisensi K3) & Ahli K3 (Sertifikat + SKP + Lisensi K3) masa berlaku rata-rata 3 tahun.
+• *Format Baku Judul Sertifikasi:*
+  Mengikuti pola: `{Jenjang Level} + {Peran Jabatan} + {Jenis Unit Pembangkit}`
+  Contoh: *"Analis Muda Operator Control Room Unit PLTU Batubara"* (Level 1-3: Pelaksana Muda/Madya/Utama, Level 4-6: Analis Muda/Madya/Utama).
+
+*4. FITUR TAMBAHAN WEB MONITORING*
+• *Filter Kebutuhan Unit:* Tambah filter pencarian per *Unit Kerja (UP Paiton, UP Gresik, UP Pacitan, UP Amurang, dll.)* dan nama pegawai.
+• *Bulk Download PDF:* Fitur checklist baris tabel untuk unduh massal berkas PDF terpilih dalam bentuk ZIP.
+• *Searchable Dropdown:* Dropdown pencarian ketik pada pilihan kode sertifikasi agar tidak lelah men-scroll ratusan kode.
+• *Sync Data Master SDM Bulanan:* Tambah opsi import data master Ellipse terbaru di menu pengaturan untuk memperbarui data pegawai yang mutasi/rotasi tiap bulan.
+
+*5. PEMANFAATAN ARSIP FTP & PROGRAM "CERTIFICATE MANAGER"*
+• Untuk ribuan arsip scan di FTP (3-5 tahun terakhir), alurnya dilewatkan ke aplikasi lokal *Certificate Manager* terlebih dahulu untuk di-slice, di-OCR, dan dicocokkan otomatis ke database SDM menjadi PDF standar + file Excel 16 kolom.
+• File hasil Certificate Manager tersebut yang kemudian langsung di-*Bulk Import* ke sistem web, sehingga web tetap ringan dan tidak kelebihan beban.
+• Aplikasi Certificate Manager versi ringan (optimal untuk laptop kantor Mbak Sekar) sudah siap dibagikan.
+
+*6. ADMINISTRASI MAGANG*
+• Terkait dokumen PKS, IKA, dan berkas administrasi kampus yang memerlukan tanda tangan basah & cap stempel resmi, akan segera kami koordinasikan kembali dengan Mas Risanto.
+
+---
+Monggo Mas Risanto, jika ada poin yang terlewat atau ada masukan tambahan bisa langsung dikabari ya Mas. Terima kasih banyak Mas atas bimbingan dan diskusinya tadi! 🙏

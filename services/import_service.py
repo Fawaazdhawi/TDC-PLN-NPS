@@ -1,21 +1,15 @@
 """
-Service Bulk Import Excel/CSV (FASE 3 — ditulis ulang)
+Service Bulk Import Excel/CSV (FASE 3 & FASE 4 — Certificate Manager v3.0 + MSO765 + Standar TDC)
 PIC: Theo Kawalisa Pinem (Database) & Ahmad Dafa Salam (Backend)
 
-Perbaikan dibanding versi lama:
-1. Kunci dedup dimuat SEKALI di awal (bukan query per baris) & perbandingan memakai lower() tepat
-   (tanpa wildcard LIKE).
-2. SATU transaksi untuk seluruh berkas. Jalur cepat: semua baris valid di-flush sekaligus; bila ada
-   kegagalan database, otomatis jatuh ke jalur aman SAVEPOINT per baris sehingga satu baris rusak tidak
-   membatalkan baris lain dan tidak lagi menghasilkan error 500 setengah jalan.
-3. Laporan error PER BARIS (baris ke-, kolom, pesan) — tidak ada lagi nilai diam-diam diganti
-   (tahun/tanggal tidak valid dulu diganti "hari ini", jabatan/master tak dikenal dulu dipaksa ID 1,
-   email kosong dulu dikarang otomatis).
-4. Mode DRY-RUN (pratinjau): seluruh logika dijalankan lalu di-ROLLBACK, sehingga pengguna melihat
-   persis baris mana yang akan masuk / di-skip / diperpanjang / error sebelum menyimpan.
-5. Baris dengan [NID + Judul] yang sudah ada tetapi tanggal terbit LEBIH BARU diperlakukan sebagai
-   PERPANJANGAN (periode lama diarsipkan ke riwayat), dan yang LEBIH LAMA disimpan sebagai ARSIP riwayat.
-   Kombinasi [Nama + NID + Judul + Tahun] yang identik tetap DI-SKIP (aturan anti-duplikat 4 parameter).
+Mendukung penuh:
+1. Template Baku 10 Kolom Standar TDC (`Template_Baku_Monitoring_TDC_PLN.xlsx`).
+2. Empat (4) Format Output Excel Certificate Manager v3.0 (`cert-slicer`):
+   - Format A: `data.xlsx` & `manifest_slice.xlsx` (Single Folder Mode — 17 Kolom)
+   - Format B: `rekap_seluruh_sertifikat.xlsx` (Multi-Folder / Subfolder Mode — 18 Kolom)
+   - Format C: `data.xlsx` / `rekap_seluruh_sertifikat.xlsx` (Pre-Formatted / FTP Scan Mode — 14/16 Kolom)
+   - Format D: `For NPS 0726.xlsx` (MSO765 ERP Export — 10 Kolom: NID, RESOURCE CLASS, RESOURCE CODE, COMPETENCY LEVEL, EFFECTIVE DATE, GAINED DATE, EXP DATE, REQ TYPE, INSTITUTE CODE, PRIMARY)
+3. Pemetaan Jenjang Level SKP 1–9 (`LEVEL_NAMES`) & `Resource Code` + `Institute Code` (`D001`/`D002`).
 """
 
 import csv
@@ -32,37 +26,209 @@ TEMPLATE_HEADERS = [
     "NID", "Nama_Pegawai", "Email_Korporat", "Kode_Jabatan", "Kategori_Data", "Kode_Sertifikasi",
     "Nomor_Sertifikat", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun", "Tanggal_Terbit_Atau_Mulai",
 ]
-OPTIONAL_HEADERS = ["Masa_Berlaku_Tahun", "Unit_Kerja", "Tanggal_Selesai", "Penyelenggara"]
+CERT_MANAGER_17_HEADERS = [
+    "No", "File Asal", "Nama File Baru", "NID", "Nama Pegawai", "Jabatan", "Unit Kerja",
+    "Tipe Dokumen", "Judul Sertifikat / Pelatihan", "Level (Khusus SKP)", "Peran Kompetensi (Khusus SKP)",
+    "Resource Code", "Nomor Sertifikat", "Tanggal Terbit", "Tanggal Expired",
+    "Status Validasi", "Keterangan / Alasan Review",
+]
+OPTIONAL_HEADERS = [
+    "Masa_Berlaku_Tahun", "Unit_Kerja", "Tanggal_Selesai", "Penyelenggara",
+    "Resource_Code", "Level_SKP", "Peran_SKP", "Institute_Code", "Subfolder_FTP",
+]
 MAX_ROWS = 5000
 PLACEHOLDER_JABATAN = "BELUM-DITENTUKAN"
 EMAIL_RE = re.compile(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$")
 
+# Pemetaan Baku Level SKP 1–9 (identik dengan src/certslice/levels.py di Certificate Manager v3.0)
+SKP_LEVEL_NAMES: Dict[int, str] = {
+    1: "Pelaksana Muda",
+    2: "Pelaksana Madya",
+    3: "Pelaksana Utama",
+    4: "Teknisi / Analis Muda",
+    5: "Teknisi / Analis Madya",
+    6: "Teknisi / Analis Utama",
+    7: "Ahli Muda",
+    8: "Ahli Madya",
+    9: "Ahli Utama",
+}
+
+# Katalog Resource Code Prioritas Korporat PLN NPS (identik dengan EXPLICIT_OVERRIDES di src/certslice/resource_codes.py)
+RESOURCE_CODE_CATALOG: List[Tuple[Tuple[str, ...], str, str, str]] = [
+    (("pengoperasian pltd", "operator pltd", "operasi pltd"), "B6P5", "D002", "Sertifikasi Kompetensi Pengoperasian PLTD"),
+    (("pemeliharaan mekanik pltd", "mekanik pltd", "har mekanik pltd"), "BAMT", "D002", "Sertifikasi Kompetensi Pemeliharaan Mekanik PLTD"),
+    (("pemeliharaan listrik pltd", "listrik pltd", "har listrik pltd"), "BAO1", "D002", "Sertifikasi Kompetensi Pemeliharaan Listrik PLTD"),
+    (("instrumen", "kontrol pltd", "ic pltd", "instrumentasi"), "BAML", "D002", "Sertifikasi Kompetensi Pemeliharaan Instrumen & Kontrol"),
+    (("penanggung jawab teknik", "pjt", "manajer teknik"), "AA03", "D002", "Sertifikasi Kompetensi Penanggung Jawab Teknik"),
+    (("pemeliharaan turbin", "turbin uap", "turbin gas"), "BAMT", "D002", "Sertifikasi Kompetensi Pemeliharaan Turbin"),
+    (("pengoperasian generator", "generator pembangkit", "operasi pembangkit"), "B6P5", "D002", "Sertifikasi Kompetensi Pengoperasian Pembangkit"),
+    (("k3 listrik", "teknisi k3 listrik", "ahli k3 listrik"), "A6A4", "D001", "Sertifikasi K3 Listrik"),
+    (("k3 umum", "pengawas k3", "ahli k3 umum", "ak3 umum"), "N010", "D001", "Sertifikasi Ahli K3 Umum"),
+    (("kebakaran", "pemadam", "fire", "peran kebakaran"), "PK21", "D001", "Sertifikasi Penanggulangan Bahaya Kebakaran"),
+    (("p3k", "first aid", "pertolongan pertama"), "BAM9", "D001", "Sertifikasi Petugas P3K / First Aid"),
+    (("pesawat angkat", "pesawat angkut", "forklift", "crane", "overhead crane"), "AK06", "D001", "Sertifikasi K3 Pesawat Angkat & Angkut"),
+    (("bekerja di ketinggian", "ketinggian", "tkbt", "tkpk", "working at height"), "BAN8", "D001", "Sertifikasi K3 Bekerja di Ketinggian"),
+    (("lingkungan", "limbah b3", "plb3", "ppa", "ppu", "amdal", "ipal", "manajemen risiko"), "BAKK", "D001", "Sertifikasi Pengelolaan Lingkungan & K3"),
+]
+
+RESOURCE_CODE_TITLES: Dict[str, Tuple[str, str]] = {
+    code: (title, inst) for _kw, code, inst, title in RESOURCE_CODE_CATALOG
+}
+RESOURCE_CODE_TITLES.update({
+    "B6P5": ("Sertifikasi Kompetensi Pengoperasian Pembangkit (PLTD)", "D002"),
+    "BAMT": ("Sertifikasi Kompetensi Pemeliharaan Mekanik Pembangkit", "D002"),
+    "BAO1": ("Sertifikasi Kompetensi Pemeliharaan Listrik Pembangkit", "D002"),
+    "BAML": ("Sertifikasi Kompetensi Pemeliharaan Instrumen & Kontrol", "D002"),
+    "AA03": ("Sertifikasi Kompetensi Penanggung Jawab Teknik (PJT)", "D002"),
+    "N010": ("Sertifikasi Ahli / Pengawas K3 Umum", "D001"),
+    "PK21": ("Sertifikasi Penanggulangan Bahaya Kebakaran", "D001"),
+    "BAKK": ("Sertifikasi Pengelolaan Lingkungan / Manajemen Risiko", "D001"),
+    "A6A4": ("Sertifikasi Teknisi / Ahli K3 Listrik", "D001"),
+    "BAM9": ("Sertifikasi Petugas P3K (First Aid)", "D001"),
+    "AK06": ("Sertifikasi K3 Pesawat Angkat & Angkut", "D001"),
+    "BAN8": ("Sertifikasi K3 Bekerja di Ketinggian (TKBT/TKPK)", "D001"),
+})
+
 # Sinonim header (huruf kecil, tanpa spasi/underscore) -> nama kolom baku
 _HEADER_ALIASES = {
-    "nid": "NID", "nip": "NID", "nomorindukpegawai": "NID",
-    "namapegawai": "Nama_Pegawai", "nama": "Nama_Pegawai", "namalengkap": "Nama_Pegawai",
+    "nid": "NID", "nip": "NID", "nomorindukpegawai": "NID", "employeeid": "NID", "empid": "NID",
+    "namapegawai": "Nama_Pegawai", "nama": "Nama_Pegawai", "namalengkap": "Nama_Pegawai", "employeename": "Nama_Pegawai",
     "emailkorporat": "Email_Korporat", "email": "Email_Korporat",
     "kodejabatan": "Kode_Jabatan", "jabatan": "Kode_Jabatan",
     "kategoridata": "Kategori_Data", "kategori": "Kategori_Data", "tipedokumen": "Kategori_Data",
     "jenisdokumensertifikasipelatihan": "Kategori_Data", "jenisdokumen": "Kategori_Data",
     "kodesertifikasi": "Kode_Sertifikasi", "kodesertifikat": "Kode_Sertifikasi",
-    "nomorsertifikat": "Nomor_Sertifikat", "nosertifikat": "Nomor_Sertifikat",
+    "nomorsertifikat": "Nomor_Sertifikat", "nosertifikat": "Nomor_Sertifikat", "documentno": "Nomor_Sertifikat",
     "judulsertifikasiataupelatihan": "Judul_Sertifikasi_Atau_Pelatihan", "judul": "Judul_Sertifikasi_Atau_Pelatihan",
     "judulsertifikasipelatihan": "Judul_Sertifikasi_Atau_Pelatihan",
     "judulsertifikatpelatihan": "Judul_Sertifikasi_Atau_Pelatihan", "judulsertifikat": "Judul_Sertifikasi_Atau_Pelatihan",
+    "resourcedescription": "Judul_Sertifikasi_Atau_Pelatihan",
     "tahun": "Tahun",
     "tanggalterbitataumulai": "Tanggal_Terbit_Atau_Mulai", "tanggalterbit": "Tanggal_Terbit_Atau_Mulai",
     "tanggal": "Tanggal_Terbit_Atau_Mulai", "tglterbit": "Tanggal_Terbit_Atau_Mulai",
+    "effectivedate": "Tanggal_Terbit_Atau_Mulai", "issueddate": "Tanggal_Terbit_Atau_Mulai", "gaineddate": "Tanggal_Gained",
     "masaberlakutahun": "Masa_Berlaku_Tahun", "masaberlaku": "Masa_Berlaku_Tahun",
-    "unitkerja": "Unit_Kerja", "unit": "Unit_Kerja",
+    "unitkerja": "Unit_Kerja", "unit": "Unit_Kerja", "unitket": "Unit_Kerja",
     "tanggalselesai": "Tanggal_Selesai", "tanggalexpired": "Tanggal_Selesai", "tglexpired": "Tanggal_Selesai",
+    "expdate": "Tanggal_Selesai", "expirydate": "Tanggal_Selesai",
     "penyelenggara": "Penyelenggara", "lembagapenyelenggara": "Penyelenggara", "lembaga": "Penyelenggara",
+    "lembagasertifikasi": "Penyelenggara", "institutedescription": "Penyelenggara",
     "namafilebaru": "Nama_File_PDF", "namafilepdf": "Nama_File_PDF", "namafile": "Nama_File_PDF",
-    "levelkhususskp": "Level_SKP", "perankompetensikhususskp": "Peran_SKP",
-    "level": "Level_SKP", "peran": "Peran_SKP", "perankompetensi": "Peran_SKP",
+    "scanfile": "Nama_File_PDF", "namafilediftp": "Nama_File_PDF", "documentsaved": "Document_Saved",
+    "levelkhususskp": "Level_SKP", "levelskp": "Level_SKP", "competencylevel": "Level_SKP", "level": "Level_SKP",
+    "perankompetensikhususskp": "Peran_SKP", "peranbidang": "Peran_SKP", "peran": "Peran_SKP", "perankompetensi": "Peran_SKP",
+    "subbidang": "Sub_Bidang",
+    "resourcecode": "Resource_Code", "kodebaru": "Resource_Code", "koderesource": "Resource_Code",
+    "institutecode": "Institute_Code",
+    "subfolderkategori": "Subfolder_FTP", "subfolder": "Subfolder_FTP",
     "fileasal": "File_Asal", "namafileasal": "File_Asal",
-    "statusvalidasi": "Status_Validasi", "keteranganalasanreview": "Catatan",
+    "statusvalidasi": "Status_Validasi", "statussertifikat": "Status_Validasi", "keteranganalasanreview": "Catatan",
+    "ukuranberkas": "Ukuran_Berkas", "pathlengkap": "Path_Lengkap",
+    "resourceclass": "Resource_Class", "reqtype": "Req_Type", "primary": "Primary_Flag",
 }
+
+_CERT_MANAGER_SIGNATURE_COLS = {
+    "Nama_File_PDF", "File_Asal", "Level_SKP", "Peran_SKP", "Resource_Code",
+    "Institute_Code", "Subfolder_FTP", "Ukuran_Berkas", "Path_Lengkap", "Resource_Class", "Document_Saved",
+}
+
+
+def normalize_level_skp(raw_level: Any) -> Optional[str]:
+    """
+    Menormalkan input level SKP dari berbagai format Cert Manager v3.0 / MSO765:
+    - "2", "2.0", "Level 2", "Level 2 - Pelaksana Madya" -> "Level 2"
+    - "-" atau kosong -> None
+    """
+    s = _cell_str(raw_level)
+    if not s or s in ("-", "NONE", "NULL", "N/A"):
+        return None
+    m_num = re.search(r"\b([1-9])(?:\.0+)?\b", s)
+    if m_num:
+        return f"Level {int(m_num.group(1))}"
+    return s[:40]
+
+
+def extract_level_number(raw_level: Any) -> Optional[int]:
+    s = _cell_str(raw_level)
+    if not s or s == "-":
+        return None
+    m = re.search(r"\b([1-9])(?:\.0+)?\b", s)
+    return int(m.group(1)) if m else None
+
+
+def resolve_resource_and_institute(
+    judul: str,
+    peran_skp: Optional[str] = None,
+    level_skp: Optional[str] = None,
+    resource_code_in: Optional[str] = None,
+    institute_code_in: Optional[str] = None,
+    kategori_raw: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Memetakan (Judul, Peran SKP, Level SKP, Tipe Dokumen) menjadi (resource_code, institute_code)
+    sesuai aturan `ResourceCodeCatalog` di Certificate Manager v3.0 (`src/certslice/resource_codes.py`).
+    """
+    rc = _cell_str(resource_code_in).upper()
+    if rc in ("-", "NONE", "NULL", "N/A"):
+        rc = ""
+    ic = _cell_str(institute_code_in).upper()
+    if ic in ("-", "NONE", "NULL", "N/A"):
+        ic = ""
+
+    combined = f"{judul or ''} {peran_skp or ''} {kategori_raw or ''}".lower()
+    if not rc:
+        for keywords, code, default_inst, _title in RESOURCE_CODE_CATALOG:
+            if any(k in combined for k in keywords):
+                rc = code
+                if not ic:
+                    ic = default_inst
+                break
+
+    if not ic:
+        if rc and rc in RESOURCE_CODE_TITLES:
+            ic = RESOURCE_CODE_TITLES[rc][1]
+        elif level_skp or "skp" in combined or "ketenagalistrikan" in combined or "djk" in combined:
+            ic = "D002"
+        elif any(k in combined for k in ("k3", "kemnaker", "bnsp", "lingkungan", "kebakaran", "smk2")):
+            ic = "D001"
+
+    return (rc[:20] if rc else None), (ic[:10] if ic else None)
+
+
+def _normalize_category(
+    kategori_raw: str,
+    level_skp: Optional[str] = None,
+    peran_skp: Optional[str] = None,
+    resource_code: Optional[str] = None,
+    institute_code: Optional[str] = None,
+    nama_file_pdf: Optional[str] = None,
+    is_cert_manager: bool = False,
+) -> Optional[str]:
+    """
+    Menormalkan nilai kolom `Kategori_Data` / `Tipe Dokumen`:
+    - Mendukung nilai v3.0: `"SKP Ketenagalistrikan"`, `"Sertifikat Standar"`, `"Sertifikasi"`, `"Pelatihan"`.
+    - Mempertahankan validasi ketat untuk template 10 kolom standar (mis. `"SEMINAR"` ditolak jika bukan mode Cert Manager).
+    """
+    kr = (kategori_raw or "").strip().upper()
+    if (
+        kr.startswith("SERT")
+        or "SERTIFIKAT" in kr
+        or "SKP" in kr
+        or "KETENAGALISTRIKAN" in kr
+        or "STANDAR" in kr
+        or "LISENSI" in kr
+        or "BNSP" in kr
+        or "KOMPETENSI" in kr
+    ):
+        return "SERTIFIKASI"
+    if kr.startswith("PEL") or "LATIH" in kr or "COURSE" in kr or "DIKLAT" in kr or "IHT" in kr or "OJT" in kr:
+        return "PELATIHAN"
+    if is_cert_manager:
+        if kr in ("WORKSHOP", "SEMINAR", "WEBINAR", "SOSIALISASI", "ONBOARDING", "AKADEMI"):
+            return "PELATIHAN"
+        if level_skp or peran_skp or resource_code or institute_code or nama_file_pdf:
+            return "SERTIFIKASI"
+    return None
 
 
 def _norm_header(h: Any) -> str:
@@ -84,7 +250,17 @@ def _parse_date_cell(v: Any) -> Tuple[Optional[date], Optional[str]]:
         return v.date(), None
     if isinstance(v, date):
         return v, None
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
     s = str(v).strip()
+    if s in ("-", "NONE", "NULL", "N/A"):
+        return None, None
+    # Dukungan format 8 digit angka murni YYYYMMDD dari MSO765 (`For NPS 0726.xlsx`, mis. 20240514)
+    if re.fullmatch(r"\d{8}", s):
+        try:
+            return datetime.strptime(s, "%Y%m%d").date(), None
+        except ValueError:
+            return None, f"Tanggal '{s}' tidak dikenali (gunakan YYYY-MM-DD)"
     for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d.%m.%Y"):
         try:
             return datetime.strptime(s[:10], fmt).date(), None
@@ -115,21 +291,46 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
     if not matrix:
         raise HTTPException(status_code=400, detail="Sheet Excel kosong.")
     header = [_HEADER_ALIASES.get(_norm_header(h)) for h in matrix[0]]
-    required = ["NID", "Nama_Pegawai", "Kategori_Data", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun"]
-    has_date = ("Tanggal_Terbit_Atau_Mulai" in header or "Tanggal_Selesai" in header)
-    missing = [h for h in required if h not in header and not (h == "Tahun" and has_date)]
-    if missing:
-        raise HTTPException(status_code=400, detail=(
-            "Format header kolom tidak sesuai template baku TDC (kolom tidak ditemukan: " + ", ".join(missing) +
-            "). Harap gunakan tombol Download Template."))
+    header_set = {h for h in header if h}
+
+    # Deteksi apakah file berasal dari MSO765 (`For NPS 0726.xlsx`) atau Certificate Manager v3.0
+    is_mso765 = "NID" in header_set and "Resource_Code" in header_set and (
+        "Resource_Class" in header_set or "Institute_Code" in header_set or "Tanggal_Gained" in header_set or "Document_Saved" in header_set
+    )
+    is_cert_manager_sheet = is_mso765 or bool(header_set & _CERT_MANAGER_SIGNATURE_COLS)
+
+    has_date = (
+        "Tanggal_Terbit_Atau_Mulai" in header_set
+        or "Tanggal_Selesai" in header_set
+        or "Tanggal_Gained" in header_set
+    )
+    if not is_mso765:
+        required = (
+            ["NID", "Nama_Pegawai", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun"]
+            if is_cert_manager_sheet
+            else ["NID", "Nama_Pegawai", "Kategori_Data", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun"]
+        )
+        missing = [h for h in required if h not in header_set and not (h == "Tahun" and has_date)]
+        if missing:
+            raise HTTPException(status_code=400, detail=(
+                "Format header kolom tidak sesuai template baku TDC (kolom tidak ditemukan: " + ", ".join(missing) +
+                "). Harap gunakan tombol Download Template."))
+
     rows: List[Dict[str, Any]] = []
     for idx, raw in enumerate(matrix[1:], start=2):
         if raw is None or not any(_cell_str(c) for c in raw):
             continue
-        rec: Dict[str, Any] = {"_row": idx}
+        rec: Dict[str, Any] = {
+            "_row": idx,
+            "_is_cert_manager": is_cert_manager_sheet,
+            "_is_mso765": is_mso765,
+        }
         for col, key in enumerate(header):
             if key and col < len(raw) and key not in rec:
                 rec[key] = raw[col]
+        # Jika Tanggal_Terbit_Atau_Mulai kosong tetapi Tanggal_Gained ada (MSO765), gunakan Tanggal_Gained
+        if not _cell_str(rec.get("Tanggal_Terbit_Atau_Mulai")) and _cell_str(rec.get("Tanggal_Gained")):
+            rec["Tanggal_Terbit_Atau_Mulai"] = rec["Tanggal_Gained"]
         # Otomatis derive Tahun jika kolom Tahun tidak ada tetapi ada Tanggal Terbit / Selesai
         if ("Tahun" not in rec or not _cell_str(rec.get("Tahun"))) and rec.get("Tanggal_Terbit_Atau_Mulai"):
             t_val, _ = _parse_date_cell(rec.get("Tanggal_Terbit_Atau_Mulai"))
@@ -140,7 +341,7 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
             if t_val:
                 rec["Tahun"] = t_val.year
         # Kompatibilitas: kolom ke-11 tanpa header dulu dibaca sebagai masa berlaku (3/5)
-        if "Masa_Berlaku_Tahun" not in rec and len(raw) > 10 and len(matrix[0]) <= 10 and _cell_str(raw[10]):
+        if "Masa_Berlaku_Tahun" not in rec and len(raw) > 10 and len(matrix[0]) <= 10 and not is_mso765 and _cell_str(raw[10]):
             rec["Masa_Berlaku_Tahun"] = raw[10]
         rows.append(rec)
     if len(rows) > MAX_ROWS:
@@ -180,8 +381,7 @@ class _Ctx:
 
 
 def _precreate_pegawai(db, validated, ctx: "_Ctx") -> None:
-    """Membuat SEMUA pegawai baru sekaligus lalu satu kali flush (INSERT batch).
-    Sebelumnya tiap pegawai baru = 1 round-trip ke database; 300 baris = 300 round-trip."""
+    """Membuat SEMUA pegawai baru sekaligus lalu satu kali flush (INSERT batch)."""
     from models import Pegawai
     fresh = []
     for _row, v in validated:
@@ -209,17 +409,53 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     nama = re.sub(r"\s+", " ", _cell_str(row.get("Nama_Pegawai")))
     email = _cell_str(row.get("Email_Korporat")).lower()
     kode_jab = _cell_str(row.get("Kode_Jabatan")).upper()
+    if kode_jab in ("-", "NONE", "NULL"):
+        kode_jab = ""
     kategori_raw = _cell_str(row.get("Kategori_Data")).upper()
     kode_sert = _cell_str(row.get("Kode_Sertifikasi")).upper()
     nomor = _cell_str(row.get("Nomor_Sertifikat"))
+    if nomor in ("-", "NONE", "NULL"):
+        nomor = ""
     judul = re.sub(r"\s+", " ", _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")))
     unit = _cell_str(row.get("Unit_Kerja"))
+    if unit in ("-", "NONE", "NULL"):
+        unit = ""
     penyelenggara = _cell_str(row.get("Penyelenggara"))
 
     nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
-    level_skp = _cell_str(row.get("Level_SKP"))
+    raw_level_skp = _cell_str(row.get("Level_SKP"))
+    level_skp = normalize_level_skp(raw_level_skp) or ""
+    lvl_num = extract_level_number(raw_level_skp)
     peran_skp = _cell_str(row.get("Peran_SKP"))
+    if peran_skp in ("-", "NONE", "NULL"):
+        peran_skp = ""
+    if not peran_skp and lvl_num and lvl_num in SKP_LEVEL_NAMES:
+        peran_skp = SKP_LEVEL_NAMES[lvl_num]
     file_asal = _cell_str(row.get("File_Asal"))
+    resource_code_raw = _cell_str(row.get("Resource_Code"))
+    institute_code_raw = _cell_str(row.get("Institute_Code"))
+    subfolder_ftp = _cell_str(row.get("Subfolder_FTP"))
+    if subfolder_ftp in ("-", "NONE", "NULL"):
+        subfolder_ftp = ""
+
+    is_mso765 = bool(row.get("_is_mso765"))
+    is_cert_manager = bool(
+        row.get("_is_cert_manager")
+        or nama_file_pdf
+        or file_asal
+        or level_skp
+        or peran_skp
+        or resource_code_raw
+        or institute_code_raw
+        or subfolder_ftp
+        or kategori_raw in ("SKP KETENAGALISTRIKAN", "SERTIFIKAT STANDAR")
+    )
+
+    peg = ctx.pegawai.get(nid) if nid else None
+    if is_mso765 and not nama:
+        nama = peg.nama_lengkap if peg else f"Pegawai {nid}"
+    if is_mso765 and not kategori_raw:
+        kategori_raw = "SERTIFIKASI"
 
     if not nid:
         err("NID", "NID wajib diisi")
@@ -228,13 +464,30 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     if not nama:
         err("Nama_Pegawai", "Nama pegawai wajib diisi")
 
+    # Resolusi Resource Code & Institute Code
+    resource_code, institute_code = resolve_resource_and_institute(
+        judul=judul,
+        peran_skp=peran_skp,
+        level_skp=level_skp,
+        resource_code_in=resource_code_raw,
+        institute_code_in=institute_code_raw,
+        kategori_raw=kategori_raw,
+    )
+
+    # Jika dari MSO765 (`For NPS 0726.xlsx`) dan judul belum ada, turunkan dari Resource Code + Level SKP
+    if is_mso765 and not judul and resource_code:
+        base_title = RESOURCE_CODE_TITLES.get(resource_code, (f"Sertifikasi Kompetensi {resource_code}", "D002"))[0]
+        judul = f"{base_title} ({level_skp})" if level_skp else base_title
+
     # Penyesuaian judul jika ada parameter Level / Peran SKP atau nama file asal
     if level_skp or peran_skp:
         if judul.upper() in ("CERTIFICATE", "SERTIFIKAT", "SKP", "", "NONE", "-"):
             parts = [p for p in ["SKP", peran_skp, f"({level_skp})" if level_skp else ""] if p]
             judul = " ".join(parts)
         elif level_skp and level_skp.lower() not in judul.lower():
-            judul = f"{judul} ({level_skp})"
+            lvl_num = extract_level_number(level_skp)
+            if not (lvl_num and f"level {lvl_num}" in judul.lower()):
+                judul = f"{judul} ({level_skp})"
     elif judul.upper() in ("CERTIFICATE", "SERTIFIKAT", "", "NONE", "-") and file_asal:
         clean_asal = re.sub(r"(?i)\.pdf$", "", file_asal)
         clean_asal = re.sub(r"(?i)\s*fp-\d+$", "", clean_asal)
@@ -244,16 +497,17 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
 
     if not judul:
         err("Judul_Sertifikasi_Atau_Pelatihan", "Judul wajib diisi")
-    if kategori_raw.startswith("SERT") or "SERTIFIKAT" in kategori_raw or "SKP" in kategori_raw:
-        kategori = "SERTIFIKASI"
-    elif kategori_raw.startswith("PEL") or "LATIH" in kategori_raw or "COURSE" in kategori_raw:
-        kategori = "PELATIHAN"
-    elif level_skp or peran_skp:
-        kategori = "SERTIFIKASI"
-    elif nama_file_pdf:
-        kategori = "SERTIFIKASI"
-    else:
-        kategori = None
+
+    kategori = _normalize_category(
+        kategori_raw=kategori_raw,
+        level_skp=level_skp,
+        peran_skp=peran_skp,
+        resource_code=resource_code,
+        institute_code=institute_code,
+        nama_file_pdf=nama_file_pdf,
+        is_cert_manager=is_cert_manager,
+    )
+    if not kategori:
         err("Kategori_Data", f"Kategori '{kategori_raw or '(kosong)'}' tidak dikenal (isi SERTIFIKASI atau PELATIHAN)")
 
     tgl, tgl_err = _parse_date_cell(row.get("Tanggal_Terbit_Atau_Mulai"))
@@ -280,7 +534,6 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     if tgl and tgl > today_wib():
         err("Tanggal_Terbit_Atau_Mulai", f"Tanggal {tgl.isoformat()} masih di masa depan")
 
-    peg = ctx.pegawai.get(nid) if nid else None
     if email and not EMAIL_RE.match(email):
         err("Email_Korporat", f"Format email '{email}' tidak valid")
     elif email:
@@ -288,7 +541,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         if owner and owner != nid:
             err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
     if peg is None and not email and nid:
-        if nama_file_pdf or level_skp:
+        if is_cert_manager:
             clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
             cand_email = f"{clean_n}@plnnusantarapower.co.id"
             from models import Pegawai
@@ -301,7 +554,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         else:
             err("Email_Korporat", "Email korporat wajib diisi untuk pegawai baru (tujuan pengingat masa berlaku)")
     if kode_jab and kode_jab not in ctx.jabatan:
-        if nama_file_pdf or level_skp:
+        if is_cert_manager:
             matched_jab = next((j for j in ctx.jabatan.values() if j.nama_jabatan.strip().lower() == kode_jab.strip().lower()), None)
             if matched_jab:
                 kode_jab = matched_jab.kode_jabatan
@@ -329,7 +582,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
                 master = matched_m
                 masa = int(master.masa_berlaku_tahun)
             else:
-                # 2. Cek durasi dari Masa_Berlaku_Tahun atau selisih tanggal terbit & selesai
+                # 2. Cek durasi dari Masa_Berlaku_Tahun, selisih tanggal terbit & selesai, atau Institute Code (D001=5 thn, D002=3 thn)
                 masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
                 calc_masa = None
                 if masa_raw:
@@ -341,11 +594,13 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
                         pass
                 if not calc_masa and tgl and tgl_selesai:
                     calc_masa = 5 if (tgl_selesai - tgl).days > 365 * 3.5 else 3
-                if not calc_masa and (nama_file_pdf or level_skp or peran_skp or not kode_sert):
+                if not calc_masa and institute_code == "D001":
+                    calc_masa = 5
+                if not calc_masa and (is_cert_manager or not kode_sert):
                     calc_masa = 3  # Standar default masa berlaku sertifikasi PLN (3 tahun)
 
                 if calc_masa:
-                    master = _ensure_dynamic_master(ctx, judul, calc_masa)
+                    master = _ensure_dynamic_master(ctx, judul, calc_masa, resource_code=resource_code, institute_code=institute_code)
                     kode_sert = master.kode_sertifikasi
                     masa = calc_masa
                 else:
@@ -366,8 +621,9 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
             except ValueError:
                 err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' harus antara 1 sampai 5 tahun")
         if not nomor:
-            if nama_file_pdf or level_skp:
-                nomor = f"REG-{nid}-{tahun}"
+            if is_cert_manager:
+                rc_part = f"-{resource_code}" if resource_code else ""
+                nomor = f"REG-{nid}{rc_part}-{tahun}"
             else:
                 err("Nomor_Sertifikat", "Nomor sertifikat wajib diisi sesuai dokumen")
         if not tgl:
@@ -383,22 +639,35 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         "row": row["_row"], "nid": nid, "nama": nama, "email": email, "kode_jab": kode_jab, "kategori": kategori,
         "kode_sert": kode_sert, "nomor": nomor, "judul": judul, "tahun": tahun, "tgl": tgl, "tgl_selesai": tgl_selesai,
         "masa": masa, "master": master, "unit": unit, "penyelenggara": penyelenggara, "nama_file_pdf": nama_file_pdf,
+        "resource_code": resource_code, "level_skp": level_skp or None, "peran_skp": peran_skp or None,
+        "institute_code": institute_code, "subfolder_ftp": subfolder_ftp or None,
+        "is_cert_manager": is_cert_manager,
     }, []
 
 
-def _ensure_dynamic_master(ctx: _Ctx, judul: str, masa: int):
+def _ensure_dynamic_master(
+    ctx: _Ctx,
+    judul: str,
+    masa: int,
+    resource_code: Optional[str] = None,
+    institute_code: Optional[str] = None,
+):
     from models import MasterJenisSertifikasi
-    slug = re.sub(r"[^A-Za-z0-9]", "", judul.upper())[:30]
-    kode = f"SKT-{slug}" if slug else "SKT-GEN-01"
+    slug = re.sub(r"[^A-Za-z0-9]", "", judul.upper())[:24]
+    prefix = f"RC-{resource_code}-" if resource_code else "SKT-"
+    kode = f"{prefix}{slug}"[:50] if slug else (f"RC-{resource_code}" if resource_code else "SKT-GEN-01")
     existing = ctx.master.get(kode)
     if existing:
         return existing
+    lembaga = "DJK Kementerian ESDM" if institute_code == "D002" else (
+        "Kemnaker / BNSP" if institute_code == "D001" else "Auto-Slicer Ingest"
+    )
     new_m = MasterJenisSertifikasi(
         kode_sertifikasi=kode,
         nama_sertifikasi=judul[:200],
-        masa_berlaku_tahun=masa,
-        lembaga_penerbit="Auto-Slicer Ingest",
-        kategori_bidang="Umum"
+        masa_berlaku_tahun=masa if masa in (3, 5) else 3,
+        lembaga_penerbit=lembaga,
+        kategori_bidang="Ketenagalistrikan" if institute_code == "D002" else ("K3 & Lingkungan" if institute_code == "D001" else "Umum"),
     )
     if ctx.db:
         ctx.db.add(new_m)
@@ -437,7 +706,7 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         ctx.email_owner[v["email"]] = v["nid"]
         created_peg = True
     else:
-        if v["nama"] and peg.nama_lengkap != v["nama"]:
+        if v["nama"] and peg.nama_lengkap != v["nama"] and not v["nama"].startswith("Pegawai "):
             peg.nama_lengkap = v["nama"]
         if v["email"] and peg.email_korporat.lower() != v["email"]:
             ctx.email_owner.pop(peg.email_korporat.lower(), None)
@@ -466,23 +735,42 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
 
     # ---------------- SERTIFIKASI ----------------
     today = today_wib()
-    tgl_exp = add_years_safely(v["tgl"], v["masa"])
+    if v.get("is_cert_manager") and v.get("tgl_selesai") and v["tgl_selesai"] > v["tgl"]:
+        tgl_exp = v["tgl_selesai"]
+    else:
+        tgl_exp = add_years_safely(v["tgl"], v["masa"])
     status_now, _ = status_from_days((tgl_exp - today).days)
     existing = ctx.sert.get((peg.id_pegawai, judul_l), [])
     same_year = next((s for s in existing if int(s.tahun_sertifikasi) == v["tahun"]), None)
     if same_year is not None or (peg.id_pegawai, judul_l, v["tahun"]) in ctx.riw_keys:
+        # Jika baris sama tahun sudah ada tapi belum punya resource_code/level_skp, perkaya metadata tanpa duplikasi
+        if same_year is not None:
+            if v.get("resource_code") and not same_year.resource_code:
+                same_year.resource_code = v["resource_code"]
+            if v.get("level_skp") and not same_year.level_skp:
+                same_year.level_skp = v["level_skp"]
+            if v.get("peran_skp") and not same_year.peran_skp:
+                same_year.peran_skp = v["peran_skp"]
+            if v.get("institute_code") and not same_year.institute_code:
+                same_year.institute_code = v["institute_code"]
+            if v.get("subfolder_ftp") and not same_year.subfolder_ftp:
+                same_year.subfolder_ftp = v["subfolder_ftp"]
         return {"aksi": "DUPLIKAT", "pesan": "Duplikat [Nama + NID + Judul + Tahun] — data sudah ada", "pegawai_baru": created_peg}
     current = max(existing, key=lambda s: s.tgl_terbit) if existing else None
 
     if current is not None and v["tgl"] > current.tgl_terbit:
-        # PERPANJANGAN: arsipkan periode aktif lama (beserta pointer PDF-nya), perbarui ke periode baru
+        # PERPANJANGAN: arsipkan periode aktif lama (beserta pointer PDF & Resource Code-nya), perbarui ke periode baru
         riw = RiwayatSertifikasi(
             id_sertifikasi_asal=current.id_sertifikasi, id_pegawai=current.id_pegawai,
             id_jenis_sertifikasi=current.id_jenis_sertifikasi, nomor_sertifikat_lama=current.nomor_sertifikat,
             judul_sertifikasi_lama=current.judul_sertifikasi, tahun_sertifikasi_lama=current.tahun_sertifikasi,
             tgl_terbit_lama=current.tgl_terbit, tgl_expired_lama=current.tgl_expired,
             file_pdf_lama_path=current.file_pdf_path, id_dokumen=current.id_dokumen,
-            perpanjangan_ke=int(current.perpanjangan_ke or 0), archived_by_user=(user or {}).get("id_user"))
+            perpanjangan_ke=int(current.perpanjangan_ke or 0),
+            resource_code=current.resource_code, level_skp=current.level_skp,
+            peran_skp=current.peran_skp, institute_code=current.institute_code,
+            subfolder_ftp=current.subfolder_ftp,
+            archived_by_user=(user or {}).get("id_user"))
         db.add(riw)
         db.flush()
         if riw.id_dokumen:
@@ -497,7 +785,17 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         current.status_masa_berlaku = status_now
         current.perpanjangan_ke = int(current.perpanjangan_ke or 0) + 1
         current.id_dokumen = None
-        current.file_pdf_path = None
+        current.file_pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v.get("nama_file_pdf") else None
+        if v.get("resource_code"):
+            current.resource_code = v["resource_code"]
+        if v.get("level_skp"):
+            current.level_skp = v["level_skp"]
+        if v.get("peran_skp"):
+            current.peran_skp = v["peran_skp"]
+        if v.get("institute_code"):
+            current.institute_code = v["institute_code"]
+        if v.get("subfolder_ftp"):
+            current.subfolder_ftp = v["subfolder_ftp"]
         ctx.batch_keys.add(dedup_key)
         return {"aksi": "PERPANJANGAN", "pesan": f"Perpanjangan ke-{current.perpanjangan_ke} ({old_nomor} → {v['nomor']}); periode lama diarsipkan",
                 "pegawai_baru": created_peg}
@@ -509,6 +807,9 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
             id_jenis_sertifikasi=v["master"].id_jenis_sertifikasi, nomor_sertifikat_lama=v["nomor"],
             judul_sertifikasi_lama=v["judul"], tahun_sertifikasi_lama=v["tahun"], tgl_terbit_lama=v["tgl"],
             tgl_expired_lama=tgl_exp, file_pdf_lama_path=None, id_dokumen=None, perpanjangan_ke=0,
+            resource_code=v.get("resource_code"), level_skp=v.get("level_skp"),
+            peran_skp=v.get("peran_skp"), institute_code=v.get("institute_code"),
+            subfolder_ftp=v.get("subfolder_ftp"),
             archived_by_user=(user or {}).get("id_user")))
         ctx.riw_keys.add((peg.id_pegawai, judul_l, v["tahun"]))
         ctx.batch_keys.add(dedup_key)
@@ -518,7 +819,9 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     s = Sertifikasi(id_pegawai=peg.id_pegawai, id_jenis_sertifikasi=v["master"].id_jenis_sertifikasi,
                     nomor_sertifikat=v["nomor"], judul_sertifikasi=v["judul"], tahun_sertifikasi=v["tahun"],
                     tgl_terbit=v["tgl"], tgl_expired=tgl_exp, status_masa_berlaku=status_now, file_pdf_path=pdf_path,
-                    perpanjangan_ke=0)
+                    perpanjangan_ke=0, resource_code=v.get("resource_code"), level_skp=v.get("level_skp"),
+                    peran_skp=v.get("peran_skp"), institute_code=v.get("institute_code"),
+                    subfolder_ftp=v.get("subfolder_ftp"))
     db.add(s)
     ctx.sert.setdefault((peg.id_pegawai, judul_l), []).append(s)
     ctx.batch_keys.add(dedup_key)
@@ -590,8 +893,11 @@ def run_import(content: bytes, filename: str, user: Optional[Dict[str, Any]] = N
                 counts[res["aksi"]] += 1
             if res.get("pegawai_baru"):
                 pegawai_baru += 1
-            details.append({"baris": v["row"], "nid": v["nid"], "nama": v["nama"], "judul": v["judul"],
-                            "tahun": v["tahun"], "kategori": v["kategori"], "aksi": res["aksi"], "pesan": res["pesan"]})
+            details.append({
+                "baris": v["row"], "nid": v["nid"], "nama": v["nama"], "judul": v["judul"],
+                "tahun": v["tahun"], "kategori": v["kategori"], "resource_code": v.get("resource_code"),
+                "level_skp": v.get("level_skp"), "aksi": res["aksi"], "pesan": res["pesan"],
+            })
         details.sort(key=lambda d: d["baris"])
         if dry_run:
             db.rollback()

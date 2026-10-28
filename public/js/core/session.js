@@ -58,7 +58,7 @@ export function activateView(v, { push = true } = {}) {
   const allowed = VIEW_ACCESS[state.role] || [];
   if (!allowed.includes(v)) v = HOME[state.role] || 'dataPribadi';
   if (isMobileNav()) toggleMobileNav(false);
-  const navView = (v === 'pelatihan' || v === 'history') ? 'sertifikasi' : v;
+  const navView = v === 'history' ? 'sertifikasi' : v;
   $$('.nav button[data-view]').forEach((b) => {
     const on = b.dataset.view === navView;
     b.classList.toggle('active', on);

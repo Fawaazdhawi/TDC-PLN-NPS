@@ -1,0 +1,28 @@
+Selamat siang Mas Risanto, mohon izin menyampaikan rekap checklist poin-poin yang perlu kami kerjakan sebelum pertemuan berikutnya Mas 🙏
+
+📋 *CHECKLIST RENCANA PENGERJAAN SPRINT:*
+
+1. [ ] Frekuensi email pengingat resmi diset 2 kali: *H-60* dan *H-30* (menghapus pengingat harian H-7).
+2. [ ] Pemisahan tombol *"Cek/Pratinjau Daftar Expired"* terpisah dari tombol *"Eksekusi Kirim Email"*.
+3. [ ] Tampilan tabel rekap data expired khusus staf TDC untuk acuan penganggaran Tim Perencanaan.
+4. [ ] Pemisahan total menu/tab antara *Data Pelatihan* (non-expired) dan *Data Sertifikasi* (expired).
+5. [ ] Validasi perpanjangan: file scan sertifikat lama *wajib ada* (jika belum ada, perpanjangan ditolak).
+6. [ ] Penambahan filter tabel berdasarkan *Unit Kerja / UP Pembangkit* (Paiton, Gresik, Pacitan, Amurang, dll.).
+7. [ ] Penambahan filter tabel berdasarkan *Nama dan NID Pegawai*.
+8. [ ] Fitur checkbox multi-pilih baris tabel + tombol unduh massal berkas scan terpilih (*format ZIP*).
+9. [ ] Form input kode sertifikasi diubah jadi *searchable dropdown* (bisa diketik pencariannya).
+10. [ ] Format baku judul SKTTK: `{Jenjang} {Peran} {Unit Pembangkit}` (contoh: *Analis Muda Operator Control Room Unit PLTU Batubara*).
+11. [ ] Penyesuaian jenjang SKTTK: Level 1–3 = *Pelaksana*, Level 4–6 = *Analis*.
+12. [ ] Pembedaan masa berlaku 3 rumpun: *ESDM/SKTTK (5 thn)*, *BNSP (3/5 thn)*, *Kemnaker (3 thn)*.
+13. [ ] Pembedaan jenis dokumen Kemnaker: *Sertifikat + Lisensi K3* (Operator) dan *Sertifikat + SKP + Lisensi K3* (Ahli K3).
+14. [ ] Menu import update berkala Data Master SDM Ellipse bulanan untuk penanganan mutasi/rotasi pegawai.
+15. [ ] Pengolahan arsip scan lama FTP PLN (3–5 tahun terakhir) melalui aplikasi lokal *Certificate Manager*.
+16. [ ] Penambahan fitur ekspor hasil *Certificate Manager* langsung ke format template Excel Web Monitoring.
+17. [ ] Penyerahan installer portable *Certificate Manager* versi ringan (130 DPI) ke Mbak Sekar.
+18. [ ] Penyiapan 1 format ringkasan data / laporan monitoring sertifikasi untuk kebutuhan laporan ke atasan Mas Risanto.
+19. [ ] Penandatanganan basah dan cap stempel dinas resmi untuk berkas magang *PKS & IKA*.
+
+---
+Kira-kira dari ke-19 poin ringkas di atas, apakah sudah cukup mewakili semua yang perlu kami kembangkan Mas, atau ada yang ingin ditambahkan lagi?
+
+Terima kasih banyak atas arahan dan bimbingannya Mas Risanto! 🙏

@@ -38,6 +38,7 @@ export function mapSertifikasi(s) {
     nid: s.nid || '',
     nama: s.nama_lengkap || '',
     unit: s.unit_kerja || '',
+    jabatan: s.jabatan || '',
     email: s.email_korporat || '',
     judul: s.judul_sertifikasi || s.nama_sertifikasi || '',
     kode_sertifikasi: s.kode_sertifikasi || '',
@@ -46,6 +47,11 @@ export function mapSertifikasi(s) {
     nomor_sertifikat: s.nomor_sertifikat || '',
     provider: s.lembaga_penerbit || '-',
     kategori: s.kategori_bidang || '',
+    resource_code: s.resource_code || '',
+    level_skp: s.level_skp || '',
+    peran_skp: s.peran_skp || '',
+    institute_code: s.institute_code || '',
+    subfolder_ftp: s.subfolder_ftp || '',
     tahun: s.tahun_sertifikasi,
     tanggal_kegiatan: parseDateOnly(s.tgl_terbit),
     tanggal_berlaku: parseDateOnly(s.tgl_expired),
@@ -74,6 +80,11 @@ export function mapRiwayat(r) {
     kode_sertifikasi: r.kode_sertifikasi || '',
     nomor_sertifikat: r.nomor_sertifikat_lama || '',
     provider: r.lembaga_penerbit || '-',
+    resource_code: r.resource_code || '',
+    level_skp: r.level_skp || '',
+    peran_skp: r.peran_skp || '',
+    institute_code: r.institute_code || '',
+    subfolder_ftp: r.subfolder_ftp || '',
     tahun: r.tahun_sertifikasi_lama,
     tanggal_kegiatan: parseDateOnly(r.tgl_terbit_lama),
     tanggal_berlaku: parseDateOnly(r.tgl_expired_lama),
@@ -95,6 +106,8 @@ export function mapPelatihan(l) {
     id_pegawai: l.id_pegawai,
     nid: l.nid || '',
     nama: l.nama_lengkap || '',
+    unit: l.unit_kerja || '',
+    jabatan: l.jabatan || '',
     judul: l.judul_pelatihan || '',
     provider: l.penyelenggara || '-',
     tahun: l.tahun_pelaksanaan,
@@ -118,26 +131,80 @@ export function mapPegawai(p) {
     id_jabatan: p.id_jabatan,
     unit: p.unit_kerja || '',
     email: p.email_korporat || '',
+    tgl_mutasi: p.tgl_mutasi || '',
+    direktorat: p.direktorat || '',
+    subdit: p.subdit || '',
+    fungsi: p.fungsi || '',
+    jenjang: p.jenjang || '',
     deleted: !!p.is_deleted,
   };
 }
 
-/** Menarik semua data yang dibutuhkan tampilan sesuai peran. */
+/** Helper auto-retry dengan jeda untuk mengatasi Neon cold-start (wake-up 1.5-3 detik). */
+async function fetchWithRetry(fn, maxRetries = 1, delayMs = 1500) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+  throw lastErr;
+}
+
+/** Menarik semua data yang dibutuhkan tampilan sesuai peran (Fast-path: GET /api/bootstrap 1 koneksi). */
 export async function syncData({ silent = false } = {}) {
   if (!state.currentUser) return;
   if (syncing) return syncing;
   syncing = (async () => {
     if (!silent) setSyncIndicator('syncing', 'Menyinkronkan...');
     try {
+      // 1. FAST PATH: Tarik seluruh dataset via 1 round-trip HTTP & 1 koneksi DB (anti cold-start lag)
+      let bootRes = null;
+      try {
+        bootRes = await fetchWithRetry(() => api.get('/api/bootstrap'), 1, 1500);
+      } catch (_bootErr) {
+        bootRes = null;
+      }
+
+      if (bootRes && bootRes.data) {
+        const b = bootRes.data;
+        if (Array.isArray(b.master)) {
+          state.masterSertifikasi = b.master.map((m) => ({
+            id: m.id_jenis_sertifikasi, kode: m.kode_sertifikasi, nama: m.nama_sertifikasi,
+            penerbit: m.lembaga_penerbit || 'Lainnya', kategori: m.kategori_bidang || '', masa_berlaku_tahun: m.masa_berlaku_tahun,
+          }));
+        }
+        if (Array.isArray(b.pegawai)) state.pegawai = b.pegawai.map(mapPegawai);
+        if (Array.isArray(b.sertifikasi)) {
+          const aktif = b.sertifikasi.map(mapSertifikasi);
+          const arsip = Array.isArray(b.riwayat) ? b.riwayat.map(mapRiwayat) : [];
+          state.sertifikasi = [...aktif, ...arsip];
+        }
+        if (Array.isArray(b.pelatihan)) state.pelatihan = b.pelatihan.map(mapPelatihan);
+        if (b.dashboard) state.dashboard = b.dashboard;
+        if (Array.isArray(b.jabatan)) state.jabatan = b.jabatan;
+
+        state.lastSync = Date.now();
+        setSyncIndicator('synced', describeLastSync());
+        emitDataChanged();
+        return;
+      }
+
+      // 2. FALLBACK PATH: Panggilan granular dengan retry terpisah jika bootstrap tidak tersedia
       const jobs = {
-        peg: api.get('/api/pegawai'),
-        sert: api.get('/api/sertifikasi'),
-        lat: api.get('/api/pelatihan'),
-        riw: api.get('/api/riwayat'),
-        master: api.get('/api/master-sertifikasi'),
+        peg: fetchWithRetry(() => api.get('/api/pegawai'), 1, 1500),
+        sert: fetchWithRetry(() => api.get('/api/sertifikasi'), 1, 1500),
+        lat: fetchWithRetry(() => api.get('/api/pelatihan'), 1, 1500),
+        riw: fetchWithRetry(() => api.get('/api/riwayat'), 1, 1500),
+        master: fetchWithRetry(() => api.get('/api/master-sertifikasi'), 1, 1500),
       };
-      if (state.role !== 'viewer') jobs.dash = api.get('/api/dashboard/summary?include_detail=false');
-      if (canManage() || isAdmin()) jobs.jab = api.get('/api/jabatan');
+      if (state.role !== 'viewer') jobs.dash = fetchWithRetry(() => api.get('/api/dashboard/summary?include_detail=false'), 1, 1500);
+      if (canManage() || isAdmin()) jobs.jab = fetchWithRetry(() => api.get('/api/jabatan'), 1, 1500);
       const keys = Object.keys(jobs);
       const results = await Promise.allSettled(Object.values(jobs));
       const r = Object.fromEntries(keys.map((k, i) => [k, results[i]]));

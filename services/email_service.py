@@ -89,10 +89,11 @@ except Exception:  # Vercel: filesystem read-only kecuali /tmp
     except Exception:
         pass
 
-TIER_PRIORITY = {"EXPIRED": 0, "H-7": 1, "H-30": 2, "H-60": 3}
+TIER_PRIORITY = {"EXPIRED": 0, "H-7": 1, "H-20": 2, "H-30": 3, "H-60": 4}
 TIER_LABEL = {
     "H-60": "Pemberitahuan Awal (H-60, bulanan)",
-    "H-30": "Pengingat Mingguan (H-30)",
+    "H-30": "Pengingat 1 Bulan Sebelum Expired (H-30)",
+    "H-20": "Pengingat Kedua 20 Hari Sebelum Expired (H-20)",
     "H-7": "Pengingat Harian (H-7)",
     "EXPIRED": "Peringatan Kedaluwarsa",
 }
@@ -114,7 +115,22 @@ def classify_reminder_tier(sisa_hari: int) -> Optional[str]:
     return None
 
 
-def reminder_period_key(tgl_expired: str, sisa_hari: int, tier: str, today=None) -> Optional[str]:
+def classify_reminder_tier_tdc2x(sisa_hari: int) -> Optional[str]:
+    """
+    Aturan Diskusi Ke-2 Mas Risanto (`[03:10-03:45]`, `[04:18-04:33]` — Mode `TDC_2X`):
+    Notifikasi hanya dikirim maksimal 2 kali sebelum expired:
+    1. `H-30` (1 bulan sebelum expired: 21 <= sisa_hari <= 30) — 1x kirim
+    2. `H-20` (20 hari sebelum expired: 1 <= sisa_hari <= 20) — 1x kirim
+    Di luar rentang 1..30 hari mengembalikan None.
+    """
+    if 21 <= sisa_hari <= 30:
+        return "H-30"
+    if 1 <= sisa_hari <= 20:
+        return "H-20"
+    return None
+
+
+def reminder_period_key(tgl_expired: str, sisa_hari: int, tier: str, today=None, schedule_mode: str = "DEFAULT") -> Optional[str]:
     """
     Kunci periode pengingat. Dua pengiriman dengan kunci sama untuk sertifikat yang sama tidak mungkin terjadi.
     Kunci menyertakan tgl_expired sehingga setelah PERPANJANGAN siklus pengingat dimulai lagi dari awal.
@@ -122,8 +138,16 @@ def reminder_period_key(tgl_expired: str, sisa_hari: int, tier: str, today=None)
     """
     today = today or today_wib()
     exp = str(tgl_expired)[:10]
+    if (schedule_mode or "DEFAULT").upper() == "TDC_2X":
+        if tier == "H-30":
+            return f"{exp}|H30|ONCE"
+        if tier == "H-20":
+            return f"{exp}|H20|ONCE"
+        return None
     if tier == "H-7":
         return f"{exp}|H7|{today.isoformat()}"                 # harian
+    if tier == "H-20":
+        return f"{exp}|H20|ONCE"                                # 1x pada jendela H-20
     if tier == "H-30":
         return f"{exp}|H30|W{max(0, (30 - sisa_hari) // 7)}"    # mingguan: sisa 30–24=W0, 23–17=W1, 16–10=W2, 9–8=W3
     if tier == "H-60":
@@ -198,8 +222,10 @@ def _headline(cert: Dict[str, Any], tipe: str) -> Tuple[str, str, str]:
     if tipe == "H-7":
         teks = "Sertifikat berakhir HARI INI" if sisa == 0 else f"Sertifikat berakhir dalam {sisa} hari"
         return "#B91C1C", teks + " — pengingat harian", "[Pengingat Harian H-7]"
+    if tipe == "H-20":
+        return "#D97706", f"Sertifikat berakhir dalam {sisa} hari — pengingat kedua (H-20)", "[Pengingat Kedua H-20]"
     if tipe == "H-30":
-        return "#B45309", f"Sertifikat berakhir dalam {sisa} hari — pengingat mingguan", "[Pengingat Mingguan H-30]"
+        return "#B45309", f"Sertifikat berakhir dalam {sisa} hari — pengingat 1 bulan sebelum expired (H-30)", "[Pengingat H-30]"
     return "#0B4A80", f"Sertifikat berakhir dalam {sisa} hari — pemberitahuan awal perencanaan diklat", "[Pemberitahuan Awal H-60]"
 
 
@@ -429,45 +455,153 @@ def _deliver(db, cert: Dict[str, Any], tipe: str, key: str, smtp: Optional[_Smtp
     return {"skipped": False, "log": log}
 
 
-def plan_reminders(certs: List[Dict[str, Any]], today=None) -> List[Tuple[Dict[str, Any], str, str]]:
+def plan_reminders(
+    certs: List[Dict[str, Any]],
+    today=None,
+    schedule_mode: str = "DEFAULT",
+) -> List[Tuple[Dict[str, Any], str, str]]:
     """Daftar (sertifikat, tipe, periode_key) yang JATUH TEMPO hari ini, terurut dari paling mendesak."""
     today = today or today_wib()
+    mode = (schedule_mode or "DEFAULT").strip().upper()
     plan = []
     for c in certs:
-        tier = classify_reminder_tier(int(c["sisa_hari"]))
+        sisa = int(c["sisa_hari"])
+        if mode == "TDC_2X":
+            tier = classify_reminder_tier_tdc2x(sisa)
+        else:
+            tier = classify_reminder_tier(sisa)
         if tier is None:
             continue
-        key = reminder_period_key(c["tgl_expired"], int(c["sisa_hari"]), tier, today)
+        key = reminder_period_key(c["tgl_expired"], sisa, tier, today, schedule_mode=mode)
         if key is None:
             continue
         plan.append((c, tier, key))
-    plan.sort(key=lambda t: (TIER_PRIORITY[t[1]], int(t[0]["sisa_hari"])))
+    plan.sort(key=lambda t: (TIER_PRIORITY.get(t[1], 99), int(t[0]["sisa_hari"])))
     return plan
 
 
-def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: Optional[int] = None,
-                                  only_ids: Optional[List[int]] = None) -> Dict[str, Any]:
+def scan_reminder_candidates(
+    schedule_mode: str = "TDC_2X",
+    only_ids: Optional[List[int]] = None,
+) -> Dict[str, Any]:
     """
-    [Scheduler Harian 09.00–10.00 WIB] Memindai sertifikat, mengirim pengingat yang jatuh tempo sesuai jadwal
-    H-60 bulanan / H-30 mingguan / H-7 harian, lalu memperbarui snapshot KPI bulanan.
+    Langkah 1 (Cek / Scan Daftar Jatuh Tempo TANPA Mengirim Email — R-04):
+    Memindai seluruh sertifikat aktif dan mengembalikan daftar kandidat penerima (H-30 & H-20 pada mode TDC_2X,
+    atau semua tier pada mode DEFAULT) beserta status apakah email untuk periode tersebut sudah dikirim atau siap dikirim.
+    """
+    from config.database import SessionLocal, init_database
+    from services.sertifikasi_service import list_all_sertifikasi
+
+    mode = (schedule_mode or "TDC_2X").strip().upper()
+    certs = list_all_sertifikasi()
+    if only_ids:
+        wanted = {int(i) for i in only_ids}
+        certs = [c for c in certs if int(c["id_sertifikasi"]) in wanted]
+    plan = plan_reminders(certs, schedule_mode=mode)
+    init_database()
+    db = SessionLocal()
+    try:
+        claimed = _already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
+    finally:
+        db.close()
+
+    candidates: List[Dict[str, Any]] = []
+    ready_count = 0
+    already_sent_count = 0
+    blocked_count = 0
+    per_tier_counts = {"H-30": 0, "H-20": 0, "H-60": 0, "H-7": 0, "EXPIRED": 0}
+
+    for c, tier, key in plan:
+        per_tier_counts[tier] = per_tier_counts.get(tier, 0) + 1
+        is_sent = (int(c["id_sertifikasi"]), tier, key) in claimed
+        allowed = is_recipient_allowed(c.get("email_korporat") or "")
+        if is_sent:
+            st_rencana = "SUDAH_TERKIRIM"
+            already_sent_count += 1
+        elif not allowed:
+            st_rencana = "DITAHAN_ALLOWLIST"
+            blocked_count += 1
+        else:
+            st_rencana = "AKAN_DIKIRIM"
+            ready_count += 1
+
+        candidates.append({
+            "id_sertifikasi": c["id_sertifikasi"],
+            "id_pegawai": c["id_pegawai"],
+            "nid": c["nid"],
+            "nama_lengkap": c["nama_lengkap"],
+            "unit_kerja": c.get("unit_kerja"),
+            "kode_sertifikasi": c.get("kode_sertifikasi"),
+            "resource_code": c.get("resource_code"),
+            "level_skp": c.get("level_skp"),
+            "judul_sertifikasi": c["judul_sertifikasi"],
+            "nomor_sertifikat": c.get("nomor_sertifikat"),
+            "email_korporat": c.get("email_korporat"),
+            "tgl_expired": c["tgl_expired"],
+            "sisa_hari": c["sisa_hari"],
+            "tipe_pengingat": tier,
+            "jenis_notifikasi": TIER_LABEL.get(tier, tier),
+            "periode_key": key,
+            "status_rencana": st_rencana,
+        })
+
+    h30_ready = sum(1 for x in candidates if x["tipe_pengingat"] == "H-30" and x["status_rencana"] == "AKAN_DIKIRIM")
+    h20_ready = sum(1 for x in candidates if x["tipe_pengingat"] == "H-20" and x["status_rencana"] == "AKAN_DIKIRIM")
+    summary_obj = {
+        "total_kandidat": len(candidates),
+        "akan_dikirim": ready_count,
+        "sudah_terkirim": already_sent_count,
+        "ditahan_allowlist": blocked_count,
+        "h30_akan_dikirim": h30_ready,
+        "h20_akan_dikirim": h20_ready,
+    }
+    return {
+        "status": "success",
+        "schedule_mode": mode,
+        "scan_timestamp": now_wib().strftime("%Y-%m-%d %H:%M:%S WIB"),
+        "total_certificates_scanned": len(certs),
+        "total_candidates": len(candidates),
+        "ready_to_send_count": ready_count,
+        "already_sent_count": already_sent_count,
+        "blocked_by_allowlist_count": blocked_count,
+        "per_tipe": per_tier_counts,
+        "summary": summary_obj,
+        "message": f"Ditemukan {len(candidates)} sertifikat jatuh tempo ({ready_count} siap dikirim, {already_sent_count} sudah dikirim).",
+        "candidates": candidates,
+        "data": candidates,
+    }
+
+
+def run_daily_email_reminder_scan(
+    force_resend: bool = False,
+    max_batch: Optional[int] = None,
+    only_ids: Optional[List[int]] = None,
+    schedule_mode: str = "DEFAULT",
+) -> Dict[str, Any]:
+    """
+    [Scheduler Harian 09.00–10.00 WIB / Tombol Kirim Email]
+    Memindai sertifikat dan mengirim pengingat yang jatuh tempo sesuai `schedule_mode`:
+    - `DEFAULT`: H-60 bulanan / H-30 mingguan / H-7 harian / EXPIRED bulanan
+    - `TDC_2X`: 2x kirim sebelum expired (1x pada H-30 [sisa 21-30 hari], dan 1x pada H-20 [sisa 1-20 hari]).
     force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
     """
     from config.database import SessionLocal, init_database
     from services.sertifikasi_service import list_all_sertifikasi, update_kpi_snapshot
 
     started = time.monotonic()
+    mode = (schedule_mode or "DEFAULT").strip().upper()
     max_batch = int(max_batch or MAX_PER_RUN)
     certs = list_all_sertifikasi()
     if only_ids:
         wanted = {int(i) for i in only_ids}
         certs = [c for c in certs if int(c["id_sertifikasi"]) in wanted]
-    plan = plan_reminders(certs)
+    plan = plan_reminders(certs, schedule_mode=mode)
     init_database()
     db = SessionLocal()
     smtp = _SmtpSession() if smtp_enabled() else None
     sent_logs: List[Dict[str, Any]] = []
     skipped = blocked = deferred = 0
-    per_tier = {"H-60": 0, "H-30": 0, "H-7": 0, "EXPIRED": 0}
+    per_tier = {"H-60": 0, "H-30": 0, "H-20": 0, "H-7": 0, "EXPIRED": 0}
     try:
         _cleanup_stale_pending(db)
         claimed = set() if force_resend else _already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
@@ -488,7 +622,7 @@ def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: Optiona
                 skipped += 1
                 continue
             sent_logs.append(res["log"])
-            per_tier[tier] += 1
+            per_tier[tier] = per_tier.get(tier, 0) + 1
             if smtp is not None:
                 time.sleep(0.3)  # ramah terhadap batas laju Gmail
     finally:
@@ -502,6 +636,7 @@ def run_daily_email_reminder_scan(force_resend: bool = False, max_batch: Optiona
         print(f"[CRON] Snapshot KPI gagal: {exc!r}")
     return {
         "scan_timestamp": now_wib().strftime("%Y-%m-%d %H:%M:%S WIB"),
+        "schedule_mode": mode,
         "smtp_aktif": smtp is not None,
         "allowlist_aktif": bool(_allowlist()),
         "total_certificates_scanned": len(certs),
@@ -522,7 +657,7 @@ def send_test_email(to_email: str, tipe: str = "H-30") -> Dict[str, Any]:
     """Uji kirim SMTP sungguhan memakai data contoh (tidak dicatat sebagai pengingat sertifikat)."""
     if tipe not in TIER_LABEL:
         tipe = "H-30"
-    sisa = {"H-60": 45, "H-30": 21, "H-7": 5, "EXPIRED": -3}[tipe]
+    sisa = {"H-60": 45, "H-30": 25, "H-20": 15, "H-7": 5, "EXPIRED": -3}[tipe]
     exp = today_wib() + timedelta(days=sisa)
     try:
         terbit = exp.replace(year=exp.year - 3)

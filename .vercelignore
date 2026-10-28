@@ -5,6 +5,8 @@
 *.drawio
 *.xlsx
 *.sqlite
+*.m4a
+*.zip
 data_uji/
 tests/
 scratch/

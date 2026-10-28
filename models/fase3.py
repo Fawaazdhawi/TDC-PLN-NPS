@@ -108,3 +108,34 @@ class KpiSnapshot(Base):
             "pelatihan_tahun_ini": self.pelatihan_tahun_ini,
             "total_pegawai": self.total_pegawai,
         }
+
+
+class EllipseSyncConfig(Base):
+    """Konfigurasi & status sinkronisasi Data Master SDM (Ellipse Excel & Live Google Spreadsheet)."""
+    __tablename__ = "ellipse_sync_config"
+
+    id_config = Column(Integer, primary_key=True, autoincrement=True)
+    google_sheet_url = Column(String(500), nullable=True)
+    auto_sync_enabled = Column(SmallInteger, nullable=False, default=0)
+    last_sync_at = Column(DateTime, nullable=True)
+    last_sync_source = Column(String(100), nullable=True)
+    last_sync_summary = Column(Text, nullable=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    def to_dict(self):
+        import json
+        summary = None
+        if self.last_sync_summary:
+            try:
+                summary = json.loads(self.last_sync_summary)
+            except Exception:
+                summary = {"raw": self.last_sync_summary}
+        return {
+            "id_config": self.id_config,
+            "google_sheet_url": self.google_sheet_url or "",
+            "auto_sync_enabled": bool(self.auto_sync_enabled),
+            "last_sync_at": iso_utc(self.last_sync_at),
+            "last_sync_source": self.last_sync_source,
+            "last_sync_summary": summary,
+            "updated_at": iso_utc(self.updated_at),
+        }

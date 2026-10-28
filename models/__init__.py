@@ -13,7 +13,7 @@ from models.sertifikasi import Sertifikasi
 from models.riwayat_sertifikasi import RiwayatSertifikasi
 from models.pelatihan import Pelatihan
 from models.email_log import LogNotifikasiEmail
-from models.fase3 import Dokumen, AuditLog, LoginAttempt, KpiSnapshot
+from models.fase3 import Dokumen, AuditLog, LoginAttempt, KpiSnapshot, EllipseSyncConfig
 
 __all__ = [
     "KodeJabatan",
@@ -28,4 +28,5 @@ __all__ = [
     "AuditLog",
     "LoginAttempt",
     "KpiSnapshot",
+    "EllipseSyncConfig",
 ]

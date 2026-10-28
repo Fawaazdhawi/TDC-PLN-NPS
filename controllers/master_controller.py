@@ -13,7 +13,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 import re
 from typing import Optional, List
 from typing import Any, Dict
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from config.database import get_db
@@ -65,6 +65,19 @@ class PegawaiUpdateSchema(BaseModel):
 
 class BulkDeletePegawaiSchema(BaseModel):
     ids: List[int] = Field(..., description="Daftar ID Pegawai yang akan dihapus")
+
+
+class GoogleSheetSyncSchema(BaseModel):
+    google_sheet_url: Optional[str] = Field(None, description="URL Google Spreadsheet Data Master SDM Ellipse")
+    sheet_url: Optional[str] = Field(None, description="Alias URL Google Spreadsheet Data Master SDM Ellipse")
+    dry_run: bool = Field(False, description="true = pratinjau mutasi tanpa menyimpan")
+    auto_sync_enabled: bool = Field(True, description="Aktifkan sinkronisasi terjadwal dari link ini")
+
+
+class EllipseSyncConfigSchema(BaseModel):
+    google_sheet_url: Optional[str] = Field(None, description="URL Google Spreadsheet Data Master SDM Ellipse")
+    sheet_url: Optional[str] = Field(None, description="Alias URL Google Spreadsheet Data Master SDM Ellipse")
+    auto_sync_enabled: bool = Field(True, description="Status auto-sync")
 
 
 
@@ -225,6 +238,89 @@ def list_pegawai(
 
     items = query.order_by(Pegawai.nama_lengkap.asc()).all()
     return {"status": "success", "total": len(items), "data": [item.to_dict() for item in items]}
+
+
+@router.get("/api/pegawai/unit-kerja-list")
+def list_unit_kerja(
+    db: Session = Depends(get_db),
+    _user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    """Daftar unik Unit Kerja (`UNITKET`) dari pegawai aktif untuk dropdown filter Unit Kerja."""
+    rows = (
+        db.query(Pegawai.unit_kerja)
+        .filter(Pegawai.deleted_at.is_(None), Pegawai.unit_kerja.isnot(None))
+        .distinct()
+        .all()
+    )
+    units = sorted({r[0].strip() for r in rows if r[0] and r[0].strip()})
+    return {"status": "success", "total": len(units), "data": units}
+
+
+@router.get("/api/pegawai/sync-config")
+def get_sync_config_endpoint(
+    _user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """Mengambil konfigurasi & status terakhir sinkronisasi Data Master SDM (Ellipse / Google Sheets)."""
+    from services.ellipse_sync_service import get_ellipse_sync_config
+    cfg = get_ellipse_sync_config()
+    return {"status": "success", "data": cfg, "config": cfg}
+
+
+@router.put("/api/pegawai/sync-config")
+def save_sync_config_endpoint(
+    payload: EllipseSyncConfigSchema,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """Menyimpan URL Google Spreadsheet untuk sinkronisasi otomatis Data Master SDM (Ellipse)."""
+    from services.ellipse_sync_service import save_ellipse_sync_config
+    url = (payload.google_sheet_url or payload.sheet_url or "").strip()
+    cfg = save_ellipse_sync_config(
+        google_sheet_url=url,
+        auto_sync_enabled=payload.auto_sync_enabled,
+        user=current_user,
+    )
+    return {"status": "success", "message": "Konfigurasi sinkronisasi Google Spreadsheet berhasil disimpan.", "data": cfg, "config": cfg}
+
+
+@router.post("/api/pegawai/sync-ellipse")
+async def sync_ellipse_endpoint(
+    file: UploadFile = File(...),
+    dry_run: bool = Query(False, description="true = pratinjau daftar pegawai baru & mutasi unit tanpa menyimpan"),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """
+    Sinkronisasi Data Master SDM Bulanan (`Ellipse` .xlsx / .csv).
+    Saat `unit_kerja` atau `jabatan` pegawai berubah di file Ellipse, seluruh sertifikat & pelatihan
+    milik pegawai tersebut otomatis ikut berpindah ke Unit Kerja baru!
+    """
+    from services.ellipse_sync_service import sync_ellipse_master_sdm
+    content = await file.read()
+    if len(content) > 4 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Ukuran berkas maksimal 4 MB.")
+    return sync_ellipse_master_sdm(
+        content=content,
+        filename=file.filename or "Data_Master_SDM_Ellipse.xlsx",
+        user=current_user,
+        dry_run=dry_run,
+        source_label="EXCEL_UPLOAD",
+    )
+
+
+@router.post("/api/pegawai/sync-google-sheet")
+def sync_google_sheet_endpoint(
+    payload: GoogleSheetSyncSchema,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """
+    Sinkronisasi langsung Data Master SDM (`Ellipse`) dari link Google Spreadsheet.
+    """
+    from services.ellipse_sync_service import sync_ellipse_from_google_sheet
+    url = (payload.google_sheet_url or payload.sheet_url or "").strip()
+    return sync_ellipse_from_google_sheet(
+        sheet_url=url,
+        user=current_user,
+        dry_run=payload.dry_run,
+    )
 
 
 @router.get("/api/pegawai/{id_pegawai}")

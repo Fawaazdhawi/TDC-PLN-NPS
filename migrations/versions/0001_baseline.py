@@ -138,7 +138,7 @@ def upgrade() -> None:
             sa.Column("id_pegawai", sa.Integer, sa.ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), nullable=False),
             sa.Column("email_tujuan", sa.String(150), nullable=False),
             sa.Column("cc_tim_perencanaan", sa.String(150), nullable=False, server_default="perencanaan.tdc@plnnusantarapower.co.id"),
-            sa.Column("tipe_pengingat", sa.Enum("H-60", "H-30", "H-7", "EXPIRED", name="tipe_pengingat_enum"), nullable=False),
+            sa.Column("tipe_pengingat", sa.Enum("H-60", "H-30", "H-20", "H-7", "EXPIRED", name="tipe_pengingat_enum"), nullable=False),
             sa.Column("status_kirim", sa.Enum("SENT", "FAILED", "PENDING", name="status_kirim_enum"), nullable=False, server_default="PENDING"),
             sa.Column("waktu_kirim", sa.DateTime, server_default=sa.func.now()),
             sa.Column("pesan_error", sa.Text),

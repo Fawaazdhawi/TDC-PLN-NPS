@@ -9,7 +9,13 @@ import { emptyRow, pagerHtml } from '../ui/table.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, fmtDateTime } from '../utils/date.js';
 
-const TIPE = { 'H-60': ['history', 'H-60 · bulanan'], 'H-30': ['warn', 'H-30 · mingguan'], 'H-7': ['expired', 'H-7 · harian'], EXPIRED: ['expired', 'Expired'] };
+const TIPE = {
+  'H-60': ['history', 'H-60 · bulanan'],
+  'H-30': ['warn', 'H-30 · pengingat ke-1'],
+  'H-20': ['expired', 'H-20 · pengingat ke-2'],
+  'H-7': ['expired', 'H-7 · harian'],
+  EXPIRED: ['expired', 'Expired'],
+};
 let auditPage = 1;
 
 async function loadLogs() {
@@ -56,6 +62,52 @@ async function showPlan(btn) {
   });
 }
 
+async function scanEmailCandidates(btn) {
+  await withBusy(btn, 'Memindai kandidat...', async () => {
+    try {
+      const res = await api.get('/api/notifications/email/scan-candidates?schedule_mode=TDC_2X');
+      const box = byId('emailScanCandidatesBox');
+      if (!box) return;
+      box.hidden = false;
+      const items = res.candidates || [];
+      const sum = res.summary || {};
+      const label = { AKAN_DIKIRIM: ['aktif', 'Siap dikirim'], SUDAH_TERKIRIM: ['history', 'Sudah terkirim'], DITAHAN_ALLOWLIST: ['warn', 'Ditahan (mode uji)'] };
+      box.innerHTML = `<div class="panel" style="border:1px solid var(--border);margin-bottom:10px;">
+        <div class="panel-header wrap">
+          <div><h4>Hasil Pengecekan Jatuh Tempo (Jadwal TDC 2x: H-30 &amp; H-20)</h4>
+            <p class="note">${esc(res.message || '')} · Siap kirim: <b>${sum.akan_dikirim || 0}</b> (H-30: ${sum.h30_akan_dikirim || 0}, H-20: ${sum.h20_akan_dikirim || 0}) · Sudah terkirim: ${sum.sudah_terkirim || 0}</p></div>
+          <button type="button" class="btn btn-primary btn-sm" data-action="sendEmailRemindersTdc">Kirim Email Sekarang (${sum.akan_dikirim || 0})</button>
+        </div>
+        <div class="table-scroll-container-sm"><table class="mini-table">
+          <thead><tr><th>Pegawai</th><th>Unit Kerja</th><th>Email</th><th>Sertifikat</th><th>Sisa Hari</th><th>Tier</th><th>Status</th></tr></thead>
+          <tbody>${items.length ? items.map((r) => {
+            const [c1, l1] = TIPE[r.tipe_pengingat] || ['history', r.tipe_pengingat];
+            const [c2, l2] = label[r.status_rencana] || ['history', r.status_rencana];
+            return `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted-block">${esc(r.nid)}</small></td>
+              <td>${esc(r.unit_kerja || '-')}</td><td class="wrap-any">${esc(r.email_korporat)}</td>
+              <td>${esc(r.judul_sertifikasi)}</td><td class="num-col">${r.sisa_hari} hari</td>
+              <td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`;
+          }).join('') : emptyRow(7, 'Tidak ada sertifikat yang berada pada jendela H-30 (21–30 hari) atau H-20 (1–20 hari).')}</tbody>
+        </table></div>
+      </div>`;
+      toast.ok(res.message || `${items.length} kandidat jatuh tempo ditemukan.`, 'Scan Selesai');
+    } catch (e) { toast.err(e.message, 'Scan Gagal'); }
+  });
+}
+
+async function sendEmailRemindersTdc(btn) {
+  await withBusy(btn, 'Mengirim email...', async () => {
+    try {
+      const r = await api.post('/api/notifications/email/send-reminders', { schedule_mode: 'TDC_2X', include_expired: false }, { timeout: 120000 });
+      toast.ok(r.message, 'Pengiriman Email Selesai');
+      await loadLogs();
+      const box = byId('emailScanCandidatesBox');
+      if (box && !box.hidden) await scanEmailCandidates(null);
+      if (isAdmin()) loadAudit();
+    } catch (e) { toast.err(e.message, 'Pengiriman Email Gagal'); }
+  });
+}
+
 async function triggerScan(btn) {
   await withBusy(btn, 'Memindai & mengirim...', async () => {
     try {
@@ -73,7 +125,7 @@ function openTestEmail() {
     <p class="note">Mengirim satu email contoh untuk memastikan SMTP produksi berfungsi. Tidak dicatat sebagai pengingat sertifikat.</p>
     <div class="form-grid two">
       <label class="field full"><span>Alamat tujuan</span><input type="email" id="fTestTo" value="${esc(me.email || '')}" placeholder="nama@gmail.com"></label>
-      <label class="field"><span>Tampilan</span><select id="fTestTipe"><option value="H-60">H-60 (bulanan)</option><option value="H-30" selected>H-30 (mingguan)</option><option value="H-7">H-7 (harian)</option><option value="EXPIRED">Expired</option></select></label>
+      <label class="field"><span>Tampilan</span><select id="fTestTipe"><option value="H-60">H-60 (bulanan)</option><option value="H-30" selected>H-30 (pengingat ke-1)</option><option value="H-20">H-20 (pengingat ke-2)</option><option value="H-7">H-7 (harian)</option><option value="EXPIRED">Expired</option></select></label>
     </div>
     <div class="file-info" id="fTestResult" hidden></div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
@@ -131,6 +183,8 @@ export function initEmail() {
   registerView('email', () => { loadLogs(); auditPage = 1; loadAudit(); });
   registerActions({
     reloadEmailLogs: () => loadLogs(),
+    scanEmailCandidates,
+    sendEmailRemindersTdc,
     showReminderPlan: showPlan,
     triggerEmailScan: triggerScan,
     openTestEmail,

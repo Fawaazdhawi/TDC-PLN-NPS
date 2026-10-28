@@ -27,6 +27,12 @@ class RiwayatSertifikasi(Base):
     # FASE 3: PDF periode lama menunjuk ke versi dokumen yang TIDAK pernah ditimpa
     id_dokumen = Column(Integer, nullable=True, index=True)
     perpanjangan_ke = Column(Integer, nullable=False, default=0, server_default="0")
+    # FASE 4: Metadata Certificate Manager v3.0 periode lama
+    resource_code = Column(String(20), nullable=True, index=True)
+    level_skp = Column(String(40), nullable=True)
+    peran_skp = Column(String(200), nullable=True)
+    institute_code = Column(String(10), nullable=True)
+    subfolder_ftp = Column(String(150), nullable=True)
     archived_at = Column(DateTime, server_default=func.now())
     archived_by_user = Column(Integer, nullable=True)
 
@@ -47,5 +53,10 @@ class RiwayatSertifikasi(Base):
             "id_dokumen": self.id_dokumen,
             "has_pdf": bool(self.id_dokumen),
             "perpanjangan_ke": int(self.perpanjangan_ke or 0),
+            "resource_code": self.resource_code,
+            "level_skp": self.level_skp,
+            "peran_skp": self.peran_skp,
+            "institute_code": self.institute_code,
+            "subfolder_ftp": self.subfolder_ftp,
             "archived_at": iso_utc(self.archived_at),
         }

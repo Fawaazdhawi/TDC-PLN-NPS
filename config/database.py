@@ -68,14 +68,14 @@ def _build_engine():
             return create_engine(url, connect_args={"check_same_thread": False}), "LOCAL_SQLITE"
         engine_ = create_engine(
             url,
-            # Pool kecil per instance serverless: koneksi dipakai ulang selama instance hangat,
+            # Pool per instance serverless: koneksi dipakai ulang selama instance hangat,
             # tetapi tidak menumpuk koneksi ke Neon. pre_ping menangani Neon yang tertidur (scale-to-zero).
-            pool_size=int(os.getenv("DB_POOL_SIZE", "2")),
-            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "3")),
+            pool_size=int(os.getenv("DB_POOL_SIZE", "3")),
+            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
             pool_pre_ping=True,
             pool_recycle=240,
             connect_args={
-                "connect_timeout": 10,
+                "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "15")),
                 "application_name": "pln-tdc-monitoring",
                 "keepalives": 1,
                 "keepalives_idle": 30,
@@ -104,11 +104,11 @@ _MIGRATION_LOCK_KEY = 772026  # kunci advisory PostgreSQL khusus migrasi aplikas
 
 def run_migrations() -> None:
     """Menjalankan `alembic upgrade head` secara programatik (idempoten & tahan deadlock)."""
-    # Fast path: bila skema sudah berada di head ('0002_fase3'), tidak perlu Alembic atau lock
+    # Fast path: bila skema sudah berada di head ('0003_fase4'), tidak perlu Alembic atau lock
     try:
         with engine.connect() as check_conn:
             res = check_conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
-            if res == "0002_fase3":
+            if res == "0003_fase4":
                 return
     except Exception:
         # Tabel alembic_version belum ada atau database baru dibuat -> lanjut migrasi

@@ -39,6 +39,11 @@ class Pelatihan(Base):
             "id_pegawai": self.id_pegawai,
             "nid": self.pegawai.nid if self.pegawai else None,
             "nama_lengkap": self.pegawai.nama_lengkap if self.pegawai else None,
+            "unit_kerja": self.pegawai.unit_kerja if self.pegawai else None,
+            "jabatan": (
+                self.pegawai.jabatan.nama_jabatan
+                if (self.pegawai and self.pegawai.jabatan) else None
+            ),
             "judul_pelatihan": self.judul_pelatihan,
             "penyelenggara": self.penyelenggara,
             "tahun_pelaksanaan": self.tahun_pelaksanaan,

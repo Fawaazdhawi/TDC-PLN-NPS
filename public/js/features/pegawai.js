@@ -184,6 +184,88 @@ function exportPegawaiExcel(el) {
   X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${p.nid}.xlsx`);
 }
 
+// ------------------------------------------------------------------ Sinkronisasi Mutasi SDM (Ellipse Bulanan & Google Spreadsheet Live)
+async function openEllipseSyncModal() {
+  if (!canManage()) return;
+  let cfg = { sheet_url: '', last_synced_at: null, last_sync_summary: '' };
+  try {
+    const r = await api.get('/api/pegawai/sync-config');
+    if (r && r.config) cfg = r.config;
+  } catch { /* abaikan */ }
+  openModal(`<h3>Sinkronisasi Mutasi SDM (Ellipse &amp; Google Spreadsheet)</h3>
+    <p class="note">Perbarui Unit Kerja (<code>UNITKET</code>), Jabatan (<code>POSISI</code>), dan Tanggal Mutasi pegawai secara otomatis. Seluruh sertifikat &amp; pelatihan milik pegawai yang dimutasi otomatis mengikuti Unit Kerja baru.</p>
+    <div class="panel" style="margin-bottom:12px;">
+      <h4>1 · Unggah Berkas Excel / CSV Data SDM Ellipse Bulanan</h4>
+      <p class="note">Mendukung format <code>Data Pegawai.xlsx</code> (Ellipse SDM 15 kolom: NID, NAMA, POSISI, UNITKET, TGL MUTASI, DIREKTORAT, SUBDIT, FUNGSI, EMAIL, JENJANG).</p>
+      <div class="toolbar">
+        <input type="file" id="fEllipseFile" accept=".xlsx,.xlsm,.csv">
+        <button type="button" class="btn btn-outline btn-sm" data-action="previewEllipseFile">Pratinjau Mutasi</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="commitEllipseFile">Terapkan Sinkronisasi File</button>
+      </div>
+    </div>
+    <div class="panel" style="margin-bottom:12px;">
+      <h4>2 · Sinkronisasi Live dari Google Spreadsheet</h4>
+      <p class="note">Tempel tautan Google Spreadsheet SDM yang dibagikan (atau URL CSV ekspor) untuk memperbarui data pegawai secara langsung.${cfg.last_synced_at ? ` Terakhir disinkronkan: <b>${esc(cfg.last_synced_at.slice(0, 19))}</b> (${esc(cfg.last_sync_summary || '-')})` : ''}</p>
+      <div class="toolbar">
+        <input type="url" id="fGsheetUrl" value="${esc(cfg.sheet_url || '')}" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=0" style="flex:1;">
+        <button type="button" class="btn btn-primary btn-sm" data-action="syncGoogleSheetNow">Sinkronkan Google Sheet</button>
+      </div>
+    </div>
+    <div id="ellipseSyncResultBox" hidden></div>
+    <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button></div>`, { wide: true, label: 'Sinkronisasi Mutasi SDM' });
+}
+
+function renderEllipseSyncSummary(r, isDryRun) {
+  const box = byId('ellipseSyncResultBox');
+  if (!box) return;
+  box.hidden = false;
+  const muts = (r.mutations || []).slice(0, 100);
+  box.innerHTML = `<div class="callout ${isDryRun ? '' : 'aktif'}">
+      <b>${isDryRun ? 'Pratinjau (Belum Disimpan):' : 'Sinkronisasi Berhasil Diterapkan:'}</b> ${esc(r.message || '')}
+      <br><small>Baris dibaca: <b>${r.total_rows_read || 0}</b> · Mutasi Unit Kerja: <b>${r.updated_unit_count || 0}</b> · Perubahan Jabatan: <b>${r.updated_jabatan_count || 0}</b> · Pegawai Baru: <b>${r.inserted_count || 0}</b> · Tidak berubah: <b>${r.unchanged_count || 0}</b></small>
+    </div>
+    ${muts.length ? `<div class="table-scroll-container-sm" style="margin-top:8px;"><table class="mini-table">
+      <thead><tr><th>NID</th><th>Nama</th><th>Aksi</th><th>Unit Lama → Baru</th><th>Jabatan Baru</th><th>Sertifikat Terdampak</th></tr></thead>
+      <tbody>${muts.map((m) => `<tr>
+        <td><code>${esc(m.nid)}</code></td><td><b>${esc(m.nama)}</b></td>
+        <td><span class="status ${m.aksi === 'MUTASI' ? 'warn' : 'aktif'}">${esc(m.aksi)}</span></td>
+        <td>${esc(m.old_unit || '-')} → <b>${esc(m.new_unit || '-')}</b></td>
+        <td>${esc(m.new_jabatan || '-')}</td>
+        <td class="num-col">${m.certs_affected || 0}</td>
+      </tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+
+async function runEllipseFileSync(btn, dryRun) {
+  const fi = byId('fEllipseFile');
+  const file = fi && fi.files && fi.files[0];
+  if (!file) return toast.warn('Pilih berkas Excel (.xlsx) atau CSV Data Pegawai Ellipse terlebih dahulu.');
+  await withBusy(btn, dryRun ? 'Memeriksa...' : 'Menyinkronkan...', async () => {
+    try {
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      const r = await api.upload(`/api/pegawai/sync-ellipse?dry_run=${dryRun ? 'true' : 'false'}`, fd, { timeout: 120000 });
+      renderEllipseSyncSummary(r, dryRun);
+      if (!dryRun) {
+        toast.ok(r.message, 'Sinkronisasi SDM Selesai');
+        await syncData({ silent: true });
+      }
+    } catch (e) { toast.err(e.message, 'Sinkronisasi Gagal'); }
+  });
+}
+
+async function syncGoogleSheetNow(btn) {
+  const url = (byId('fGsheetUrl')?.value || '').trim();
+  if (!url) return toast.warn('Masukkan tautan Google Spreadsheet terlebih dahulu.');
+  await withBusy(btn, 'Menarik Google Sheet...', async () => {
+    try {
+      const r = await api.post('/api/pegawai/sync-google-sheet', { sheet_url: url, dry_run: false }, { timeout: 120000 });
+      renderEllipseSyncSummary(r, false);
+      toast.ok(r.message, 'Google Sheet Tersinkron');
+      await syncData({ silent: true });
+    } catch (e) { toast.err(e.message, 'Gagal Sinkron Google Sheet'); }
+  });
+}
+
 export function initPegawai() {
   registerView('pegawai', renderPegTable);
   registerActions({
@@ -199,5 +281,9 @@ export function initPegawai() {
     restorePegawai,
     openPersonil,
     exportPegawaiExcel,
+    openEllipseSyncModal,
+    previewEllipseFile: (btn) => runEllipseFileSync(btn, true),
+    commitEllipseFile: (btn) => runEllipseFileSync(btn, false),
+    syncGoogleSheetNow,
   });
 }

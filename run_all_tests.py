@@ -70,6 +70,9 @@ def main():
     # 11. Zona uji: Reset Data Uji (Admin) — aman, satu transaksi, akun & master tetap
     run_command("ZONA UJI: Reset Data Uji (Admin, Konfirmasi + Password, Akun & Master Tetap)", f'"{py}" tests/test_reset_data.py')
 
+    # 12. Fase 4: Diskusi 2 TDC, Certificate Manager v3.0 (4 format), SKP Level 1-9, Mutasi Ellipse, ZIP & FTP Synology
+    run_command("FASE 4: Diskusi 2 TDC, Cert Manager v3.0, Level 1-9 SKP, Mutasi SDM Ellipse, ZIP & FTP Synology", f'"{py}" tests/test_fase4_pln_disc2.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

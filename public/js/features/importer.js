@@ -113,6 +113,17 @@ async function downloadTemplate(btn) {
   } catch (e) { toast.err(e.message, 'Template Gagal Diunduh'); } finally { setBusy(btn, false); }
 }
 
+async function downloadCertManagerTemplate(btn) {
+  setBusy(btn, true, 'Mengunduh...');
+  try {
+    const res = await api.get('/api/import/template?format=cert_manager', { raw: true });
+    const blob = await res.blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = filenameFromDisposition(res.headers.get('content-disposition'), 'Template_Certificate_Manager_17Kolom_TDC.xlsx');
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { toast.err(e.message, 'Template Gagal Diunduh'); } finally { setBusy(btn, false); }
+}
+
 // ------------------------------------------------------------------ PDF massal berdasarkan nama berkas
 function renderPdfQueue() {
   const tbl = byId('pdfQueueTable');
@@ -176,6 +187,7 @@ export function initImporter() {
     commitImport,
     cancelImport,
     downloadTemplate,
+    downloadCertManagerTemplate,
     rerenderImport: () => renderQueue(),
     pickPdfs,
     uploadPdfs,

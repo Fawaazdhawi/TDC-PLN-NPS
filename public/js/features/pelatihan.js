@@ -1,5 +1,5 @@
 /** Data Pelatihan (NON-EXPIRED): tabel, tambah (+PDF), catat pelatihan ulang, ganti scan, hapus, export. */
-import { api } from '../core/api.js';
+import { api, filenameFromDisposition } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView } from '../core/session.js';
@@ -11,14 +11,16 @@ import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate, todayWib, parseDateOnly } from '../utils/date.js';
 import { buildFileName } from '../utils/filename.js';
-import { stagedFile, clearStaged, downloadItem } from './pdf.js';
+import { stagedFile, clearStaged } from './pdf.js';
 
 export function filteredPelatihan() {
   const q = (byId('latSearch')?.value || '').trim().toLowerCase();
+  const unit = byId('latUnitFilter')?.value || '';
   const year = byId('latYearFilter')?.value || '';
   let rows = state.pelatihan;
   if (isViewer() && state.currentUser) rows = rows.filter((l) => l.nid === state.currentUser.nid);
-  if (q) rows = rows.filter((l) => `${l.nama} ${l.nid} ${l.judul} ${l.provider}`.toLowerCase().includes(q));
+  if (q) rows = rows.filter((l) => `${l.nama} ${l.nid} ${l.judul} ${l.provider} ${l.unit || ''}`.toLowerCase().includes(q));
+  if (unit) rows = rows.filter((l) => l.unit === unit);
   if (year) rows = rows.filter((l) => String(l.tahun) === year);
   return rows.slice().sort((a, b) => (b.tanggal_mulai || 0) - (a.tanggal_mulai || 0));
 }
@@ -38,6 +40,13 @@ export function renderLatTable() {
   const tbl = byId('latTable');
   if (!tbl) return;
   renderKpi();
+  const unitSel = byId('latUnitFilter');
+  if (unitSel) {
+    const prevU = unitSel.value;
+    const units = [...new Set([...state.pelatihan.map((l) => l.unit), ...state.pegawai.map((p) => p.unit)].filter(Boolean))].sort();
+    unitSel.innerHTML = `<option value="">Semua unit kerja</option>${units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}`;
+    if (units.includes(prevU)) unitSel.value = prevU;
+  }
   const sel = byId('latYearFilter');
   if (sel) {
     const prev = sel.value;
@@ -54,7 +63,7 @@ export function renderLatTable() {
     <th>Pegawai</th><th>Judul pelatihan</th><th>Penyelenggara</th><th>Mulai</th><th>Selesai</th><th>Masa berlaku</th><th>Aksi</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((l) => `<tr>
       <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(l.judul)}" data-change="toggleSelectLat" data-id="${esc(l.id)}" ${state.selectedLat.has(l.id) ? 'checked' : ''}></td>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(l.nid)}"><b>${esc(l.nama)}</b><small>${esc(l.nid)}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(l.nid)}"><b>${esc(l.nama)}</b><small>${esc(l.nid)}${l.unit ? ' · ' + esc(l.unit) : ''}</small></button></td>
       <td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td class="nowrap">${fmtDate(l.tanggal_selesai)}</td>
       <td><span class="status history">Tidak kedaluwarsa</span></td>
       <td class="nowrap row-actions">
@@ -147,10 +156,28 @@ function exportExcel() {
   if (!rows.length) return toast.info('Tidak ada data untuk diekspor.');
   const wb = window.XLSX.utils.book_new();
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(rows.map((l) => ({
-    NID: l.nid, 'Nama Pegawai': l.nama, 'Judul Pelatihan': l.judul, Penyelenggara: l.provider, Tahun: l.tahun,
+    NID: l.nid, 'Nama Pegawai': l.nama, 'Unit Kerja': l.unit || '', 'Judul Pelatihan': l.judul, Penyelenggara: l.provider, Tahun: l.tahun,
     'Tanggal Mulai': toIsoDate(l.tanggal_mulai), 'Tanggal Selesai': toIsoDate(l.tanggal_selesai), 'Scan PDF': l.has_pdf ? 'Ada' : 'Belum',
   }))), 'Data_Pelatihan');
   window.XLSX.writeFile(wb, `Laporan_Pelatihan_TDC_${toIsoDate(todayWib())}.xlsx`);
+}
+
+async function unduhTerpilih(btn) {
+  const items = [...state.selectedLat].map((id) => state.pelatihan.find((x) => x.id === id)).filter(Boolean);
+  if (!items.length) return toast.info('Pilih minimal satu data pelatihan terlebih dahulu.');
+  const ids = items.map((l) => l.id_pelatihan);
+  await withBusy(btn, 'Mengemas ZIP...', async () => {
+    try {
+      const res = await api.post('/api/pelatihan/bulk-download-zip', { ids }, { raw: true, timeout: 120000 });
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filenameFromDisposition(res.headers.get('content-disposition'), `Pelatihan_TDC_${toIsoDate(todayWib())}.zip`);
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast.ok(`${ids.length} data pelatihan dikemas dalam satu berkas ZIP beserta manifest Excel.`, 'Unduh ZIP Selesai');
+    } catch (e) { toast.err(e.message, 'Gagal Mengunduh ZIP'); }
+  });
 }
 
 export function initPelatihan() {
@@ -165,11 +192,7 @@ export function initPelatihan() {
     savePelatihan,
     hapusPelatihan,
     hapusPelatihanTerpilih: hapusTerpilih,
-    unduhPelatihanTerpilih: async () => {
-      const items = [...state.selectedLat].map((id) => state.pelatihan.find((x) => x.id === id)).filter((l) => l && l.has_pdf);
-      if (!items.length) return toast.info('Pelatihan terpilih belum memiliki scan PDF.');
-      for (const l of items) { await downloadItem(l, 'pelatihan'); await new Promise((r) => setTimeout(r, 400)); }
-    },
+    unduhPelatihanTerpilih: unduhTerpilih,
     exportLatExcel: exportExcel,
   });
 }
