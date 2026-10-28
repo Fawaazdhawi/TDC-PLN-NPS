@@ -1,9 +1,9 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program_1 — Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai PT PLN Nusantara Power Services (Divisi TDC)
-- **Last Updated:** 2026-10-28 13:22:00
+- **Last Updated:** 2026-10-28 14:40:00
 - **Current Status:** COMPLETED
-- **Current Objective:** Eksekusi `/planner-system-pln` Wave 1 s/d Wave 5 (Diskusi 2 TDC Mas Risanto + Certificate Manager v3.0 `cert-slicer` + Synology NAS/FTP 82.989 Berkas + Mutasi SDM Ellipse) hingga seluruh test suite 100% PASS.
+- **Current Objective:** Eksekusi `/planner-system-pln` Wave 1 s/d Wave 5, integrasi 1.137 katalog kompetensi resmi PLN NPS, fleksibilitas input jenis sertifikat kustom langsung dari modal, hardening koneksi anti cold-start lag, penyusunan dokumen komparasi komprehensif `PERBANDINGAN_SISTEM_MONITORING_BEFORE_AFTER_FASE4.md`, dan verifikasi 100% PASS 12/12 test suites.
 
 ## 1. Completed Work & Changes Made
 - [x] **Wave 1 (`T-401` — Database Schema & Migration `0003_fase4`, `R-01`):**
@@ -24,11 +24,19 @@
 - [x] **Wave 5 (`T-405` — Fase 4 Test Suite & Full Master Test Verification):**
   - Membuat [`tests/test_fase4_pln_disc2.py`](file:///home/dapp/Projects/Program_1/tests/test_fase4_pln_disc2.py) dan mendaftarkannya di [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py).
 - [x] **Post-Wave Hardening — Anti Cold-Start Lag & Pool Starvation Resolution:**
-  - Menambahkan endpoint terpadu `GET /api/bootstrap` di [`controllers/sertifikasi_controller.py`](file:///home/dapp/Projects/Program_1/controllers/sertifikasi_controller.py) yang mengompilasi seluruh dataset awal (master, pegawai, sertifikasi, pelatihan, riwayat, dashboard, jabatan) dalam 1 round-trip HTTP dan 1 sesi DB.
-  - Memperbarui `syncData()` di [`public/js/core/data.js`](file:///home/dapp/Projects/Program_1/public/js/core/data.js) untuk memakai fast-path `/api/bootstrap` dan mekanisme *silent auto-retry* (delay 1.5s) saat Neon PostgreSQL sedang *wake up* dari kondisi sleep (*scale-to-zero*).
-  - Meningkatkan toleransi koneksi di [`config/database.py`](file:///home/dapp/Projects/Program_1/config/database.py): `connect_timeout=15s`, `pool_size=3`, `max_overflow=5`.
-  - Menambahkan pengujian `test_08_bootstrap_endpoint_terpadu_dan_anti_cold_start` di [`tests/test_fase4_pln_disc2.py`](file:///home/dapp/Projects/Program_1/tests/test_fase4_pln_disc2.py) (8/8 PASS).
-  - Verifikasi akhir: **12/12 Test Suite 100% PASS** di [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py).
+  - Menambahkan endpoint terpadu `GET /api/bootstrap` di [`controllers/sertifikasi_controller.py`](file:///home/dapp/Projects/Program_1/controllers/sertifikasi_controller.py) yang mengompilasi seluruh dataset awal dalam 1 round-trip HTTP dan 1 sesi DB.
+  - Memperbarui `syncData()` di [`public/js/core/data.js`](file:///home/dapp/Projects/Program_1/public/js/core/data.js) dengan silent auto-retry (delay 1.5s) saat Neon PostgreSQL wake up.
+  - Mengonfigurasi PgBouncer Connection Pooler di Neon PostgreSQL (`-pooler.c-4.ap-southeast-1.aws.neon.tech`).
+  - Melakukan *data backfill* otomatis pada 50 sertifikat eksisting di Neon PostgreSQL dengan Resource Code (`N010`, `B6P5`, `AA03`, `BAMT`) & Level SKP 1–9.
+  - Memperbarui styling & tampilan tabel ([`public/css/components.css`](file:///home/dapp/Projects/Program_1/public/css/components.css)) agar Resource Code (`.badge-rc`) dan Level SKP (`.badge-lvl`) tampil jelas.
+- [x] **Master Competency Catalog Ingestion & Custom Certificate Registration:**
+  - Membaca seluruh 1.130 entri kompetensi resmi dari `/mnt/windows/dev/cert-slicer/Komparasi Kode Baru Sertifikasi NPS 0726.xlsx` dan memasukkannya ke `master_jenis_sertifikasi` di Neon PostgreSQL (total: 1.137 master items).
+  - Menambahkan fitur pendaftaran jenis baru (`+ Input Jenis Baru (Belum Ada)`) langsung di dalam modal input sertifikat baru ([`public/js/features/sertifikasi.js`](file:///home/dapp/Projects/Program_1/public/js/features/sertifikasi.js)), otomatis tersimpan ke server via `POST /api/master-sertifikasi` dengan validasi durasi 3/5 tahun.
+- [x] **Dokumen Perbandingan Komprehensif:**
+  - Menyusun [`PERBANDINGAN_SISTEM_MONITORING_BEFORE_AFTER_FASE4.md`](file:///home/dapp/Projects/Program_1/PERBANDINGAN_SISTEM_MONITORING_BEFORE_AFTER_FASE4.md) berisi analisis before vs after, tabel matriks komparasi, penjelasan teknis mendalam per modul, dan contekan jawaban Q&A untuk atasan/manajemen.
+- [x] **Verifikasi Akhir:**
+  - **12/12 Test Suite 100% PASS** di [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py).
+  - Frontend test [`tests/test_fase2_frontend.py`](file:///home/dapp/Projects/Program_1/tests/test_fase2_frontend.py) 6/6 PASS.
 
 ## 2. System State & Invariants
 - **Schema Version:** `0003_fase4` (Alembic + idempotent SQLite/PostgreSQL).

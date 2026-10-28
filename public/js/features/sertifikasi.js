@@ -126,19 +126,55 @@ function openUploadSert(el) {
   const masters = state.masterSertifikasi;
   const presetNid = el && el.dataset.nid ? el.dataset.nid : '';
   openModal(`<h3>Sertifikat baru</h3>
-    <p class="note">Masa berlaku dihitung otomatis dari Master Sertifikasi (3 / 5 tahun). Data & scan PDF disimpan dalam satu transaksi.</p>
+    <p class="note">Pilih dari 1.137 katalog kompetensi resmi atau daftarkan jenis sertifikat baru. Data & scan PDF disimpan dalam satu transaksi.</p>
     <div class="form-grid two">
       <label class="field"><span>NID pegawai <b class="req">*</b></span><input id="fNid" list="nidList" value="${esc(presetNid)}" autocomplete="off" data-input="updateSertPreview" placeholder="Ketik NID atau nama"></label>
       <div class="field"><span>Nama pegawai</span><div class="readonly" id="fNamaPeg">—</div></div>
-      <div class="field"><span>Kode sertifikasi (master) <b class="req">*</b></span>
-        <input id="fKodeSertSearch" placeholder="Ketik kode / nama untuk mencari..." data-input="filterKodeSertOptions" autocomplete="off" style="margin-bottom:6px;">
-        <select id="fKodeSert" data-change="updateSertPreview">
-          <option value="">— Pilih kode —</option>${masters.map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}
+      <div class="field full">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <span>Kode sertifikasi (master) <b class="req">*</b></span>
+          <button type="button" class="btn btn-xs btn-outline" style="font-size:11px; padding:2px 8px;" id="btnToggleCustomMaster" data-action="toggleCustomMasterSert">+ Input Jenis Baru (Belum Ada)</button>
+        </div>
+        <input id="fKodeSertSearch" placeholder="Cari dari katalog kompetensi (ketik nama, kode, atau penerbit)..." data-input="filterKodeSertOptions" autocomplete="off" style="margin-bottom:6px;">
+        <select id="fKodeSert" data-change="handleKodeSertChange">
+          <option value="">— Pilih kode dari katalog (${masters.length} tersedia) —</option>
+          <option value="__CUSTOM__">➕ + Input Jenis Sertifikat Baru (Kustom)...</option>
+          ${masters.slice(0, 150).map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}
         </select>
       </div>
+
+      <div id="fCustomMasterBox" class="full" style="background:#f8fafc; border:1px dashed #94a3b8; border-radius:8px; padding:12px; margin-top:2px;" hidden>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <b style="font-size:13px; color:#0369a1;">➕ Pendaftaran Jenis Sertifikasi Baru ke Database Master</b>
+          <button type="button" class="btn btn-xs btn-outline" data-action="cancelCustomMasterSert" style="font-size:11px;">Batal & Kembali ke Katalog</button>
+        </div>
+        <div class="form-grid two">
+          <label class="field"><span>Kode Sertifikasi / Resource Code Baru <b class="req">*</b></span>
+            <input id="fCustomKode" placeholder="mis. K3-SCAFFOLD-01 / B6P5" autocomplete="off" data-input="updateSertPreview">
+          </label>
+          <label class="field"><span>Masa Berlaku <b class="req">*</b></span>
+            <select id="fCustomMasa" data-change="updateSertPreview">
+              <option value="3">3 Tahun (Standar Teknis / K3)</option>
+              <option value="5">5 Tahun (DJK ESDM / Manajerial)</option>
+            </select>
+          </label>
+          <label class="field full"><span>Nama / Judul Jenis Sertifikasi Baru <b class="req">*</b></span>
+            <input id="fCustomNama" placeholder="mis. Sertifikasi Pengawas K3 Scaffolding & Bekerja di Ketinggian" autocomplete="off" data-input="updateSertPreview">
+          </label>
+          <label class="field"><span>Lembaga Penerbit (opsional)</span>
+            <input id="fCustomLembaga" placeholder="mis. Kemnaker RI / DJK ESDM / BNSP" autocomplete="off">
+          </label>
+          <label class="field"><span>Kategori Bidang (opsional)</span>
+            <input id="fCustomKategori" placeholder="mis. K3 & Keselamatan / Operasi Pembangkit" autocomplete="off">
+          </label>
+        </div>
+        <small class="muted" style="display:block; margin-top:6px; font-size:11px;">ℹ️ Jenis sertifikat baru ini akan otomatis tersimpan permanen di Database Master dan dapat langsung digunakan untuk seluruh pegawai.</small>
+      </div>
+
       <label class="field"><span>Nomor sertifikat <b class="req">*</b></span><input id="fNoSert" placeholder="Sesuai yang tertera di dokumen"></label>
-      <label class="field full"><span>Judul sertifikat</span><input id="fJudul" data-input="updateSertPreview" placeholder="Kosongkan = nama dari master"></label>
-      <label class="field"><span>Resource Code (opsional)</span><input id="fResourceCode" placeholder="mis. KTL222, MJM124, K3L122"></label>
+      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" max="${toIsoDate(todayWib())}" data-change="updateSertPreview"></label>
+      <label class="field full"><span>Judul sertifikat</span><input id="fJudul" data-input="updateSertPreview" placeholder="Kosongkan = otomatis sesuai nama jenis sertifikasi"></label>
+      <label class="field"><span>Resource Code (opsional)</span><input id="fResourceCode" placeholder="mis. B6P5, BAMT, N010, KTL222"></label>
       <label class="field"><span>Level SKP (opsional)</span><select id="fLevelSkp">
         <option value="">— Otomatis / Tidak ada —</option>
         <option value="Level 1">Level 1 — Pelaksana Muda</option>
@@ -151,8 +187,7 @@ function openUploadSert(el) {
         <option value="Level 8">Level 8 — Ahli Madya</option>
         <option value="Level 9">Level 9 — Ahli Utama</option>
       </select></label>
-      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" max="${toIsoDate(todayWib())}" data-change="updateSertPreview"></label>
-      <div class="field"><span>Berlaku sampai (otomatis)</span><div class="readonly" id="fBerlaku">—</div></div>
+      <div class="field full"><span>Berlaku sampai (otomatis)</span><div class="readonly" id="fBerlaku">—</div></div>
       <label class="upload-box full" for="fPdfFile"><span class="upload-ico">${ICON.upload}</span><b>Lampirkan scan sertifikat (disarankan)</b><small>PDF / JPG / PNG · maks. 4 MB · dioptimalkan ≤ 500 KB</small>
         <input type="file" id="fPdfFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fPdfInfo" data-submit="btnSaveSert"></label>
       <div class="file-info full" id="fPdfInfo" hidden></div>
@@ -170,19 +205,102 @@ function filterKodeSertOptions() {
   if (!sel) return;
   const prev = sel.value;
   const filtered = state.masterSertifikasi.filter((m) => !q || `${m.kode} ${m.nama} ${m.penerbit}`.toLowerCase().includes(q));
-  sel.innerHTML = `<option value="">— Pilih kode (${filtered.length} hasil) —</option>${filtered.map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}`;
-  if (filtered.some((m) => String(m.id) === prev)) sel.value = prev;
-  else if (filtered.length === 1 && q) { sel.value = String(filtered[0].id); updateSertPreview(); }
+  const displayed = filtered.slice(0, 100);
+  sel.innerHTML = `<option value="">— Pilih kode (${filtered.length} hasil) —</option>
+    <option value="__CUSTOM__">➕ + Input Jenis Sertifikat Baru (Kustom)...</option>
+    ${displayed.map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}`;
+  if (prev && (prev === '__CUSTOM__' || displayed.some((m) => String(m.id) === prev))) {
+    sel.value = prev;
+  } else if (filtered.length === 1 && q) {
+    sel.value = String(filtered[0].id);
+    handleKodeSertChange(sel);
+  }
+}
+
+function handleKodeSertChange(el) {
+  if (!el) return;
+  if (el.value === '__CUSTOM__') {
+    toggleCustomMasterSert();
+  } else {
+    const box = byId('fCustomMasterBox');
+    if (box && !box.hasAttribute('hidden')) {
+      box.setAttribute('hidden', '');
+      const btn = byId('btnToggleCustomMaster');
+      if (btn) btn.hidden = false;
+    }
+    const m = state.masterSertifikasi.find((x) => String(x.id) === el.value);
+    if (m && m.kode && m.kode.startsWith('RC-') && !byId('fResourceCode')?.value) {
+      byId('fResourceCode').value = m.kode.replace('RC-', '');
+    }
+    updateSertPreview();
+  }
+}
+
+function toggleCustomMasterSert() {
+  const box = byId('fCustomMasterBox');
+  const sel = byId('fKodeSert');
+  const search = byId('fKodeSertSearch');
+  const btn = byId('btnToggleCustomMaster');
+  if (!box) return;
+  box.removeAttribute('hidden');
+  if (sel) {
+    sel.value = '__CUSTOM__';
+    sel.disabled = true;
+  }
+  if (search) search.disabled = true;
+  if (btn) btn.hidden = true;
+  updateSertPreview();
+}
+
+function cancelCustomMasterSert() {
+  const box = byId('fCustomMasterBox');
+  const sel = byId('fKodeSert');
+  const search = byId('fKodeSertSearch');
+  const btn = byId('btnToggleCustomMaster');
+  if (!box) return;
+  box.setAttribute('hidden', '');
+  if (sel) {
+    sel.disabled = false;
+    sel.value = '';
+  }
+  if (search) {
+    search.disabled = false;
+    search.value = '';
+  }
+  if (btn) btn.hidden = false;
+  filterKodeSertOptions();
+  updateSertPreview();
 }
 
 function updateSertPreview() {
   const nid = (byId('fNid')?.value || '').trim().toUpperCase();
   const p = state.pegawai.find((x) => x.nid.toUpperCase() === nid);
-  const m = state.masterSertifikasi.find((x) => String(x.id) === byId('fKodeSert')?.value);
-  const judul = (byId('fJudul')?.value || '').trim() || (m ? m.nama : '');
+  const isCustom = byId('fKodeSert')?.value === '__CUSTOM__' || (byId('fCustomMasterBox') && !byId('fCustomMasterBox').hasAttribute('hidden'));
+
+  let masaTahun = 3;
+  let defaultJudul = '';
+  if (isCustom) {
+    masaTahun = parseInt(byId('fCustomMasa')?.value || '3', 10);
+    defaultJudul = (byId('fCustomNama')?.value || '').trim();
+    const customKode = (byId('fCustomKode')?.value || '').trim().toUpperCase();
+    if (!byId('fResourceCode')?.value && customKode) {
+      byId('fResourceCode').value = customKode.startsWith('RC-') ? customKode.replace('RC-', '') : customKode;
+    }
+  } else {
+    const m = state.masterSertifikasi.find((x) => String(x.id) === byId('fKodeSert')?.value);
+    if (m) {
+      masaTahun = m.masa_berlaku_tahun;
+      defaultJudul = m.nama;
+      if (m.kode && m.kode.startsWith('RC-') && !byId('fResourceCode')?.value) {
+        byId('fResourceCode').value = m.kode.replace('RC-', '');
+      }
+    }
+  }
+
+  const judul = (byId('fJudul')?.value || '').trim() || defaultJudul;
   if (byId('fNamaPeg')) byId('fNamaPeg').textContent = p ? `${p.nama} · ${p.unit || '-'}` : (nid ? 'NID belum terdaftar' : '—');
   const tgl = parseDateOnly(byId('fTgl')?.value);
-  if (byId('fBerlaku')) byId('fBerlaku').textContent = tgl && m ? `${fmtDate(addYears(tgl, m.masa_berlaku_tahun))} (${m.masa_berlaku_tahun} tahun)` : '—';
+  if (byId('fBerlaku')) byId('fBerlaku').textContent = tgl && masaTahun ? `${fmtDate(addYears(tgl, masaTahun))} (${masaTahun} tahun)` : '—';
   const name = p && judul ? buildFileName(p.nid, p.nama, judul) : '';
   if (byId('fNamePreview')) byId('fNamePreview').textContent = name || '—';
   const f = byId('fPdfFile'); if (f && name) f.dataset.filename = name;
@@ -191,30 +309,77 @@ function updateSertPreview() {
 async function saveSertifikasi(btn) {
   const nid = byId('fNid').value.trim().toUpperCase();
   const p = state.pegawai.find((x) => x.nid.toUpperCase() === nid);
-  const idJenis = byId('fKodeSert').value;
+  let idJenis = byId('fKodeSert').value;
+  const isCustom = idJenis === '__CUSTOM__' || (byId('fCustomMasterBox') && !byId('fCustomMasterBox').hasAttribute('hidden'));
   const nomor = byId('fNoSert').value.trim();
   const tgl = byId('fTgl').value;
+
   if (!p) return toast.warn('NID tidak ditemukan di data pegawai. Tambahkan pegawainya terlebih dahulu.', 'Data Belum Lengkap');
-  if (!idJenis) return toast.warn('Pilih kode sertifikasi dari master.', 'Data Belum Lengkap');
+  if (!isCustom && !idJenis) return toast.warn('Pilih kode sertifikasi dari master atau input jenis baru.', 'Data Belum Lengkap');
   if (!nomor) return toast.warn('Nomor sertifikat wajib diisi sesuai dokumen.', 'Data Belum Lengkap');
   if (!tgl) return toast.warn('Tanggal terbit wajib diisi.', 'Data Belum Lengkap');
-  const fd = new FormData();
-  fd.append('id_pegawai', p.id_pegawai); fd.append('id_jenis_sertifikasi', idJenis); fd.append('nomor_sertifikat', nomor);
-  fd.append('tahun_sertifikasi', String(parseDateOnly(tgl).getFullYear())); fd.append('tgl_terbit', tgl);
-  fd.append('judul_sertifikasi', byId('fJudul').value.trim());
-  const resCode = (byId('fResourceCode')?.value || '').trim().toUpperCase();
-  const levelSkp = (byId('fLevelSkp')?.value || '').trim();
-  if (resCode) fd.append('resource_code', resCode);
-  if (levelSkp) fd.append('level_skp', levelSkp);
-  const file = stagedFile('fPdfFile');
-  if (file) fd.append('file', file, file.name);
+
   await withBusy(btn, 'Menyimpan...', async () => {
     try {
+      if (isCustom) {
+        const customKode = (byId('fCustomKode')?.value || '').trim().toUpperCase();
+        const customNama = (byId('fCustomNama')?.value || '').trim();
+        const customMasa = parseInt(byId('fCustomMasa')?.value || '3', 10);
+        const customLembaga = (byId('fCustomLembaga')?.value || '').trim();
+        const customKategori = (byId('fCustomKategori')?.value || '').trim();
+
+        if (!customKode) throw new Error('Kode Sertifikasi Baru wajib diisi (misal: K3-01 / B6P5).');
+        if (!customNama) throw new Error('Nama / Judul Jenis Sertifikasi Baru wajib diisi.');
+        if (![3, 5].includes(customMasa)) throw new Error('Masa berlaku harus 3 atau 5 tahun.');
+
+        const resMaster = await api.post('/api/master-sertifikasi', {
+          kode_sertifikasi: customKode,
+          nama_sertifikasi: customNama,
+          masa_berlaku_tahun: customMasa,
+          lembaga_penerbit: customLembaga || null,
+          kategori_bidang: customKategori || null,
+        });
+
+        if (!resMaster || !resMaster.data || !resMaster.data.id_jenis_sertifikasi) {
+          throw new Error('Gagal menyimpan Master Jenis Sertifikasi baru ke server.');
+        }
+
+        const newId = resMaster.data.id_jenis_sertifikasi;
+        idJenis = String(newId);
+
+        state.masterSertifikasi.push({
+          id: newId,
+          kode: resMaster.data.kode_sertifikasi,
+          nama: resMaster.data.nama_sertifikasi,
+          penerbit: resMaster.data.lembaga_penerbit || 'Lainnya',
+          kategori: resMaster.data.kategori_bidang || '',
+          masa_berlaku_tahun: resMaster.data.masa_berlaku_tahun,
+        });
+      }
+
+      const fd = new FormData();
+      fd.append('id_pegawai', p.id_pegawai);
+      fd.append('id_jenis_sertifikasi', idJenis);
+      fd.append('nomor_sertifikat', nomor);
+      fd.append('tahun_sertifikasi', String(parseDateOnly(tgl).getFullYear()));
+      fd.append('tgl_terbit', tgl);
+      fd.append('judul_sertifikasi', byId('fJudul').value.trim());
+
+      const resCode = (byId('fResourceCode')?.value || '').trim().toUpperCase();
+      const levelSkp = (byId('fLevelSkp')?.value || '').trim();
+      if (resCode) fd.append('resource_code', resCode);
+      if (levelSkp) fd.append('level_skp', levelSkp);
+
+      const file = stagedFile('fPdfFile');
+      if (file) fd.append('file', file, file.name);
+
       const res = await api.upload('/api/sertifikasi/with-pdf', fd);
       closeModal();
       toast.ok(res.message, 'Sertifikat Tersimpan');
       await syncData({ silent: true });
-    } catch (e) { toast.err(e.message, 'Sertifikat Belum Tersimpan'); }
+    } catch (e) {
+      toast.err(e.message, 'Sertifikat Belum Tersimpan');
+    }
   });
 }
 
@@ -399,6 +564,9 @@ export function initSertifikasi() {
     clearSelectionSert: () => { state.selected.clear(); renderSertTable(); },
     openUploadSert,
     filterKodeSertOptions,
+    handleKodeSertChange,
+    toggleCustomMasterSert,
+    cancelCustomMasterSert,
     updateSertPreview,
     saveSertifikasi,
     openRenew,
