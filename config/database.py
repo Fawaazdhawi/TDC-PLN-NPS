@@ -221,6 +221,11 @@ def init_database(force: bool = False) -> None:
             return
         import models  # noqa: F401 — registrasi metadata
         run_migrations()
+        if engine.dialect.name == "sqlite":
+            try:
+                models.JadwalPelatihanMingguan.__table__.create(bind=engine, checkfirst=True)
+            except Exception:
+                pass
         if _seed_allowed():
             db = SessionLocal()
             try:

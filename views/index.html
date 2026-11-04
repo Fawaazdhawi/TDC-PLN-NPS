@@ -243,6 +243,7 @@
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
           <div class="tab-actions manage-only">
+            <button type="button" class="btn btn-outline" data-action="openBulkAuditModal">🔎 Cek Massal / Audit Excel</button>
             <button type="button" class="btn btn-outline" data-action="gotoImport">Bulk Import</button>
             <button type="button" class="btn btn-primary" data-action="openUploadSert">+ Sertifikat baru</button>
           </div>
@@ -292,6 +293,7 @@
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
           <div class="tab-actions manage-only">
+            <button type="button" class="btn btn-outline" data-action="openJadwalMingguanModal">🎨 Jadwal Mingguan &amp; Flyer WA</button>
             <button type="button" class="btn btn-outline" data-action="gotoImport">Bulk Import</button>
             <button type="button" class="btn btn-primary" data-action="openPelatihanForm">+ Pelatihan baru</button>
           </div>
@@ -306,6 +308,7 @@
         <div class="bulk-bar" id="latBulkBar" hidden>
           <span id="latBulkCount">0 dipilih</span>
           <button type="button" class="btn btn-outline btn-sm" data-action="unduhPelatihanTerpilih">Unduh ZIP terpilih</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="exportLatExcel">Export terpilih</button>
           <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteLat" data-action="hapusPelatihanTerpilih">Hapus terpilih</button>
           <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionLat">Batal pilih</button>
         </div>
@@ -360,8 +363,8 @@
           </div>
           <label class="upload-box dropzone" id="dropZone" for="fileInput">
             <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
-            <small>Mendukung format .xlsx, .xlsm, atau .csv.</small>
-            <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xlsm,.csv" data-change="pickImportFiles">
+            <small>Mendukung format .xlsx, .xls, .xlsm, atau .csv.</small>
+            <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xls,.xlsm,.csv" data-change="pickImportFiles">
           </label>
           <div class="toolbar import-filter">
             <label for="importRowFilter">Tampilkan baris:</label>

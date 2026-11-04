@@ -269,7 +269,7 @@ button.sync-pill { font-family: inherit; font-size: 11px; }
 .readonly { padding: 9px 11px; border-radius: 8px; background: var(--bg-subtle); border: 1px dashed var(--input-border); font-weight: 600; font-size: 13px; color: var(--text-main); min-height: 38px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .modal-actions-inline { display: flex; gap: 8px; flex-wrap: wrap; }
-.upload-box.full, .upload-box.dropzone { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; cursor: pointer; }
+.upload-box, .upload-box.full, .upload-box.dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; cursor: pointer; width: 100%; box-sizing: border-box; }
 .upload-box.dropzone { border: 2px dashed var(--midblue); padding: 28px 20px; border-radius: 12px; background: var(--bg-subtle); margin-bottom: 14px; }
 .upload-box.dropzone small, .upload-box.full small { color: var(--text-muted); font-size: 11.5px; }
 .upload-box.drag { border-color: var(--pln-cyan); background: var(--cyan-light); }

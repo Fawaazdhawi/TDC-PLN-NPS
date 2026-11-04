@@ -178,7 +178,7 @@ function openEditScan(el) {
   openModal(`<h3>${item.has_pdf ? 'Ganti' : 'Unggah'} scan ${kind === 'pelatihan' ? 'bukti pelatihan' : 'sertifikat'}</h3>
     <p class="note">Untuk memperbaiki salah unggah pada periode yang sama. Untuk periode baru gunakan <b>Perpanjang</b> — scan lama otomatis diarsipkan.</p>
     <div class="detail-grid detail-2"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(item.nid)})</div><div><span>Disimpan sebagai</span><code class="wrap">${esc(name)}</code></div></div>
-    <label class="upload-box" for="fEditScan"><span class="upload-ico">${ICON.upload}</span><b>Pilih PDF / foto scan</b><small>PDF, JPG, PNG · maks. 4 MB · berkas > 500 KB dioptimalkan otomatis</small>
+    <label class="upload-box full" for="fEditScan"><span class="upload-ico">${ICON.upload}</span><b>Pilih PDF / foto scan</b><small>PDF, JPG, PNG · maks. 4 MB · berkas > 500 KB dioptimalkan otomatis</small>
       <input type="file" id="fEditScan" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fEditScanInfo" data-submit="btnSaveScan" data-filename="${esc(name)}" class="visually-hidden"></label>
     <div class="file-info" id="fEditScanInfo" hidden></div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>

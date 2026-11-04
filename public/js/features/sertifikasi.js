@@ -12,7 +12,7 @@ import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate, addYears, todayWib, parseDateOnly } from '../utils/date.js';
 import { buildFileName } from '../utils/filename.js';
-import { stagedFile, clearStaged } from './pdf.js';
+import { stagedFile, clearStaged, downloadItem } from './pdf.js';
 
 const active = () => state.sertifikasi.filter((s) => !s.is_history);
 
@@ -525,29 +525,297 @@ async function unduhTerpilih(btn) {
       a.download = filenameFromDisposition(res.headers.get('content-disposition'), `Sertifikasi_TDC_${toIsoDate(todayWib())}.zip`);
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      toast.ok(`${ids.length} sertifikat dikemas dalam satu berkas ZIP beserta manifest Excel.`, 'Unduh ZIP Selesai');
+      toast.ok(`${ids.length} sertifikat dikemas dalam ZIP (berisi PDF + 1 Excel Gabungan + masing-masing Excel per peserta).`, 'Unduh ZIP Selesai');
     } catch (e) { toast.err(e.message, 'Gagal Mengunduh ZIP'); }
   });
 }
 
-function exportExcel() {
+async function exportExcel() {
   if (!window.XLSX) return toast.err('Pustaka Excel belum termuat. Periksa koneksi lalu coba lagi.');
-  const rows = state.selected.size ? filteredSertifikasi().filter((s) => state.selected.has(s.id)) : filteredSertifikasi();
+  const isSelectedMode = state.selected.size > 0;
+  const rows = isSelectedMode ? active().filter((s) => state.selected.has(s.id)) : filteredSertifikasi();
   if (!rows.length) return toast.info('Tidak ada data untuk diekspor dengan filter saat ini.');
-  const detail = rows.map((s) => ({
-    NID: s.nid, 'Nama Pegawai': s.nama, 'Unit Kerja': s.unit, 'Judul Sertifikasi': s.judul, 'Kode Sertifikasi': s.kode_sertifikasi,
-    'Resource Code': s.resource_code || '', 'Level SKP': s.level_skp || '', 'Peran SKP': s.peran_skp || '',
-    'Nomor Sertifikat': s.nomor_sertifikat, Lembaga: s.provider, 'Tanggal Terbit': toIsoDate(s.tanggal_kegiatan),
-    'Berlaku Sampai': toIsoDate(s.tanggal_berlaku), 'Sisa Hari': s.sisa_hari, 'Perpanjangan Ke': s.perpanjangan_ke || 0,
-    Status: { AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status], 'Scan PDF': s.has_pdf ? 'Ada' : 'Belum',
-  }));
+
+  const detail = rows.map((s) => {
+    const peg = state.pegawai.find((p) => p.nid === s.nid) || {};
+    const yr = s.tanggal_kegiatan ? s.tanggal_kegiatan.getFullYear() : todayWib().getFullYear();
+    return {
+      NID: s.nid,
+      Nama_Pegawai: s.nama,
+      Email_Korporat: peg.email || `${(s.nid || 'user').toLowerCase()}@plnnps.co.id`,
+      Kode_Jabatan: peg.kode_jabatan || 'PLN-STF-01',
+      Unit_Kerja: s.unit || peg.unit || 'Divisi TDC',
+      Kategori_Data: 'SERTIFIKASI',
+      Kode_Sertifikasi: s.kode_sertifikasi || s.resource_code || 'SERT-01',
+      Resource_Code: s.resource_code || '',
+      Level_SKP: s.level_skp || '',
+      Peran_SKP: s.peran_skp || '',
+      Institute_Code: s.institute_code || '',
+      Nomor_Sertifikat: s.nomor_sertifikat || '',
+      Judul_Sertifikasi_Atau_Pelatihan: s.judul || '',
+      Tahun: yr,
+      Tanggal_Terbit_Atau_Mulai: toIsoDate(s.tanggal_kegiatan),
+      Tanggal_Selesai: toIsoDate(s.tanggal_berlaku),
+      Masa_Berlaku_Tahun: s.masa_berlaku_tahun || 3,
+      Penyelenggara: s.provider || 'DJK ESDM / Kemnaker',
+      Nama_File_PDF: s.file_name || buildFileName(s.nid, s.nama, s.judul),
+      Sisa_Hari: s.sisa_hari,
+      Perpanjangan_Ke: s.perpanjangan_ke || 0,
+      Status: { AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || s.status,
+      Scan_PDF: s.has_pdf ? 'Ada' : 'Belum',
+    };
+  });
+
+  const certManagerRows = rows.map((s, idx) => {
+    const peg = state.pegawai.find((p) => p.nid === s.nid) || {};
+    const fname = s.file_name || buildFileName(s.nid, s.nama, s.judul);
+    return {
+      No: idx + 1,
+      'File Asal': fname,
+      'Nama File Baru': fname,
+      NID: s.nid,
+      'Nama Pegawai': s.nama,
+      Jabatan: peg.jabatan || 'Pelaksana Teknik',
+      'Unit Kerja': s.unit || peg.unit || 'Divisi TDC',
+      'Tipe Dokumen': s.level_skp ? 'SKP Ketenagalistrikan' : 'Sertifikat Standar',
+      'Judul Sertifikat / Pelatihan': s.judul || '',
+      'Level (Khusus SKP)': s.level_skp || '-',
+      'Peran Kompetensi (Khusus SKP)': s.peran_skp || '-',
+      'Resource Code': s.resource_code || '-',
+      'Nomor Sertifikat': s.nomor_sertifikat || '-',
+      'Tanggal Terbit': toIsoDate(s.tanggal_kegiatan),
+      'Tanggal Expired': toIsoDate(s.tanggal_berlaku),
+      'Status Validasi': s.has_pdf ? 'VALID' : 'BELUM_ADA_SCAN',
+      'Keterangan / Alasan Review': s.has_pdf ? 'Siap Import / Arsip' : 'Scan PDF belum diunggah',
+    };
+  });
+
   const units = {};
-  rows.forEach((s) => { const u = s.unit || 'Tanpa Unit'; units[u] = units[u] || { 'Unit Kerja': u, Total: 0, Aktif: 0, 'Akan Expired': 0, Expired: 0 }; units[u].Total += 1; units[u][{ AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status]] += 1; });
-  const ringkas = Object.values(units).map((u) => ({ ...u, 'Kepatuhan (%)': u.Total ? Number(((u.Aktif / u.Total) * 100).toFixed(1)) : 0 }));
+  rows.forEach((s) => {
+    const u = s.unit || 'Tanpa Unit';
+    units[u] = units[u] || { 'Unit Kerja': u, Total: 0, Aktif: 0, 'Akan Expired': 0, Expired: 0 };
+    units[u].Total += 1;
+    units[u][{ AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status]] += 1;
+  });
+  const ringkas = Object.values(units).map((u) => ({
+    ...u,
+    'Kepatuhan (%)': u.Total ? Number(((u.Aktif / u.Total) * 100).toFixed(1)) : 0,
+  }));
+
   const wb = window.XLSX.utils.book_new();
-  window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(ringkas), 'Ringkasan_Unit');
+  // Sheet 1 WAJIB Data_Sertifikasi agar saat dibuka langsung menampilkan data pegawai & sertifikasi (siap di-import kembali)
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(detail), 'Data_Sertifikasi');
-  window.XLSX.writeFile(wb, `Laporan_Sertifikasi_TDC_${toIsoDate(todayWib())}.xlsx`);
+  window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(certManagerRows), 'Manifest_Cert_Manager_v3');
+  window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(ringkas), 'Ringkasan_Unit');
+
+  const filePrefix = isSelectedMode ? 'Export_Terpilih_Sertifikasi_TDC' : 'Laporan_Sertifikasi_TDC';
+  window.XLSX.writeFile(wb, `${filePrefix}_${toIsoDate(todayWib())}.xlsx`);
+
+  // Jika user menekan "Export terpilih", unduh juga berkas PDF dari item yang dipilih (dapat Excel + PDF sekaligus)
+  if (isSelectedMode) {
+    const withPdf = rows.filter((s) => s.has_pdf && s.file_pdf_path);
+    for (const item of withPdf) {
+      await downloadItem(item, 'sertifikasi');
+    }
+    toast.ok(
+      withPdf.length
+        ? `File Excel (${rows.length} baris siap import) dan ${withPdf.length} berkas PDF berhasil diunduh.`
+        : `File Excel (${rows.length} baris siap import) berhasil diunduh (item terpilih belum memiliki scan PDF).`,
+      'Export Terpilih Selesai',
+    );
+  }
+}
+
+// ------------------------------------------------------------------ FASE 5 (WAVE 3): Bulk Audit Checker & Tagihan VO
+let lastAuditResult = null;
+let activeAuditTab = 'ALL';
+
+function openBulkAuditModal() {
+  lastAuditResult = null;
+  activeAuditTab = 'ALL';
+  openModal(`<h3>🔎 Cek Massal Daftar Nama WA / Audit Excel &amp; Rekap Tagihan VO</h3>
+    <p class="note">Otomasi pemeriksaan daftar personil unit (PLTU Tidore, Sofifi, Bawean, MONEV SKTTK, atau Tagihan VO) terhadap <b>Database Aktif</b> dan <b>82.989 Berkas Katalog FTP Synology</b> sekaligus dalam 1 detik.</p>
+    <div class="form-grid two">
+      <label class="field full">
+        <span>1. Paste Daftar Nama / NID dari Chat WhatsApp (opsional jika unggah Excel)</span>
+        <textarea id="auditRawText" rows="5" placeholder="Contoh paste dari chat WA Mas Risanto / Mas Satria:&#10;1. Sahbudin Mahifa (Ahli K3 Kimia)&#10;2. 9510004D - Budi Santoso - Pemeliharaan Turbin&#10;3. Sekar Ayu Ningrum (Pengoperasian Generator)"></textarea>
+      </label>
+      <label class="field">
+        <span>Filter Kata Kunci Kompetensi / Sertifikat (opsional)</span>
+        <input id="auditFilterJenis" placeholder="mis. Ahli K3 Umum, PMK D, Turbin, BNSP...">
+      </label>
+      <div class="field">
+        <span>2. Atau Unggah Excel Personil Unit / Tagihan VO (.xlsx/.csv)</span>
+        <label class="upload-box full" for="auditExcelFile">
+          <span class="upload-ico">${ICON.upload}</span>
+          <b id="auditExcelFileLabel">Pilih file Excel Unit / MONEV / DataVO (.xlsx / .csv)</b>
+          <small>Mendukung multi-sheet (Data VO + Peserta) &amp; tabel daftar nama</small>
+          <input type="file" id="auditExcelFile" class="visually-hidden" accept=".xlsx,.xls,.xlsm,.csv" data-change="pickBulkAuditFile">
+        </label>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
+      <button type="button" class="btn btn-primary" id="btnRunBulkAudit" data-action="runBulkAuditCheck">🚀 Jalankan Pemeriksaan Massal</button>
+    </div>
+    <div id="bulkAuditResultArea" hidden>
+      <hr style="border:0; border-top:1px solid var(--border-color); margin:16px 0;">
+      <div class="kpi-grid kpi-4" id="bulkAuditKpiGrid"></div>
+      <div class="toolbar" style="justify-content:space-between;">
+        <div class="tab-pill-group">
+          <button type="button" class="tab-pill-btn active" data-action="filterBulkAuditTab" data-tab="ALL">Semua</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="TIDAK_ADA">🚫 Tidak Ada (Kuning)</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="HANYA_LISENSI_ATAU_BEDA">⚠️ Hanya Lisensi / Beda</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="EXPIRED">❌ Expired</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="ADA_AKTIF">✅ Ada &amp; Aktif</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-outline btn-sm" data-action="copyBulkAuditWaReport">📋 Copy Laporan WA</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="downloadBulkAuditExcel">🟨 Download Excel (Tanda Kuning)</button>
+          <button type="button" class="btn btn-primary btn-sm" data-action="downloadBulkAuditZip">📦 Download Semua PDF (.ZIP VO)</button>
+        </div>
+      </div>
+      <div class="table-scroll-container-sm"><table class="mini-table" id="bulkAuditTable"></table></div>
+      <label class="field full" style="margin-top:12px;">
+        <span>Pratinjau Format Laporan WhatsApp (Siap Copy-Paste ke Grup Magang TDC)</span>
+        <textarea id="bulkAuditWaPreview" rows="6" readonly></textarea>
+      </label>
+    </div>`, { wide: true, label: 'Cek Massal & Audit FTP' });
+}
+
+function pickBulkAuditFile(el) {
+  const f = el.files && el.files[0];
+  const lbl = byId('auditExcelFileLabel');
+  if (lbl) lbl.textContent = f ? `📄 ${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : 'Pilih file Excel Unit / MONEV / DataVO (.xlsx / .csv)';
+}
+
+function renderBulkAuditResults() {
+  if (!lastAuditResult) return;
+  const area = byId('bulkAuditResultArea');
+  if (area) area.hidden = false;
+  const sum = lastAuditResult.summary || {};
+  const kpi = byId('bulkAuditKpiGrid');
+  if (kpi) {
+    kpi.innerHTML = [
+      ['', '✅ Ada & Aktif', sum.ADA_AKTIF || 0],
+      ['warn', '⚠️ Hanya Lisensi / Beda', sum.HANYA_LISENSI_ATAU_BEDA || 0],
+      ['danger', '❌ Sudah Expired', sum.EXPIRED || 0],
+      ['warn', '🚫 Tidak Ada (Kuning)', sum.TIDAK_ADA || 0],
+    ].map(([cls, label, num]) => `<div class="kpi ${cls}"><div class="num">${num}</div><div class="label">${label}</div></div>`).join('');
+  }
+  const items = (lastAuditResult.items || []).filter((it) => activeAuditTab === 'ALL' || it.status_audit === activeAuditTab);
+  const badgeMap = {
+    ADA_AKTIF: '<span class="status aktif">✅ Ada &amp; Aktif</span>',
+    HANYA_LISENSI_ATAU_BEDA: '<span class="status warn">⚠️ Hanya Lisensi / Beda</span>',
+    EXPIRED: '<span class="status expired">❌ Expired</span>',
+    TIDAK_ADA: '<span class="status warn">🟨 Tidak Ada di DB/FTP</span>',
+  };
+  const tbl = byId('bulkAuditTable');
+  if (tbl) {
+    tbl.innerHTML = `<thead><tr><th>No</th><th>Peserta &amp; Unit</th><th>Kompetensi / Kegiatan VO</th><th>Status Audit</th><th>Sertifikat Ditemukan &amp; Masa Berlaku</th><th>Lokasi Path FTP / DB</th></tr></thead>
+      <tbody>${items.length ? items.map((it) => `<tr>
+        <td>${it.no}</td>
+        <td><b>${esc(it.nama)}</b><small class="muted-block">${esc(it.nid)} · ${esc(it.unit)}</small></td>
+        <td><b>${esc(it.jenis_dicari)}</b><small class="muted-block">VO: ${esc(it.kegiatan_vo || '-')}</small></td>
+        <td>${badgeMap[it.status_audit] || esc(it.status_audit)}</td>
+        <td><b>${esc(it.judul_ditemukan)}</b><small class="muted-block">${esc(it.nomor_sertifikat)} · Terbit: ${esc(it.tgl_terbit)} · Exp: ${esc(it.tgl_expired)}</small></td>
+        <td class="wrap-any"><code>${esc(it.ftp_path || '-')}</code><small class="muted-block">${esc(it.keterangan)}</small></td>
+      </tr>`).join('') : emptyRow(6, 'Tidak ada peserta pada kategori status ini.')}</tbody>`;
+  }
+  const waBox = byId('bulkAuditWaPreview');
+  if (waBox) waBox.value = lastAuditResult.wa_report_text || '';
+}
+
+async function runBulkAuditCheck(btn) {
+  const rawText = (byId('auditRawText')?.value || '').trim();
+  const filterJenis = (byId('auditFilterJenis')?.value || '').trim();
+  const fileEl = byId('auditExcelFile');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+  if (!rawText && !file) {
+    return toast.warn('Masukkan daftar nama di kotak teks WA atau pilih file Excel terlebih dahulu.', 'Input Kosong');
+  }
+  await withBusy(btn, 'Memeriksa DB + 82.989 FTP...', async () => {
+    try {
+      const fd = new FormData();
+      if (rawText) fd.append('raw_text', rawText);
+      if (filterJenis) fd.append('filter_jenis', filterJenis);
+      if (file) fd.append('file', file, file.name);
+      lastAuditResult = await api.upload('/api/sertifikasi/bulk-audit-check', fd);
+      activeAuditTab = 'ALL';
+      renderBulkAuditResults();
+      toast.ok(`${lastAuditResult.total || 0} personil selesai diperiksa terhadap DB & 82.989 berkas FTP.`, 'Audit Massal Selesai');
+    } catch (e) {
+      toast.err(e.message, 'Gagal Menjalankan Audit');
+    }
+  });
+}
+
+function filterBulkAuditTab(el) {
+  activeAuditTab = el.dataset.tab || 'ALL';
+  document.querySelectorAll('#bulkAuditResultArea .tab-pill-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === activeAuditTab);
+  });
+  renderBulkAuditResults();
+}
+
+async function copyBulkAuditWaReport() {
+  const text = byId('bulkAuditWaPreview')?.value || lastAuditResult?.wa_report_text || '';
+  if (!text) return toast.info('Jalankan pemeriksaan terlebih dahulu.');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.ok('Format laporan WhatsApp berhasil disalin ke clipboard! Siap di-paste ke grup WA.', 'Laporan WA Tersalin');
+  } catch (_) {
+    const box = byId('bulkAuditWaPreview');
+    if (box) { box.select(); document.execCommand('copy'); }
+    toast.ok('Laporan WhatsApp disalin.', 'Tersalin');
+  }
+}
+
+async function downloadBulkAuditExcel(btn) {
+  if (!lastAuditResult || !lastAuditResult.items || !lastAuditResult.items.length) {
+    return toast.info('Jalankan pemeriksaan terlebih dahulu.');
+  }
+  await withBusy(btn, 'Menyiapkan Excel...', async () => {
+    try {
+      const res = await api.post('/api/sertifikasi/bulk-audit-export-excel', {
+        items: lastAuditResult.items,
+        filter_jenis: (byId('auditFilterJenis')?.value || '').trim(),
+      }, { raw: true, timeout: 60000 });
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filenameFromDisposition(res.headers.get('content-disposition'), `Hasil_Audit_TDC_Highlight_Kuning_${toIsoDate(todayWib())}.xlsx`);
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast.ok('File Excel dengan highlight warna kuning otomatis berhasil diunduh.', 'Excel Audit Diunduh');
+    } catch (e) {
+      toast.err(e.message, 'Gagal Mengunduh Excel Audit');
+    }
+  });
+}
+
+async function downloadBulkAuditZip(btn) {
+  if (!lastAuditResult || !lastAuditResult.items || !lastAuditResult.items.length) {
+    return toast.info('Jalankan pemeriksaan terlebih dahulu.');
+  }
+  await withBusy(btn, 'Mengemas ZIP VO...', async () => {
+    try {
+      const res = await api.post('/api/sertifikasi/bulk-audit-download-zip', {
+        items: lastAuditResult.items,
+        group_by_vo: true,
+        filter_jenis: (byId('auditFilterJenis')?.value || '').trim(),
+      }, { raw: true, timeout: 120000 });
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filenameFromDisposition(res.headers.get('content-disposition'), `Paket_Tagihan_VO_Audit_TDC_${toIsoDate(todayWib())}.zip`);
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast.ok('Paket ZIP berisi folder PDF per Kegiatan VO + Excel Gabungan + Excel per Peserta berhasil diunduh.', 'ZIP Tagihan VO Selesai');
+    } catch (e) {
+      toast.err(e.message, 'Gagal Mengunduh ZIP Audit');
+    }
+  });
 }
 
 export function initSertifikasi() {
@@ -578,6 +846,13 @@ export function initSertifikasi() {
     hapusSertifikasiTerpilih: hapusTerpilih,
     unduhSertifikasiTerpilih: unduhTerpilih,
     exportSertExcel: exportExcel,
+    openBulkAuditModal,
+    pickBulkAuditFile,
+    runBulkAuditCheck,
+    filterBulkAuditTab,
+    copyBulkAuditWaReport,
+    downloadBulkAuditExcel,
+    downloadBulkAuditZip,
     gotoImport: () => activateView('import'),
     toggleAdvancedFilter: () => {
       const el = byId('sertAdvancedFilters');

@@ -13,7 +13,7 @@ FASE 3:
 import urllib.parse
 from typing import Optional, Dict, Any, List
 
-from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query, status
+from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -635,3 +635,267 @@ def alias_send_email_reminders(
         raise HTTPException(status_code=403, detail="Kirim ulang paksa hanya untuk Admin TDC.")
     res = mail.run_daily_email_reminder_scan(force_resend=force_resend, schedule_mode=schedule_mode)
     return {"status": "success", "result": res}
+
+
+# ==============================================================================
+# 9. FASE 5 — BULK CERTIFICATE & FTP AUDIT CHECKER + TAGIHAN VO + EXCEL KUNING
+# ==============================================================================
+class BulkAuditExportRequest(BaseModel):
+    items: Optional[List[Dict[str, Any]]] = Field(default=None, description="Daftar item hasil bulk-audit-check")
+    raw_text: Optional[str] = Field(default=None, description="Opsional: langsung dari raw_text WA")
+    filter_jenis: Optional[str] = Field(default=None, description="Filter kompetensi")
+    group_by_vo: bool = Field(default=True, description="Kelompokkan folder ZIP per Judul Kegiatan VO")
+
+
+@router.post("/sertifikasi/bulk-audit-check", summary="Cek Massal Daftar Nama WA / Excel Unit terhadap DB + 82.989 File FTP Synology")
+async def bulk_audit_check_endpoint(
+    request: Request,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+) -> Dict[str, Any]:
+    from services.bulk_audit_service import run_bulk_audit_check
+
+    ctype = (request.headers.get("content-type") or "").lower()
+    raw_text: Optional[str] = None
+    filter_jenis: Optional[str] = None
+    file_bytes: Optional[bytes] = None
+    filename: Optional[str] = None
+
+    if "application/json" in ctype:
+        body = await request.json()
+        raw_text = body.get("raw_text")
+        filter_jenis = body.get("filter_jenis")
+    else:
+        form = await request.form()
+        raw_text = str(form.get("raw_text") or "") or None
+        filter_jenis = str(form.get("filter_jenis") or "") or None
+        upload = form.get("file")
+        if upload is not None and hasattr(upload, "read"):
+            file_bytes = await upload.read()
+            filename = getattr(upload, "filename", "audit.xlsx")
+
+    return run_bulk_audit_check(
+        raw_text=raw_text,
+        file_bytes=file_bytes,
+        filename=filename,
+        filter_jenis=filter_jenis,
+    )
+
+
+@router.post("/sertifikasi/bulk-audit-export-excel", summary="Export Hasil Audit Massal ke Excel dengan Highlight Kuning Otomatis")
+def bulk_audit_export_excel_endpoint(
+    payload: BulkAuditExportRequest,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    from services.bulk_audit_service import run_bulk_audit_check, export_bulk_audit_excel
+
+    items = payload.items
+    if not items and payload.raw_text:
+        res = run_bulk_audit_check(raw_text=payload.raw_text, filter_jenis=payload.filter_jenis)
+        items = res.get("items", [])
+    if not items:
+        raise HTTPException(status_code=400, detail="Tidak ada data hasil audit untuk diekspor ke Excel.")
+
+    xlsx_bytes = export_bulk_audit_excel(items, filter_jenis=payload.filter_jenis)
+    fname = "Hasil_Audit_Sertifikasi_TDC_Highlight_Kuning.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "X-Total-Audited": str(len(items)),
+        },
+    )
+
+
+@router.post("/sertifikasi/bulk-audit-download-zip", summary="Unduh Semua PDF Hasil Audit Massal / Tagihan VO per Folder Kegiatan (.ZIP)")
+def bulk_audit_download_zip_endpoint(
+    payload: BulkAuditExportRequest,
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    from services.bulk_audit_service import run_bulk_audit_check, build_bulk_audit_zip
+
+    items = payload.items
+    if not items and payload.raw_text:
+        res = run_bulk_audit_check(raw_text=payload.raw_text, filter_jenis=payload.filter_jenis)
+        items = res.get("items", [])
+    if not items:
+        raise HTTPException(status_code=400, detail="Tidak ada data hasil audit untuk dikemas ke dalam ZIP.")
+
+    zip_bytes, total_rows, pdf_count = build_bulk_audit_zip(
+        items=items,
+        group_by_vo=payload.group_by_vo,
+        filter_jenis=payload.filter_jenis,
+    )
+    fname = "Paket_Rekap_Tagihan_VO_dan_Audit_TDC.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "X-Total-Records": str(total_rows),
+            "X-PDF-Included": str(pdf_count),
+        },
+    )
+
+
+# ==============================================================================
+# 10. FASE 5 — JADWAL PELATIHAN MINGGUAN & KONFIRMASI PIC WA (FLYER GENERATOR)
+# ==============================================================================
+class JadwalPelatihanMingguanPayload(BaseModel):
+    periode_minggu: str = Field(default="Minggu I November 2026 (2–6 Nov 2026)")
+    judul_pelatihan: str = Field(..., description="Judul program pelatihan / sertifikasi")
+    tanggal_pelaksanaan: str = Field(..., description="Rentang atau tanggal pelaksanaan (mis. 2–6 Nov 2026)")
+    lokasi_metode: str = Field(default="Online Zoom", description="Lokasi / Metode (Online Zoom / Offline TDC R. 301)")
+    pic_tdc: str = Field(default="Mas Risanto", description="PIC TDC (Mas Risanto / Mas Rahman / Pak Juned / Mbak Janne / Mas Oki)")
+    estimasi_peserta: int = Field(default=20, ge=0)
+    status_pelaksanaan: str = Field(default="Lanjut", description="Lanjut | Cancel | Menunggu Konfirmasi")
+    catatan: Optional[str] = Field(default="")
+
+
+_JADWAL_MINGGUAN_READY_BIND = None
+
+
+def _ensure_jadwal_mingguan_table_and_seed(db) -> None:
+    global _JADWAL_MINGGUAN_READY_BIND
+    from config.database import engine
+    from models import JadwalPelatihanMingguan
+
+    if _JADWAL_MINGGUAN_READY_BIND is not engine:
+        JadwalPelatihanMingguan.__table__.create(bind=engine, checkfirst=True)
+        _JADWAL_MINGGUAN_READY_BIND = engine
+    if db.query(JadwalPelatihanMingguan).count() == 0:
+        defaults = [
+            JadwalPelatihanMingguan(
+                periode_minggu="Minggu I November 2026 (2–6 Nov 2026)",
+                judul_pelatihan="Pembinaan & Sertifikasi Ahli K3 Umum Kemnaker RI",
+                tanggal_pelaksanaan="2 – 6 November 2026",
+                lokasi_metode="Online Zoom Meeting",
+                pic_tdc="Mas Risanto",
+                estimasi_peserta=25,
+                status_pelaksanaan="Lanjut",
+                catatan="Kuota penuh, undangan Zoom sudah dikirim ke unit.",
+            ),
+            JadwalPelatihanMingguan(
+                periode_minggu="Minggu I November 2026 (2–6 Nov 2026)",
+                judul_pelatihan="In-House Training Pengoperasian & Pemeliharaan PLTD",
+                tanggal_pelaksanaan="3 – 5 November 2026",
+                lokasi_metode="Offline — Ruang 301 Divisi TDC Surabaya",
+                pic_tdc="Mas Rahman",
+                estimasi_peserta=18,
+                status_pelaksanaan="Lanjut",
+                catatan="Instruktur internal TDC & Pusertif.",
+            ),
+            JadwalPelatihanMingguan(
+                periode_minggu="Minggu I November 2026 (2–6 Nov 2026)",
+                judul_pelatihan="Sertifikasi Kompetensi Penanggulangan Bahaya Kebakaran (PMK D)",
+                tanggal_pelaksanaan="4 – 6 November 2026",
+                lokasi_metode="Offline — Hotel Alana Surabaya",
+                pic_tdc="Pak Juned",
+                estimasi_peserta=20,
+                status_pelaksanaan="Menunggu Konfirmasi",
+                catatan="Menunggu konfirmasi daftar final peserta dari unit.",
+            ),
+        ]
+        db.add_all(defaults)
+        db.commit()
+
+
+@router.get("/pelatihan/jadwal-mingguan", summary="Daftar Jadwal Pelatihan Mingguan & Konfirmasi PIC WA")
+def list_jadwal_pelatihan_mingguan(
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+) -> Dict[str, Any]:
+    from config.database import SessionLocal, init_database
+    from models import JadwalPelatihanMingguan
+
+    init_database()
+    db = SessionLocal()
+    try:
+        _ensure_jadwal_mingguan_table_and_seed(db)
+        rows = [r.to_dict() for r in db.query(JadwalPelatihanMingguan).order_by(JadwalPelatihanMingguan.id_jadwal.asc()).all()]
+        return {"status": "success", "total": len(rows), "data": rows}
+    finally:
+        db.close()
+
+
+@router.post("/pelatihan/jadwal-mingguan", summary="Tambah Jadwal Pelatihan Mingguan Baru")
+def create_jadwal_pelatihan_mingguan(
+    payload: JadwalPelatihanMingguanPayload,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from config.database import SessionLocal, init_database
+    from models import JadwalPelatihanMingguan
+
+    init_database()
+    db = SessionLocal()
+    try:
+        _ensure_jadwal_mingguan_table_and_seed(db)
+        row = JadwalPelatihanMingguan(
+            periode_minggu=payload.periode_minggu.strip() or "Minggu Ini",
+            judul_pelatihan=payload.judul_pelatihan.strip(),
+            tanggal_pelaksanaan=payload.tanggal_pelaksanaan.strip(),
+            lokasi_metode=payload.lokasi_metode.strip() or "Online Zoom",
+            pic_tdc=payload.pic_tdc.strip() or "Mas Risanto",
+            estimasi_peserta=int(payload.estimasi_peserta or 0),
+            status_pelaksanaan=payload.status_pelaksanaan.strip() or "Lanjut",
+            catatan=(payload.catatan or "").strip(),
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return {"status": "success", "message": "Jadwal pelatihan mingguan berhasil ditambahkan.", "data": row.to_dict()}
+    finally:
+        db.close()
+
+
+@router.put("/pelatihan/jadwal-mingguan/{id_jadwal}", summary="Perbarui Status / Detail Jadwal Pelatihan Mingguan")
+def update_jadwal_pelatihan_mingguan(
+    id_jadwal: int,
+    payload: JadwalPelatihanMingguanPayload,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from config.database import SessionLocal, init_database
+    from models import JadwalPelatihanMingguan
+
+    init_database()
+    db = SessionLocal()
+    try:
+        _ensure_jadwal_mingguan_table_and_seed(db)
+        row = db.query(JadwalPelatihanMingguan).filter(JadwalPelatihanMingguan.id_jadwal == int(id_jadwal)).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Jadwal pelatihan mingguan tidak ditemukan.")
+        row.periode_minggu = payload.periode_minggu.strip() or row.periode_minggu
+        row.judul_pelatihan = payload.judul_pelatihan.strip() or row.judul_pelatihan
+        row.tanggal_pelaksanaan = payload.tanggal_pelaksanaan.strip() or row.tanggal_pelaksanaan
+        row.lokasi_metode = payload.lokasi_metode.strip() or row.lokasi_metode
+        row.pic_tdc = payload.pic_tdc.strip() or row.pic_tdc
+        row.estimasi_peserta = int(payload.estimasi_peserta or 0)
+        row.status_pelaksanaan = payload.status_pelaksanaan.strip() or row.status_pelaksanaan
+        row.catatan = (payload.catatan or "").strip()
+        db.commit()
+        db.refresh(row)
+        return {"status": "success", "message": "Jadwal pelatihan mingguan diperbarui.", "data": row.to_dict()}
+    finally:
+        db.close()
+
+
+@router.delete("/pelatihan/jadwal-mingguan/{id_jadwal}", summary="Hapus Jadwal Pelatihan Mingguan")
+def delete_jadwal_pelatihan_mingguan(
+    id_jadwal: int,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from config.database import SessionLocal, init_database
+    from models import JadwalPelatihanMingguan
+
+    init_database()
+    db = SessionLocal()
+    try:
+        _ensure_jadwal_mingguan_table_and_seed(db)
+        row = db.query(JadwalPelatihanMingguan).filter(JadwalPelatihanMingguan.id_jadwal == int(id_jadwal)).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Jadwal pelatihan mingguan tidak ditemukan.")
+        db.delete(row)
+        db.commit()
+        return {"status": "success", "message": "Jadwal pelatihan mingguan dihapus.", "id_jadwal": id_jadwal}
+    finally:
+        db.close()
+

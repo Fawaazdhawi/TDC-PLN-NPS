@@ -139,3 +139,39 @@ class EllipseSyncConfig(Base):
             "last_sync_summary": summary,
             "updated_at": iso_utc(self.updated_at),
         }
+
+
+class JadwalPelatihanMingguan(Base):
+    """
+    Rencana Jadwal Pelatihan Mingguan & Konfirmasi PIC TDC (FASE 5 — Otomasi Flyer WA Magang TDC).
+    Menggantikan pembuatan flyer manual bolak-balik di Canva dan konfirmasi 5 PIC TDC di grup WA.
+    """
+    __tablename__ = "jadwal_pelatihan_mingguan"
+
+    id_jadwal = Column(Integer, primary_key=True, autoincrement=True)
+    periode_minggu = Column(String(100), nullable=False, default="Minggu Ini")
+    judul_pelatihan = Column(String(255), nullable=False)
+    tanggal_pelaksanaan = Column(String(120), nullable=False)
+    lokasi_metode = Column(String(150), nullable=False, default="Online Zoom")
+    pic_tdc = Column(String(100), nullable=False, default="Mas Risanto")
+    estimasi_peserta = Column(Integer, nullable=False, default=20)
+    status_pelaksanaan = Column(String(40), nullable=False, default="Lanjut")  # 'Lanjut' | 'Cancel' | 'Menunggu Konfirmasi'
+    catatan = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    def to_dict(self):
+        return {
+            "id_jadwal": self.id_jadwal,
+            "periode_minggu": self.periode_minggu or "Minggu Ini",
+            "judul_pelatihan": self.judul_pelatihan,
+            "tanggal_pelaksanaan": self.tanggal_pelaksanaan,
+            "lokasi_metode": self.lokasi_metode or "Online Zoom",
+            "pic_tdc": self.pic_tdc or "Mas Risanto",
+            "estimasi_peserta": int(self.estimasi_peserta or 0),
+            "status_pelaksanaan": self.status_pelaksanaan or "Lanjut",
+            "catatan": self.catatan or "",
+            "created_at": iso_utc(self.created_at),
+            "updated_at": iso_utc(self.updated_at),
+        }
+

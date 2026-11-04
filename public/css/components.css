@@ -718,7 +718,7 @@ tbody tr:hover td, tr:hover td { background: var(--table-row-hover); }
 .file-queue-item .f-name { font-weight: 600; color: var(--text-main); display: flex; align-items: center; gap: 6px; }
 .file-queue-item .f-badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: var(--badge-aktif-bg); color: var(--badge-aktif-text); }
 
-.upload-box { border: 2px dashed var(--border-color); border-radius: 12px; padding: 26px 20px; text-align: center; color: var(--text-muted); background: var(--bg-card); cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; }
+.upload-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; box-sizing: border-box; border: 2px dashed var(--border-color); border-radius: 12px; padding: 26px 20px; text-align: center; color: var(--text-muted); background: var(--bg-card); cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; margin: 10px 0; }
 .upload-box:hover, .upload-box.drag { border-color: var(--pln-blue); background: var(--table-row-hover); }
 
 /* SVG Donut Hole adapt to Theme */

@@ -102,14 +102,18 @@ _HEADER_ALIASES = {
     "judulsertifikasiataupelatihan": "Judul_Sertifikasi_Atau_Pelatihan", "judul": "Judul_Sertifikasi_Atau_Pelatihan",
     "judulsertifikasipelatihan": "Judul_Sertifikasi_Atau_Pelatihan",
     "judulsertifikatpelatihan": "Judul_Sertifikasi_Atau_Pelatihan", "judulsertifikat": "Judul_Sertifikasi_Atau_Pelatihan",
+    "judulsertifikasi": "Judul_Sertifikasi_Atau_Pelatihan", "judulpelatihan": "Judul_Sertifikasi_Atau_Pelatihan",
+    "judulsertifikatditemukan": "Judul_Sertifikasi_Atau_Pelatihan", "kompetensidicari": "Judul_Sertifikasi_Atau_Pelatihan",
     "resourcedescription": "Judul_Sertifikasi_Atau_Pelatihan",
-    "tahun": "Tahun",
+    "tahun": "Tahun", "tahunsertifikasi": "Tahun", "tahunpelaksanaan": "Tahun",
     "tanggalterbitataumulai": "Tanggal_Terbit_Atau_Mulai", "tanggalterbit": "Tanggal_Terbit_Atau_Mulai",
     "tanggal": "Tanggal_Terbit_Atau_Mulai", "tglterbit": "Tanggal_Terbit_Atau_Mulai",
+    "tanggalmulai": "Tanggal_Terbit_Atau_Mulai", "tglmulai": "Tanggal_Terbit_Atau_Mulai",
     "effectivedate": "Tanggal_Terbit_Atau_Mulai", "issueddate": "Tanggal_Terbit_Atau_Mulai", "gaineddate": "Tanggal_Gained",
     "masaberlakutahun": "Masa_Berlaku_Tahun", "masaberlaku": "Masa_Berlaku_Tahun",
     "unitkerja": "Unit_Kerja", "unit": "Unit_Kerja", "unitket": "Unit_Kerja",
     "tanggalselesai": "Tanggal_Selesai", "tanggalexpired": "Tanggal_Selesai", "tglexpired": "Tanggal_Selesai",
+    "berlakusampai": "Tanggal_Selesai", "berlakusd": "Tanggal_Selesai",
     "expdate": "Tanggal_Selesai", "expirydate": "Tanggal_Selesai",
     "penyelenggara": "Penyelenggara", "lembagapenyelenggara": "Penyelenggara", "lembaga": "Penyelenggara",
     "lembagasertifikasi": "Penyelenggara", "institutedescription": "Penyelenggara",
@@ -270,10 +274,10 @@ def _parse_date_cell(v: Any) -> Tuple[Optional[date], Optional[str]]:
 
 
 def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
-    """Membaca .xlsx/.csv menjadi list dict {kolom_baku: nilai, '_row': nomor_baris}."""
+    """Membaca .xlsx/.xlsm/.xls/.csv menjadi list dict {kolom_baku: nilai, '_row': nomor_baris}."""
     name = (filename or "").lower()
-    if not name.endswith((".xlsx", ".xlsm", ".csv")):
-        raise HTTPException(status_code=400, detail="Berkas tidak valid. Unggah Excel (.xlsx) atau CSV (.csv) sesuai template baku.")
+    if not name.endswith((".xlsx", ".xlsm", ".xls", ".csv")):
+        raise HTTPException(status_code=400, detail="Berkas tidak valid. Unggah Excel (.xlsx/.xls) atau CSV (.csv) sesuai template baku.")
     if name.endswith(".csv"):
         text = content.decode("utf-8-sig", errors="replace")
         sample = text[:2048]
@@ -283,21 +287,43 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
         from openpyxl import load_workbook
         try:
             wb = load_workbook(filename=io.BytesIO(content), data_only=True, read_only=True)
+            ws = wb.active
+            matrix = [list(r) for r in ws.iter_rows(values_only=True)]
+            # Jika sheet pertama adalah Ringkasan_Unit (tidak punya kolom NID), cari sheet lain yang punya kolom NID
+            if matrix and "NID" not in {_HEADER_ALIASES.get(_norm_header(h)) for h in matrix[0]} and len(wb.sheetnames) > 1:
+                for sname in wb.sheetnames:
+                    ws_cand = wb[sname]
+                    cand_rows = [list(r) for r in ws_cand.iter_rows(values_only=True)]
+                    if cand_rows and "NID" in {_HEADER_ALIASES.get(_norm_header(h)) for h in cand_rows[0]}:
+                        matrix = cand_rows
+                        break
+            wb.close()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Gagal membaca file Excel: {type(exc).__name__}. Pastikan berkas .xlsx tidak rusak.")
-        ws = wb.active
-        matrix = [list(r) for r in ws.iter_rows(values_only=True)]
-        wb.close()
+            # Fallback jika file .xls berbasis teks/TSV/CSV
+            if name.endswith(".xls"):
+                try:
+                    text = content.decode("utf-8-sig", errors="replace")
+                    delim = "\t" if "\t" in text[:2048] else (";" if text[:2048].count(";") > text[:2048].count(",") else ",")
+                    matrix = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delim)]
+                except Exception:
+                    raise HTTPException(status_code=400, detail=f"Gagal membaca file Excel: {type(exc).__name__}. Pastikan berkas .xlsx/.xls tidak rusak.")
+            else:
+                raise HTTPException(status_code=400, detail=f"Gagal membaca file Excel: {type(exc).__name__}. Pastikan berkas .xlsx tidak rusak.")
     if not matrix:
         raise HTTPException(status_code=400, detail="Sheet Excel kosong.")
-    header = [_HEADER_ALIASES.get(_norm_header(h)) for h in matrix[0]]
+    raw_first_headers = [_norm_header(h) for h in matrix[0]]
+    header = [_HEADER_ALIASES.get(nh) for nh in raw_first_headers]
     header_set = {h for h in header if h}
 
-    # Deteksi apakah file berasal dari MSO765 (`For NPS 0726.xlsx`) atau Certificate Manager v3.0
+    # Deteksi apakah file berasal dari MSO765 (`For NPS 0726.xlsx`), Certificate Manager v3.0, atau Export Website Monitoring
     is_mso765 = "NID" in header_set and "Resource_Code" in header_set and (
         "Resource_Class" in header_set or "Institute_Code" in header_set or "Tanggal_Gained" in header_set or "Document_Saved" in header_set
     )
-    is_cert_manager_sheet = is_mso765 or bool(header_set & _CERT_MANAGER_SIGNATURE_COLS)
+    is_web_export = "NID" in header_set and "Nama_Pegawai" in header_set and (
+        "judulsertifikasi" in raw_first_headers or "judulpelatihan" in raw_first_headers or "berlakusampai" in raw_first_headers
+    )
+    inferred_default_kategori = "PELATIHAN" if "judulpelatihan" in raw_first_headers else ("SERTIFIKASI" if is_web_export else None)
+    is_cert_manager_sheet = is_mso765 or is_web_export or bool(header_set & _CERT_MANAGER_SIGNATURE_COLS)
 
     has_date = (
         "Tanggal_Terbit_Atau_Mulai" in header_set
@@ -328,6 +354,8 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
         for col, key in enumerate(header):
             if key and col < len(raw) and key not in rec:
                 rec[key] = raw[col]
+        if inferred_default_kategori and not _cell_str(rec.get("Kategori_Data")):
+            rec["Kategori_Data"] = inferred_default_kategori
         # Jika Tanggal_Terbit_Atau_Mulai kosong tetapi Tanggal_Gained ada (MSO765), gunakan Tanggal_Gained
         if not _cell_str(rec.get("Tanggal_Terbit_Atau_Mulai")) and _cell_str(rec.get("Tanggal_Gained")):
             rec["Tanggal_Terbit_Atau_Mulai"] = rec["Tanggal_Gained"]

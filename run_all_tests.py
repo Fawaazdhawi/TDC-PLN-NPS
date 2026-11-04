@@ -73,6 +73,9 @@ def main():
     # 12. Fase 4: Diskusi 2 TDC, Certificate Manager v3.0 (4 format), SKP Level 1-9, Mutasi Ellipse, ZIP & FTP Synology
     run_command("FASE 4: Diskusi 2 TDC, Cert Manager v3.0, Level 1-9 SKP, Mutasi SDM Ellipse, ZIP & FTP Synology", f'"{py}" tests/test_fase4_pln_disc2.py')
 
+    # 13. Fase 5: Otomasi Operasional Harian Magang TDC (Bulk Audit WA/Excel, Highlight Kuning, Flyer WA, & Koreksi ZIP 2 Jenis Excel)
+    run_command("FASE 5: Otomasi Harian Magang TDC (Bulk Audit WA/FTP, Highlight Kuning, Flyer WA, & Koreksi ZIP/Excel)", f'"{py}" tests/test_fase5_otomasi_magang.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

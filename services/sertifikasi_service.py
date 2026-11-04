@@ -1295,18 +1295,35 @@ def build_sertifikasi_bulk_zip(
         buf = io.BytesIO()
         used_paths = set()
         pdf_count = 0
+        from services.import_service import TEMPLATE_HEADERS, OPTIONAL_HEADERS
+        full_import_headers = list(TEMPLATE_HEADERS) + list(OPTIONAL_HEADERS)
+
         wb = Workbook()
         ws = wb.active
         ws.title = "Manifest_Cert_Manager_v3"
         ws.append(list(CERT_MANAGER_17_HEADERS))
+        ws_tpl = wb.create_sheet(title="Template_Import_TDC")
+        ws_tpl.append(full_import_headers)
+
+        wb_rekap = Workbook()
+        ws_rekap_tpl = wb_rekap.active
+        ws_rekap_tpl.title = "Template_Import_TDC"
+        ws_rekap_tpl.append(full_import_headers)
+        ws_rekap_cm = wb_rekap.create_sheet(title="Manifest_Cert_Manager_v3")
+        ws_rekap_cm.append(list(CERT_MANAGER_17_HEADERS))
 
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for idx, s in enumerate(items, start=1):
                 peg = s.pegawai
                 nid = peg.nid if peg else "NONID"
                 nama = peg.nama_lengkap if peg else "Pegawai"
+                email = peg.email_korporat if (peg and peg.email_korporat) else f"{nid.lower()}@plnnps.co.id"
+                kode_jab = (peg.jabatan.kode_jabatan if (peg and peg.jabatan) else "PLN-STF-01")
                 jab = (peg.jabatan.nama_jabatan if (peg and peg.jabatan) else "-")
                 unit = peg.unit_kerja if peg else "-"
+                kode_sert = s.master_jenis.kode_sertifikasi if s.master_jenis else (s.resource_code or "SERT-01")
+                masa_thn = s.master_jenis.masa_berlaku_tahun if s.master_jenis else 3
+                penyelenggara = s.master_jenis.lembaga_penerbit if (s.master_jenis and s.master_jenis.lembaga_penerbit) else "DJK ESDM / Kemnaker"
                 base_fname = build_download_filename(nid, nama, s.judul_sertifikasi or "Sertifikasi")
 
                 if (folder_mode or "flat").lower() == "ftp_synology":
@@ -1331,7 +1348,7 @@ def build_sertifikasi_bulk_zip(
                         has_doc = True
 
                 tipe_dok = "SKP Ketenagalistrikan" if (s.level_skp or s.institute_code == "D002") else "Sertifikat Standar"
-                ws.append([
+                cm_row = [
                     idx,
                     s.file_pdf_path or base_fname,
                     base_fname,
@@ -1349,12 +1366,59 @@ def build_sertifikasi_bulk_zip(
                     s.tgl_expired.isoformat() if s.tgl_expired else "",
                     "VALID" if has_doc else "BELUM_ADA_SCAN",
                     f"Path ZIP: {arc_path}" if has_doc else "Scan PDF belum diunggah",
-                ])
+                ]
+                tpl_row = [
+                    nid,
+                    nama,
+                    email,
+                    kode_jab,
+                    "SERTIFIKASI",
+                    kode_sert,
+                    s.nomor_sertifikat,
+                    s.judul_sertifikasi,
+                    s.tahun_sertifikasi,
+                    s.tgl_terbit.isoformat() if s.tgl_terbit else "",
+                    masa_thn,
+                    unit,
+                    s.tgl_expired.isoformat() if s.tgl_expired else "",
+                    penyelenggara,
+                    s.resource_code or "",
+                    s.level_skp or "",
+                    s.peran_skp or "",
+                    s.institute_code or "",
+                    s.subfolder_ftp or "",
+                ]
+                ws.append(cm_row)
+                ws_tpl.append(tpl_row)
+                ws_rekap_tpl.append(tpl_row)
+                ws_rekap_cm.append(cm_row)
+
+                # Jenis Excel 2: Masing-masing 1 file Excel tersendiri untuk tiap item terpilih
+                wb_single = Workbook()
+                ws_s_tpl = wb_single.active
+                ws_s_tpl.title = "Template_Import_TDC"
+                ws_s_tpl.append(full_import_headers)
+                ws_s_tpl.append(tpl_row)
+                ws_s_cm = wb_single.create_sheet(title="Manifest_Cert_Manager_v3")
+                ws_s_cm.append(list(CERT_MANAGER_17_HEADERS))
+                ws_s_cm.append([1] + cm_row[1:])
+                s_buf = io.BytesIO()
+                wb_single.save(s_buf)
+                stem_xlsx = base_fname[:-4] if base_fname.lower().endswith(".pdf") else base_fname
+                single_xlsx_path = f"Excel_Per_Peserta/{stem_xlsx}.xlsx"
+                if single_xlsx_path in used_paths:
+                    single_xlsx_path = f"Excel_Per_Peserta/{stem_xlsx}_{s.id_sertifikasi}.xlsx"
+                used_paths.add(single_xlsx_path)
+                zf.writestr(single_xlsx_path, s_buf.getvalue())
 
             if include_manifest:
                 xl_buf = io.BytesIO()
                 wb.save(xl_buf)
                 zf.writestr("manifest_export.xlsx", xl_buf.getvalue())
+
+                rekap_buf = io.BytesIO()
+                wb_rekap.save(rekap_buf)
+                zf.writestr("Rekap_Gabungan_Sertifikasi.xlsx", rekap_buf.getvalue())
 
         return buf.getvalue(), len(items), pdf_count
     finally:
@@ -1367,7 +1431,7 @@ def build_pelatihan_bulk_zip(
     include_manifest: bool = True,
     viewer_id_pegawai: Optional[int] = None,
 ) -> Tuple[bytes, int, int]:
-    """Mengemas bukti PDF pelatihan terpilih + `manifest_export.xlsx` ke dalam satu file `.zip`."""
+    """Mengemas bukti PDF pelatihan terpilih + `manifest_export.xlsx` + `Rekap_Gabungan_Pelatihan.xlsx` + Excel per peserta ke dalam `.zip`."""
     import io
     import zipfile
     from openpyxl import Workbook
@@ -1375,7 +1439,7 @@ def build_pelatihan_bulk_zip(
     from models import Pelatihan, Pegawai
     from services.dokumen_service import read_dokumen
     from services.pdf_storage_service import build_download_filename, _clean_filename_part
-    from services.import_service import CERT_MANAGER_17_HEADERS
+    from services.import_service import CERT_MANAGER_17_HEADERS, TEMPLATE_HEADERS, OPTIONAL_HEADERS
 
     db = _session()
     try:
@@ -1396,16 +1460,29 @@ def build_pelatihan_bulk_zip(
         buf = io.BytesIO()
         used_paths = set()
         pdf_count = 0
+        full_import_headers = list(TEMPLATE_HEADERS) + list(OPTIONAL_HEADERS)
+
         wb = Workbook()
         ws = wb.active
         ws.title = "Manifest_Pelatihan_TDC"
         ws.append(list(CERT_MANAGER_17_HEADERS))
+        ws_tpl = wb.create_sheet(title="Template_Import_TDC")
+        ws_tpl.append(full_import_headers)
+
+        wb_rekap = Workbook()
+        ws_rekap_tpl = wb_rekap.active
+        ws_rekap_tpl.title = "Template_Import_TDC"
+        ws_rekap_tpl.append(full_import_headers)
+        ws_rekap_cm = wb_rekap.create_sheet(title="Manifest_Pelatihan_TDC")
+        ws_rekap_cm.append(list(CERT_MANAGER_17_HEADERS))
 
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for idx, p in enumerate(items, start=1):
                 peg = p.pegawai
                 nid = peg.nid if peg else "NONID"
                 nama = peg.nama_lengkap if peg else "Pegawai"
+                email = peg.email_korporat if (peg and peg.email_korporat) else f"{nid.lower()}@plnnps.co.id"
+                kode_jab = (peg.jabatan.kode_jabatan if (peg and peg.jabatan) else "PLN-STF-01")
                 jab = (peg.jabatan.nama_jabatan if (peg and peg.jabatan) else "-")
                 unit = peg.unit_kerja if peg else "-"
                 base_fname = build_download_filename(nid, nama, p.judul_pelatihan or "Pelatihan")
@@ -1430,7 +1507,7 @@ def build_pelatihan_bulk_zip(
                         pdf_count += 1
                         has_doc = True
 
-                ws.append([
+                cm_row = [
                     idx,
                     p.file_sertifikat_path or base_fname,
                     base_fname,
@@ -1448,12 +1525,59 @@ def build_pelatihan_bulk_zip(
                     "NON-EXPIRED",
                     "VALID" if has_doc else "BELUM_ADA_SCAN",
                     p.penyelenggara or "Divisi TDC PT PLN NPS",
-                ])
+                ]
+                tpl_row = [
+                    nid,
+                    nama,
+                    email,
+                    kode_jab,
+                    "PELATIHAN",
+                    "",
+                    f"PLT-{nid}-{p.tahun_pelaksanaan}",
+                    p.judul_pelatihan,
+                    p.tahun_pelaksanaan,
+                    p.tgl_mulai.isoformat() if p.tgl_mulai else "",
+                    "",
+                    unit,
+                    p.tgl_selesai.isoformat() if p.tgl_selesai else "",
+                    p.penyelenggara or "PLN Corporate University",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                ]
+                ws.append(cm_row)
+                ws_tpl.append(tpl_row)
+                ws_rekap_tpl.append(tpl_row)
+                ws_rekap_cm.append(cm_row)
+
+                # Jenis Excel 2: Masing-masing 1 file Excel tersendiri untuk tiap item terpilih
+                wb_single = Workbook()
+                ws_s_tpl = wb_single.active
+                ws_s_tpl.title = "Template_Import_TDC"
+                ws_s_tpl.append(full_import_headers)
+                ws_s_tpl.append(tpl_row)
+                ws_s_cm = wb_single.create_sheet(title="Manifest_Pelatihan_TDC")
+                ws_s_cm.append(list(CERT_MANAGER_17_HEADERS))
+                ws_s_cm.append([1] + cm_row[1:])
+                s_buf = io.BytesIO()
+                wb_single.save(s_buf)
+                stem_xlsx = base_fname[:-4] if base_fname.lower().endswith(".pdf") else base_fname
+                single_xlsx_path = f"Excel_Per_Peserta/{stem_xlsx}.xlsx"
+                if single_xlsx_path in used_paths:
+                    single_xlsx_path = f"Excel_Per_Peserta/{stem_xlsx}_{p.id_pelatihan}.xlsx"
+                used_paths.add(single_xlsx_path)
+                zf.writestr(single_xlsx_path, s_buf.getvalue())
 
             if include_manifest:
                 xl_buf = io.BytesIO()
                 wb.save(xl_buf)
                 zf.writestr("manifest_export.xlsx", xl_buf.getvalue())
+
+                rekap_buf = io.BytesIO()
+                wb_rekap.save(rekap_buf)
+                zf.writestr("Rekap_Gabungan_Pelatihan.xlsx", rekap_buf.getvalue())
 
         return buf.getvalue(), len(items), pdf_count
     finally:
