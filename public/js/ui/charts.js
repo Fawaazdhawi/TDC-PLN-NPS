@@ -1,54 +1,81 @@
-/** Grafik SVG ringan tanpa library (warna kontrak API: hijau/kuning/merah). */
+/** Grafik SVG & Telemetri Kompak (Surface Mode: Operate). */
 import { esc } from '../utils/html.js';
 
-export const WARNA = { AKTIF: '#16A34A', WARNING: '#EAB308', EXPIRED: '#DC2626' };
-const TEXT_WARNA = { AKTIF: '#15803D', WARNING: '#B45309', EXPIRED: '#B91C1C' };
+export const WARNA = { AKTIF: '#10B981', WARNING: '#F59E0B', EXPIRED: '#EF4444' };
 
 export function pct(n, total) { return total ? Number(((n / total) * 100).toFixed(1)) : 0; }
 
 export function kpiCards(counts, labelTahun) {
   const total = counts.AKTIF + counts.WARNING + counts.EXPIRED;
-  const card = (cls, color, num, sub, label) => `<div class="kpi ${cls}">
+  const card = (cls, num, label, hint) => `<div class="kpi ${cls}">
       <div class="kpi-top"><span class="label">${label}</span></div>
-      <div class="kpi-body">
-        <span class="num">${num}</span>
-        ${sub !== null ? `<span class="kpi-pill ${cls || 'aktif'}">${sub}%</span>` : ''}
-      </div></div>`;
-  return card('', 'var(--text-heading)', total, null, `Total Sertifikasi (${esc(labelTahun)})`)
-    + card('aktif', TEXT_WARNA.AKTIF, counts.AKTIF, pct(counts.AKTIF, total), '<span class="dot-indicator aktif"></span> Aktif / Aman')
-    + card('warn', TEXT_WARNA.WARNING, counts.WARNING, pct(counts.WARNING, total), '<span class="dot-indicator warn"></span> Akan Expired (≤ 60h)')
-    + card('danger', TEXT_WARNA.EXPIRED, counts.EXPIRED, pct(counts.EXPIRED, total), '<span class="dot-indicator danger"></span> Expired');
+      <div class="kpi-body"><span class="num">${num}</span></div>
+      <div class="kpi-hint">${hint}</div>
+    </div>`;
+  return card('', total, 'Total Sertifikasi', `Cakupan: ${esc(labelTahun)}`)
+    + card('aktif', counts.AKTIF, '<span class="dot-indicator aktif"></span> Aktif &amp; Berlaku', 'Kompetensi memenuhi syarat')
+    + card('warn', counts.WARNING, '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60h', 'Dalam jendela pengingat TDC')
+    + card('danger', counts.EXPIRED, '<span class="dot-indicator danger"></span> Kedaluwarsa', 'Perlu pembaruan segera');
 }
 
 export function barChart(counts) {
   const total = Math.max(counts.AKTIF + counts.WARNING + counts.EXPIRED, 1);
-  const row = (key, label, cls) => `<div class="bar-row">
-      <div class="bar-head"><span><span class="dot-indicator ${cls}"></span> ${label}</span><span>${counts[key]} data (${pct(counts[key], total)}%)</span></div>
-      <div class="bar-track" role="img" aria-label="${label}: ${counts[key]}"><div class="bar-fill" style="background:${WARNA[key]};width:${(counts[key] / total) * 100}%"></div></div></div>`;
-  return `<div class="bar-chart">${row('AKTIF', 'Sertifikat aktif', 'aktif')}${row('WARNING', 'Akan expired (H-60 / H-30 / H-7)', 'warn')}${row('EXPIRED', 'Expired', 'danger')}</div>`;
+  const rows = [
+    ['Aktif (Berlaku)', counts.AKTIF, WARNA.AKTIF, 'aktif'],
+    ['Akan Expired (≤ 60 hari)', counts.WARNING, WARNA.WARNING, 'warn'],
+    ['Sudah Expired', counts.EXPIRED, WARNA.EXPIRED, 'danger'],
+  ];
+  return `<div class="bar-chart">${rows.map(([label, n, color, cls]) => {
+    const w = (n / total) * 100;
+    const p = pct(n, counts.AKTIF + counts.WARNING + counts.EXPIRED);
+    return `<div class="bar-row">
+      <div class="bar-head">
+        <span class="bar-label"><i class="dot-indicator ${cls}"></i> ${label}</span>
+        <span class="bar-val"><b>${n}</b> sertifikat (${p}%)</span>
+      </div>
+      <div class="bar-track" role="img" aria-label="${label}: ${n} (${p}%)">
+        <div class="bar-fill" style="width:${w}%;background:${color}"></div>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
 }
 
 export function donutChart(counts) {
   const total = counts.AKTIF + counts.WARNING + counts.EXPIRED;
-  const c = 2 * Math.PI * 45;
+  const r = 46;
+  const c = 2 * Math.PI * r;
   const t = Math.max(total, 1);
-  const da = (counts.AKTIF / t) * c; const dw = (counts.WARNING / t) * c; const de = (counts.EXPIRED / t) * c;
+  const da = (counts.AKTIF / t) * c;
+  const dw = (counts.WARNING / t) * c;
+  const de = (counts.EXPIRED / t) * c;
+  const kepatuhan = pct(counts.AKTIF, total);
+  const pWarn = pct(counts.WARNING, total);
+  const pExp = pct(counts.EXPIRED, total);
+  const slaStatus = kepatuhan >= 85 ? 'SLA Optimal' : kepatuhan >= 70 ? 'Perlu Atensi' : 'Risiko Tinggi';
   return `<div class="donut-wrap">
-    <div class="donut"><svg viewBox="0 0 100 100" role="img" aria-label="Komposisi status: ${counts.AKTIF} aktif, ${counts.WARNING} akan expired, ${counts.EXPIRED} expired">
-      <circle cx="50" cy="50" r="45" fill="none" class="donut-track" stroke-width="10"/>
-      <circle cx="50" cy="50" r="45" fill="none" stroke="${WARNA.AKTIF}" stroke-width="10" stroke-dasharray="${da} ${c}" stroke-dashoffset="0"/>
-      <circle cx="50" cy="50" r="45" fill="none" stroke="${WARNA.WARNING}" stroke-width="10" stroke-dasharray="${dw} ${c}" stroke-dashoffset="${-da}"/>
-      <circle cx="50" cy="50" r="45" fill="none" stroke="${WARNA.EXPIRED}" stroke-width="10" stroke-dasharray="${de} ${c}" stroke-dashoffset="${-(da + dw)}"/>
-    </svg><div class="donut-center"><b>${total}</b><span>Sertifikat</span></div></div>
+    <div class="donut">
+      <svg viewBox="0 0 120 120" role="img" aria-label="Indeks kepatuhan ${kepatuhan}%">
+        <circle cx="60" cy="60" r="${r}" fill="none" class="donut-track" stroke-width="12"/>
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="${WARNA.AKTIF}" stroke-width="12" stroke-dasharray="${da} ${c}" stroke-dashoffset="0"/>
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="${WARNA.WARNING}" stroke-width="12" stroke-dasharray="${dw} ${c}" stroke-dashoffset="${-da}"/>
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="${WARNA.EXPIRED}" stroke-width="12" stroke-dasharray="${de} ${c}" stroke-dashoffset="${-(da + dw)}"/>
+      </svg>
+      <div class="donut-center">
+        <b>${kepatuhan}%</b>
+        <span>Aktif</span>
+      </div>
+    </div>
     <ul class="donut-legend">
-      <li><i style="background:${WARNA.AKTIF}"></i>Aktif <b>${pct(counts.AKTIF, total)}%</b> (${counts.AKTIF})</li>
-      <li><i style="background:${WARNA.WARNING}"></i>Akan expired <b>${pct(counts.WARNING, total)}%</b> (${counts.WARNING})</li>
-      <li><i style="background:${WARNA.EXPIRED}"></i>Expired <b>${pct(counts.EXPIRED, total)}%</b> (${counts.EXPIRED})</li>
-    </ul></div>`;
+      <li><span><i style="background:${WARNA.AKTIF}"></i> Aktif</span> <b>${counts.AKTIF} (${kepatuhan}%)</b></li>
+      <li><span><i style="background:${WARNA.WARNING}"></i> ≤ 60 hari</span> <b>${counts.WARNING} (${pWarn}%)</b></li>
+      <li><span><i style="background:${WARNA.EXPIRED}"></i> Expired</span> <b>${counts.EXPIRED} (${pExp}%)</b></li>
+      <li class="donut-legend-foot"><span>Status SLA</span> <b>${slaStatus}</b></li>
+    </ul>
+  </div>`;
 }
 
 /** Sparkline tren kepatuhan bulanan dari kpi_snapshot (1 titik per bulan). */
-export function sparkline(points, { width = 160, height = 36, color = '#00A2B9' } = {}) {
+export function sparkline(points, { width = 140, height = 30, color = '#007A8C' } = {}) {
   const vals = points.map((p) => p.value).filter((v) => v !== null && v !== undefined);
   if (vals.length < 2) return '<span class="spark-empty">Tren muncul setelah ≥ 2 bulan data</span>';
   const min = Math.min(...vals); const max = Math.max(...vals); const span = max - min || 1;

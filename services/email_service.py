@@ -117,16 +117,16 @@ def classify_reminder_tier(sisa_hari: int) -> Optional[str]:
 
 def classify_reminder_tier_tdc2x(sisa_hari: int) -> Optional[str]:
     """
-    Aturan Diskusi Ke-2 Mas Risanto (`[03:10-03:45]`, `[04:18-04:33]` — Mode `TDC_2X`):
+    Aturan Pengingat Jatuh Tempo TDC 2X:
     Notifikasi hanya dikirim maksimal 2 kali sebelum expired:
-    1. `H-30` (1 bulan sebelum expired: 21 <= sisa_hari <= 30) — 1x kirim
-    2. `H-20` (20 hari sebelum expired: 1 <= sisa_hari <= 20) — 1x kirim
-    Di luar rentang 1..30 hari mengembalikan None.
+    1. `H-60` (2 bulan sebelum expired: 31 <= sisa_hari <= 60) — 1x kirim
+    2. `H-30` (1 bulan sebelum expired: 1 <= sisa_hari <= 30) — 1x kirim
+    Di luar rentang 1..60 hari mengembalikan None.
     """
-    if 21 <= sisa_hari <= 30:
+    if 31 <= sisa_hari <= 60:
+        return "H-60"
+    if 1 <= sisa_hari <= 30:
         return "H-30"
-    if 1 <= sisa_hari <= 20:
-        return "H-20"
     return None
 
 
@@ -139,10 +139,10 @@ def reminder_period_key(tgl_expired: str, sisa_hari: int, tier: str, today=None,
     today = today or today_wib()
     exp = str(tgl_expired)[:10]
     if (schedule_mode or "DEFAULT").upper() == "TDC_2X":
+        if tier == "H-60":
+            return f"{exp}|H60|ONCE"
         if tier == "H-30":
             return f"{exp}|H30|ONCE"
-        if tier == "H-20":
-            return f"{exp}|H20|ONCE"
         return None
     if tier == "H-7":
         return f"{exp}|H7|{today.isoformat()}"                 # harian
@@ -486,7 +486,7 @@ def scan_reminder_candidates(
 ) -> Dict[str, Any]:
     """
     Langkah 1 (Cek / Scan Daftar Jatuh Tempo TANPA Mengirim Email — R-04):
-    Memindai seluruh sertifikat aktif dan mengembalikan daftar kandidat penerima (H-30 & H-20 pada mode TDC_2X,
+    Memindai seluruh sertifikat aktif dan mengembalikan daftar kandidat penerima (H-60 & H-30 pada mode TDC_2X,
     atau semua tier pada mode DEFAULT) beserta status apakah email untuk periode tersebut sudah dikirim atau siap dikirim.
     """
     from config.database import SessionLocal, init_database
@@ -545,15 +545,15 @@ def scan_reminder_candidates(
             "status_rencana": st_rencana,
         })
 
+    h60_ready = sum(1 for x in candidates if x["tipe_pengingat"] == "H-60" and x["status_rencana"] == "AKAN_DIKIRIM")
     h30_ready = sum(1 for x in candidates if x["tipe_pengingat"] == "H-30" and x["status_rencana"] == "AKAN_DIKIRIM")
-    h20_ready = sum(1 for x in candidates if x["tipe_pengingat"] == "H-20" and x["status_rencana"] == "AKAN_DIKIRIM")
     summary_obj = {
         "total_kandidat": len(candidates),
         "akan_dikirim": ready_count,
         "sudah_terkirim": already_sent_count,
         "ditahan_allowlist": blocked_count,
+        "h60_akan_dikirim": h60_ready,
         "h30_akan_dikirim": h30_ready,
-        "h20_akan_dikirim": h20_ready,
     }
     return {
         "status": "success",
@@ -582,7 +582,7 @@ def run_daily_email_reminder_scan(
     [Scheduler Harian 09.00–10.00 WIB / Tombol Kirim Email]
     Memindai sertifikat dan mengirim pengingat yang jatuh tempo sesuai `schedule_mode`:
     - `DEFAULT`: H-60 bulanan / H-30 mingguan / H-7 harian / EXPIRED bulanan
-    - `TDC_2X`: 2x kirim sebelum expired (1x pada H-30 [sisa 21-30 hari], dan 1x pada H-20 [sisa 1-20 hari]).
+    - `TDC_2X`: 2x kirim sebelum expired (1x pada H-60 [sisa 31-60 hari], dan 1x pada H-30 [sisa 1-30 hari]).
     force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
     """
     from config.database import SessionLocal, init_database

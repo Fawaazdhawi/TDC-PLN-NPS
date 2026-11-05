@@ -142,23 +142,53 @@ export function personilHtml(p, { withActions = true } = {}) {
   const aktif = certs.filter((s) => !s.is_history).sort((a, b) => a.sisa_hari - b.sisa_hari);
   const hist = certs.filter((s) => s.is_history);
   const lats = state.pelatihan.filter((l) => l.nid === p.nid);
+  const initials = String(p.nama || 'PN')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
   const pdfBtn = (x, kind) => `<button class="icon-btn pdf ${x.has_pdf ? '' : 'no-pdf'}" title="${x.has_pdf ? 'Pratinjau / unduh' : 'Belum ada scan'}" aria-label="PDF" data-action="previewPdf" data-id="${esc(x.id)}" data-kind="${kind}">${ICON.pdf}</button>`;
-  return `<div class="panel-header"><h3>${esc(p.nama)} <span class="muted">(${esc(p.nid)})</span></h3>
+  return `<div class="dossier-head">
+      <div class="dossier-id">
+        <div class="dossier-avatar" aria-hidden="true">${esc(initials)}</div>
+        <div>
+          <div class="dossier-title-row">
+            <h3>${esc(p.nama)}</h3>
+            <span class="badge-rc">${esc(p.nid)}</span>
+          </div>
+          <div class="muted">${esc(p.jabatan || 'Jabatan belum ditentukan')} · ${esc(p.unit || 'Unit belum ditentukan')}</div>
+        </div>
+      </div>
       <div class="modal-actions-inline">
+        ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti password</button>` : ''}
         ${withActions && canManage() ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
-        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}">${ICON.download} Export Excel</button></div></div>
-    <div class="detail-grid"><div><span>Jabatan</span>${esc(p.jabatan || '-')} ${p.kode_jabatan ? `<small>(${esc(p.kode_jabatan)})</small>` : ''}</div>
-      <div><span>Unit kerja</span>${esc(p.unit || '-')}</div><div><span>Email korporat</span>${esc(p.email || '-')}</div>
-      <div><span>Sertifikat aktif</span>${aktif.length}</div></div>
-    <h4>Sertifikasi berjalan</h4>
-    <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Berlaku s/d</th><th>Status</th><th>PDF</th></tr></thead><tbody>${
-      aktif.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td>${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
-    <h4>Riwayat sertifikasi (periode lama)</h4>
-    <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
-      hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td>${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
-    <h4>Pelatihan</h4>
-    <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Penyelenggara</th><th>Tanggal</th><th>PDF</th></tr></thead><tbody>${
-      lats.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td>${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>`;
+        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}">${ICON.download} Export Excel</button>
+      </div>
+    </div>
+    <div class="dossier-meta-grid">
+      <div class="dm-cell"><span>Unit Kerja</span><b>${esc(p.unit || '-')}</b></div>
+      <div class="dm-cell"><span>Jabatan &amp; Kode</span><b>${esc(p.jabatan || '-')}</b> ${p.kode_jabatan ? `<code>${esc(p.kode_jabatan)}</code>` : ''}</div>
+      <div class="dm-cell"><span>Email Korporat</span><b class="wrap-any">${esc(p.email || '-')}</b></div>
+      <div class="dm-cell"><span>Ringkasan Portofolio</span><b>${aktif.length} Aktif · ${hist.length} Riwayat · ${lats.length} Pelatihan</b></div>
+    </div>
+    <div class="dossier-section">
+      <div class="dossier-sec-head"><h4>Sertifikasi Kompetensi Berjalan</h4><span class="muted">${aktif.length} dokumen aktif</span></div>
+      <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Sertifikasi</th><th>Nomor Dokumen</th><th>Berlaku s/d</th><th>Status</th><th>PDF</th></tr></thead><tbody>${
+        aktif.map((s) => `<tr><td><b>${esc(s.judul)}</b></td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
+    </div>
+    <div class="horiz-pair dossier-split">
+      <div class="dossier-section">
+        <div class="dossier-sec-head"><h4>Riwayat Sertifikasi (Periode Lama)</h4><span class="muted">${hist.length} arsip</span></div>
+        <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
+          hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
+      </div>
+      <div class="dossier-section">
+        <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${lats.length} kegiatan</span></div>
+        <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Pelatihan</th><th>Penyelenggara</th><th>Tanggal</th><th>PDF</th></tr></thead><tbody>${
+          lats.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>
+      </div>
+    </div>`;
 }
 
 function openPersonil(el) {
@@ -192,23 +222,23 @@ async function openEllipseSyncModal() {
     const r = await api.get('/api/pegawai/sync-config');
     if (r && r.config) cfg = r.config;
   } catch { /* abaikan */ }
-  openModal(`<h3>Sinkronisasi Mutasi SDM (Ellipse &amp; Google Spreadsheet)</h3>
+  openModal(`<h3>${ICON.sync} Sinkronisasi Mutasi SDM (Ellipse &amp; Google Spreadsheet)</h3>
     <p class="note">Perbarui Unit Kerja (<code>UNITKET</code>), Jabatan (<code>POSISI</code>), dan Tanggal Mutasi pegawai secara otomatis. Seluruh sertifikat &amp; pelatihan milik pegawai yang dimutasi otomatis mengikuti Unit Kerja baru.</p>
-    <div class="panel" style="margin-bottom:12px;">
+    <div class="modal-section">
       <h4>1 · Unggah Berkas Excel / CSV Data SDM Ellipse Bulanan</h4>
       <p class="note">Mendukung format <code>Data Pegawai.xlsx</code> (Ellipse SDM 15 kolom: NID, NAMA, POSISI, UNITKET, TGL MUTASI, DIREKTORAT, SUBDIT, FUNGSI, EMAIL, JENJANG).</p>
       <div class="toolbar">
         <input type="file" id="fEllipseFile" accept=".xlsx,.xlsm,.csv">
-        <button type="button" class="btn btn-outline btn-sm" data-action="previewEllipseFile">Pratinjau Mutasi</button>
-        <button type="button" class="btn btn-primary btn-sm" data-action="commitEllipseFile">Terapkan Sinkronisasi File</button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="previewEllipseFile">${ICON.search} Pratinjau Mutasi</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="commitEllipseFile">${ICON.check} Terapkan Sinkronisasi File</button>
       </div>
     </div>
-    <div class="panel" style="margin-bottom:12px;">
+    <div class="modal-section">
       <h4>2 · Sinkronisasi Live dari Google Spreadsheet</h4>
       <p class="note">Tempel tautan Google Spreadsheet SDM yang dibagikan (atau URL CSV ekspor) untuk memperbarui data pegawai secara langsung.${cfg.last_synced_at ? ` Terakhir disinkronkan: <b>${esc(cfg.last_synced_at.slice(0, 19))}</b> (${esc(cfg.last_sync_summary || '-')})` : ''}</p>
       <div class="toolbar">
         <input type="url" id="fGsheetUrl" value="${esc(cfg.sheet_url || '')}" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=0" style="flex:1;">
-        <button type="button" class="btn btn-primary btn-sm" data-action="syncGoogleSheetNow">Sinkronkan Google Sheet</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="syncGoogleSheetNow">${ICON.sync} Sinkronkan Google Sheet</button>
       </div>
     </div>
     <div id="ellipseSyncResultBox" hidden></div>

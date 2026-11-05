@@ -60,10 +60,12 @@ function renderKpi() {
   rows.forEach((s) => { c[s.status] += 1; });
   const noPdf = rows.filter((s) => !s.has_pdf).length;
   el.innerHTML = [
-    ['', 'Total sertifikasi', rows.length], ['', 'Aktif', c.AKTIF],
-    [c.WARNING ? 'warn' : '', 'Akan expired (≤ 60 hari)', c.WARNING], [c.EXPIRED ? 'danger' : '', 'Expired', c.EXPIRED],
-    [noPdf ? 'warn' : '', 'Belum ada scan PDF', noPdf],
-  ].map(([cls, label, num]) => `<div class="kpi ${cls}"><div class="num">${num}</div><div class="label">${label}</div></div>`).join('');
+    ['', 'Total Sertifikasi', rows.length],
+    ['aktif', '<span class="dot-indicator aktif"></span> Aktif', c.AKTIF],
+    [c.WARNING ? 'warn' : '', '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60h', c.WARNING],
+    [c.EXPIRED ? 'danger' : '', '<span class="dot-indicator danger"></span> Expired', c.EXPIRED],
+    [noPdf ? 'warn' : '', 'Belum Ada Scan PDF', noPdf],
+  ].map(([cls, label, num]) => `<div class="kpi ${cls}"><div class="label">${label}</div><div class="num">${num}</div></div>`).join('');
 }
 
 export function renderSertTable() {
@@ -106,7 +108,7 @@ export function renderSertTable() {
         <button class="icon-btn" title="Riwayat periode lama" aria-label="Riwayat" data-action="openRiwayat" data-id="${esc(s.id)}">${ICON.history}</button>
         <button class="icon-btn" title="${s.has_pdf ? 'Ganti scan (salah unggah)' : 'Unggah scan'}" aria-label="Unggah / ganti scan" data-action="openEditScan" data-id="${esc(s.id)}" data-kind="sertifikasi" ${canEdit ? '' : 'hidden'}>${ICON.edit}</button>
         <button class="icon-btn pdf ${s.has_pdf ? '' : 'no-pdf'}" title="${s.has_pdf ? 'Pratinjau / unduh PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button>
-        ${!s.has_pdf ? `<button class="icon-btn" title="Cari arsip di Katalog FTP Synology (82.989 berkas)" aria-label="Cari di FTP" data-action="cariArsipFtp" data-id="${esc(s.id)}">🔍</button>` : ''}
+        ${!s.has_pdf ? `<button class="icon-btn" title="Cari arsip di Katalog FTP Synology (82.989 berkas)" aria-label="Cari di FTP" data-action="cariArsipFtp" data-id="${esc(s.id)}">${ICON.search}</button>` : ''}
         <button class="icon-btn danger" title="Hapus (Admin)" aria-label="Hapus" data-action="hapusSertifikasi" data-id="${esc(s.id)}" ${admin ? '' : 'hidden'}>${ICON.trash}</button>
       </td></tr>`).join('') : emptyRow(10, all.length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada data sertifikasi. Tambahkan lewat tombol "Sertifikat Baru" atau menu Bulk Import.')}</tbody>`;
   byId('sertPager').innerHTML = pagerHtml('sert', pg);
@@ -131,22 +133,22 @@ function openUploadSert(el) {
       <label class="field"><span>NID pegawai <b class="req">*</b></span><input id="fNid" list="nidList" value="${esc(presetNid)}" autocomplete="off" data-input="updateSertPreview" placeholder="Ketik NID atau nama"></label>
       <div class="field"><span>Nama pegawai</span><div class="readonly" id="fNamaPeg">—</div></div>
       <div class="field full">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <div class="custom-master-head">
           <span>Kode sertifikasi (master) <b class="req">*</b></span>
-          <button type="button" class="btn btn-xs btn-outline" style="font-size:11px; padding:2px 8px;" id="btnToggleCustomMaster" data-action="toggleCustomMasterSert">+ Input Jenis Baru (Belum Ada)</button>
+          <button type="button" class="btn btn-xs btn-outline" id="btnToggleCustomMaster" data-action="toggleCustomMasterSert">+ Input Jenis Baru (Belum Ada)</button>
         </div>
-        <input id="fKodeSertSearch" placeholder="Cari dari katalog kompetensi (ketik nama, kode, atau penerbit)..." data-input="filterKodeSertOptions" autocomplete="off" style="margin-bottom:6px;">
+        <input id="fKodeSertSearch" placeholder="Cari dari katalog kompetensi (ketik nama, kode, atau penerbit)..." data-input="filterKodeSertOptions" autocomplete="off">
         <select id="fKodeSert" data-change="handleKodeSertChange">
           <option value="">— Pilih kode dari katalog (${masters.length} tersedia) —</option>
-          <option value="__CUSTOM__">➕ + Input Jenis Sertifikat Baru (Kustom)...</option>
+          <option value="__CUSTOM__">+ Input Jenis Sertifikat Baru (Kustom)...</option>
           ${masters.slice(0, 150).map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}
         </select>
       </div>
 
-      <div id="fCustomMasterBox" class="full" style="background:#f8fafc; border:1px dashed #94a3b8; border-radius:8px; padding:12px; margin-top:2px;" hidden>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <b style="font-size:13px; color:#0369a1;">➕ Pendaftaran Jenis Sertifikasi Baru ke Database Master</b>
-          <button type="button" class="btn btn-xs btn-outline" data-action="cancelCustomMasterSert" style="font-size:11px;">Batal & Kembali ke Katalog</button>
+      <div id="fCustomMasterBox" class="full custom-master-box" hidden>
+        <div class="custom-master-head">
+          <b>Pendaftaran Jenis Sertifikasi Baru ke Database Master</b>
+          <button type="button" class="btn btn-xs btn-outline" data-action="cancelCustomMasterSert">Batal &amp; Kembali ke Katalog</button>
         </div>
         <div class="form-grid two">
           <label class="field"><span>Kode Sertifikasi / Resource Code Baru <b class="req">*</b></span>
@@ -168,7 +170,7 @@ function openUploadSert(el) {
             <input id="fCustomKategori" placeholder="mis. K3 & Keselamatan / Operasi Pembangkit" autocomplete="off">
           </label>
         </div>
-        <small class="muted" style="display:block; margin-top:6px; font-size:11px;">ℹ️ Jenis sertifikat baru ini akan otomatis tersimpan permanen di Database Master dan dapat langsung digunakan untuk seluruh pegawai.</small>
+        <small class="muted-block">Jenis sertifikat baru ini akan otomatis tersimpan permanen di Database Master dan dapat langsung digunakan untuk seluruh pegawai.</small>
       </div>
 
       <label class="field"><span>Nomor sertifikat <b class="req">*</b></span><input id="fNoSert" placeholder="Sesuai yang tertera di dokumen"></label>
@@ -207,7 +209,7 @@ function filterKodeSertOptions() {
   const filtered = state.masterSertifikasi.filter((m) => !q || `${m.kode} ${m.nama} ${m.penerbit}`.toLowerCase().includes(q));
   const displayed = filtered.slice(0, 100);
   sel.innerHTML = `<option value="">— Pilih kode (${filtered.length} hasil) —</option>
-    <option value="__CUSTOM__">➕ + Input Jenis Sertifikat Baru (Kustom)...</option>
+    <option value="__CUSTOM__">+ Input Jenis Sertifikat Baru (Kustom)...</option>
     ${displayed.map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}`;
   if (prev && (prev === '__CUSTOM__' || displayed.some((m) => String(m.id) === prev))) {
     sel.value = prev;
@@ -398,7 +400,7 @@ function openRenew(el) {
       <div class="callout warn full"><b>Prasyarat Perpanjangan (TDC):</b> Sertifikat periode lama belum memiliki scan PDF di sistem. Lampirkan scan sertifikat periode lama di bawah ini agar dapat diarsipkan ke Riwayat Sertifikasi.</div>
       <label class="upload-box full" for="fRenOldFile"><span class="upload-ico">${ICON.upload}</span><b>Scan sertifikat periode lama (Wajib karena belum ada di sistem) <b class="req">*</b></b><small>Diarsipkan ke Riwayat Sertifikasi</small>
         <input type="file" id="fRenOldFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fRenOldInfo" data-submit="btnSaveRenew" data-filename="${esc(name)}"></label>
-      <div class="file-info full" id="fRenOldInfo" hidden></div>` : `<div class="note full">✅ Scan sertifikat periode lama sudah tersimpan di sistem dan otomatis dipindahkan ke Riwayat.</div>`}
+      <div class="file-info full" id="fRenOldInfo" hidden></div>` : `<div class="note full">${ICON.check} Scan sertifikat periode lama sudah tersimpan di sistem dan otomatis dipindahkan ke Riwayat.</div>`}
       <label class="field full"><span>Nomor sertifikat baru <b class="req">*</b></span><input id="fRenNomor" placeholder="Sesuai sertifikat baru"></label>
       <label class="field"><span>Tanggal terbit baru <b class="req">*</b></span><input type="date" id="fRenTgl" value="${toIsoDate(todayWib())}" min="${toIsoDate(addYears(s.tanggal_kegiatan || todayWib(), 0))}" data-change="updateRenewPreview" data-dur="${dur}"></label>
       <div class="field"><span>Berlaku sampai (master: ${dur} tahun)</span><div class="readonly" id="fRenBerlaku">${fmtDate(addYears(todayWib(), dur))}</div></div>
@@ -633,7 +635,7 @@ let activeAuditTab = 'ALL';
 function openBulkAuditModal() {
   lastAuditResult = null;
   activeAuditTab = 'ALL';
-  openModal(`<h3>🔎 Cek Massal Daftar Nama WA / Audit Excel &amp; Rekap Tagihan VO</h3>
+  openModal(`<h3>${ICON.search} Cek Massal Daftar Nama WA / Audit Excel &amp; Rekap Tagihan VO</h3>
     <p class="note">Otomasi pemeriksaan daftar personil unit (PLTU Tidore, Sofifi, Bawean, MONEV SKTTK, atau Tagihan VO) terhadap <b>Database Aktif</b> dan <b>82.989 Berkas Katalog FTP Synology</b> sekaligus dalam 1 detik.</p>
     <div class="form-grid two">
       <label class="field full">
@@ -656,7 +658,7 @@ function openBulkAuditModal() {
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
-      <button type="button" class="btn btn-primary" id="btnRunBulkAudit" data-action="runBulkAuditCheck">🚀 Jalankan Pemeriksaan Massal</button>
+      <button type="button" class="btn btn-primary" id="btnRunBulkAudit" data-action="runBulkAuditCheck">${ICON.check} Jalankan Pemeriksaan Massal</button>
     </div>
     <div id="bulkAuditResultArea" hidden>
       <hr style="border:0; border-top:1px solid var(--border-color); margin:16px 0;">
@@ -664,15 +666,15 @@ function openBulkAuditModal() {
       <div class="toolbar" style="justify-content:space-between;">
         <div class="tab-pill-group">
           <button type="button" class="tab-pill-btn active" data-action="filterBulkAuditTab" data-tab="ALL">Semua</button>
-          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="TIDAK_ADA">🚫 Tidak Ada (Kuning)</button>
-          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="HANYA_LISENSI_ATAU_BEDA">⚠️ Hanya Lisensi / Beda</button>
-          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="EXPIRED">❌ Expired</button>
-          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="ADA_AKTIF">✅ Ada &amp; Aktif</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="TIDAK_ADA">${ICON.slash} Tidak Ada (Kuning)</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="HANYA_LISENSI_ATAU_BEDA">${ICON.alertCircle} Hanya Lisensi / Beda</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="EXPIRED">${ICON.xCircle} Expired</button>
+          <button type="button" class="tab-pill-btn" data-action="filterBulkAuditTab" data-tab="ADA_AKTIF">${ICON.checkCircle} Ada &amp; Aktif</button>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn btn-outline btn-sm" data-action="copyBulkAuditWaReport">📋 Copy Laporan WA</button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="downloadBulkAuditExcel">🟨 Download Excel (Tanda Kuning)</button>
-          <button type="button" class="btn btn-primary btn-sm" data-action="downloadBulkAuditZip">📦 Download Semua PDF (.ZIP VO)</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="copyBulkAuditWaReport">${ICON.copy} Salin Laporan WA</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="downloadBulkAuditExcel">${ICON.table} Unduh Excel (Tanda Kuning)</button>
+          <button type="button" class="btn btn-primary btn-sm" data-action="downloadBulkAuditZip">${ICON.archive} Unduh Semua PDF (.ZIP VO)</button>
         </div>
       </div>
       <div class="table-scroll-container-sm"><table class="mini-table" id="bulkAuditTable"></table></div>
@@ -686,7 +688,7 @@ function openBulkAuditModal() {
 function pickBulkAuditFile(el) {
   const f = el.files && el.files[0];
   const lbl = byId('auditExcelFileLabel');
-  if (lbl) lbl.textContent = f ? `📄 ${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : 'Pilih file Excel Unit / MONEV / DataVO (.xlsx / .csv)';
+  if (lbl) lbl.textContent = f ? `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : 'Pilih file Excel Unit / MONEV / DataVO (.xlsx / .csv)';
 }
 
 function renderBulkAuditResults() {
@@ -697,18 +699,18 @@ function renderBulkAuditResults() {
   const kpi = byId('bulkAuditKpiGrid');
   if (kpi) {
     kpi.innerHTML = [
-      ['', '✅ Ada & Aktif', sum.ADA_AKTIF || 0],
-      ['warn', '⚠️ Hanya Lisensi / Beda', sum.HANYA_LISENSI_ATAU_BEDA || 0],
-      ['danger', '❌ Sudah Expired', sum.EXPIRED || 0],
-      ['warn', '🚫 Tidak Ada (Kuning)', sum.TIDAK_ADA || 0],
+      ['', 'Ada &amp; Aktif', sum.ADA_AKTIF || 0],
+      ['warn', 'Hanya Lisensi / Beda', sum.HANYA_LISENSI_ATAU_BEDA || 0],
+      ['danger', 'Sudah Expired', sum.EXPIRED || 0],
+      ['warn', 'Tidak Ada (Kuning)', sum.TIDAK_ADA || 0],
     ].map(([cls, label, num]) => `<div class="kpi ${cls}"><div class="num">${num}</div><div class="label">${label}</div></div>`).join('');
   }
   const items = (lastAuditResult.items || []).filter((it) => activeAuditTab === 'ALL' || it.status_audit === activeAuditTab);
   const badgeMap = {
-    ADA_AKTIF: '<span class="status aktif">✅ Ada &amp; Aktif</span>',
-    HANYA_LISENSI_ATAU_BEDA: '<span class="status warn">⚠️ Hanya Lisensi / Beda</span>',
-    EXPIRED: '<span class="status expired">❌ Expired</span>',
-    TIDAK_ADA: '<span class="status warn">🟨 Tidak Ada di DB/FTP</span>',
+    ADA_AKTIF: `<span class="status aktif">${ICON.checkCircle} Ada &amp; Aktif</span>`,
+    HANYA_LISENSI_ATAU_BEDA: `<span class="status warn">${ICON.alertCircle} Hanya Lisensi / Beda</span>`,
+    EXPIRED: `<span class="status expired">${ICON.xCircle} Expired</span>`,
+    TIDAK_ADA: `<span class="status warn">${ICON.slash} Tidak Ada di DB/FTP</span>`,
   };
   const tbl = byId('bulkAuditTable');
   if (tbl) {

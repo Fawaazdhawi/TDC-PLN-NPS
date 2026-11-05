@@ -615,7 +615,7 @@ def search_ftp_catalog_endpoint(
     return search_ftp_catalog(q=q, nid=nid, year=year, category=category, limit=limit)
 
 
-@router.get("/email/scan-candidates", summary="Alias R-04: Scan kandidat penerima email H-30 & H-20 tanpa mengirim")
+@router.get("/email/scan-candidates", summary="Alias R-04: Scan kandidat penerima email H-60 & H-30 tanpa mengirim")
 def alias_scan_email_candidates(
     schedule_mode: str = "TDC_2X",
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
@@ -624,7 +624,7 @@ def alias_scan_email_candidates(
     return mail.scan_reminder_candidates(schedule_mode=schedule_mode)
 
 
-@router.post("/email/send-reminders", summary="Alias R-04: Kirim email notifikasi untuk kandidat H-30 & H-20")
+@router.post("/email/send-reminders", summary="Alias R-04: Kirim email notifikasi untuk kandidat H-60 & H-30")
 def alias_send_email_reminders(
     schedule_mode: str = "TDC_2X",
     force_resend: bool = False,

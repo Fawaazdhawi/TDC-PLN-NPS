@@ -42,6 +42,8 @@ storage/
 
 # Data uji hasil scripts/generate_data_uji.py (bisa dibuat ulang kapan saja)
 data_uji/
+data/uji/
+.impeccable/
 # Keluaran uji E2E Playwright
 e2e_out/
 _handoff/

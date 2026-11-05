@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Monitoring Sertifikasi · PLN NPS TDC</title>
 <meta name="description" content="Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (TDC)">
-<meta name="theme-color" content="#003366">
+<meta name="theme-color" content="#072440">
 <link rel="icon" type="image/png" href="/public/img/favicon.png?v=__ASSET_VERSION__">
 <script>
   (function () { try { var t = localStorage.getItem('pln_theme'); if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {} })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/public/css/tokens.css?v=__ASSET_VERSION__">
 <link rel="stylesheet" href="/public/css/components.css?v=__ASSET_VERSION__">
 <link rel="stylesheet" href="/public/css/theme-control-room.css?v=__ASSET_VERSION__">
@@ -33,7 +33,7 @@
   <div class="login-card">
     <div class="login-brand">
       <img src="/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" width="36" height="36">
-      <div><div class="lb-title">PLN NPS TDC</div><div class="lb-sub">Sistem Monitoring Terpadu</div></div>
+      <div><div class="lb-title">PLN NPS TDC</div><div class="lb-sub">Sistem Monitoring Sertifikasi &amp; Pelatihan</div></div>
     </div>
     <h2>Masuk ke Sistem</h2>
     <label for="loginNid">NID atau Nama Pengguna</label>
@@ -55,8 +55,8 @@
   <aside class="sidebar" id="appSidebar" aria-label="Navigasi utama">
     <div class="brand">
       <div class="brand-left">
-        <img src="/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" class="logo-img" width="32" height="32">
-        <div class="brand-text"><h1>PLN NPS TDC</h1><p>Monitoring Sertifikasi</p></div>
+        <img src="/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" class="logo-img" width="28" height="28">
+        <div class="brand-text"><h1>PLN NPS · TDC</h1><p>Operations Console</p></div>
       </div>
       <button type="button" class="sidebar-toggle-btn" data-action="toggleSidebar" title="Kecilkan / lebarkan sidebar" aria-label="Kecilkan atau lebarkan sidebar">
         <svg id="sbToggleIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -65,56 +65,65 @@
     <div class="workspace-card"><div class="ws-badge">TDC</div><div class="ws-info"><div class="ws-title">TDC Enterprise</div><div class="ws-sub">Monitoring &amp; Sertifikasi</div></div></div>
 
     <nav class="nav" id="nav">
-      <div class="section-label">Navigasi Utama</div>
+      <div class="section-label">01 · Monitoring &amp; Operasi</div>
       <button type="button" data-view="dashboard" data-action="navigate" id="nav-dashboard" title="Dashboard">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg><span>Dashboard</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg><span>Dashboard</span></button>
       <button type="button" data-view="dashboardManajemen" data-action="navigate" id="nav-dashboardManajemen" title="Dashboard Eksekutif">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg><span>Dashboard Eksekutif</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg><span>Dashboard Eksekutif</span></button>
       <button type="button" data-view="sertifikasi" data-action="navigate" id="nav-sertifikasi" title="Monitoring Sertifikasi">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg><span>Monitoring Sertifikasi</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg><span>Monitoring Sertifikasi</span></button>
       <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan" title="Data Pelatihan">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg><span>Data Pelatihan</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg><span>Data Pelatihan</span></button>
       <button type="button" data-view="pegawai" data-action="navigate" id="nav-pegawai" title="Data Pegawai">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>Data Pegawai</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>Data Pegawai</span></button>
       <button type="button" data-view="email" data-action="navigate" id="nav-email" title="Pengingat Email">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg><span>Pengingat Email</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg><span>Pengingat Email</span></button>
       <button type="button" data-view="import" data-action="navigate" id="nav-import" title="Bulk Import">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span>Bulk Import Excel &amp; PDF</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span>Bulk Import Excel &amp; PDF</span></button>
 
-      <div class="section-label" id="sec-admin">Pengaturan Sistem</div>
+      <div class="section-label" id="sec-admin">02 · Sistem &amp; Master</div>
       <button type="button" data-view="kode" data-action="navigate" id="nav-kode" title="Kelola Jabatan">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg><span>Kelola Jabatan</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg><span>Kelola Jabatan</span></button>
       <button type="button" data-view="user" data-action="navigate" id="nav-user" title="Kelola User &amp; Role">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 12 0v1"></path><path d="M19 8v6M16 11h6"></path></svg><span>Kelola User &amp; Role</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 12 0v1"></path><path d="M19 8v6M16 11h6"></path></svg><span>Kelola User &amp; Role</span></button>
       <button type="button" data-view="zonaUji" data-action="navigate" id="nav-reset" class="admin-only" title="Zona Uji — Reset Data">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg><span>Zona Uji (Reset Data)</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg><span>Zona Uji (Reset Data)</span></button>
 
-      <div class="section-label" id="sec-pribadi">Akun Saya</div>
+      <div class="section-label" id="sec-pribadi">03 · Personil</div>
       <button type="button" data-view="dataPribadi" data-action="navigate" id="nav-dataPribadi" title="Data Pribadi">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span>Data Pribadi Saya</span></button>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span>Data Pribadi Saya</span></button>
     </nav>
     <div class="profile-box">
-      <div class="p-text">Masuk sebagai:</div>
       <div class="p-name" id="sbUserName">-</div>
-      <span class="p-role" id="sbUserRole">-</span>
+      <div class="p-role-row">
+        <span class="p-role" id="sbUserRole">-</span>
+      </div>
       <button type="button" data-action="doLogout" title="Keluar dari akun">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-        <span class="p-text">Keluar</span></button>
+        <span class="p-text">Keluar Sesi</span></button>
     </div>
   </aside>
 
   <div class="main">
     <header class="topbar">
-      <div>
+      <div class="topbar-left">
         <button type="button" class="mobile-nav-btn" id="mobileNavBtn" data-action="toggleMobileNav" aria-label="Buka menu navigasi" aria-controls="appSidebar" aria-expanded="false">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
         </button>
-        <div class="title-block"><h2 id="pageTitle">Dashboard</h2><div class="sub">PLN NPS TDC · <span id="todayDate"></span></div></div>
+        <div class="title-block">
+          <div class="topbar-breadcrumb">
+            <span class="crumb-root">TDC OPS</span>
+            <span class="crumb-sep">/</span>
+            <h2 id="pageTitle">Dashboard</h2>
+          </div>
+          <div class="sub"><span id="todayDate"></span></div>
+        </div>
       </div>
       <div class="topbar-right">
         <button type="button" id="cloudSyncIndicator" class="sync-pill synced" data-action="syncNow" title="Status sinkronisasi database cloud. Klik untuk memuat ulang data.">
           <span class="sync-dot"></span><span id="cloudSyncText">Menghubungkan...</span></button>
-        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" data-action="toggleDarkMode" title="Ganti tema tampilan" aria-pressed="false">
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <button type="button" id="themeToggleBtn" class="theme-toggle-btn" data-action="toggleDarkMode" title="Ganti tema tampilan (Terang / Gelap)" aria-label="Ganti tema tampilan" aria-pressed="false">
           <svg class="sun-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
           <svg class="moon-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           <span id="themeToggleLabel">Gelap</span></button>
@@ -126,72 +135,97 @@
 
       <!-- ===================== DASHBOARD ADMIN/STAFF ===================== -->
       <section class="view active" id="view-dashboard" aria-label="Dashboard">
-        <div class="panel banner">
-          <div><span class="banner-tag">Ringkasan Operasional TDC</span>
-            <h2>Monitoring Sertifikasi &amp; Pelatihan</h2>
-            <p>Ringkasan status sertifikasi dan pelatihan pegawai terkini.</p></div>
-          <div class="banner-filter"><label for="mainDashYearFilter">Filter tahun</label><select id="mainDashYearFilter" data-change="renderDashboard"></select></div>
+        <div class="context-toolbar">
+          <div class="context-toolbar-left">
+            <span class="context-tag">KONSOL OPERASIONAL</span>
+            <p class="context-desc">Pemantauan masa berlaku sertifikasi kompetensi, antrean perpanjangan prioritas, dan kepatuhan unit pembangkit.</p>
+          </div>
+          <div class="context-filter">
+            <label for="mainDashYearFilter">Periode</label>
+            <select id="mainDashYearFilter" data-change="renderDashboard"></select>
+          </div>
         </div>
+
         <div class="action-grid" id="actionGrid"></div>
         <div class="kpi-grid kpi-4" id="kpiTrend" hidden></div>
+
         <div class="kpi-grid kpi-4" id="mainDashKpiGrid"></div>
+
         <div class="chart-row">
-          <div class="panel"><div class="panel-title-block"><h3>Perbandingan Status Sertifikasi</h3>
-            <div class="panel-subtitle"><span class="dot-indicator aktif"></span> Aktif · <span class="dot-indicator warn"></span> Akan expired · <span class="dot-indicator danger"></span> Expired</div></div>
-            <div class="chart-wrap" id="mainDashBarChartWrap"></div></div>
-          <div class="panel"><div class="panel-title-block"><h3>Komposisi Masa Berlaku</h3><div class="panel-subtitle">Tingkat kepatuhan sertifikasi kompetensi</div></div>
-            <div class="chart-wrap" id="mainDashDonutChartWrap"></div></div>
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Distribusi Status Sertifikasi</h3>
+                <span class="muted">Perbandingan jumlah dan proporsi masa berlaku</span>
+              </div>
+            </div>
+            <div class="workbench-body chart-wrap" id="mainDashBarChartWrap"></div>
+          </div>
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Komposisi Masa Berlaku &amp; Indeks Kepatuhan</h3>
+                <span class="muted">Persentase sertifikat aktif terhadap total sertifikasi</span>
+              </div>
+            </div>
+            <div class="workbench-body chart-wrap" id="mainDashDonutChartWrap"></div>
+          </div>
         </div>
+
         <div class="dashboard-split-grid">
-          <div class="panel">
-            <div class="panel-header">
+          <div class="workbench-sheet">
+            <div class="workbench-head">
               <div>
                 <h3>Sertifikat Segera Berakhir</h3>
-                <span class="muted">Perlu perpanjangan segera</span>
+                <span class="muted">Prioritas tindak lanjut perpanjangan</span>
               </div>
               <div class="reminder-control-bar">
                 <select class="reminder-sel" id="reminderMonths" data-change="renderReminderTable" aria-label="Jangka waktu pengingat">
-                  <option value="1">1 bulan (mendesak)</option>
-                  <option value="2" selected>2 bulan (standar H-60)</option>
-                  <option value="3">3 bulan (perencanaan)</option>
-                  <option value="6">6 bulan (awal)</option>
+                  <option value="1">Jendela 1 bulan (mendesak)</option>
+                  <option value="2" selected>Jendela 2 bulan (standar H-60)</option>
+                  <option value="3">Jendela 3 bulan (perencanaan)</option>
+                  <option value="6">Jendela 6 bulan (awal)</option>
                 </select>
               </div>
             </div>
-            <div class="table-scroll-container-sm"><table id="reminderTable"></table></div>
+            <div class="table-scroll-container-sm flush"><table id="reminderTable"></table></div>
           </div>
-          <div class="panel">
-            <div class="panel-header">
+          <div class="workbench-sheet">
+            <div class="workbench-head">
               <div>
                 <h3>Kepatuhan per Unit Kerja</h3>
-                <span class="muted">Berdasarkan unit kerja</span>
+                <span class="muted">Rekapitulasi berdasarkan unit pembangkit</span>
               </div>
             </div>
-            <div class="table-scroll-container-sm"><table id="unitTableMain"></table></div>
+            <div class="table-scroll-container-sm flush"><table id="unitTableMain"></table></div>
           </div>
         </div>
+
         <div class="panel toggle-panel">
-          <div><h4>Rincian Data Pegawai &amp; Sertifikat</h4><div class="muted">Klik untuk membuka rincian tabel lengkap.</div></div>
+          <div><h4>Matriks Lengkap Pegawai &amp; Sertifikat</h4><div class="muted">Buka tabel indeks penuh untuk pencarian lintas unit dan status.</div></div>
           <button type="button" class="btn btn-outline" data-action="toggleDetail" data-target="mainDetailWrapper" aria-expanded="false" aria-controls="mainDetailWrapper"><span class="toggle-text">Lihat detail tabel</span></button>
         </div>
         <div id="mainDetailWrapper" hidden>
-          <div class="panel">
-            <div class="toolbar">
-              <input type="search" id="mainTableSearch" placeholder="Cari nama / NID / judul sertifikat..." data-input="renderDashboard" aria-label="Cari">
-              <select id="mainTableStatusFilter" data-change="renderDashboard" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div class="toolbar flush">
+                <input type="search" id="mainTableSearch" placeholder="Cari nama / NID / judul sertifikat..." data-input="renderDashboard" aria-label="Cari">
+                <select id="mainTableStatusFilter" data-change="renderDashboard" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+              </div>
             </div>
-            <div class="table-scroll-container"><table id="mainDetailTable"></table></div>
+            <div class="table-scroll-container flush"><table id="mainDetailTable"></table></div>
           </div>
         </div>
+
         <details class="panel activity-panel">
           <summary class="activity-summary">
             <div>
-              <span class="summary-title">Aktivitas Terkini</span>
-              <span class="muted">Pencatatan data terbaru</span>
+              <span class="summary-title">Log Pencatatan Terkini</span>
+              <span class="muted">Input sertifikasi dan pelatihan terbaru ke dalam database</span>
             </div>
             <span class="link-highlight">Buka / Tutup ▾</span>
           </summary>
-          <div class="horiz-pair" style="margin-top:14px;">
+          <div class="horiz-pair">
             <div class="sub-panel">
               <div class="panel-header"><h4>Sertifikasi Terbaru</h4><button type="button" class="link-highlight" data-action="goToHistory">Riwayat &amp; arsip →</button></div>
               <div class="table-scroll-container-sm"><table id="dashSertHistTable"></table></div>
@@ -206,29 +240,63 @@
 
       <!-- ===================== DASHBOARD MANAJEMEN ===================== -->
       <section class="view" id="view-dashboardManajemen" aria-label="Dashboard eksekutif">
-        <div class="panel banner">
-          <div><span class="banner-tag">Eksekutif</span>
-            <h2>Rekap Kepatuhan Sertifikasi</h2>
-            <p>Ringkasan eksekutif masa berlaku sertifikasi kompetensi pegawai.</p></div>
-          <div class="banner-filter"><label for="manajemenYearFilter">Filter tahun</label><select id="manajemenYearFilter" data-change="renderManajemen"></select></div>
+        <div class="context-toolbar">
+          <div class="context-toolbar-left">
+            <span class="context-tag">LAPORAN EKSEKUTIF</span>
+            <p class="context-desc">Evaluasi tingkat kepatuhan sertifikasi kompetensi pegawai di seluruh unit kerja PT PLN Nusantara Power Services.</p>
+          </div>
+          <div class="context-filter">
+            <label for="manajemenYearFilter">Periode</label>
+            <select id="manajemenYearFilter" data-change="renderManajemen"></select>
+          </div>
         </div>
+
         <div class="kpi-grid kpi-4" id="manajemenKpiGrid"></div>
+
         <div class="chart-row">
-          <div class="panel"><div class="panel-title-block"><h3>Perbandingan Status</h3></div><div class="chart-wrap" id="manajemenBarChartWrap"></div></div>
-          <div class="panel"><div class="panel-title-block"><h3>Komposisi Masa Berlaku</h3></div><div class="chart-wrap" id="manajemenDonutChartWrap"></div></div>
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Perbandingan Status Sertifikasi</h3>
+                <span class="muted">Distribusi masa berlaku di seluruh unit kerja</span>
+              </div>
+            </div>
+            <div class="workbench-body chart-wrap" id="manajemenBarChartWrap"></div>
+          </div>
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Indeks Kepatuhan Korporat</h3>
+                <span class="muted">Komposisi sertifikat aktif, akan expired, dan expired</span>
+              </div>
+            </div>
+            <div class="workbench-body chart-wrap" id="manajemenDonutChartWrap"></div>
+          </div>
         </div>
-        <div class="panel"><div class="panel-header"><h3>Kepatuhan per Unit Kerja</h3></div><div class="table-scroll-container-sm"><table id="unitTableManajemen"></table></div></div>
+
+        <div class="workbench-sheet">
+          <div class="workbench-head">
+            <div>
+              <h3>Peringkat Kepatuhan per Unit Kerja</h3>
+              <span class="muted">Diurutkan berdasarkan prioritas penanganan sertifikat kedaluwarsa</span>
+            </div>
+          </div>
+          <div class="table-scroll-container-sm flush"><table id="unitTableManajemen"></table></div>
+        </div>
+
         <div class="panel toggle-panel">
-          <div><h4>Rincian Sertifikat Pegawai</h4><div class="muted">Klik untuk melihat data per pegawai.</div></div>
+          <div><h4>Rincian Sertifikat Pegawai</h4><div class="muted">Klik untuk memeriksa daftar sertifikat per personil.</div></div>
           <button type="button" class="btn btn-outline" data-action="toggleDetail" data-target="manajemenDetailWrapper" aria-expanded="false" aria-controls="manajemenDetailWrapper"><span class="toggle-text">Lihat detail tabel</span></button>
         </div>
         <div id="manajemenDetailWrapper" hidden>
-          <div class="panel">
-            <div class="toolbar">
-              <input type="search" id="manajemenTableSearch" placeholder="Cari nama / NID / judul..." data-input="renderManajemen" aria-label="Cari">
-              <select id="manajemenTableStatusFilter" data-change="renderManajemen" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div class="toolbar flush">
+                <input type="search" id="manajemenTableSearch" placeholder="Cari nama / NID / judul..." data-input="renderManajemen" aria-label="Cari">
+                <select id="manajemenTableStatusFilter" data-change="renderManajemen" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+              </div>
             </div>
-            <div class="table-scroll-container"><table id="manajemenDetailTable"></table></div>
+            <div class="table-scroll-container flush"><table id="manajemenDetailTable"></table></div>
           </div>
         </div>
       </section>
@@ -243,45 +311,53 @@
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
           <div class="tab-actions manage-only">
-            <button type="button" class="btn btn-outline" data-action="openBulkAuditModal">🔎 Cek Massal / Audit Excel</button>
+            <button type="button" class="btn btn-outline" data-action="openBulkAuditModal">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              Cek Massal / Audit Excel
+            </button>
             <button type="button" class="btn btn-outline" data-action="gotoImport">Bulk Import</button>
             <button type="button" class="btn btn-primary" data-action="openUploadSert">+ Sertifikat baru</button>
           </div>
         </div>
-        <div class="kpi-grid kpi-5" id="kpiGridSert"></div>
-        <div class="toolbar toolbar-main">
-          <input type="search" id="sertSearch" placeholder="Cari nama pegawai, NID, judul sertifikat, nomor, resource code..." data-input="renderSertTable" aria-label="Cari sertifikasi" style="flex:1;min-width:220px;">
-          <select id="sertUnitFilter" data-change="renderSertTable" aria-label="Filter unit kerja">
-            <option value="">Semua unit kerja</option>
-          </select>
-          <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status">
-            <option value="">Semua status</option>
-            <option value="AKTIF">🟢 Aktif</option>
-            <option value="WARNING">🟡 Akan expired (≤ 60 hari)</option>
-            <option value="EXPIRED">🔴 Expired</option>
-          </select>
-          <button type="button" class="btn btn-outline chip" id="sertRangeChip" data-action="clearSertRange" hidden title="Hapus filter sisa hari"></button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="toggleAdvancedFilter" id="btnToggleAdvFilter" title="Tampilkan filter tambahan">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
-            Filter Tambahan ▾
-          </button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export Excel</button>
+        <div class="kpi-grid kpi-5 telemetry-ledger" id="kpiGridSert"></div>
+        <div class="workbench-sheet">
+          <div class="workbench-head stack">
+            <div class="toolbar toolbar-main flush">
+              <input type="search" id="sertSearch" placeholder="Cari nama pegawai, NID, judul sertifikat, nomor, resource code..." data-input="renderSertTable" aria-label="Cari sertifikasi" style="flex:1;min-width:220px;">
+              <select id="sertUnitFilter" data-change="renderSertTable" aria-label="Filter unit kerja">
+                <option value="">Semua unit kerja</option>
+              </select>
+              <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status">
+                <option value="">Semua status</option>
+                <option value="AKTIF">Aktif</option>
+                <option value="WARNING">Akan expired (≤ 60 hari)</option>
+                <option value="EXPIRED">Expired</option>
+              </select>
+              <button type="button" class="btn btn-outline chip" id="sertRangeChip" data-action="clearSertRange" hidden title="Hapus filter sisa hari"></button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="toggleAdvancedFilter" id="btnToggleAdvFilter" title="Tampilkan filter tambahan">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+                Filter Tambahan ▾
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export Excel</button>
+            </div>
+            <div class="toolbar toolbar-sub flush" id="sertAdvancedFilters" hidden>
+              <select id="sertResourceFilter" data-change="renderSertTable" aria-label="Filter resource code"><option value="">Semua resource code</option></select>
+              <select id="sertJenisFilter" data-change="renderSertTable" aria-label="Filter lembaga"><option value="">Semua lembaga</option></select>
+              <select id="sertYearFilter" data-change="renderSertTable" aria-label="Filter tahun terbit"><option value="">Semua tahun terbit</option></select>
+              <select id="sertJudulFilter" data-change="renderSertTable" aria-label="Filter judul"><option value="">Semua judul</option></select>
+              <select id="sertSort" data-change="renderSertTable" aria-label="Urutkan"><option value="sisa">Urut: sisa hari tersedikit</option><option value="terbaru">Urut: terbit terbaru</option><option value="nama">Urut: nama pegawai</option><option value="judul">Urut: judul</option></select>
+            </div>
+            <div class="bulk-bar flush" id="sertBulkBar" hidden>
+              <span id="sertBulkCount">0 dipilih</span>
+              <button type="button" class="btn btn-outline btn-sm" data-action="unduhSertifikasiTerpilih">Unduh ZIP terpilih</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export terpilih</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteSert" data-action="hapusSertifikasiTerpilih">Hapus terpilih</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionSert">Batal pilih</button>
+            </div>
+          </div>
+          <div class="table-scroll-container flush"><table id="sertTable"></table></div>
+          <div id="sertPager"></div>
         </div>
-        <div class="toolbar toolbar-sub" id="sertAdvancedFilters" hidden>
-          <select id="sertResourceFilter" data-change="renderSertTable" aria-label="Filter resource code"><option value="">Semua resource code</option></select>
-          <select id="sertJenisFilter" data-change="renderSertTable" aria-label="Filter lembaga"><option value="">Semua lembaga</option></select>
-          <select id="sertYearFilter" data-change="renderSertTable" aria-label="Filter tahun terbit"><option value="">Semua tahun terbit</option></select>
-          <select id="sertJudulFilter" data-change="renderSertTable" aria-label="Filter judul"><option value="">Semua judul</option></select>
-          <select id="sertSort" data-change="renderSertTable" aria-label="Urutkan"><option value="sisa">Urut: sisa hari tersedikit</option><option value="terbaru">Urut: terbit terbaru</option><option value="nama">Urut: nama pegawai</option><option value="judul">Urut: judul</option></select>
-        </div>
-        <div class="bulk-bar" id="sertBulkBar" hidden>
-          <span id="sertBulkCount">0 dipilih</span>
-          <button type="button" class="btn btn-outline btn-sm" data-action="unduhSertifikasiTerpilih">Unduh ZIP terpilih</button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export terpilih</button>
-          <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteSert" data-action="hapusSertifikasiTerpilih">Hapus terpilih</button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionSert">Batal pilih</button>
-        </div>
-        <div class="panel table-panel"><div class="table-scroll-container"><table id="sertTable"></table></div><div id="sertPager"></div></div>
       </section>
 
       <!-- PELATIHAN -->
@@ -293,26 +369,34 @@
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
           <div class="tab-actions manage-only">
-            <button type="button" class="btn btn-outline" data-action="openJadwalMingguanModal">🎨 Jadwal Mingguan &amp; Flyer WA</button>
+            <button type="button" class="btn btn-outline" data-action="openJadwalMingguanModal">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              Jadwal Pelatihan Mingguan
+            </button>
             <button type="button" class="btn btn-outline" data-action="gotoImport">Bulk Import</button>
             <button type="button" class="btn btn-primary" data-action="openPelatihanForm">+ Pelatihan baru</button>
           </div>
         </div>
-        <div class="kpi-grid kpi-4" id="kpiGridLat"></div>
-        <div class="toolbar">
-          <input type="search" id="latSearch" placeholder="Cari nama / NID / judul pelatihan..." data-input="renderLatTable" aria-label="Cari pelatihan">
-          <select id="latUnitFilter" data-change="renderLatTable" aria-label="Filter unit kerja"><option value="">Semua unit kerja</option></select>
-          <select id="latYearFilter" data-change="renderLatTable" aria-label="Filter tahun"><option value="">Semua tahun</option></select>
-          <button type="button" class="btn btn-outline" data-action="exportLatExcel">Export Excel</button>
+        <div class="kpi-grid kpi-4 telemetry-ledger" id="kpiGridLat"></div>
+        <div class="workbench-sheet">
+          <div class="workbench-head stack">
+            <div class="toolbar flush">
+              <input type="search" id="latSearch" placeholder="Cari nama / NID / judul pelatihan..." data-input="renderLatTable" aria-label="Cari pelatihan" style="flex:1;min-width:220px;">
+              <select id="latUnitFilter" data-change="renderLatTable" aria-label="Filter unit kerja"><option value="">Semua unit kerja</option></select>
+              <select id="latYearFilter" data-change="renderLatTable" aria-label="Filter tahun"><option value="">Semua tahun</option></select>
+              <button type="button" class="btn btn-outline btn-sm" data-action="exportLatExcel">Export Excel</button>
+            </div>
+            <div class="bulk-bar flush" id="latBulkBar" hidden>
+              <span id="latBulkCount">0 dipilih</span>
+              <button type="button" class="btn btn-outline btn-sm" data-action="unduhPelatihanTerpilih">Unduh ZIP terpilih</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="exportLatExcel">Export terpilih</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteLat" data-action="hapusPelatihanTerpilih">Hapus terpilih</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionLat">Batal pilih</button>
+            </div>
+          </div>
+          <div class="table-scroll-container flush"><table id="latTable"></table></div>
+          <div id="latPager"></div>
         </div>
-        <div class="bulk-bar" id="latBulkBar" hidden>
-          <span id="latBulkCount">0 dipilih</span>
-          <button type="button" class="btn btn-outline btn-sm" data-action="unduhPelatihanTerpilih">Unduh ZIP terpilih</button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="exportLatExcel">Export terpilih</button>
-          <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteLat" data-action="hapusPelatihanTerpilih">Hapus terpilih</button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionLat">Batal pilih</button>
-        </div>
-        <div class="panel table-panel"><div class="table-scroll-container"><table id="latTable"></table></div><div id="latPager"></div></div>
       </section>
 
       <!-- RIWAYAT -->
@@ -323,167 +407,225 @@
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="pelatihan">Data Pelatihan</button>
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
+          <span class="muted">Arsip sertifikasi periode lama yang telah diperpanjang</span>
         </div>
-        <p class="note">Arsip riwayat sertifikasi yang telah diperpanjang.</p>
-        <div class="toolbar"><input type="search" id="histSearch" placeholder="Cari nama / NID / judul..." data-input="renderHistory" aria-label="Cari riwayat"></div>
-        <div class="panel table-panel"><div class="table-scroll-container"><table id="histSertTable"></table></div><div id="histPager"></div></div>
+        <div class="workbench-sheet">
+          <div class="workbench-head">
+            <div class="toolbar flush" style="width:100%;"><input type="search" id="histSearch" placeholder="Cari nama pegawai, NID, atau judul sertifikat lama..." data-input="renderHistory" aria-label="Cari riwayat" style="flex:1;max-width:460px;"></div>
+          </div>
+          <div class="table-scroll-container flush"><table id="histSertTable"></table></div>
+          <div id="histPager"></div>
+        </div>
       </section>
 
       <!-- ===================== PEGAWAI ===================== -->
       <section class="view" id="view-pegawai" aria-label="Data pegawai">
-        <div class="toolbar">
-          <input type="search" id="pegSearch" placeholder="Cari nama / NID / email..." data-input="renderPegTable" aria-label="Cari pegawai">
-          <select id="pegUnitFilter" data-change="renderPegTable" aria-label="Filter unit"><option value="">Semua unit</option></select>
-          <button type="button" class="btn btn-outline manage-only" data-action="openEllipseSyncModal">Sinkronisasi Mutasi SDM (Ellipse / GSheets)</button>
-          <button type="button" class="btn btn-primary manage-only" data-action="openPegawaiForm">+ Tambah pegawai</button>
+        <div class="workbench-sheet">
+          <div class="workbench-head stack">
+            <div class="toolbar flush">
+              <input type="search" id="pegSearch" placeholder="Cari nama / NID / email korporat / unit..." data-input="renderPegTable" aria-label="Cari pegawai" style="flex:1;min-width:220px;">
+              <select id="pegUnitFilter" data-change="renderPegTable" aria-label="Filter unit"><option value="">Semua unit</option></select>
+              <button type="button" class="btn btn-outline manage-only" data-action="openEllipseSyncModal">Sinkronisasi Mutasi SDM (Ellipse / GSheets)</button>
+              <button type="button" class="btn btn-primary manage-only" data-action="openPegawaiForm">+ Tambah pegawai</button>
+            </div>
+            <div class="bulk-bar flush" id="pegBulkBar" hidden>
+              <span id="pegBulkCount">0 dipilih</span>
+              <button type="button" class="btn btn-danger btn-sm" data-action="hapusPegawaiTerpilih">Hapus terpilih</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionPeg">Batal pilih</button>
+            </div>
+          </div>
+          <div class="table-scroll-container flush"><table id="pegTable"></table></div>
+          <div id="pegPager"></div>
         </div>
-        <div class="bulk-bar" id="pegBulkBar" hidden>
-          <span id="pegBulkCount">0 dipilih</span>
-          <button type="button" class="btn btn-danger btn-sm" data-action="hapusPegawaiTerpilih">Hapus terpilih</button>
-          <button type="button" class="btn btn-outline btn-sm" data-action="clearSelectionPeg">Batal pilih</button>
-        </div>
-        <div class="panel table-panel"><div class="table-scroll-container"><table id="pegTable"></table></div><div id="pegPager"></div></div>
-        <div class="panel" id="pegDeletedWrap" hidden>
-          <div class="panel-header"><h3>Pegawai yang Dihapus (Dapat Dipulihkan)</h3><button type="button" class="btn btn-outline btn-sm" data-action="loadDeletedPegawai">Muat ulang</button></div>
-          <p class="note">Data pegawai nonaktif dapat dipulihkan sewaktu-waktu oleh Admin.</p>
-          <div class="table-scroll-container-sm"><table id="pegDeletedTable"></table></div>
+        <div class="workbench-sheet" id="pegDeletedWrap" hidden style="margin-top:14px;">
+          <div class="workbench-head">
+            <div><h3>Arsip Pegawai Nonaktif (Dapat Dipulihkan)</h3><span class="muted">Data pegawai yang dinonaktifkan dapat dipulihkan oleh Admin.</span></div>
+            <button type="button" class="btn btn-outline btn-sm" data-action="loadDeletedPegawai">Muat daftar nonaktif</button>
+          </div>
+          <div class="table-scroll-container-sm flush"><table id="pegDeletedTable"></table></div>
         </div>
       </section>
 
       <!-- ===================== BULK IMPORT ===================== -->
       <section class="view" id="view-import" aria-label="Bulk import">
-        <div class="panel">
-          <div class="panel-header wrap">
-            <div><h3>1 · Import Data Excel / CSV</h3>
-              <p class="note">Unggah data massal pegawai, pelatihan, dan sertifikasi (mendukung 10 kolom baku TDC &amp; 4 format Certificate Manager v3.0).</p></div>
-            <div class="btn-row">
-              <button type="button" class="btn btn-outline" data-action="downloadCertManagerTemplate">Template Cert Manager (17 Kolom)</button>
-              <button type="button" class="btn btn-primary" data-action="downloadTemplate">Unduh template Excel</button>
+        <div class="import-pipeline-grid">
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Tahap 1 · Import Data Excel / CSV</h3>
+                <span class="muted">10 kolom baku TDC &amp; 4 format Certificate Manager v3.0</span>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-outline btn-sm" data-action="downloadCertManagerTemplate">Template 17 Kolom</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="downloadTemplate">Template Baku</button>
+              </div>
+            </div>
+            <div class="workbench-body">
+              <label class="upload-box dropzone" id="dropZone" for="fileInput">
+                <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
+                <small>Mendukung format .xlsx, .xls, .xlsm, atau .csv multi-sheet.</small>
+                <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xls,.xlsm,.csv" data-change="pickImportFiles">
+              </label>
+              <div class="toolbar import-filter flush">
+                <label for="importRowFilter">Filter pratinjau baris:</label>
+                <select id="importRowFilter" data-change="rerenderImport"><option value="">Semua baris</option><option value="BARU">Baru</option><option value="PERPANJANGAN">Perpanjangan</option><option value="ARSIP">Arsip</option><option value="DUPLIKAT">Duplikat</option><option value="ERROR">Error</option></select>
+              </div>
             </div>
           </div>
-          <label class="upload-box dropzone" id="dropZone" for="fileInput">
-            <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
-            <small>Mendukung format .xlsx, .xls, .xlsm, atau .csv.</small>
-            <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xls,.xlsm,.csv" data-change="pickImportFiles">
-          </label>
-          <div class="toolbar import-filter">
-            <label for="importRowFilter">Tampilkan baris:</label>
-            <select id="importRowFilter" data-change="rerenderImport"><option value="">Semua</option><option value="BARU">Baru</option><option value="PERPANJANGAN">Perpanjangan</option><option value="ARSIP">Arsip</option><option value="DUPLIKAT">Duplikat</option><option value="ERROR">Error</option></select>
-          </div>
-          <div id="importResults" aria-live="polite"></div>
-          <div class="modal-actions" id="importActions" hidden>
-            <button type="button" class="btn btn-outline" data-action="cancelImport">Batal</button>
-            <button type="button" class="btn btn-primary" id="btnCommitImport" data-action="commitImport">Simpan ke database</button>
+
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Tahap 2 · Pencocokan Scan PDF Massal</h3>
+                <span class="muted">Pola berkas: <code>{NID}_{Nama}_{Judul}.pdf</code></span>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-outline btn-sm" data-action="clearPdfs">Kosongkan</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnUploadPdfs" data-action="uploadPdfs" disabled>Unggah &amp; cocokkan</button>
+              </div>
+            </div>
+            <div class="workbench-body">
+              <div class="toolbar flush" style="margin-bottom:10px;">
+                <label class="btn btn-outline btn-sm" for="pdfFiles">+ Pilih berkas PDF<input type="file" id="pdfFiles" class="visually-hidden" multiple accept="application/pdf,.pdf" data-change="pickPdfs"></label>
+                <label class="check"><input type="checkbox" id="pdfTimpa"> Timpa scan lama</label>
+                <span class="muted" id="pdfQueueSummary"></span>
+              </div>
+              <div class="table-scroll-container-sm"><table id="pdfQueueTable" class="mini-table"></table></div>
+            </div>
           </div>
         </div>
-        <div class="panel">
-          <div class="panel-header wrap"><div><h3>2 · Unggah Scan PDF Massal</h3>
-            <p class="note">Format nama berkas: <code>{NID}_{Nama}_{Judul}.pdf</code>. Dokumen dicocokkan otomatis ke data sertifikat.</p></div></div>
-          <div class="toolbar">
-            <label class="btn btn-outline" for="pdfFiles">Pilih berkas PDF<input type="file" id="pdfFiles" class="visually-hidden" multiple accept="application/pdf,.pdf" data-change="pickPdfs"></label>
-            <label class="check"><input type="checkbox" id="pdfTimpa"> Timpa scan yang sudah ada</label>
-            <span class="muted" id="pdfQueueSummary"></span>
-            <button type="button" class="btn btn-outline" data-action="clearPdfs">Kosongkan</button>
-            <button type="button" class="btn btn-primary" id="btnUploadPdfs" data-action="uploadPdfs" disabled>Unggah &amp; cocokkan</button>
-          </div>
-          <div class="table-scroll-container-sm"><table id="pdfQueueTable" class="mini-table"></table></div>
+
+        <div id="importResults" aria-live="polite" style="margin-top:14px;"></div>
+        <div class="modal-actions" id="importActions" hidden>
+          <button type="button" class="btn btn-outline" data-action="cancelImport">Batal</button>
+          <button type="button" class="btn btn-primary" id="btnCommitImport" data-action="commitImport">Simpan ke database</button>
         </div>
       </section>
 
       <!-- ===================== EMAIL & AUDIT ===================== -->
       <section class="view" id="view-email" aria-label="Pengingat email">
-        <div class="panel">
-          <div class="panel-header wrap">
-            <div><h3>Pengingat Email Otomatis (TDC: H-30 &amp; H-20)</h3>
-              <p class="note">Jadwal pengingat TDC 2x kirim sebelum kedaluwarsa: <b>H-30</b> (sisa 21–30 hari, 1x kirim) &amp; <b>H-20</b> (sisa 1–20 hari, 1x kirim) ke email pegawai dan CC Perencanaan TDC.</p></div>
-            <div class="btn-row">
-              <button type="button" class="btn btn-outline" data-action="scanEmailCandidates">1. Cek / Scan Daftar Jatuh Tempo</button>
-              <button type="button" class="btn btn-primary" data-action="sendEmailRemindersTdc">2. Kirim Email Notifikasi</button>
-              <button type="button" class="btn btn-outline" data-action="showReminderPlan">Rencana hari ini</button>
-              <button type="button" class="btn btn-outline admin-only" data-action="openTestEmail">Kirim email uji</button>
-              <button type="button" class="btn btn-outline" data-action="triggerEmailScan">Jalankan pengecekan</button>
+        <div class="email-dispatch-console">
+          <div class="edc-main">
+            <div class="edc-info">
+              <div class="edc-title-row">
+                <h3>Otomasi Pengingat Jatuh Tempo TDC (H-60 &amp; H-30)</h3>
+                <div class="chip-row flush" id="emailConfigInfo"></div>
+              </div>
+              <p class="note">Notifikasi dikirim 2 kali sebelum kedaluwarsa: <b>H-60</b> (sisa 31–60 hari) dan <b>H-30</b> (sisa 1–30 hari) ke email korporat pegawai dengan tembusan CC Perencanaan TDC.</p>
+            </div>
+            <div class="edc-pipeline">
+              <div class="pipeline-step-group">
+                <button type="button" class="btn btn-outline" data-action="scanEmailCandidates">1 · Scan Kandidat Jatuh Tempo</button>
+                <span class="pipeline-arrow" aria-hidden="true">→</span>
+                <button type="button" class="btn btn-primary" data-action="sendEmailRemindersTdc">2 · Kirim Email Notifikasi</button>
+              </div>
+              <div class="pipeline-utils">
+                <button type="button" class="btn btn-outline btn-sm" data-action="showReminderPlan">Rencana hari ini</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="triggerEmailScan">Pengecekan penuh</button>
+                <button type="button" class="btn btn-outline btn-sm admin-only" data-action="openTestEmail">Uji SMTP</button>
+              </div>
             </div>
           </div>
-          <div class="chip-row" id="emailConfigInfo"></div>
-          <div class="kpi-grid kpi-4">
-            <div class="kpi"><div class="num" id="emailStatTotal">–</div><div class="label">Pengingat terkirim</div></div>
-            <div class="kpi warn"><div class="num" id="emailStatWarning">–</div><div class="label">H-30 / H-20 / Pra-Expired</div></div>
-            <div class="kpi danger"><div class="num" id="emailStatExpired">–</div><div class="label">Pemberitahuan expired</div></div>
-            <div class="kpi"><div class="num" id="emailStatFailed">–</div><div class="label">Gagal kirim</div></div>
+          <div class="email-telemetry-ribbon">
+            <div class="etr-cell"><span class="etr-label">Total Terkirim</span><b class="num" id="emailStatTotal">–</b></div>
+            <div class="etr-cell warn"><span class="etr-label"><i class="dot-indicator warn"></i> Pra-Expired (H-60/H-30)</span><b class="num" id="emailStatWarning">–</b></div>
+            <div class="etr-cell danger"><span class="etr-label"><i class="dot-indicator danger"></i> Notifikasi Expired</span><b class="num" id="emailStatExpired">–</b></div>
+            <div class="etr-cell"><span class="etr-label">Gagal Kirim</span><b class="num" id="emailStatFailed">–</b></div>
           </div>
-          <div id="emailScanCandidatesBox" hidden style="margin-bottom:14px;"></div>
-          <div class="toolbar">
-            <span class="muted">Pratinjau tampilan email:</span>
-            <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-60">H-60</button>
-            <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-30">H-30</button>
-            <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-20">H-20</button>
-            <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="H-7">H-7</button>
-            <button type="button" class="btn btn-outline btn-sm" data-action="previewEmailTemplate" data-tipe="EXPIRED">Expired</button>
+        </div>
+
+        <div id="emailScanCandidatesBox" class="scan-candidates-section" hidden></div>
+
+        <div class="workbench-sheet">
+          <div class="workbench-head">
+            <div class="email-filter-left">
+              <span class="muted">Pratinjau template:</span>
+              <div class="segmented-control" role="group" aria-label="Pratinjau template email">
+                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-60">H-60</button>
+                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-30">H-30</button>
+                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-20">H-20</button>
+                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-7">H-7</button>
+                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="EXPIRED">Expired</button>
+              </div>
+            </div>
             <button type="button" class="btn btn-outline btn-sm" data-action="reloadEmailLogs">Muat ulang log</button>
           </div>
-          <div class="table-scroll-container"><table id="emailLogsTable"></table></div>
+          <div class="table-scroll-container flush"><table id="emailLogsTable"></table></div>
         </div>
-        <div class="panel" id="auditWrap" hidden>
-          <div class="panel-header wrap"><div><h3>Jejak Audit</h3><p class="note">Riwayat aktivitas dan perubahan data sistem yang tersimpan permanen.</p></div></div>
-          <div class="toolbar">
-            <input type="search" id="auditSearch" placeholder="Cari rincian / NID..." data-enter="reloadAudit" aria-label="Cari audit">
-            <select id="auditAksi" data-change="reloadAudit" aria-label="Filter aksi"><option value="">Semua aksi</option><option value="TAMBAH_SERTIFIKASI">Tambah sertifikasi</option><option value="PERPANJANGAN">Perpanjangan</option><option value="HAPUS_SERTIFIKASI">Hapus sertifikasi</option><option value="TAMBAH_PELATIHAN">Tambah pelatihan</option><option value="HAPUS_PELATIHAN">Hapus pelatihan</option><option value="UNGGAH_PDF">Unggah PDF</option><option value="IMPORT_EXCEL">Bulk import</option><option value="TAMBAH_PEGAWAI">Tambah pegawai</option><option value="UBAH_PEGAWAI">Ubah pegawai</option><option value="HAPUS_PEGAWAI">Hapus pegawai</option><option value="PULIHKAN_PEGAWAI">Pulihkan pegawai</option><option value="TAMBAH_JABATAN">Tambah jabatan</option><option value="UBAH_JABATAN">Ubah jabatan</option><option value="HAPUS_JABATAN">Hapus jabatan</option><option value="TAMBAH_MASTER">Tambah master sertifikasi</option><option value="UBAH_MASTER">Ubah master sertifikasi</option><option value="HAPUS_MASTER">Hapus master sertifikasi</option><option value="BUAT_AKUN">Buat akun</option><option value="UBAH_AKUN">Ubah akun</option><option value="RESET_PASSWORD">Reset password</option><option value="GANTI_PASSWORD">Ganti password</option><option value="PINDAI_PENGINGAT">Pemindaian email manual</option><option value="CRON_PENGINGAT">Cron email harian</option><option value="UJI_EMAIL">Email uji</option></select>
-            <button type="button" class="btn btn-outline" data-action="reloadAudit">Cari</button>
+
+        <div class="workbench-sheet" id="auditWrap" hidden style="margin-top:14px;">
+          <div class="workbench-head">
+            <div><h3>Jejak Audit Sistem</h3><span class="muted">Rekaman permanen perubahan data &amp; eksekusi sistem</span></div>
+            <div class="toolbar flush">
+              <input type="search" id="auditSearch" placeholder="Cari rincian / NID..." data-enter="reloadAudit" aria-label="Cari audit">
+              <select id="auditAksi" data-change="reloadAudit" aria-label="Filter aksi"><option value="">Semua aksi</option><option value="TAMBAH_SERTIFIKASI">Tambah sertifikasi</option><option value="PERPANJANGAN">Perpanjangan</option><option value="HAPUS_SERTIFIKASI">Hapus sertifikasi</option><option value="TAMBAH_PELATIHAN">Tambah pelatihan</option><option value="HAPUS_PELATIHAN">Hapus pelatihan</option><option value="UNGGAH_PDF">Unggah PDF</option><option value="IMPORT_EXCEL">Bulk import</option><option value="TAMBAH_PEGAWAI">Tambah pegawai</option><option value="UBAH_PEGAWAI">Ubah pegawai</option><option value="HAPUS_PEGAWAI">Hapus pegawai</option><option value="PULIHKAN_PEGAWAI">Pulihkan pegawai</option><option value="TAMBAH_JABATAN">Tambah jabatan</option><option value="UBAH_JABATAN">Ubah jabatan</option><option value="HAPUS_JABATAN">Hapus jabatan</option><option value="TAMBAH_MASTER">Tambah master sertifikasi</option><option value="UBAH_MASTER">Ubah master sertifikasi</option><option value="HAPUS_MASTER">Hapus master sertifikasi</option><option value="BUAT_AKUN">Buat akun</option><option value="UBAH_AKUN">Ubah akun</option><option value="RESET_PASSWORD">Reset password</option><option value="GANTI_PASSWORD">Ganti password</option><option value="PINDAI_PENGINGAT">Pemindaian email manual</option><option value="CRON_PENGINGAT">Cron email harian</option><option value="UJI_EMAIL">Email uji</option></select>
+              <button type="button" class="btn btn-outline btn-sm" data-action="reloadAudit">Filter</button>
+            </div>
           </div>
-          <div class="table-scroll-container"><table id="auditTrailTable"></table></div>
+          <div class="table-scroll-container flush"><table id="auditTrailTable"></table></div>
           <div id="auditPager"></div>
         </div>
       </section>
 
       <!-- ===================== KODE JABATAN ===================== -->
       <section class="view" id="view-kode" aria-label="Kelola jabatan">
-        <div class="panel">
-          <div class="panel-header wrap"><div><h3>Master Kode Jabatan</h3><p class="note">Daftar kode jabatan resmi pegawai.</p></div>
-            <button type="button" class="btn btn-primary" data-action="openJabatanForm">+ Tambah kode jabatan</button></div>
-          <div class="toolbar"><input type="search" id="kodeSearch" placeholder="Cari kode / nama / divisi..." data-input="renderKode" aria-label="Cari kode jabatan"></div>
-          <div class="table-scroll-container-sm"><table id="kodeMasterTable"></table></div>
-        </div>
-        <div class="panel">
-          <div class="panel-header"><h3>Pegawai Tanpa Kode Jabatan (<span id="kodeMissingCount">0</span>)</h3></div>
-          <p class="note">Tetapkan kode jabatan untuk pegawai yang belum terdata.</p>
-          <div class="table-scroll-container-sm"><table id="kodeMissingTable"></table></div>
+        <div class="kode-split-grid">
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Katalog Master Kode Jabatan</h3>
+                <span class="muted">Referensi resmi struktur jabatan &amp; divisi</span>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-action="openJabatanForm">+ Kode jabatan</button>
+            </div>
+            <div class="workbench-subbar">
+              <input type="search" id="kodeSearch" placeholder="Cari kode, nama jabatan, atau divisi..." data-input="renderKode" aria-label="Cari kode jabatan">
+            </div>
+            <div class="table-scroll-container flush"><table id="kodeMasterTable"></table></div>
+          </div>
+
+          <div class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Antrean Penetapan Jabatan</h3>
+                <span class="muted">Pegawai yang belum memiliki kode jabatan</span>
+              </div>
+              <span class="status warn"><span id="kodeMissingCount">0</span> belum ditetapkan</span>
+            </div>
+            <div class="table-scroll-container flush"><table id="kodeMissingTable"></table></div>
+          </div>
         </div>
       </section>
 
       <!-- ===================== DATA PRIBADI ===================== -->
-      <section class="view" id="view-dataPribadi" aria-label="Data pribadi"><div class="panel" id="dataPribadiPanel"></div></section>
+      <section class="view" id="view-dataPribadi" aria-label="Data pribadi"><div class="dossier-shell" id="dataPribadiPanel"></div></section>
 
       <!-- ===================== KELOLA USER ===================== -->
       <section class="view" id="view-user" aria-label="Kelola user">
-        <div class="panel">
-          <div class="panel-header wrap"><div><h3>Kelola Pengguna &amp; Hak Akses</h3><p class="note">Manajemen akun pengguna, peran akses, dan reset kata sandi.</p></div>
-            <button type="button" class="btn btn-primary" data-action="openCreateUser">+ Buat akun</button></div>
-          <div class="toolbar">
-            <input type="search" id="userSearch" placeholder="Cari nama / NID..." data-input="renderUsers" aria-label="Cari user">
-            <select id="userRoleFilter" data-change="renderUsers" aria-label="Filter role"><option value="">Semua role</option><option value="admin">Admin TDC</option><option value="staff">Staff TDC</option><option value="manajemen">Manajemen</option><option value="viewer">Viewer</option></select>
+        <div class="workbench-sheet">
+          <div class="workbench-head">
+            <div class="toolbar flush" style="flex:1;">
+              <input type="search" id="userSearch" placeholder="Cari nama pengguna atau NID..." data-input="renderUsers" aria-label="Cari user" style="flex:1;max-width:360px;">
+              <select id="userRoleFilter" data-change="renderUsers" aria-label="Filter role"><option value="">Semua role akses</option><option value="admin">Admin TDC</option><option value="staff">Staff TDC</option><option value="manajemen">Manajemen</option><option value="viewer">Viewer</option></select>
+            </div>
+            <button type="button" class="btn btn-primary" data-action="openCreateUser">+ Buat akun baru</button>
           </div>
-          <div class="table-scroll-container"><table id="userMgmtTable"></table></div>
+          <div class="table-scroll-container flush"><table id="userMgmtTable"></table></div>
           <div id="userPager"></div>
         </div>
       </section>
 
       <!-- ===================== ZONA UJI ===================== -->
       <section class="view" id="view-zonaUji" aria-label="Zona uji reset data">
-        <div class="panel banner danger-banner">
-          <div>
-            <span class="banner-tag danger-tag">Mode Uji</span>
-            <h2>Zona Uji — Reset Data Transaksi</h2>
-            <p>Mengembalikan data transaksi uji ke kondisi awal. Akun dan data master tetap aman.</p>
-          </div>
-        </div>
-        <div class="panel danger-zone" id="resetZone">
-          <div class="panel-header wrap">
+        <div class="workbench-sheet danger-zone" id="resetZone">
+          <div class="workbench-head">
             <div>
-              <h3>Reset Data Uji</h3>
-              <p class="note">Fitur pengujian untuk memastikan validasi alur sistem sebelum operasional penuh.</p>
+              <h3>Kontrol Reset &amp; Pemulihan Baseline Data Uji</h3>
+              <span class="muted">Mengosongkan data transaksi uji atau memulihkan baseline 310 sertifikat standar. Akun &amp; master tetap aman.</span>
             </div>
+            <span class="status warn">Mode Uji Administratif</span>
           </div>
-          <div id="resetZoneBody"><div class="skeleton-line"></div></div>
+          <div class="workbench-body" id="resetZoneBody"><div class="skeleton-line"></div></div>
         </div>
       </section>
     </main>

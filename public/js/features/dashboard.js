@@ -41,7 +41,7 @@ function renderActionQueue() {
   activeCerts().forEach((s) => { const d = s.sisa_hari; if (d < 0) exp += 1; else if (d <= 30) d30 += 1; else if (d <= 60) d60 += 1; });
   const card = (cls, kind, label, num, hint) => `<button type="button" class="action-card ${cls}" data-action="openActionQueue" data-kind="${kind}">
       <span class="ac-top"><span class="ac-label">${label}</span><span class="ac-go">Lihat daftar →</span></span>
-      <span class="ac-num">${num}</span><span class="ac-hint">${hint}</span></button>`;
+      <span class="ac-body-row"><span class="ac-num">${num}</span><span class="ac-hint">${hint}</span></span></button>`;
   el.innerHTML = card('bad', 'expired', 'Sudah Expired', exp, 'Perlu perpanjangan segera')
     + card('warn', 'd30', 'Expired ≤ 30 hari', d30, 'Masa berlaku ≤ 30 hari')
     + card('soon', 'd60', 'Expired 31–60 hari', d60, 'Masa berlaku 31–60 hari');

@@ -168,8 +168,10 @@ def parse_audit_excel_bytes(file_bytes: bytes, filename: str = "audit.xlsx", def
                     if len(cells) >= 2:
                         vo_map[cells[0].upper()] = cells[1]
 
-        # Prioritaskan sheet 'Peserta' jika ada, atau baca semua sheet yang berisi kolom Nama / NID
-        target_sheets = [s for s in wb.sheetnames if "peserta" in s.lower()] or list(wb.sheetnames)
+        # Prioritaskan sheet 'Peserta' jika ada, atau baca semua sheet data (abaikan sheet Keterangan/Petunjuk)
+        ignore_sheets = {"keterangan", "petunjuk", "panduan", "info", "readme"}
+        data_sheets = [s for s in wb.sheetnames if s.strip().lower() not in ignore_sheets]
+        target_sheets = [s for s in data_sheets if "peserta" in s.lower()] or data_sheets
         for sname in target_sheets:
             ws = wb[sname]
             matrix = [list(r) for r in ws.iter_rows(values_only=True)]
@@ -505,15 +507,15 @@ def build_wa_audit_report(items: List[Dict[str, Any]], counts: Dict[str, int], f
     lines = [
         f"*LAPORAN PENGECEKAN SERTIFIKAT & ARSIP FTP TDC{header_topic}*",
         f"Total Diperiksa: *{len(items)} Personil*",
-        f"✅ Ada & Aktif: *{counts.get('ADA_AKTIF', 0)}* | ⚠️ Hanya Lisensi/Beda: *{counts.get('HANYA_LISENSI_ATAU_BEDA', 0)}* | ❌ Expired: *{counts.get('EXPIRED', 0)}* | 🚫 Tidak Ada: *{counts.get('TIDAK_ADA', 0)}*",
+        f"[ADA & AKTIF]: *{counts.get('ADA_AKTIF', 0)}* | [HANYA LISENSI/BEDA]: *{counts.get('HANYA_LISENSI_ATAU_BEDA', 0)}* | [EXPIRED]: *{counts.get('EXPIRED', 0)}* | [TIDAK ADA]: *{counts.get('TIDAK_ADA', 0)}*",
         "",
     ]
 
     groups = [
-        ("TIDAK_ADA", "🚫 *1. TIDAK ADA SERTIFIKAT DI DB / FTP (Ditandai Kuning di Excel):*"),
-        ("HANYA_LISENSI_ATAU_BEDA", "⚠️ *2. HANYA ADA LISENSI (SIO) / TANGGAL & BIDANG BERBEDA:*"),
-        ("EXPIRED", "❌ *3. SERTIFIKAT SUDAH EXPIRED:*"),
-        ("ADA_AKTIF", "✅ *4. SERTIFIKAT ADA & MASIH AKTIF:*"),
+        ("TIDAK_ADA", "*1. TIDAK ADA SERTIFIKAT DI DB / FTP (Ditandai Kuning di Excel):*"),
+        ("HANYA_LISENSI_ATAU_BEDA", "*2. HANYA ADA LISENSI (SIO) / TANGGAL & BIDANG BERBEDA:*"),
+        ("EXPIRED", "*3. SERTIFIKAT SUDAH EXPIRED:*"),
+        ("ADA_AKTIF", "*4. SERTIFIKAT ADA & MASIH AKTIF:*"),
     ]
 
     for key, title in groups:

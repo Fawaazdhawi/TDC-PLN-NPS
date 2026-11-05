@@ -492,6 +492,243 @@ def write_readme(out, acuan, files, pdfs):
         fp.write("\n".join(lines) + "\n")
 
 
+def build_demo_mas_risanto(acuan: date, out_dir: str):
+    """
+    Membuat paket Data Uji Presentasi End-to-End (Khusus Demo Mas Risanto) di folder `data/uji/`
+    dengan acuan tanggal `acuan` (default 2026-11-04):
+    1. `01_Master_Import_Sertifikasi_dan_Pelatihan_TDC_2026.xlsx`
+    2. `02_pdf_scan_massal/*.pdf` (18 file PDF `{NID}_{Nama}_{Judul}.pdf` auto-match)
+    3. `03_Daftar_Cek_Massal_WA.txt` & `03_Audit_Eksternal_Unit_Pembangkit.xlsx`
+    4. `04_Sinkronisasi_Mutasi_SDM_Ellipse_Nov2026.xlsx`
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    pdf_dir = os.path.join(out_dir, "02_pdf_scan_massal")
+    os.makedirs(pdf_dir, exist_ok=True)
+    # Bersihkan PDF lama di 02_pdf_scan_massal agar jumlahnya presisi
+    for old_f in os.listdir(pdf_dir):
+        if old_f.endswith(".pdf"):
+            try:
+                os.remove(os.path.join(pdf_dir, old_f))
+            except OSError:
+                pass
+
+    head_master = [
+        "NID", "Nama_Pegawai", "Email_Korporat", "Kode_Jabatan", "Unit_Kerja",
+        "Kategori_Data", "Kode_Sertifikasi", "Nomor_Sertifikat", "Judul_Sertifikasi_Atau_Pelatihan",
+        "Penyelenggara", "Resource_Code", "Level_SKP", "Peran_SKP", "Institute_Code",
+        "Tahun", "Tanggal_Terbit_Atau_Mulai", "Masa_Berlaku_Tahun", "Tanggal_Selesai", "Subfolder_FTP",
+    ]
+
+    def calc_dates(sisa_hari: int, masa: int):
+        exp = acuan + timedelta(days=sisa_hari)
+        try:
+            terbit = exp.replace(year=exp.year - masa)
+        except ValueError:
+            terbit = exp.replace(year=exp.year - masa, day=28)
+        return terbit, exp
+
+    # Daftar 20 Sertifikasi (4 Expired, 4 H-20, 4 H-30, 3 H-60, 5 Aktif >60h termasuk 3 tanpa kode jabatan)
+    sert_specs = [
+        # --- 4 SUDAH EXPIRED (< 4 Nov 2026) ---
+        ("9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "SKT-KIT-01", "No. 101/DJK/2023", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap (Level 3)",
+         "DJK Kementerian ESDM", "BAMT", "Level 3", "Pelaksana Utama", "D002", -5, 3, "SKP_DJK", True),
+        ("9926002B", "Rina Kusumawati", "fawaazdhawi+exp2@gmail.com", "JBT-KIT-01", "UP Paiton",
+         "SKT-KIT-02", "No. 102/DJK/2023", "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit (Level 2)",
+         "DJK Kementerian ESDM", "B6P5", "Level 2", "Pelaksana Madya", "D002", -14, 3, "SKP_DJK", True),
+        ("9926003C", "Agus Setiawan", "theopinem05+exp3@gmail.com", "JBT-TDC-02", "UP Muara Karang",
+         "AK3-UMUM-05", "No. 103/K3/2021", "Ahli K3 Umum & Keselamatan Ketenagalistrikan (Level 3)",
+         "Kemnaker RI", "N010", "Level 3", "Pelaksana Utama", "D001", -28, 5, "K3_KEMNAKER", False),
+        ("9926004D", "Bambang Pamungkas", "ahmaddafa1017+exp4@gmail.com", "JBT-KIT-01", "UP Brantas",
+         "SKT-KIT-01", "No. 104/K3L/2023", "Sertifikasi Teknisi K3 Listrik Pembangkit (Level 1)",
+         "Kemnaker RI", "A6A4", "Level 1", "Pelaksana Muda", "D001", -42, 3, "K3_KEMNAKER", True),
+
+        # --- 4 JENDELA H-20 (Sisa 1 s/d 20 Hari dari 4 Nov 2026 -> Pengingat Kedua TDC) ---
+        ("9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "SKT-KIT-02", "No. 201/TDC/2023", "Sertifikasi Kompetensi Pengoperasian Pembangkit PLTD (Level 2)",
+         "DJK Kementerian ESDM", "B6P5", "Level 2", "Pelaksana Madya", "D002", 10, 3, "SKP_DJK", True),
+        ("9926005E", "Gilang Ramadhan", "ahmaddafa1017+h20a@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "SKT-KIT-01", "No. 202/DJK/2023", "Sertifikasi Kompetensi Pemeliharaan Listrik PLTD (Level 2)",
+         "DJK Kementerian ESDM", "BAO1", "Level 2", "Pelaksana Madya", "D002", 6, 3, "SKP_DJK", True),
+        ("9926006F", "Dewi Sartika Putri", "fawaazdhawi+h20b@gmail.com", "JBT-TDC-02", "UP Paiton",
+         "AK3-UMUM-05", "No. 203/K3/2021", "Sertifikasi Penanggulangan Bahaya Kebakaran (Level 1)",
+         "Kemnaker RI", "PK21", "Level 1", "Pelaksana Muda", "D001", 15, 5, "K3_KEMNAKER", True),
+        ("9926007G", "Eko Prasetyo Nugroho", "theopinem05+h20c@gmail.com", "JBT-KIT-01", "UP Grati",
+         "SKT-KIT-02", "No. 204/DJK/2023", "Sertifikasi Kompetensi Pemeliharaan Instrumen & Kontrol (Level 3)",
+         "DJK Kementerian ESDM", "BAML", "Level 3", "Pelaksana Utama", "D002", 19, 3, "SKP_DJK", False),
+
+        # --- 4 JENDELA H-30 (Sisa 21 s/d 30 Hari dari 4 Nov 2026 -> Pengingat Pertama TDC) ---
+        ("9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "SKT-KIT-01", "No. 301/TDC/2023", "Sertifikasi Kompetensi Pemeliharaan Mekanik Pembangkit (Level 3)",
+         "DJK Kementerian ESDM", "BAMT", "Level 3", "Pelaksana Utama", "D002", 25, 3, "SKP_DJK", True),
+        ("9926008H", "Fitriani Rahmawati", "ahmaddafa1017+h30a@gmail.com", "JBT-KIT-01", "UP Muara Karang",
+         "SKK-KON-05", "No. 302/SKK/2021", "Sertifikasi K3 Bekerja di Ketinggian TKBT (Level 1)",
+         "Kemnaker RI", "BAN8", "Level 1", "Pelaksana Muda", "D001", 22, 5, "K3_KEMNAKER", True),
+        ("9926009I", "Indra Lesmana Wijaya", "fawaazdhawi+h30b@gmail.com", "JBT-MGT-01", "UP Brantas",
+         "SKT-KIT-01", "No. 303/PJT/2023", "Sertifikasi Kompetensi Penanggung Jawab Teknik PJT (Level 3)",
+         "DJK Kementerian ESDM", "AA03", "Level 3", "Pelaksana Utama", "D002", 27, 3, "SKP_DJK", True),
+        ("9926010J", "Kartika Sari Dewi", "theopinem05+h30c@gmail.com", "JBT-TDC-02", "UP Gresik",
+         "AK3-UMUM-05", "No. 304/P3K/2021", "Sertifikasi Petugas P3K First Aid Korporat (Level 2)",
+         "Kemnaker RI", "BAM9", "Level 2", "Pelaksana Madya", "D001", 30, 5, "K3_KEMNAKER", False),
+
+        # --- 3 JENDELA 31–60 HARI (H-60) ---
+        ("9924003C", "Theo Kawalisa Pinem", "theopinem05@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "AK3-UMUM-05", "No. 401/TDC/2021", "Sertifikasi Ahli K3 Umum & Keselamatan Ketenagalistrikan (Level 2)",
+         "Kemnaker RI", "N010", "Level 2", "Pelaksana Madya", "D001", 45, 5, "K3_KEMNAKER", True),
+        ("9926011K", "Nanda Pratama Putra", "ahmaddafa1017+h60a@gmail.com", "JBT-KIT-01", "UP Paiton",
+         "SKT-KIT-02", "No. 402/DJK/2023", "Sertifikasi K3 Pesawat Angkat & Angkut Crane (Level 2)",
+         "Kemnaker RI", "AK06", "Level 2", "Pelaksana Madya", "D001", 38, 3, "K3_KEMNAKER", True),
+        ("9926012L", "Maya Anggraini Putri", "fawaazdhawi+h60b@gmail.com", "JBT-TDC-02", "UP Grati",
+         "SKK-KON-05", "No. 403/ENV/2021", "Sertifikasi Pengelolaan Lingkungan & Limbah B3 (Level 3)",
+         "BNSP", "BAKK", "Level 3", "Pelaksana Utama", "D001", 54, 5, "LINGKUNGAN", False),
+
+        # --- 5 AKTIF / AMAN (> 60 Hari) termasuk 3 Pegawai dengan Kode_Jabatan kosong ("") ---
+        ("9926013M", "Rizky Firmansyah", "ahmaddafa1017+akt1@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "SKT-KIT-01", "No. 501/DJK/2024", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap (Level 2)",
+         "DJK Kementerian ESDM", "BAMT", "Level 2", "Pelaksana Madya", "D002", 180, 3, "SKP_DJK", True),
+        ("9926014N", "Lukman Hakim Siregar", "theopinem05+akt2@gmail.com", "JBT-KIT-01", "UP Muara Karang",
+         "SKT-KIT-02", "No. 502/DJK/2024", "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit (Level 3)",
+         "DJK Kementerian ESDM", "B6P5", "Level 3", "Pelaksana Utama", "D002", 310, 3, "SKP_DJK", True),
+        ("9926015O", "Rendy Pratama Putra", "ahmaddafa1017+nojb1@gmail.com", "", "UP Gresik",
+         "AK3-UMUM-05", "No. 503/K3/2023", "Sertifikasi Ahli K3 Umum Korporat (Level 1)",
+         "Kemnaker RI", "N010", "Level 1", "Pelaksana Muda", "D001", 420, 5, "K3_KEMNAKER", True),
+        ("9926016P", "Siti Nurbaya Kusuma", "fawaazdhawi+nojb2@gmail.com", "", "UP Paiton",
+         "SKT-KIT-01", "No. 504/DJK/2025", "Sertifikasi Kompetensi Pemeliharaan Listrik Pembangkit (Level 1)",
+         "DJK Kementerian ESDM", "BAO1", "Level 1", "Pelaksana Muda", "D002", 540, 3, "SKP_DJK", False),
+        ("9926017Q", "Dimas Arya Nugraha", "theopinem05+nojb3@gmail.com", "", "UP Brantas",
+         "SKK-KON-05", "No. 505/SKK/2023", "Sertifikasi Kompetensi Konstruksi Ketenagalistrikan (Level 2)",
+         "BNSP", "A6A4", "Level 2", "Pelaksana Madya", "D001", 720, 5, "SKP_DJK", False),
+    ]
+
+    pel_specs = [
+        ("9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "PLT-2026-001", "Pelatihan Operasi & Proteksi Sistem Pembangkit Terintegrasi", "PLN Corporate University", 45, True),
+        ("9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "PLT-2026-002", "Pelatihan Predictive Maintenance & Vibration Analysis", "PLN Corporate University", 30, True),
+        ("9924003C", "Theo Kawalisa Pinem", "theopinem05@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "PLT-2026-003", "Pelatihan Keselamatan Ketenagalistrikan & Tanggap Darurat", "Divisi TDC PT PLN NPS", 20, True),
+        ("9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "PLT-2026-004", "Refreshment K3 Umum & Pemadam Kebakaran Dasar", "Divisi TDC PT PLN NPS", 90, True),
+        ("9926005E", "Gilang Ramadhan", "ahmaddafa1017+h20a@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "PLT-2025-005", "Pelatihan SCADA & Otomasi Pembangkit Thermal", "PLN Corporate University", 380, False),
+        ("9926013M", "Rizky Firmansyah", "ahmaddafa1017+akt1@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "PLT-2026-006", "Leadership Supervisor Operasi Pembangkit", "PLN Corporate University", 60, False),
+    ]
+
+    master_rows = []
+    pdf_targets = []
+    rnd = random.Random(20261104)
+
+    for (nid, nama, email, jab, unit, kode_s, nomor, judul, prov, rc, lvl, peran, inst, sisa, masa, subf, make_p) in sert_specs:
+        terbit, exp = calc_dates(sisa, masa)
+        master_rows.append([
+            nid, nama, email, jab, unit, "SERTIFIKASI", kode_s, nomor, judul,
+            prov, rc, lvl, peran, inst, terbit.year, terbit.isoformat(), masa, exp.isoformat(), subf,
+        ])
+        if make_p:
+            pdf_targets.append((nid, nama, judul, "sertifikasi", "digital", nomor, terbit, masa))
+
+    for (nid, nama, email, jab, unit, nomor, judul, prov, hari_lalu, make_p) in pel_specs:
+        mulai = acuan - timedelta(days=hari_lalu)
+        selesai = mulai + timedelta(days=2)
+        master_rows.append([
+            nid, nama, email, jab, unit, "PELATIHAN", "", nomor, judul,
+            prov, "", "", "", "", mulai.year, mulai.isoformat(), "", selesai.isoformat(), "PELATIHAN_TDC",
+        ])
+        if make_p:
+            pdf_targets.append((nid, nama, judul, "pelatihan", "digital", nomor, mulai, 0))
+
+    master_xlsx = os.path.join(out_dir, "01_Master_Import_Sertifikasi_dan_Pelatihan_TDC_2026.xlsx")
+    save_xlsx(
+        master_xlsx,
+        master_rows,
+        head=head_master,
+        note=[
+            f"PAKET DATA MASTER DEMO MAS RISANTO — Acuan Tanggal: {acuan.isoformat()} (4 November 2026)",
+            "Berisi 26 baris (20 Sertifikasi + 6 Pelatihan) dengan atribut Level 1/2/3, Resource Code, dan variasi masa berlaku:",
+            "- 4 Sertifikat Sudah Expired (< 4 Nov 2026)",
+            "- 4 Sertifikat Jendela H-20 (sisa 1–20 hari dari 4 Nov 2026) untuk uji Pengingat Email ke-2 TDC",
+            "- 4 Sertifikat Jendela H-30 (sisa 21–30 hari dari 4 Nov 2026) untuk uji Pengingat Email ke-1 TDC",
+            "- 3 Sertifikat Jendela H-60 (sisa 31–60 hari)",
+            "- 5 Sertifikat Aktif (> 60 hari), termasuk 3 pegawai tanpa Kode Jabatan untuk uji Antrean Penetapan Jabatan",
+            "- 6 Catatan Pelatihan (Non-Expired)",
+        ],
+    )
+
+    for t in pdf_targets:
+        make_pdf(t, rnd, pdf_dir)
+
+    # 3A. File Teks Daftar Cek Massal WA
+    wa_txt_path = os.path.join(out_dir, "03_Daftar_Cek_Massal_WA.txt")
+    wa_text_content = (
+        "*Daftar Pengecekan Sertifikat Personil Unit Pembangkit:*\n"
+        "1. 9924001A - Ahmad Dafa Salam (Pengoperasian Pembangkit PLTD)\n"
+        "2. 9924002B - Muhammad Fawwaz Dhawi (Pemeliharaan Mekanik Pembangkit)\n"
+        "3. 9926013M - Rizky Firmansyah (Pemeliharaan Turbin Uap)\n"
+        "4. 9926001A - Hendra Wijaya (Pemeliharaan Turbin Uap)\n"
+        "5. 9926002B - Rina Kusumawati (Pengoperasian Generator Pembangkit)\n"
+        "6. 9988771X - Zulfikar Pratama BelumAda (Ahli K3 Kimia Pembangkit)\n"
+        "7. 9988772Y - Kevin Sanjaya BelumAda (Sertifikasi Operator Boiler Kelas 1)\n"
+    )
+    with open(wa_txt_path, "w", encoding="utf-8") as fp:
+        fp.write(wa_text_content)
+
+    # 3B. File Excel Audit Eksternal Unit Pembangkit
+    audit_xlsx = os.path.join(out_dir, "03_Audit_Eksternal_Unit_Pembangkit.xlsx")
+    head_audit = ["No", "NID", "Nama Pegawai", "Unit Kerja", "Kompetensi Dicari", "Judul Kegiatan VO"]
+    rows_audit = [
+        [1, "9924001A", "Ahmad Dafa Salam", "Divisi TDC Pusat", "Pengoperasian Pembangkit PLTD", "VO Sertifikasi Operasi PLTD Batch IV"],
+        [2, "9924002B", "Muhammad Fawwaz Dhawi", "Divisi TDC Pusat", "Pemeliharaan Mekanik Pembangkit", "VO Sertifikasi HAR Mekanik Batch II"],
+        [3, "9926013M", "Rizky Firmansyah", "UP Gresik", "Pemeliharaan Turbin Uap", "VO Sertifikasi HAR Mekanik Batch II"],
+        [4, "9926001A", "Hendra Wijaya", "UP Gresik", "Pemeliharaan Turbin Uap", "VO Sertifikasi HAR Mekanik Batch II"],
+        [5, "9926002B", "Rina Kusumawati", "UP Paiton", "Pengoperasian Generator Pembangkit", "VO Sertifikasi Operasi PLTD Batch IV"],
+        [6, "9988771X", "Zulfikar Pratama BelumAda", "UP Tidore", "Ahli K3 Kimia Pembangkit", "VO Pembinaan K3 Kemnaker"],
+        [7, "9988772Y", "Kevin Sanjaya BelumAda", "UP Tidore", "Sertifikasi Operator Boiler Kelas 1", "VO Pembinaan K3 Kemnaker"],
+    ]
+    save_xlsx(
+        audit_xlsx,
+        rows_audit,
+        head=head_audit,
+        note=["File simulasi kiriman Admin Unit Pembangkit untuk diuji pada fitur: Monitoring Sertifikasi -> Cek Massal / Audit Excel -> Tab Audit File Excel."],
+    )
+
+    # 4. File Excel Sinkronisasi Mutasi SDM (Ellipse / GSheets)
+    ellipse_xlsx = os.path.join(out_dir, "04_Sinkronisasi_Mutasi_SDM_Ellipse_Nov2026.xlsx")
+    head_ellipse = [
+        "NID", "Nama_Lengkap", "Email_Korporat", "Kode_Jabatan", "Unit_Kerja",
+        "Direktorat", "Subdit", "Fungsi", "Jenjang", "Tgl_Mutasi", "Status_Aktif",
+    ]
+    rows_ellipse = [
+        # 3 Pegawai Lama mengalami Mutasi Unit Kerja / Jabatan
+        ["9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-02", "UP Paiton",
+         "Direktorat Operasi", "Subdit Pembangkitan", "Operasi & Pemeliharaan", "Spesialis Madya", acuan.isoformat(), "AKTIF"],
+        ["9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-02", "UP Gresik",
+         "Direktorat Operasi", "Subdit Pembangkitan", "Pemeliharaan Mekanik", "Spesialis Utama", acuan.isoformat(), "AKTIF"],
+        ["9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-MGT-01", "UP Muara Karang",
+         "Direktorat Operasi", "Subdit Kit Thermal", "Pemeliharaan Turbin", "Supervisor Atas", acuan.isoformat(), "AKTIF"],
+        # 2 Pegawai Baru Masuk dari Rekrutmen / Mutasi Masuk
+        ["9926091X", "Bagaskara Putra Mandiri", "ahmaddafa1017+baru1@gmail.com", "JBT-KIT-01", "UP Brantas",
+         "Direktorat Operasi", "Subdit EBT", "Pemeliharaan Listrik", "Pelaksana Madya", acuan.isoformat(), "AKTIF"],
+        ["9926092Y", "Nabila Putri Maharani", "fawaazdhawi+baru2@gmail.com", "JBT-TDC-01", "UP Grati",
+         "Direktorat SDM", "Divisi TDC", "Perencanaan Diklat", "Analis Muda", acuan.isoformat(), "AKTIF"],
+        # 1 Pegawai Lama Nonaktif / Purna Tugas
+        ["9926014N", "Lukman Hakim Siregar", "theopinem05+akt2@gmail.com", "JBT-KIT-01", "UP Muara Karang",
+         "Direktorat Operasi", "Subdit Pembangkitan", "Operasi Generator", "Pelaksana Utama", acuan.isoformat(), "NONAKTIF"],
+    ]
+    save_xlsx(
+        ellipse_xlsx,
+        rows_ellipse,
+        head=head_ellipse,
+        note=[
+            "File simulasi Export Master SDM Ellipse bulanan untuk diuji pada menu: Data Pegawai -> Sinkronisasi Mutasi SDM (Ellipse / GSheets).",
+            "- 3 Pegawai Mutasi Unit Kerja: Ahmad Dafa Salam (Divisi TDC Pusat -> UP Paiton), Muhammad Fawwaz Dhawi (Divisi TDC Pusat -> UP Gresik), Hendra Wijaya (UP Gresik -> UP Muara Karang).",
+            "- 2 Pegawai Baru Masuk: Bagaskara Putra Mandiri (9926091X) & Nabila Putri Maharani (9926092Y).",
+            "- 1 Pegawai Nonaktif / Purna Tugas: Lukman Hakim Siregar (9926014N) -> masuk ke Arsip Pegawai Nonaktif.",
+        ],
+    )
+    return len(master_rows), len(pdf_targets)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--acuan", help="Tanggal acuan YYYY-MM-DD (default hari ini WIB)")
@@ -505,7 +742,13 @@ def main():
         acuan = today_wib()
     files, pdfs, _ = build(acuan, a.out, with_pdf=not a.tanpa_pdf)
     write_readme(a.out, acuan, files, pdfs)
-    print(f"{len(files)} berkas import + {len(pdfs)} PDF dibuat di {a.out} (acuan {acuan.isoformat()})")
+
+    # Buat paket lengkap di data/uji/ (dan salin juga ke data_uji/)
+    out_data_uji = os.path.join(ROOT, "data", "uji")
+    n_rows, n_pdfs = build_demo_mas_risanto(acuan, out_data_uji)
+    build_demo_mas_risanto(acuan, a.out)
+    print(f"{len(files)} berkas skenario + {len(pdfs)} PDF dibuat di {a.out}")
+    print(f"Paket Demo Mas Risanto ({n_rows} baris master + {n_pdfs} PDF + Audit WA/Excel + Mutasi Ellipse) dibuat di {out_data_uji} (acuan {acuan.isoformat()})")
 
 
 if __name__ == "__main__":

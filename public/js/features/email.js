@@ -72,10 +72,9 @@ async function scanEmailCandidates(btn) {
       const items = res.candidates || [];
       const sum = res.summary || {};
       const label = { AKAN_DIKIRIM: ['aktif', 'Siap dikirim'], SUDAH_TERKIRIM: ['history', 'Sudah terkirim'], DITAHAN_ALLOWLIST: ['warn', 'Ditahan (mode uji)'] };
-      box.innerHTML = `<div class="panel" style="border:1px solid var(--border);margin-bottom:10px;">
-        <div class="panel-header wrap">
-          <div><h4>Hasil Pengecekan Jatuh Tempo (Jadwal TDC 2x: H-30 &amp; H-20)</h4>
-            <p class="note">${esc(res.message || '')} · Siap kirim: <b>${sum.akan_dikirim || 0}</b> (H-30: ${sum.h30_akan_dikirim || 0}, H-20: ${sum.h20_akan_dikirim || 0}) · Sudah terkirim: ${sum.sudah_terkirim || 0}</p></div>
+      box.innerHTML = `<div class="panel-header wrap">
+          <div><h4>Hasil Pengecekan Jatuh Tempo (Jadwal TDC 2x: H-60 &amp; H-30)</h4>
+            <p class="note">${esc(res.message || '')} · Siap kirim: <b>${sum.akan_dikirim || 0}</b> (H-60: ${sum.h60_akan_dikirim || 0}, H-30: ${sum.h30_akan_dikirim || 0}) · Sudah terkirim: ${sum.sudah_terkirim || 0}</p></div>
           <button type="button" class="btn btn-primary btn-sm" data-action="sendEmailRemindersTdc">Kirim Email Sekarang (${sum.akan_dikirim || 0})</button>
         </div>
         <div class="table-scroll-container-sm"><table class="mini-table">
@@ -87,9 +86,8 @@ async function scanEmailCandidates(btn) {
               <td>${esc(r.unit_kerja || '-')}</td><td class="wrap-any">${esc(r.email_korporat)}</td>
               <td>${esc(r.judul_sertifikasi)}</td><td class="num-col">${r.sisa_hari} hari</td>
               <td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`;
-          }).join('') : emptyRow(7, 'Tidak ada sertifikat yang berada pada jendela H-30 (21–30 hari) atau H-20 (1–20 hari).')}</tbody>
-        </table></div>
-      </div>`;
+          }).join('') : emptyRow(7, 'Tidak ada sertifikat yang berada pada jendela H-60 (31–60 hari) atau H-30 (1–30 hari).')}</tbody>
+        </table></div>`;
       toast.ok(res.message || `${items.length} kandidat jatuh tempo ditemukan.`, 'Scan Selesai');
     } catch (e) { toast.err(e.message, 'Scan Gagal'); }
   });

@@ -11,10 +11,9 @@ function renderPribadi() {
   const p = state.pegawai.find((x) => x.nid === me.nid) || { nid: me.nid, nama: me.nama, jabatan: me.jabatan, kode_jabatan: me.kode_jabatan, unit: me.unit, email: me.email };
   el.innerHTML = `${personilHtml(p, { withActions: false })}
     <div class="callout split">
-      <div><b>Keamanan akun</b><div class="muted">Ganti password secara berkala. Setelah diganti, sesi di perangkat lain otomatis berakhir.</div></div>
-      <button type="button" class="btn btn-outline" data-action="openChangePassword">Ganti password</button>
-    </div>
-    <p class="note">Data tidak sesuai? Hubungi Admin TDC (${esc('perencanaan.tdc@plnnusantarapower.co.id')}).</p>`;
+      <div><b>Keamanan akun &amp; bantuan data</b><div class="muted">Ganti password secara berkala. Jika terdapat ketidaksesuaian data kompetensi, hubungi Admin TDC (${esc('perencanaan.tdc@plnnusantarapower.co.id')}).</div></div>
+      <button type="button" class="btn btn-outline btn-sm" data-action="openChangePassword">Ubah password sesi</button>
+    </div>`;
 }
 
 export function initPribadi() {

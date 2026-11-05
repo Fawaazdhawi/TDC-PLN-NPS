@@ -31,9 +31,11 @@ function renderKpi() {
   const rows = state.pelatihan;
   const y = todayWib().getFullYear();
   el.innerHTML = [
-    ['Total catatan pelatihan', rows.length], ['Judul pelatihan berbeda', new Set(rows.map((l) => l.judul)).size],
-    [`Pelatihan tahun ${y}`, rows.filter((l) => l.tahun === y).length], ['Pegawai terlatih', new Set(rows.map((l) => l.nid)).size],
-  ].map(([label, num]) => `<div class="kpi"><div class="num">${num}</div><div class="label">${label}</div></div>`).join('');
+    ['Total Catatan Pelatihan', rows.length],
+    ['Program Pelatihan Berbeda', new Set(rows.map((l) => l.judul)).size],
+    [`Realisasi Tahun ${y}`, rows.filter((l) => l.tahun === y).length],
+    ['Personil Terlatih', new Set(rows.map((l) => l.nid)).size],
+  ].map(([label, num]) => `<div class="kpi"><div class="label">${label}</div><div class="num">${num}</div></div>`).join('');
 }
 
 export function renderLatTable() {
@@ -212,44 +214,45 @@ async function unduhTerpilih(btn) {
   });
 }
 
-// ------------------------------------------------------------------ FASE 5 (WAVE 2): Jadwal Pelatihan Mingguan & Generator Flyer WA
+// ------------------------------------------------------------------ FASE 5 (WAVE 2): Jadwal Pelatihan Mingguan & Template Broadcast WA
 let jadwalMingguanList = [];
-let flyerTheme = 'dark';
-let cachedLogoImg = null;
 
-function ensureLogoLoaded() {
-  if (cachedLogoImg) return Promise.resolve(cachedLogoImg);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.addEventListener('load', () => { cachedLogoImg = img; resolve(img); });
-    img.addEventListener('error', () => resolve(null));
-    img.src = '/public/img/pln_logo.png';
-  });
+function buildWaBroadcastText() {
+  const periode = (byId('jmPeriode')?.value || 'Minggu I November 2026 (2–6 Nov 2026)').trim();
+  const lines = [
+    `*KONFIRMASI & REKAP JADWAL PELATIHAN MINGGUAN TDC*`,
+    `*Periode:* ${periode}`,
+    `Mohon izin konfirmasi Bapak/Ibu PIC TDC (Mas Risanto, Mas Rahman, Pak Juned, Mbak Janne, Mas Oki) terkait status pelaksanaan program pelatihan berikut:`,
+    '',
+  ];
+  if (!jadwalMingguanList.length) {
+    lines.push('_(Belum ada jadwal pelatihan terdaftar pada periode ini)_');
+  } else {
+    jadwalMingguanList.forEach((j, idx) => {
+      const tag = j.status_pelaksanaan === 'Lanjut' ? '[LANJUT]' : (j.status_pelaksanaan === 'Cancel' ? '[CANCEL]' : '[MENUNGGU]');
+      lines.push(`${idx + 1}. *${j.judul_pelatihan}*`);
+      lines.push(`   Tanggal: ${j.tanggal_pelaksanaan} | Lokasi: ${j.lokasi_metode}`);
+      lines.push(`   PIC TDC: *${j.pic_tdc}* (${j.estimasi_peserta || 20} Peserta) — Status: *${tag}*`);
+      lines.push('');
+    });
+  }
+  lines.push('_Terima kasih Bapak/Ibu atas konfirmasinya. Divisi TDC PT PLN Nusantara Power Services._');
+  return lines.join('\n');
+}
+
+function renderWaBroadcastPreview() {
+  const box = byId('jmWaPreviewBox');
+  if (box) box.value = buildWaBroadcastText();
 }
 
 async function openJadwalMingguanModal() {
-  openModal(`<h3>🎨 Jadwal Pelatihan Mingguan &amp; Generator Flyer WA Otomatis</h3>
-    <p class="note">Kelola rencana jadwal pelatihan mingguan TDC, pantau konfirmasi 5 PIC TDC (Mas Risanto, Mas Rahman, Pak Juned, Mbak Janne, Mas Oki), dan unduh gambar Flyer resmi siap kirim ke WhatsApp tanpa perlu edit manual di Canva.</p>
-    <div class="form-grid two" style="background:var(--bg-subtle); padding:12px 14px; border-radius:10px; border:1px solid var(--border-color);">
-      <label class="field"><span>Periode Minggu (Tampil di Header Flyer)</span>
-        <input id="jmPeriode" value="Minggu I November 2026 (2–6 Nov 2026)" data-input="renderFlyerCanvas">
+  openModal(`<h3>${ICON.calendar} Jadwal Pelatihan Mingguan &amp; Template Broadcast WA</h3>
+    <p class="note">Kelola rekap jadwal pelatihan mingguan TDC, pantau status konfirmasi 5 PIC TDC (Mas Risanto, Mas Rahman, Pak Juned, Mbak Janne, Mas Oki), dan salin template teks broadcast siap kirim ke grup WhatsApp.</p>
+    <div class="form-grid two" style="background:var(--bg-subtle); padding:12px 14px; border-radius:6px; border:1px solid var(--border-color);">
+      <label class="field"><span>Periode Minggu</span>
+        <input id="jmPeriode" value="Minggu I November 2026 (2–6 Nov 2026)" data-input="renderWaBroadcastPreview">
       </label>
-      <label class="field"><span>Tema Desain Flyer WA</span>
-        <select id="jmTheme" data-change="changeFlyerTheme">
-          <option value="dark">🌙 Dark Corporate PLN NPS (Executive Navy)</option>
-          <option value="light">☀️ Light Clean PLN NPS (Bright Cyan &amp; White)</option>
-        </select>
-      </label>
-      <label class="field full"><span>Judul Program Pelatihan / Sertifikasi Baru <b class="req">*</b></span>
-        <input id="jmJudul" placeholder="mis. Pembinaan &amp; Sertifikasi Ahli K3 Listrik Kemnaker RI">
-      </label>
-      <label class="field"><span>Tanggal Pelaksanaan <b class="req">*</b></span>
-        <input id="jmTanggal" placeholder="mis. 2 – 6 November 2026 / 26 &amp; 28 Okt 2026">
-      </label>
-      <label class="field"><span>Lokasi / Metode</span>
-        <input id="jmLokasi" value="Online Zoom Meeting" placeholder="Online Zoom / Offline TDC R. 301 / Hotel Alana">
-      </label>
-      <label class="field"><span>PIC TDC</span>
+      <label class="field"><span>PIC TDC Penanggung Jawab</span>
         <select id="jmPic">
           <option value="Mas Risanto">Mas Risanto</option>
           <option value="Mas Rahman">Mas Rahman</option>
@@ -258,37 +261,44 @@ async function openJadwalMingguanModal() {
           <option value="Mas Oki">Mas Oki</option>
         </select>
       </label>
-      <label class="field"><span>Status &amp; Estimasi Peserta</span>
-        <div style="display:flex; gap:8px;">
-          <select id="jmStatus" style="flex:1.3;">
-            <option value="Lanjut">✅ Lanjut (Tampil di Flyer)</option>
-            <option value="Menunggu Konfirmasi">⏳ Menunggu Konfirmasi PIC</option>
-            <option value="Cancel">❌ Cancel / Ditunda</option>
+      <label class="field full"><span>Judul Program Pelatihan / Sertifikasi Baru <b class="req">*</b></span>
+        <input id="jmJudul" placeholder="mis. Pembinaan &amp; Sertifikasi Ahli K3 Listrik Kemnaker RI">
+      </label>
+      <label class="field"><span>Tanggal Pelaksanaan <b class="req">*</b></span>
+        <input id="jmTanggal" placeholder="mis. 9 – 13 November 2026">
+      </label>
+      <label class="field"><span>Lokasi / Metode</span>
+        <input id="jmLokasi" value="Online Zoom Meeting" placeholder="Online Zoom / Offline TDC R. 301 / Hotel Alana">
+      </label>
+      <label class="field full"><span>Status Konfirmasi &amp; Estimasi Peserta</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="jmStatus" style="flex:1.5;">
+            <option value="Lanjut">Lanjut (Terkonfirmasi Jalan)</option>
+            <option value="Menunggu Konfirmasi">Menunggu Konfirmasi PIC</option>
+            <option value="Cancel">Cancel / Ditunda</option>
           </select>
-          <input type="number" id="jmPeserta" value="20" min="1" max="500" style="flex:0.7;" title="Estimasi jumlah peserta">
+          <input type="number" id="jmPeserta" value="20" min="1" max="500" style="flex:0.6;" title="Estimasi jumlah peserta">
+          <button type="button" class="btn btn-primary btn-sm" data-action="addJadwalMingguan">+ Tambahkan ke Jadwal</button>
         </div>
       </label>
-      <div class="full" style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-primary btn-sm" data-action="addJadwalMingguan">+ Tambahkan ke Jadwal Mingguan</button>
-      </div>
     </div>
 
-    <div class="horiz-pair" style="margin-top:16px; align-items:start;">
+    <div class="horiz-pair" style="margin-top:14px; align-items:start;">
       <div>
         <div class="panel-header">
           <h4>Daftar Rencana Pelatihan Minggu Ini</h4>
-          <button type="button" class="btn btn-outline btn-sm" data-action="copyKonfirmasiPicWa">📋 Salin Teks Konfirmasi 5 PIC WA</button>
+          <span class="muted">Ubah status langsung pada kolom Status</span>
         </div>
         <div class="table-scroll-container-sm"><table class="mini-table" id="jadwalMingguanTable"><tbody><tr><td><div class="skeleton-line"></div></td></tr></tbody></table></div>
       </div>
-      <div style="text-align:center; background:var(--bg-subtle); padding:12px; border-radius:12px; border:1px solid var(--border-color);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <b style="font-size:12.5px;">Pratinjau Flyer Resmi (1080×1920 px)</b>
-          <button type="button" class="btn btn-primary btn-sm" data-action="downloadFlyerMingguanPng">⬇️ Unduh Gambar Flyer (.PNG)</button>
+      <div>
+        <div class="panel-header">
+          <h4>Template Teks Broadcast &amp; Konfirmasi WA</h4>
+          <button type="button" class="btn btn-primary btn-sm" data-action="copyKonfirmasiPicWa">${ICON.copy} Salin Teks Broadcast WA</button>
         </div>
-        <canvas id="flyerMingguanCanvas" width="1080" height="1920" style="width:100%; max-width:300px; height:auto; border-radius:10px; box-shadow:0 10px 25px rgba(0,0,0,0.22); border:1px solid var(--border-color);"></canvas>
+        <textarea id="jmWaPreviewBox" readonly rows="12" style="width:100%; font-family:var(--font-mono); font-size:12px; line-height:1.5; padding:10px 12px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-subtle); color:var(--text-main); resize:vertical;"></textarea>
       </div>
-    </div>`, { wide: true, label: 'Jadwal Mingguan & Flyer WA' });
+    </div>`, { wide: true, label: 'Jadwal Pelatihan Mingguan' });
 
   await loadJadwalMingguan();
 }
@@ -298,10 +308,10 @@ async function loadJadwalMingguan() {
     const res = await api.get('/api/pelatihan/jadwal-mingguan');
     jadwalMingguanList = res.data || [];
     if (jadwalMingguanList.length && byId('jmPeriode') && !byId('jmPeriode').dataset.edited) {
-      byId('jmPeriode').value = jadwalMingguanList[0].periode_minggu || 'Minggu I November 2026';
+      byId('jmPeriode').value = jadwalMingguanList[0].periode_minggu || 'Minggu I November 2026 (2–6 Nov 2026)';
     }
     renderJadwalMingguanTable();
-    await renderFlyerCanvas();
+    renderWaBroadcastPreview();
   } catch (e) {
     const tbl = byId('jadwalMingguanTable');
     if (tbl) tbl.innerHTML = `<tbody>${emptyRow(5, e.message)}</tbody>`;
@@ -319,9 +329,9 @@ function renderJadwalMingguanTable() {
       <td><span class="badge-rc">${esc(j.pic_tdc)}</span></td>
       <td>
         <select class="role-sel-inline" data-change="toggleStatusJadwalMingguan" data-id="${j.id_jadwal}" ${canEdit ? '' : 'disabled'}>
-          <option value="Lanjut" ${j.status_pelaksanaan === 'Lanjut' ? 'selected' : ''}>✅ Lanjut</option>
-          <option value="Menunggu Konfirmasi" ${j.status_pelaksanaan === 'Menunggu Konfirmasi' ? 'selected' : ''}>⏳ Menunggu</option>
-          <option value="Cancel" ${j.status_pelaksanaan === 'Cancel' ? 'selected' : ''}>❌ Cancel</option>
+          <option value="Lanjut" ${j.status_pelaksanaan === 'Lanjut' ? 'selected' : ''}>Lanjut</option>
+          <option value="Menunggu Konfirmasi" ${j.status_pelaksanaan === 'Menunggu Konfirmasi' ? 'selected' : ''}>Menunggu Konfirmasi</option>
+          <option value="Cancel" ${j.status_pelaksanaan === 'Cancel' ? 'selected' : ''}>Cancel</option>
         </select>
       </td>
       <td>
@@ -355,7 +365,7 @@ async function addJadwalMingguan(btn) {
       });
       if (byId('jmJudul')) byId('jmJudul').value = '';
       if (byId('jmTanggal')) byId('jmTanggal').value = '';
-      toast.ok('Jadwal pelatihan ditambahkan & Flyer WA diperbarui.', 'Jadwal Tersimpan');
+      toast.ok('Jadwal pelatihan berhasil ditambahkan ke rekap mingguan.', 'Jadwal Tersimpan');
       await loadJadwalMingguan();
     } catch (e) {
       toast.err(e.message, 'Gagal Menyimpan Jadwal');
@@ -373,7 +383,7 @@ async function toggleStatusJadwalMingguan(el) {
       status_pelaksanaan: el.value,
     });
     item.status_pelaksanaan = el.value;
-    await renderFlyerCanvas();
+    renderWaBroadcastPreview();
     toast.ok(`Status "${item.judul_pelatihan}" diubah menjadi ${el.value}.`);
   } catch (e) {
     toast.err(e.message, 'Gagal Mengubah Status');
@@ -386,187 +396,15 @@ async function deleteJadwalMingguan(el) {
     await api.del(`/api/pelatihan/jadwal-mingguan/${id}`);
     jadwalMingguanList = jadwalMingguanList.filter((x) => x.id_jadwal !== id);
     renderJadwalMingguanTable();
-    await renderFlyerCanvas();
+    renderWaBroadcastPreview();
     toast.ok('Jadwal pelatihan dihapus.');
   } catch (e) {
     toast.err(e.message, 'Gagal Menghapus Jadwal');
   }
 }
 
-function changeFlyerTheme(el) {
-  flyerTheme = el.value || 'dark';
-  renderFlyerCanvas();
-}
-
-function wrapCanvasText(ctx, text, maxWidth) {
-  const words = String(text || '').split(/\s+/);
-  const lines = [];
-  let cur = '';
-  words.forEach((w) => {
-    const test = cur ? `${cur} ${w}` : w;
-    if (ctx.measureText(test).width > maxWidth && cur) {
-      lines.push(cur);
-      cur = w;
-    } else {
-      cur = test;
-    }
-  });
-  if (cur) lines.push(cur);
-  return lines;
-}
-
-async function renderFlyerCanvas() {
-  const canvas = byId('flyerMingguanCanvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  const W = canvas.width;
-  const H = canvas.height;
-  const isDark = (byId('jmTheme')?.value || flyerTheme) === 'dark';
-  const periode = (byId('jmPeriode')?.value || 'Minggu I November 2026').trim();
-  const activeItems = jadwalMingguanList.filter((j) => j.status_pelaksanaan === 'Lanjut');
-
-  // Background gradient
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  if (isDark) {
-    grad.addColorStop(0, '#041E3A');
-    grad.addColorStop(0.5, '#072B52');
-    grad.addColorStop(1, '#031529');
-  } else {
-    grad.addColorStop(0, '#F0F9FF');
-    grad.addColorStop(0.5, '#FFFFFF');
-    grad.addColorStop(1, '#E0F2FE');
-  }
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-
-  // Decorative top accent bar (PLN Yellow & Electric Cyan)
-  ctx.fillStyle = '#FFCC00';
-  ctx.fillRect(0, 0, W * 0.65, 18);
-  ctx.fillStyle = '#00A2B9';
-  ctx.fillRect(W * 0.65, 0, W * 0.35, 18);
-
-  // Header Logo & Corporate Identity
-  const logo = await ensureLogoLoaded();
-  if (logo) {
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.roundRect(70, 68, 96, 96, 18);
-    ctx.fill();
-    ctx.drawImage(logo, 82, 80, 72, 72);
-  }
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = isDark ? '#38BDF8' : '#0078C1';
-  ctx.font = 'bold 26px Inter, sans-serif';
-  ctx.fillText('PT PLN NUSANTARA POWER SERVICES', logo ? 190 : 70, 108);
-  ctx.fillStyle = isDark ? '#CBD5E1' : '#475569';
-  ctx.font = '600 22px Inter, sans-serif';
-  ctx.fillText('DIVISI TRAINING & DEVELOPMENT CENTER (TDC)', logo ? 190 : 70, 144);
-
-  // Main Title
-  ctx.fillStyle = isDark ? '#FFFFFF' : '#0F172A';
-  ctx.font = '800 54px Inter, sans-serif';
-  ctx.fillText('JADWAL PELATIHAN &', 70, 250);
-  ctx.fillStyle = isDark ? '#FFCC00' : '#003366';
-  ctx.fillText('SERTIFIKASI MINGGUAN', 70, 316);
-
-  // Period Pill Badge
-  ctx.fillStyle = isDark ? 'rgba(0, 162, 185, 0.25)' : '#003366';
-  ctx.beginPath();
-  ctx.roundRect(70, 350, W - 140, 68, 16);
-  ctx.fill();
-  ctx.fillStyle = isDark ? '#5FD3E2' : '#FFCC00';
-  ctx.font = 'bold 28px Inter, sans-serif';
-  ctx.fillText(`📅 PERIODE: ${periode.toUpperCase()}`, 100, 394);
-
-  // Cards for each 'Lanjut' training
-  let y = 460;
-  if (!activeItems.length) {
-    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.06)' : '#F8FAFC';
-    ctx.beginPath();
-    ctx.roundRect(70, y, W - 140, 220, 22);
-    ctx.fill();
-    ctx.fillStyle = isDark ? '#94A3B8' : '#64748B';
-    ctx.font = '600 28px Inter, sans-serif';
-    ctx.fillText('Belum ada program berstatus "Lanjut" pada periode ini.', 110, y + 120);
-  } else {
-    activeItems.slice(0, 6).forEach((item, idx) => {
-      const cardH = 205;
-      ctx.fillStyle = isDark ? 'rgba(15, 39, 68, 0.92)' : '#FFFFFF';
-      ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.35)' : '#BAE6FD';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(70, y, W - 140, cardH, 22);
-      ctx.fill();
-      ctx.stroke();
-
-      // Left number accent stripe
-      ctx.fillStyle = idx % 2 === 0 ? '#00A2B9' : '#FFCC00';
-      ctx.beginPath();
-      ctx.roundRect(70, y, 18, cardH, [22, 0, 0, 22]);
-      ctx.fill();
-
-      // Title (wrapped up to 2 lines)
-      ctx.fillStyle = isDark ? '#FFFFFF' : '#0F172A';
-      ctx.font = 'bold 31px Inter, sans-serif';
-      const titleLines = wrapCanvasText(ctx, item.judul_pelatihan, W - 240).slice(0, 2);
-      titleLines.forEach((line, lIdx) => {
-        ctx.fillText(line, 114, y + 52 + lIdx * 38);
-      });
-
-      const metaY = y + (titleLines.length > 1 ? 138 : 112);
-      ctx.fillStyle = isDark ? '#38BDF8' : '#0284C7';
-      ctx.font = 'bold 24px Inter, sans-serif';
-      ctx.fillText(`🗓️ ${item.tanggal_pelaksanaan}`, 114, metaY);
-
-      ctx.fillStyle = isDark ? '#CBD5E1' : '#475569';
-      ctx.font = '600 23px Inter, sans-serif';
-      ctx.fillText(`📍 ${item.lokasi_metode}   •   👤 PIC: ${item.pic_tdc} (${item.estimasi_peserta || 20} Peserta)`, 114, metaY + 38);
-
-      y += cardH + 24;
-    });
-  }
-
-  // Footer Bar
-  ctx.fillStyle = isDark ? '#020F1F' : '#003366';
-  ctx.fillRect(0, H - 110, W, 110);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '600 22px Inter, sans-serif';
-  ctx.fillText('Sistem Informasi Monitoring Pelatihan & Sertifikasi — Divisi TDC PT PLN NPS', 70, H - 58);
-  ctx.fillStyle = '#FFCC00';
-  ctx.font = 'bold 20px Inter, sans-serif';
-  ctx.fillText('energi untuk negeri • www.plnnps.co.id', 70, H - 26);
-}
-
-function downloadFlyerMingguanPng() {
-  const canvas = byId('flyerMingguanCanvas');
-  if (!canvas) return;
-  const a = document.createElement('a');
-  a.href = canvas.toDataURL('image/png');
-  a.download = `Flyer_Jadwal_Pelatihan_TDC_${toIsoDate(todayWib())}.png`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  toast.ok('Gambar Flyer WA (1080×1920 PNG) berhasil diunduh! Siap dikirim ke grup WhatsApp.', 'Flyer WA Siap');
-}
-
 async function copyKonfirmasiPicWa() {
-  const periode = (byId('jmPeriode')?.value || 'Minggu Ini').trim();
-  const lines = [
-    `*KONFIRMASI JADWAL PELATIHAN & SERTIFIKASI TDC*`,
-    `📅 *Periode:* ${periode}`,
-    `Mohon izin konfirmasi Bapak/Ibu PIC TDC (Mas Risanto, Mas Rahman, Pak Juned, Mbak Janne, Mas Oki) terkait status pelaksanaan pelatihan berikut:`,
-    '',
-  ];
-  jadwalMingguanList.forEach((j, idx) => {
-    const icon = j.status_pelaksanaan === 'Lanjut' ? '✅' : (j.status_pelaksanaan === 'Cancel' ? '❌' : '⏳');
-    lines.push(`${idx + 1}. *${j.judul_pelatihan}*`);
-    lines.push(`   🗓️ Tanggal: ${j.tanggal_pelaksanaan} | 📍 ${j.lokasi_metode}`);
-    lines.push(`   👤 PIC: *${j.pic_tdc}* — Status: ${icon} *${j.status_pelaksanaan.toUpperCase()}*`);
-    lines.push('');
-  });
-  lines.push('_Terima kasih Bapak/Ibu. Flyer resmi otomatis diterbitkan setelah status terkonfirmasi Lanjut._');
-  const txt = lines.join('\n');
+  const txt = buildWaBroadcastText();
   try {
     await navigator.clipboard.writeText(txt);
     toast.ok('Teks konfirmasi 5 PIC TDC berhasil disalin ke clipboard! Siap di-paste ke grup WA.', 'Teks WA Tersalin');
@@ -593,9 +431,7 @@ export function initPelatihan() {
     addJadwalMingguan,
     toggleStatusJadwalMingguan,
     deleteJadwalMingguan,
-    changeFlyerTheme,
-    renderFlyerCanvas,
-    downloadFlyerMingguanPng,
+    renderWaBroadcastPreview,
     copyKonfirmasiPicWa,
   });
 }

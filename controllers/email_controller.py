@@ -59,7 +59,7 @@ def trigger_email_reminder_scan(
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
-    Menjalankan aturan yang sama dengan cron harian (atau mode TDC_2X: H-30 & H-20).
+    Menjalankan aturan yang sama dengan cron harian (atau mode TDC_2X: H-60 & H-30).
     Pengingat yang sudah terkirim pada periodenya TIDAK dikirim ulang.
     force_resend=true hanya untuk Admin (uji kirim ulang).
     """
@@ -77,25 +77,25 @@ def trigger_email_reminder_scan(
     }
 
 
-@router.get("/scan-candidates", summary="Langkah 1: Scan daftar kandidat jatuh tempo (H-30 & H-20) tanpa mengirim email")
+@router.get("/scan-candidates", summary="Langkah 1: Scan daftar kandidat jatuh tempo (H-60 & H-30) tanpa mengirim email")
 def scan_email_candidates(
     schedule_mode: str = "TDC_2X",
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
-    Memindai sertifikat yang masuk jendela H-30 (21-30 hari) dan H-20 (1-20 hari) tanpa mengirim email,
+    Memindai sertifikat yang masuk jendela H-60 (31-60 hari) dan H-30 (1-30 hari) tanpa mengirim email,
     sehingga admin dapat memeriksa daftar kandidat sebelum menekan tombol Kirim Email.
     """
     return mail.scan_reminder_candidates(schedule_mode=schedule_mode)
 
 
 class SendRemindersRequest(BaseModel):
-    schedule_mode: str = Field(default="TDC_2X", description="TDC_2X (H-30 & H-20) atau DEFAULT")
+    schedule_mode: str = Field(default="TDC_2X", description="TDC_2X (H-60 & H-30) atau DEFAULT")
     force_resend: bool = Field(default=False, description="Khusus Admin: kirim ulang meski sudah terkirim")
     only_ids: Optional[list[int]] = Field(default=None, description="Opsional: filter ID sertifikasi tertentu")
 
 
-@router.post("/send-reminders", summary="Langkah 2: Kirim email notifikasi untuk kandidat jatuh tempo (H-30 & H-20)")
+@router.post("/send-reminders", summary="Langkah 2: Kirim email notifikasi untuk kandidat jatuh tempo (H-60 & H-30)")
 def send_email_reminders(
     request: Request,
     payload: Optional[SendRemindersRequest] = None,

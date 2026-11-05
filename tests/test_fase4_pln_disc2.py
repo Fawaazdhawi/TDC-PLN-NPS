@@ -185,11 +185,11 @@ class TestFase4PlnDisc2(unittest.TestCase):
 
     def test_03_jadwal_email_tdc_2x_h30_h20_dan_pisah_scan_kirim(self):
         today = today_wib()
-        # Buat 2 sertifikat yang jatuh tempo di H-30 (sisa 25 hari) dan H-20 (sisa 12 hari)
-        exp_h30 = (today + timedelta(days=25)).isoformat()
+        # Buat 2 sertifikat yang jatuh tempo di H-60 (sisa 45 hari) dan H-30 (sisa 20 hari)
+        exp_h60 = (today + timedelta(days=45)).isoformat()
+        terbit_h60 = exp_h60.replace(str(today.year), str(today.year - 3), 1)
+        exp_h30 = (today + timedelta(days=20)).isoformat()
         terbit_h30 = exp_h30.replace(str(today.year), str(today.year - 3), 1)
-        exp_h20 = (today + timedelta(days=12)).isoformat()
-        terbit_h20 = exp_h20.replace(str(today.year), str(today.year - 3), 1)
 
         h17 = [
             "NO", "NID", "NAMA LENGKAP", "JABATAN", "UNIT KERJA",
@@ -200,16 +200,16 @@ class TestFase4PlnDisc2(unittest.TestCase):
         ]
         xlsx_rem = make_xlsx_bytes(h17, [
             [
-                1, "9418201Z", "Siti Rahma H30", "ENGINEER", "UP Paiton",
-                "Sertifikasi Uji H30 TDC", "Operasi", "Level 4", "Sertifikat Standar",
+                1, "9418201Z", "Siti Rahma H60", "ENGINEER", "UP Paiton",
+                "Sertifikasi Uji H60 TDC", "Operasi", "Level 4", "Sertifikat Standar",
                 "BNSP", "KTL221", "D002",
-                "REM-H30-001", terbit_h30, exp_h30, "", "",
+                "REM-H60-001", terbit_h60, exp_h60, "", "",
             ],
             [
-                2, "9418202Z", "Andi Wijaya H20", "ENGINEER", "UP Muara Karang",
-                "Sertifikasi Uji H20 TDC", "Operasi", "Level 5", "Sertifikat Standar",
+                2, "9418202Z", "Andi Wijaya H30", "ENGINEER", "UP Muara Karang",
+                "Sertifikasi Uji H30 TDC", "Operasi", "Level 5", "Sertifikat Standar",
                 "BNSP", "KTL221", "D002",
-                "REM-H20-001", terbit_h20, exp_h20, "", "",
+                "REM-H30-001", terbit_h30, exp_h30, "", "",
             ],
         ])
         r_imp = self.client.post(
@@ -225,8 +225,8 @@ class TestFase4PlnDisc2(unittest.TestCase):
         self.assertEqual(r_scan.status_code, 200, r_scan.text)
         candidates = r_scan.json()["candidates"]
         tiers_by_nid = {c["nid"]: c["tipe_pengingat"] for c in candidates if c["nid"] in ("9418201Z", "9418202Z")}
-        self.assertEqual(tiers_by_nid.get("9418201Z"), "H-30")
-        self.assertEqual(tiers_by_nid.get("9418202Z"), "H-20")
+        self.assertEqual(tiers_by_nid.get("9418201Z"), "H-60")
+        self.assertEqual(tiers_by_nid.get("9418202Z"), "H-30")
 
         logs_after_scan = len(self.client.get("/api/notifications/email/logs", headers=self.admin_headers).json()["logs"])
         self.assertEqual(logs_before, logs_after_scan, "Scan kandidat tidak boleh mengirim email")
