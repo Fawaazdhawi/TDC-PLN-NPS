@@ -10,10 +10,10 @@ import { esc, byId } from '../utils/html.js';
 import { fmtDate, fmtDateTime } from '../utils/date.js';
 
 const TIPE = {
-  'H-60': ['history', 'H-60 · bulanan'],
-  'H-30': ['warn', 'H-30 · pengingat ke-1'],
-  'H-20': ['expired', 'H-20 · pengingat ke-2'],
-  'H-7': ['expired', 'H-7 · harian'],
+  'H-60': ['history', 'H-60 · Pengingat ke-1'],
+  'H-30': ['warn', 'H-30 · Pengingat ke-2'],
+  'H-20': ['expired', 'H-20 · Pengingat ke-2'],
+  'H-7': ['expired', 'H-7 · Harian'],
   EXPIRED: ['expired', 'Expired'],
 };
 let auditPage = 1;
@@ -49,15 +49,15 @@ async function loadLogs() {
 async function showPlan(btn) {
   await withBusy(btn, 'Memuat...', async () => {
     try {
-      const data = await api.get('/api/notifications/email/rencana');
+      const data = await api.get('/api/notifications/email/rencana?schedule_mode=TDC_2X');
       const label = { AKAN_DIKIRIM: ['aktif', 'Akan dikirim'], SUDAH_TERKIRIM: ['history', 'Sudah terkirim periode ini'], DITAHAN_ALLOWLIST: ['warn', 'Ditahan (mode uji)'] };
-      openModal(`<h3>Rencana pengingat hari ini</h3>
-        <p class="note">Aturan: H-60 sekali sebulan (sisa 31–60 hari), H-30 sekali seminggu (8–30 hari), H-7 setiap hari (0–7 hari), expired setiap 30 hari s/d 90 hari setelah expired. Cron otomatis berjalan setiap pagi 09.00–10.00 WIB (tanpa perlu laptop menyala).</p>
+      openModal(`<h3>Rencana pengingat hari ini (Jadwal TDC 2x: H-60 &amp; H-30)</h3>
+        <p class="note">Aturan Pengingat TDC: Email notifikasi hanya dikirim <b>2 kali</b> sebelum kedaluwarsa, yaitu <b>1x pada H-60</b> (sisa 31–60 hari) dan <b>1x pada H-30</b> (sisa 1–30 hari). Sertifikat berstatus Always Active (Selamanya) maupun di luar jendela H-60/H-30 tidak dikirimi email. Cron otomatis berjalan setiap pagi 09.00–10.00 WIB.</p>
         <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Pegawai</th><th>Email</th><th>Sertifikat</th><th>Sisa</th><th>Jenis</th><th>Rencana</th></tr></thead><tbody>${
           data.data.length ? data.data.map((r) => { const [c1, l1] = TIPE[r.tipe_pengingat] || ['history', r.tipe_pengingat]; const [c2, l2] = label[r.status_rencana] || ['history', r.status_rencana];
             return `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted-block">${esc(r.nid)}</small></td><td class="wrap-any">${esc(r.email_korporat)}</td><td>${esc(r.judul_sertifikasi)}</td>
-              <td class="num-col">${r.sisa_hari}</td><td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`; }).join('')
-            : emptyRow(6, 'Tidak ada pengingat yang jatuh tempo hari ini.')}</tbody></table></div>`, { wide: true, label: 'Rencana pengingat' });
+              <td class="num-col">${r.sisa_hari} hari</td><td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`; }).join('')
+            : emptyRow(6, 'Tidak ada pengingat H-60 atau H-30 yang jatuh tempo hari ini.')}</tbody></table></div>`, { wide: true, label: 'Rencana pengingat' });
     } catch (e) { toast.err(e.message); }
   });
 }
@@ -109,7 +109,7 @@ async function sendEmailRemindersTdc(btn) {
 async function triggerScan(btn) {
   await withBusy(btn, 'Memindai & mengirim...', async () => {
     try {
-      const r = await api.post('/api/notifications/email/trigger-scan', undefined, { timeout: 120000 });
+      const r = await api.post('/api/notifications/email/trigger-scan?schedule_mode=TDC_2X', undefined, { timeout: 120000 });
       toast.ok(r.message, 'Pemindaian Selesai');
       await loadLogs();
       if (isAdmin()) loadAudit();

@@ -406,6 +406,16 @@ def _already_claimed_keys(db, ids: List[int]) -> set:
     return {(int(a), str(b), str(c)) for a, b, c in rows}
 
 
+def _is_key_claimed(claimed: set, id_sertifikasi: int, tier: str, key: str, mode: str = "TDC_2X") -> bool:
+    sid = int(id_sertifikasi)
+    if (sid, tier, key) in claimed:
+        return True
+    if (mode or "TDC_2X").strip().upper() == "TDC_2X":
+        exp_prefix = key.split("|", 1)[0] + "|"
+        return any(s == sid and t == tier and str(k).startswith(exp_prefix) for s, t, k in claimed)
+    return False
+
+
 def _cleanup_stale_pending(db) -> None:
     """Klaim PENDING > 1 jam (instance mati di tengah kirim) diubah menjadi FAILED agar bisa dicoba ulang."""
     from models import LogNotifikasiEmail
@@ -515,7 +525,7 @@ def scan_reminder_candidates(
 
     for c, tier, key in plan:
         per_tier_counts[tier] = per_tier_counts.get(tier, 0) + 1
-        is_sent = (int(c["id_sertifikasi"]), tier, key) in claimed
+        is_sent = _is_key_claimed(claimed, int(c["id_sertifikasi"]), tier, key, mode)
         allowed = is_recipient_allowed(c.get("email_korporat") or "")
         if is_sent:
             st_rencana = "SUDAH_TERKIRIM"
@@ -578,20 +588,23 @@ def run_daily_email_reminder_scan(
     force_resend: bool = False,
     max_batch: Optional[int] = None,
     only_ids: Optional[List[int]] = None,
-    schedule_mode: str = "DEFAULT",
+    schedule_mode: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     [Scheduler Harian 09.00–10.00 WIB / Tombol Kirim Email]
     Memindai sertifikat dan mengirim pengingat yang jatuh tempo sesuai `schedule_mode`:
+    - `TDC_2X` (Default operasional & Cron): 2x kirim sebelum expired (1x pada H-60 [sisa 31-60 hari], dan 1x pada H-30 [sisa 1-30 hari]).
     - `DEFAULT`: H-60 bulanan / H-30 mingguan / H-7 harian / EXPIRED bulanan
-    - `TDC_2X`: 2x kirim sebelum expired (1x pada H-60 [sisa 31-60 hari], dan 1x pada H-30 [sisa 1-30 hari]).
     force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
     """
     from config.database import SessionLocal, init_database
     from services.sertifikasi_service import list_all_sertifikasi, update_kpi_snapshot
 
     started = time.monotonic()
-    mode = (schedule_mode or "DEFAULT").strip().upper()
+    if schedule_mode is None:
+        mode = "DEFAULT" if only_ids is not None else "TDC_2X"
+    else:
+        mode = schedule_mode.strip().upper()
     max_batch = int(max_batch or MAX_PER_RUN)
     certs = list_all_sertifikasi()
     if only_ids:
@@ -610,7 +623,7 @@ def run_daily_email_reminder_scan(
         for cert, tier, key in plan:
             if force_resend:
                 key = f"{key}|FORCE|{now_utc_naive().strftime('%Y%m%d%H%M%S%f')}"
-            elif (int(cert["id_sertifikasi"]), tier, key) in claimed:
+            elif _is_key_claimed(claimed, int(cert["id_sertifikasi"]), tier, key, mode):
                 skipped += 1
                 continue
             if not is_recipient_allowed(cert.get("email_korporat") or ""):

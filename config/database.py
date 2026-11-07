@@ -102,8 +102,29 @@ _SCHEMA_LOCK = threading.Lock()
 _MIGRATION_LOCK_KEY = 772026  # kunci advisory PostgreSQL khusus migrasi aplikasi ini
 
 
+_BASELINE_MASTER_SERTIFIKASI = (
+    ("SKT-KIT-01", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", 3, "DJK Kementerian ESDM", "Pembangkitan"),
+    ("SKT-KIT-02", "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit", 3, "LSP PLN", "Pembangkitan"),
+    ("AK3-UMUM-05", "Ahli K3 Umum & Keselamatan Ketenagalistrikan", 5, "Kemnaker RI", "K3 & Keselamatan"),
+    ("SKK-KON-05", "Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", 5, "LPJK / BNSP", "Konstruksi"),
+    ("SKK-TETAP-00", "Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)", 0, "BNSP / LSP PLN", "Kompetensi Permanen"),
+)
+
+_BASELINE_KODE_JABATAN = (
+    ("JBT-TDC-01", "Senior Officer Administrasi Sistem TDC", "Divisi Training & Development Center (TDC)", "Supervisor"),
+    ("JBT-TDC-02", "Officer Operasional Pelatihan & Sertifikasi", "Divisi Training & Development Center (TDC)", "Staf"),
+    ("JBT-MGT-01", "Manajer Perencanaan & Pengembangan Kompetensi", "Manajemen Eksekutif TDC", "Manajer"),
+    ("JBT-KIT-01", "Teknisi Pemeliharaan Turbin & Generator", "Unit Pemeliharaan Pembangkitan", "Staf"),
+)
+
+
 def _ensure_permanent_cert_constraint(conn) -> None:
-    """Memastikan constraint chk_masa_berlaku pada master_jenis_sertifikasi mengizinkan nilai 0 (Selamanya)."""
+    """
+    Memastikan:
+    1. Constraint chk_masa_berlaku pada master_jenis_sertifikasi mengizinkan nilai 0 (Selamanya / Always Active).
+    2. Master Sertifikasi & Master Kode Jabatan standar korporat (termasuk SKK-TETAP-00) selalu terdaftar
+       meskipun di lingkungan produksi (Neon Vercel) di mana seed_demo_data tidak dijalankan.
+    """
     try:
         if engine.dialect.name == "postgresql":
             conn.execute(text("ALTER TABLE master_jenis_sertifikasi DROP CONSTRAINT IF EXISTS chk_masa_berlaku"))
@@ -149,6 +170,37 @@ def _ensure_permanent_cert_constraint(conn) -> None:
                 ))
                 conn.execute(text("PRAGMA foreign_keys=ON"))
                 conn.commit()
+
+        # Pastikan kode master sertifikasi & kode jabatan standar selalu tersedia (idempoten di SQLite & PostgreSQL)
+        for kode, nama, masa, lembaga, kat in _BASELINE_MASTER_SERTIFIKASI:
+            exists = conn.execute(
+                text("SELECT 1 FROM master_jenis_sertifikasi WHERE kode_sertifikasi = :k LIMIT 1"),
+                {"k": kode},
+            ).scalar()
+            if not exists:
+                conn.execute(
+                    text(
+                        "INSERT INTO master_jenis_sertifikasi "
+                        "(kode_sertifikasi, nama_sertifikasi, masa_berlaku_tahun, lembaga_penerbit, kategori_bidang) "
+                        "VALUES (:k, :n, :m, :l, :c)"
+                    ),
+                    {"k": kode, "n": nama, "m": masa, "l": lembaga, "c": kat},
+                )
+        for kj, nj, div, lvl in _BASELINE_KODE_JABATAN:
+            exists_j = conn.execute(
+                text("SELECT 1 FROM kode_jabatan WHERE kode_jabatan = :k LIMIT 1"),
+                {"k": kj},
+            ).scalar()
+            if not exists_j:
+                conn.execute(
+                    text(
+                        "INSERT INTO kode_jabatan "
+                        "(kode_jabatan, nama_jabatan, divisi_unit, level_struktural) "
+                        "VALUES (:k, :n, :d, :l)"
+                    ),
+                    {"k": kj, "n": nj, "d": div, "l": lvl},
+                )
+        conn.commit()
     except Exception:
         try:
             conn.rollback()
@@ -186,6 +238,7 @@ def run_migrations() -> None:
             cfg.attributes["connection"] = conn
             command.upgrade(cfg, "head")
             conn.commit()
+            _ensure_permanent_cert_constraint(conn)
         except Exception:
             conn.rollback()
             raise
@@ -210,7 +263,7 @@ def seed_demo_data(db) -> None:
     from models import KodeJabatan, Pegawai, User, MasterJenisSertifikasi, Sertifikasi
     from config.timeutil import today_wib
 
-    if db.query(KodeJabatan).count() > 0:
+    if db.query(User).count() > 0:
         if not db.query(MasterJenisSertifikasi).filter_by(kode_sertifikasi="SKK-TETAP-00").first():
             db.add(MasterJenisSertifikasi(
                 kode_sertifikasi="SKK-TETAP-00",
@@ -220,12 +273,30 @@ def seed_demo_data(db) -> None:
                 kategori_bidang="Kompetensi Permanen",
             ))
         return
-    j1 = KodeJabatan(kode_jabatan="JBT-TDC-01", nama_jabatan="Senior Officer Administrasi Sistem TDC", divisi_unit="Divisi Training & Development Center (TDC)", level_struktural="Supervisor")
-    j2 = KodeJabatan(kode_jabatan="JBT-TDC-02", nama_jabatan="Officer Operasional Pelatihan & Sertifikasi", divisi_unit="Divisi Training & Development Center (TDC)", level_struktural="Staf")
-    j3 = KodeJabatan(kode_jabatan="JBT-MGT-01", nama_jabatan="Manajer Perencanaan & Pengembangan Kompetensi", divisi_unit="Manajemen Eksekutif TDC", level_struktural="Manajer")
-    j4 = KodeJabatan(kode_jabatan="JBT-KIT-01", nama_jabatan="Teknisi Pemeliharaan Turbin & Generator", divisi_unit="Unit Pemeliharaan Pembangkitan", level_struktural="Staf")
-    db.add_all([j1, j2, j3, j4])
-    db.flush()
+
+    def _get_or_add_jabatan(kode, nama, divisi, level):
+        obj = db.query(KodeJabatan).filter_by(kode_jabatan=kode).first()
+        if not obj:
+            obj = KodeJabatan(kode_jabatan=kode, nama_jabatan=nama, divisi_unit=divisi, level_struktural=level)
+            db.add(obj)
+            db.flush()
+        return obj
+
+    def _get_or_add_master(kode, nama, masa, lembaga, kat):
+        obj = db.query(MasterJenisSertifikasi).filter_by(kode_sertifikasi=kode).first()
+        if not obj:
+            obj = MasterJenisSertifikasi(
+                kode_sertifikasi=kode, nama_sertifikasi=nama, masa_berlaku_tahun=masa,
+                lembaga_penerbit=lembaga, kategori_bidang=kat,
+            )
+            db.add(obj)
+            db.flush()
+        return obj
+
+    j1 = _get_or_add_jabatan("JBT-TDC-01", "Senior Officer Administrasi Sistem TDC", "Divisi Training & Development Center (TDC)", "Supervisor")
+    j2 = _get_or_add_jabatan("JBT-TDC-02", "Officer Operasional Pelatihan & Sertifikasi", "Divisi Training & Development Center (TDC)", "Staf")
+    j3 = _get_or_add_jabatan("JBT-MGT-01", "Manajer Perencanaan & Pengembangan Kompetensi", "Manajemen Eksekutif TDC", "Manajer")
+    j4 = _get_or_add_jabatan("JBT-KIT-01", "Teknisi Pemeliharaan Turbin & Generator", "Unit Pemeliharaan Pembangkitan", "Staf")
 
     p1 = Pegawai(nid="8810001A", nama_lengkap="Bambang Wicaksono", id_jabatan=j1.id_jabatan, email_korporat="bambang.wicaksono@plnnusantarapower.co.id", unit_kerja="Divisi TDC Pusat", status_aktif=1)
     p2 = Pegawai(nid="9210002B", nama_lengkap="Sekar Ayu Ningrum", id_jabatan=j2.id_jabatan, email_korporat="sekar.ayu@plnnusantarapower.co.id", unit_kerja="Divisi TDC Pusat", status_aktif=1)
@@ -242,12 +313,11 @@ def seed_demo_data(db) -> None:
         User(id_pegawai=p4.id_pegawai, username_nid="9510004D", password_hash=default_hash, role="viewer", is_active=1),
     ])
 
-    m1 = MasterJenisSertifikasi(kode_sertifikasi="SKT-KIT-01", nama_sertifikasi="Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", masa_berlaku_tahun=3, lembaga_penerbit="DJK Kementerian ESDM", kategori_bidang="Pembangkitan")
-    m2 = MasterJenisSertifikasi(kode_sertifikasi="SKT-KIT-02", nama_sertifikasi="Sertifikasi Kompetensi Pengoperasian Generator Pembangkit", masa_berlaku_tahun=3, lembaga_penerbit="LSP PLN", kategori_bidang="Pembangkitan")
-    m3 = MasterJenisSertifikasi(kode_sertifikasi="AK3-UMUM-05", nama_sertifikasi="Ahli K3 Umum & Keselamatan Ketenagalistrikan", masa_berlaku_tahun=5, lembaga_penerbit="Kemnaker RI", kategori_bidang="K3 & Keselamatan")
-    m4 = MasterJenisSertifikasi(kode_sertifikasi="SKK-KON-05", nama_sertifikasi="Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", masa_berlaku_tahun=5, lembaga_penerbit="LPJK / BNSP", kategori_bidang="Konstruksi")
-    m5 = MasterJenisSertifikasi(kode_sertifikasi="SKK-TETAP-00", nama_sertifikasi="Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)", masa_berlaku_tahun=0, lembaga_penerbit="BNSP / LSP PLN", kategori_bidang="Kompetensi Permanen")
-    db.add_all([m1, m2, m3, m4, m5])
+    m1 = _get_or_add_master("SKT-KIT-01", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", 3, "DJK Kementerian ESDM", "Pembangkitan")
+    m2 = _get_or_add_master("SKT-KIT-02", "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit", 3, "LSP PLN", "Pembangkitan")
+    m3 = _get_or_add_master("AK3-UMUM-05", "Ahli K3 Umum & Keselamatan Ketenagalistrikan", 5, "Kemnaker RI", "K3 & Keselamatan")
+    m4 = _get_or_add_master("SKK-KON-05", "Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", 5, "LPJK / BNSP", "Konstruksi")
+    m5 = _get_or_add_master("SKK-TETAP-00", "Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)", 0, "BNSP / LSP PLN", "Kompetensi Permanen")
     db.flush()
 
     exp1 = today_wib() + timedelta(days=25)

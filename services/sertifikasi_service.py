@@ -1384,8 +1384,18 @@ def match_pdf_filename(filename: str) -> Dict[str, Any]:
         for s in db.query(Sertifikasi).filter(Sertifikasi.id_pegawai == peg.id_pegawai).all():
             nama = build_download_filename(peg.nid, peg.nama_lengkap, s.judul_sertifikasi)
             nama_norm = re.sub(r"[^a-z0-9]", "", nama.lower())
+            judul_no_lvl = re.sub(r"\s*\(level\s*\d+\)\s*$", "", s.judul_sertifikasi or "", flags=re.IGNORECASE)
+            nama_no_lvl = build_download_filename(peg.nid, peg.nama_lengkap, judul_no_lvl)
+            nama_no_lvl_norm = re.sub(r"[^a-z0-9]", "", nama_no_lvl.lower())
             path_norm = re.sub(r"[^a-z0-9]", "", s.file_pdf_path.lower()) if s.file_pdf_path else ""
-            if nama.lower() == target or target_norm == nama_norm or (path_norm and target_norm in path_norm) or (path_norm and path_norm in target_norm):
+            if (
+                nama.lower() == target
+                or nama_no_lvl.lower() == target
+                or target_norm == nama_norm
+                or target_norm == nama_no_lvl_norm
+                or (path_norm and target_norm in path_norm)
+                or (path_norm and path_norm in target_norm)
+            ):
                 return {"cocok": True, "jenis": "sertifikasi", "id": s.id_sertifikasi, "file_name": nama,
                         "sudah_ada_pdf": bool(s.id_dokumen), "pegawai": peg.nama_lengkap}
             kandidat.append(nama)

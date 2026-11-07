@@ -407,6 +407,41 @@ class TestFase3(unittest.TestCase):
         self.assertEqual(perm_item["status_masa_berlaku"], "ALWAYS_ACTIVE")
         self.assertEqual(perm_item["masa_berlaku_tahun"], 0)
 
+        # 4) Uji berkas nyata Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx & PDF-nya
+        dummy_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data_uji", "Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx")
+        if os.path.exists(dummy_path):
+            with open(dummy_path, "rb") as fp:
+                dummy_bytes = fp.read()
+            r_dry = client.post(
+                "/api/import/excel?dry_run=true",
+                files={"file": ("Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx", dummy_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+                headers=self.staff,
+            )
+            self.assertEqual(r_dry.status_code, 200, r_dry.text)
+            self.assertEqual(r_dry.json()["error_count"], 0, r_dry.json())
+            self.assertEqual(r_dry.json()["inserted_count"], 5, r_dry.json())
+
+            r_commit = client.post(
+                "/api/import/excel?dry_run=false",
+                files={"file": ("Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx", dummy_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+                headers=self.staff,
+            )
+            self.assertEqual(r_commit.status_code, 200, r_commit.text)
+            self.assertEqual(r_commit.json()["error_count"], 0, r_commit.json())
+            self.assertEqual(r_commit.json()["inserted_count"], 5, r_commit.json())
+
+            pdf_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data_uji", "05_pdf_always_active_selamanya")
+            if os.path.isdir(pdf_dir):
+                for fname in sorted(os.listdir(pdf_dir)):
+                    if fname.endswith(".pdf"):
+                        with open(os.path.join(pdf_dir, fname), "rb") as pfp:
+                            up_res = client.post(
+                                "/api/dokumen/unggah-berdasarkan-nama?timpa=true",
+                                headers=self.staff,
+                                files={"file": (fname, pfp.read(), "application/pdf")},
+                            )
+                        self.assertEqual(up_res.status_code, 200, f"Gagal cocokkan {fname}: {up_res.text}")
+
 
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=2).result

@@ -51,15 +51,15 @@ def _summary_message(r: Dict[str, Any], prefix: str) -> str:
     return ", ".join(parts) + "."
 
 
-@router.post("/trigger-scan", summary="Jalankan pemindaian pengingat sekarang (idempoten)")
+@router.post("/trigger-scan", summary="Jalankan pemindaian pengingat sekarang (idempoten, default TDC_2X: H-60 & H-30)")
 def trigger_email_reminder_scan(
     request: Request,
     force_resend: bool = False,
-    schedule_mode: str = "DEFAULT",
+    schedule_mode: str = "TDC_2X",
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
-    Menjalankan aturan yang sama dengan cron harian (atau mode TDC_2X: H-60 & H-30).
+    Menjalankan aturan yang sama dengan cron harian (mode TDC_2X: hanya 2x kirim pada H-60 & H-30).
     Pengingat yang sudah terkirim pada periodenya TIDAK dikirim ulang.
     force_resend=true hanya untuk Admin (uji kirim ulang).
     """
@@ -143,22 +143,24 @@ def get_email_notification_logs(
         "smtp_aktif": mail.smtp_enabled(),
         "allowlist_aktif": bool(mail._allowlist()),
         "allowlist": mail.allowlist_masked(),
-        "jadwal": {"H-60": "1x per bulan (sisa 31–60 hari)", "H-30": "1x per minggu (sisa 8–30 hari)",
-                   "H-7": "1x per hari (sisa 0–7 hari)",
-                   "EXPIRED": f"1x per 30 hari, maks. {mail.EXPIRED_MAX_DAYS} hari setelah expired",
-                   "cron": "Setiap pagi 09.00–10.00 WIB (Vercel Cron 02:00 UTC; paket Hobby memicu di menit acak dalam jam itu)"},
+        "jadwal": {
+            "H-60": "1x pada jendela H-60 (sisa 31–60 hari)",
+            "H-30": "1x pada jendela H-30 (sisa 1–30 hari)",
+            "cron": "Setiap pagi 09.00–10.00 WIB (Vercel Cron 02:00 UTC) — hanya mengirim H-60 & H-30 (maks. 2x per sertifikat)",
+        },
         "logs": logs,
     }
 
 
 @router.get("/rencana", summary="Pratinjau pengingat yang jatuh tempo hari ini (tanpa mengirim)")
 def get_reminder_plan(
-    schedule_mode: str = "DEFAULT",
+    schedule_mode: str = "TDC_2X",
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     from config.database import SessionLocal, init_database
     from services.sertifikasi_service import list_all_sertifikasi
-    plan = mail.plan_reminders(list_all_sertifikasi(), schedule_mode=schedule_mode)
+    mode = (schedule_mode or "TDC_2X").strip().upper()
+    plan = mail.plan_reminders(list_all_sertifikasi(), schedule_mode=mode)
     init_database()
     db = SessionLocal()
     try:
@@ -171,10 +173,10 @@ def get_reminder_plan(
             "id_sertifikasi": c["id_sertifikasi"], "nid": c["nid"], "nama_lengkap": c["nama_lengkap"],
             "judul_sertifikasi": c["judul_sertifikasi"], "email_korporat": c.get("email_korporat"),
             "tgl_expired": c["tgl_expired"], "sisa_hari": c["sisa_hari"], "tipe_pengingat": tier,
-            "status_rencana": "SUDAH_TERKIRIM" if (int(c["id_sertifikasi"]), tier, key) in claimed
+            "status_rencana": "SUDAH_TERKIRIM" if mail._is_key_claimed(claimed, int(c["id_sertifikasi"]), tier, key, mode)
             else ("DITAHAN_ALLOWLIST" if not mail.is_recipient_allowed(c.get("email_korporat") or "") else "AKAN_DIKIRIM"),
         })
-    return {"status": "success", "total": len(rows), "data": rows}
+    return {"status": "success", "schedule_mode": mode, "total": len(rows), "data": rows}
 
 
 class TestEmailRequest(BaseModel):
@@ -210,15 +212,18 @@ def preview_email(tipe: str = "H-30", current_user: Dict[str, Any] = Depends(req
     return HTMLResponse(mail.render_official_email_html(cert, tipe), headers={"Cache-Control": "no-store"})
 
 
-@router.get("/cron-daily", summary="Vercel Cron harian 09.00–10.00 WIB (02:00 UTC)")
-def cron_daily_email_reminder(_: None = Depends(verify_cron_secret)) -> Dict[str, Any]:
-    """Dipanggil Vercel Cron. Dilindungi CRON_SECRET dan SELALU idempoten (tanpa force_resend)."""
+@router.get("/cron-daily", summary="Vercel Cron harian 09.00–10.00 WIB (02:00 UTC) — Jadwal TDC 2x (H-60 & H-30)")
+def cron_daily_email_reminder(
+    schedule_mode: str = "TDC_2X",
+    _: None = Depends(verify_cron_secret),
+) -> Dict[str, Any]:
+    """Dipanggil Vercel Cron. Dilindungi CRON_SECRET dan SELALU idempoten (mode TDC_2X: hanya H-60 & H-30, masing-masing 1x)."""
     try:
-        result = mail.run_daily_email_reminder_scan(force_resend=False)
+        result = mail.run_daily_email_reminder_scan(force_resend=False, schedule_mode=schedule_mode)
         record_audit("CRON_PENGINGAT", "Email", None, _summary_message(result, "Cron harian"))
         return {"status": "success", "message": _summary_message(result, "Vercel Cron harian"),
-                "result": result, "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian)"}
+                "result": result, "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian · TDC_2X: H-60 & H-30)"}
     except Exception as exc:
         print(f"[CRON] Scan pengingat gagal: {exc!r}")
         return {"status": "partial_error", "message": "Eksekusi scan pengingat menghadapi kendala. Periksa log Vercel.",
-                "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian)"}
+                "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian · TDC_2X: H-60 & H-30)"}

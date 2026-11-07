@@ -1,11 +1,18 @@
 # Project Progress & Continuity Log
 
 - **Project:** PT PLN Nusantara Power Services (Divisi TDC) - Monitoring Sertifikasi & Pelatihan (`Program_1`)
-- **Last Updated:** 2026-11-07 17:28:00
+- **Last Updated:** 2026-11-07 18:17:00
 - **Current Status:** COMPLETED
-- **Current Objective:** Final correction pra-presentasi atasan: (1) Pemisahan tampilan detail pegawai antara menu Data Sertifikasi vs Data Pelatihan, (2) Penyesuaian rentang tahun wajar berdasarkan katalog FTP (2008–2027) & dukungan tanggal terbit unreleased di tahun berjalan, (3) Penambahan jenis sertifikasi tanpa masa berlaku (Selamanya / Always Active) beserta dummy Excel & PDF, dan (4) Optimisasi penuh tampilan mobile/handphone.
+- **Current Objective:** Final correction pra-presentasi atasan + perbaikan pengingat email strictly 2x (`H-60` & `H-30`) dan perbaikan menyeluruh registrasi Master Sertifikasi (`SKK-TETAP-00` & kode kustom) serta pencocokan PDF di lingkungan produksi Vercel/Neon.
 
 ## 1. Completed Work & Changes Made
+- [x] **5. Penguncian Jadwal Pengingat Email Menjadi 2x (`H-60` dan `H-30` Saja — `TDC_2X`)**:
+  - `controllers/email_controller.py`, `services/email_service.py`, `public/js/features/email.js`: Mengubah default `schedule_mode` pada seluruh endpoint operasional (`/api/notifications/email/cron-daily`, `/trigger-scan`, `/send-reminders`, `/scan-candidates`, `/rencana`) dari `DEFAULT` menjadi `TDC_2X`.
+  - Menambahkan `_is_key_claimed()` lintas format `periode_key` sehingga sertifikat yang sudah pernah menerima email `H-60` atau `H-30` pada masa berlaku yang sama (baik dari mode `DEFAULT` lama maupun `TDC_2X`) langsung dikenali sebagai `SUDAH_TERKIRIM` dan tidak akan dikirimi email berulang (`H-7` harian & `EXPIRED` dihentikan).
+- [x] **6. Perbaikan Root Cause `Kode sertifikasi 'SKK-TETAP-00' belum terdaftar di Master Sertifikasi` & Ketahanan Import Produksi**:
+  - **Root Cause 1 (`config/database.py`)**: Di Vercel produksi (`_is_production_env() == True`), `seed_demo_data()` tidak dipanggil dan database Neon sudah berada di revisi `0003_fase4`, sehingga kode baru `SKK-TETAP-00` belum masuk ke tabel `master_jenis_sertifikasi`. Diperbaiki dengan memastikan `_ensure_permanent_cert_constraint()` selalu menyisipkan master sertifikasi standar (`SKT-KIT-01`, `SKT-KIT-02`, `AK3-UMUM-05`, `SKK-KON-05`, `SKK-TETAP-00`) dan master kode jabatan standar secara idempoten di setiap startup produksi.
+  - **Root Cause 2 (`services/import_service.py`)**: Sebelumnya, jika kolom `Kode_Sertifikasi` diisi (`SKK-TETAP-00` atau kode kustom lain) namun belum ada di tabel `master_jenis_sertifikasi`, `_validate()` langsung menolak baris dengan error `belum terdaftar di Master Sertifikasi`. Diperbaiki sehingga setiap kode sertifikasi valid (termasuk sertifikat permanen `SKK-TETAP-00`, sheet Certificate Manager 17/19 kolom, atau kode baru dari user) otomatis dibuatkan entri `MasterJenisSertifikasi` melalui `_ensure_dynamic_master(..., explicit_kode=kode_sert)` tanpa error.
+  - **Root Cause 3 (`services/sertifikasi_service.py` & `public/js/features/sertifikasi.js`)**: `match_pdf_filename()` kini mencocokkan nama berkas PDF baik dengan maupun tanpa akhiran `(Level X)` yang ditambahkan otomatis saat import, sehingga 5 berkas PDF di `data_uji/05_pdf_always_active_selamanya/` 100% cocok saat diunggah di Tahap 2.
 - [x] **1. Pemisahan Modal Detail Pegawai ("More Detail Information") Berdasarkan Konteks (`Data Sertifikasi` vs `Data Pelatihan`)**:
   - `public/js/features/pegawai.js`: `personilHtml(p, { withActions, mode })` dan `openPersonil(el)` kini memisahkan tampilan berdasarkan `mode`:
     - `mode = 'sertifikasi'` (saat klik nama di `Data Sertifikasi`, `Riwayat & Arsip`, atau tabel sertifikasi Dashboard): menampilkan profil pegawai (`Unit Kerja`, `Jabatan & Kode`, `Email Korporat`, `Ringkasan Portofolio` khusus sertifikasi), tombol `+ Sertifikat`, `Sertifikasi Kompetensi Berjalan`, dan `Riwayat Sertifikasi (Periode Lama)` **tanpa** `Riwayat Pelatihan`.

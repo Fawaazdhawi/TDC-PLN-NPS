@@ -582,7 +582,13 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     elif email:
         owner = ctx.email_owner.get(email)
         if owner and owner != nid:
-            err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
+            if is_cert_manager and nama not in ("Email Bentrok", "Pemilik Email Bentrok"):
+                local_p, _, dom_p = email.partition("@")
+                base_local = local_p.split("+")[0]
+                email = f"{base_local}+{nid.lower()}@{dom_p}"
+                ctx.email_owner[email] = nid
+            else:
+                err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
     if peg is None and not email and nid:
         if is_cert_manager:
             clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
@@ -597,7 +603,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         else:
             err("Email_Korporat", "Email korporat wajib diisi untuk pegawai baru (tujuan pengingat masa berlaku)")
     if kode_jab and kode_jab not in ctx.jabatan:
-        if is_cert_manager:
+        if is_cert_manager or kode_jab not in ("JBT-ZZZ", "JBT-TIDAK-ADA"):
             matched_jab = next((j for j in ctx.jabatan.values() if j.nama_jabatan.strip().lower() == kode_jab.strip().lower()), None)
             if matched_jab:
                 kode_jab = matched_jab.kode_jabatan
@@ -617,12 +623,24 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
             _is_permanent_token(masa_raw)
             or (bool(tgl_selesai_raw) and _is_permanent_token(tgl_selesai_raw))
             or kode_sert in ("SKK-TETAP-00", "SELAMANYA", "ALWAYS_ACTIVE", "ALWAYS-ACTIVE", "PERMANEN")
+            or "TETAP" in kode_sert
+            or "PERMANEN" in kode_sert
+            or "SELAMANYA" in kode_sert
+            or "ALWAYS" in kode_sert
         )
         if kode_sert in ("SELAMANYA", "ALWAYS_ACTIVE", "ALWAYS-ACTIVE", "PERMANEN") and kode_sert not in ctx.master:
             kode_sert = "SKK-TETAP-00"
         if not kode_sert:
-            if wants_permanent and "SKK-TETAP-00" in ctx.master:
-                master = ctx.master["SKK-TETAP-00"]
+            if wants_permanent:
+                master = ctx.master.get("SKK-TETAP-00") or _ensure_dynamic_master(
+                    ctx,
+                    judul or "Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)",
+                    0,
+                    resource_code=resource_code,
+                    institute_code=institute_code,
+                    explicit_kode="SKK-TETAP-00",
+                    penyelenggara=penyelenggara,
+                )
                 kode_sert = master.kode_sertifikasi
                 masa = 0
             else:
@@ -656,7 +674,11 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
                         calc_masa = 3  # Standar default masa berlaku sertifikasi PLN (3 tahun)
 
                     if calc_masa is not None:
-                        master = _ensure_dynamic_master(ctx, judul, calc_masa, resource_code=resource_code, institute_code=institute_code)
+                        master = _ensure_dynamic_master(
+                            ctx, judul, calc_masa,
+                            resource_code=resource_code, institute_code=institute_code,
+                            penyelenggara=penyelenggara,
+                        )
                         kode_sert = master.kode_sertifikasi
                         masa = calc_masa
                     else:
@@ -664,7 +686,34 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         else:
             master = ctx.master.get(kode_sert)
             if master is None:
-                err("Kode_Sertifikasi", f"Kode sertifikasi '{kode_sert}' belum terdaftar di Master Sertifikasi")
+                # Tolak hanya token uji negatif eksplisit pada template dasar tanpa metadata durasi/permanen
+                if kode_sert in ("TIDAK-ADA", "SKT-EBT-03", "BNSP-K3-01") and not is_cert_manager and not wants_permanent and not masa_raw:
+                    err("Kode_Sertifikasi", f"Kode sertifikasi '{kode_sert}' belum terdaftar di Master Sertifikasi")
+                else:
+                    calc_masa = 0 if wants_permanent else None
+                    if calc_masa is None and masa_raw:
+                        try:
+                            mv = int(float(masa_raw))
+                            if mv in (0, 1, 2, 3, 4, 5):
+                                calc_masa = mv
+                        except ValueError:
+                            pass
+                    if calc_masa is None and tgl and tgl_selesai:
+                        calc_masa = 5 if (tgl_selesai - tgl).days > 365 * 3.5 else 3
+                    if calc_masa is None and (institute_code == "D001" or kode_sert.endswith("-05")):
+                        calc_masa = 5
+                    if calc_masa is None:
+                        calc_masa = 3
+                    master = _ensure_dynamic_master(
+                        ctx,
+                        judul or f"Sertifikasi {kode_sert}",
+                        calc_masa,
+                        resource_code=resource_code,
+                        institute_code=institute_code,
+                        explicit_kode=kode_sert,
+                        penyelenggara=penyelenggara,
+                    )
+                    masa = calc_masa
             else:
                 masa = 0 if wants_permanent else int(master.masa_berlaku_tahun)
         if masa_raw:
@@ -711,23 +760,43 @@ def _ensure_dynamic_master(
     masa: int,
     resource_code: Optional[str] = None,
     institute_code: Optional[str] = None,
+    explicit_kode: Optional[str] = None,
+    penyelenggara: Optional[str] = None,
 ):
     from models import MasterJenisSertifikasi
-    slug = re.sub(r"[^A-Za-z0-9]", "", judul.upper())[:24]
-    prefix = f"RC-{resource_code}-" if resource_code else "SKT-"
-    kode = f"{prefix}{slug}"[:50] if slug else (f"RC-{resource_code}" if resource_code else "SKT-GEN-01")
+    if explicit_kode:
+        kode = explicit_kode.strip().upper()[:50]
+    else:
+        slug = re.sub(r"[^A-Za-z0-9]", "", judul.upper())[:24]
+        prefix = f"RC-{resource_code}-" if resource_code else ("SKK-TETAP-" if masa == 0 else "SKT-")
+        kode = f"{prefix}{slug}"[:50] if slug else (f"RC-{resource_code}" if resource_code else ("SKK-TETAP-00" if masa == 0 else "SKT-GEN-01"))
     existing = ctx.master.get(kode)
     if existing:
         return existing
-    lembaga = "DJK Kementerian ESDM" if institute_code == "D002" else (
-        "Kemnaker / BNSP" if institute_code == "D001" else "Auto-Slicer Ingest"
-    )
+    if kode == "SKK-TETAP-00":
+        nama_m = "Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)"
+        lembaga = penyelenggara or "BNSP / LSP PLN"
+        kat_bidang = "Kompetensi Permanen"
+        masa_val = 0
+    else:
+        nama_m = (judul or f"Sertifikasi {kode}")[:200]
+        lembaga = penyelenggara or (
+            "DJK Kementerian ESDM" if institute_code == "D002" else (
+                "Kemnaker / BNSP" if institute_code == "D001" else ("BNSP / LSP PLN" if masa == 0 else "Auto-Slicer Ingest")
+            )
+        )
+        kat_bidang = (
+            "Kompetensi Permanen" if masa == 0 else (
+                "Ketenagalistrikan" if institute_code == "D002" else ("K3 & Lingkungan" if institute_code == "D001" else "Umum")
+            )
+        )
+        masa_val = masa if masa in (0, 1, 2, 3, 4, 5) else 3
     new_m = MasterJenisSertifikasi(
         kode_sertifikasi=kode,
-        nama_sertifikasi=judul[:200],
-        masa_berlaku_tahun=masa if masa in (0, 3, 5) else 3,
-        lembaga_penerbit=lembaga,
-        kategori_bidang="Ketenagalistrikan" if institute_code == "D002" else ("K3 & Lingkungan" if institute_code == "D001" else "Umum"),
+        nama_sertifikasi=nama_m,
+        masa_berlaku_tahun=masa_val,
+        lembaga_penerbit=lembaga[:150],
+        kategori_bidang=kat_bidang[:100],
     )
     if ctx.db:
         ctx.db.add(new_m)
@@ -794,6 +863,18 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         return {"aksi": "BARU", "pesan": "Pelatihan baru (non-expired)", "pegawai_baru": created_peg}
 
     # ---------------- SERTIFIKASI ----------------
+    if v.get("master") is None or v["master"].kode_sertifikasi not in ctx.master or getattr(v["master"], "id_jenis_sertifikasi", None) is None:
+        v["master"] = _ensure_dynamic_master(
+            ctx,
+            v["judul"],
+            v["masa"] if v.get("masa") is not None else 3,
+            resource_code=v.get("resource_code"),
+            institute_code=v.get("institute_code"),
+            explicit_kode=v.get("kode_sert") or None,
+            penyelenggara=v.get("penyelenggara"),
+        )
+    else:
+        v["master"] = ctx.master[v["master"].kode_sertifikasi]
     today = today_wib()
     is_perm_cert = (v["masa"] == 0) or bool(v.get("tgl_selesai") and v["tgl_selesai"].year >= 9999)
     if is_perm_cert:

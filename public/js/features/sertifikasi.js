@@ -346,7 +346,7 @@ async function saveSertifikasi(btn) {
 
   if (!p) return toast.warn('NID tidak ditemukan di data pegawai. Tambahkan pegawainya terlebih dahulu.', 'Data Belum Lengkap');
   if (!isCustom && !idJenis && overrideVal === '0') {
-    const permMaster = state.masterSertifikasi.find((m) => m.masa_berlaku_tahun === 0 || m.kode === 'SKK-TETAP-00');
+    const permMaster = state.masterSertifikasi.find((m) => m.masa_berlaku_tahun === 0 || m.kode === 'SKK-TETAP-00') || state.masterSertifikasi[0];
     if (permMaster) idJenis = String(permMaster.id);
   }
   if (!isCustom && !idJenis) return toast.warn('Pilih kode sertifikasi dari master atau input jenis baru.', 'Data Belum Lengkap');
@@ -366,29 +366,34 @@ async function saveSertifikasi(btn) {
         if (!customNama) throw new Error('Nama / Judul Jenis Sertifikasi Baru wajib diisi.');
         if (![0, 3, 5].includes(customMasa)) throw new Error('Masa berlaku harus 3 tahun, 5 tahun, atau Selamanya (Always Active).');
 
-        const resMaster = await api.post('/api/master-sertifikasi', {
-          kode_sertifikasi: customKode,
-          nama_sertifikasi: customNama,
-          masa_berlaku_tahun: customMasa,
-          lembaga_penerbit: customLembaga || null,
-          kategori_bidang: customKategori || null,
-        });
+        const existingLocal = state.masterSertifikasi.find((m) => (m.kode || '').toUpperCase() === customKode);
+        if (existingLocal) {
+          idJenis = String(existingLocal.id);
+        } else {
+          const resMaster = await api.post('/api/master-sertifikasi', {
+            kode_sertifikasi: customKode,
+            nama_sertifikasi: customNama,
+            masa_berlaku_tahun: customMasa,
+            lembaga_penerbit: customLembaga || null,
+            kategori_bidang: customKategori || null,
+          });
 
-        if (!resMaster || !resMaster.data || !resMaster.data.id_jenis_sertifikasi) {
-          throw new Error('Gagal menyimpan Master Jenis Sertifikasi baru ke server.');
+          if (!resMaster || !resMaster.data || !resMaster.data.id_jenis_sertifikasi) {
+            throw new Error('Gagal menyimpan Master Jenis Sertifikasi baru ke server.');
+          }
+
+          const newId = resMaster.data.id_jenis_sertifikasi;
+          idJenis = String(newId);
+
+          state.masterSertifikasi.push({
+            id: newId,
+            kode: resMaster.data.kode_sertifikasi,
+            nama: resMaster.data.nama_sertifikasi,
+            penerbit: resMaster.data.lembaga_penerbit || 'Lainnya',
+            kategori: resMaster.data.kategori_bidang || '',
+            masa_berlaku_tahun: resMaster.data.masa_berlaku_tahun,
+          });
         }
-
-        const newId = resMaster.data.id_jenis_sertifikasi;
-        idJenis = String(newId);
-
-        state.masterSertifikasi.push({
-          id: newId,
-          kode: resMaster.data.kode_sertifikasi,
-          nama: resMaster.data.nama_sertifikasi,
-          penerbit: resMaster.data.lembaga_penerbit || 'Lainnya',
-          kategori: resMaster.data.kategori_bidang || '',
-          masa_berlaku_tahun: resMaster.data.masa_berlaku_tahun,
-        });
       }
 
       const fd = new FormData();
