@@ -1,44 +1,39 @@
 # Project Progress & Continuity Log
 
 - **Project:** PT PLN Nusantara Power Services (Divisi TDC) - Monitoring Sertifikasi & Pelatihan (`Program_1`)
-- **Last Updated:** 2026-11-05 11:22:00
-- **Current Status:** COMPLETED (Deployed Live to Vercel via Git Commit c29b2d2)
-- **Current Objective:** Selesai deployment produksi. Seluruh kode, UI tokens, aset SVG, panduan demo, dan data Neon PostgreSQL aktif di Vercel.
+- **Last Updated:** 2026-11-07 17:28:00
+- **Current Status:** COMPLETED
+- **Current Objective:** Final correction pra-presentasi atasan: (1) Pemisahan tampilan detail pegawai antara menu Data Sertifikasi vs Data Pelatihan, (2) Penyesuaian rentang tahun wajar berdasarkan katalog FTP (2008–2027) & dukungan tanggal terbit unreleased di tahun berjalan, (3) Penambahan jenis sertifikasi tanpa masa berlaku (Selamanya / Always Active) beserta dummy Excel & PDF, dan (4) Optimisasi penuh tampilan mobile/handphone.
 
 ## 1. Completed Work & Changes Made
-- [x] **Git Commit & Push**:
-  - Berhasil commit `c29b2d2`: `feat(ui-fase5): implementasi Enterprise UI tokens, SVG icons, jadwal mingguan & panduan demo`.
-  - Berhasil push ke repository `origin/main` (`DapppMC/pln-nps-monitoring-tdc.git`).
-- [x] **Vercel Automatic Deployment**:
-  - Vercel berhasil memicu build otomatis dan langsung LIVE di `https://pln-nps-monitoring-tdc.vercel.app`.
-  - Cache-busting hash terverifikasi mutakhir: `?v=c29b2d278c`.
-- [x] **Database Cloud Verification (Neon PostgreSQL)**:
-  - Database terpusat Neon PostgreSQL terverifikasi aktif dengan seluruh tabel operasional (1144 master sertifikasi, 27 pegawai, 20 sertifikasi, 6 pelatihan, 4 jadwal pelatihan, 8 users RBAC).
-- [x] **[public/js/ui/icons.js](file:///home/dapp/Projects/Program_1/public/js/ui/icons.js)**:
-  - Menambahkan koleksi ikon SVG inline kustom berbasis Feather (stroke-width 2, round-capped):
-    - `copy`, `archive`, `table`, `alertCircle`, `xCircle`, `checkCircle`, `slash`, `clock`, `calendar`, `sync`.
-- [x] **[public/js/features/sertifikasi.js](file:///home/dapp/Projects/Program_1/public/js/features/sertifikasi.js)** (Area Cek Massal / Bulk Audit & Perpanjangan):
-  - Menghapus seluruh emoji `🔎`, `🚀`, `🚫`, `⚠️`, `❌`, `✅`, `📋`, `🟨`, `📦`, `📄`, `➕`.
-  - Mengganti tombol aksi, tab filter status, dan badge status tabel dengan ikon SVG kustom:
-    - Tab `Semua`, `${ICON.slash} Tidak Ada (Kuning)`, `${ICON.alertCircle} Hanya Lisensi / Beda`, `${ICON.xCircle} Expired`, `${ICON.checkCircle} Ada & Aktif`.
-    - Tombol `${ICON.copy} Salin Laporan WA`, `${ICON.table} Unduh Excel (Tanda Kuning)`, `${ICON.archive} Unduh Semua PDF (.ZIP VO)`.
-    - Status badge tabel audit: `${ICON.checkCircle} Ada & Aktif`, `${ICON.alertCircle} Hanya Lisensi / Beda`, `${ICON.xCircle} Expired`, `${ICON.slash} Tidak Ada di DB/FTP`.
-- [x] **[public/js/features/pelatihan.js](file:///home/dapp/Projects/Program_1/public/js/features/pelatihan.js)** (Area Jadwal Pelatihan Mingguan):
-  - Menghapus seluruh emoji `📅`, `✅`, `❌`, `⏳`, `🗓️`, `📍`, `👤` dari teks broadcast WhatsApp dan dropdown status.
-  - Template broadcast WhatsApp kini menggunakan format teks formal enterprise: `[LANJUT]`, `[MENUNGGU]`, `[CANCEL]`.
-  - Judul modal dan tombol salin menggunakan `${ICON.calendar}` dan `${ICON.copy}`.
-- [x] **[public/js/features/pegawai.js](file:///home/dapp/Projects/Program_1/public/js/features/pegawai.js)** (Area Sinkronisasi Mutasi SDM):
-  - Mengintegrasikan ikon SVG kustom `${ICON.sync}`, `${ICON.search}`, dan `${ICON.check}` pada modal Sinkronisasi SDM Ellipse & Google Sheets.
-- [x] **[services/bulk_audit_service.py](file:///home/dapp/Projects/Program_1/services/bulk_audit_service.py)**:
-  - Menghilangkan emoji bullets pada generator laporan WhatsApp `build_wa_audit_report` menjadi bullet teks formal bersih: `[ADA & AKTIF]`, `[HANYA LISENSI/BEDA]`, `[EXPIRED]`, `[TIDAK ADA]`.
-- [x] **Verifikasi Otomatis**:
-  - `python run_all_tests.py`: **13/13 Test Suites PASS 100%**.
-  - `impeccable detect views public`: **0 anti-patterns found**.
+- [x] **1. Pemisahan Modal Detail Pegawai ("More Detail Information") Berdasarkan Konteks (`Data Sertifikasi` vs `Data Pelatihan`)**:
+  - `public/js/features/pegawai.js`: `personilHtml(p, { withActions, mode })` dan `openPersonil(el)` kini memisahkan tampilan berdasarkan `mode`:
+    - `mode = 'sertifikasi'` (saat klik nama di `Data Sertifikasi`, `Riwayat & Arsip`, atau tabel sertifikasi Dashboard): menampilkan profil pegawai (`Unit Kerja`, `Jabatan & Kode`, `Email Korporat`, `Ringkasan Portofolio` khusus sertifikasi), tombol `+ Sertifikat`, `Sertifikasi Kompetensi Berjalan`, dan `Riwayat Sertifikasi (Periode Lama)` **tanpa** `Riwayat Pelatihan`.
+    - `mode = 'pelatihan'` (saat klik nama di `Data Pelatihan` atau tabel Pelatihan Terbaru): menampilkan profil pegawai (`Unit Kerja`, `Jabatan & Kode`, `Email Korporat`, `Ringkasan Portofolio` khusus pelatihan), tombol `+ Pelatihan`, dan **hanya** `Riwayat Pelatihan` (**tanpa** bagian sertifikasi).
+    - `mode = 'all'` (saat klik dari `Data Pegawai` atau `Data Pribadi Saya`): tetap menampilkan gabungan lengkap.
+  - `public/js/features/sertifikasi.js`, `public/js/features/pelatihan.js`, `public/js/features/riwayat.js`, `public/js/features/dashboard.js`: menambahkan atribut `data-mode="sertifikasi"` / `data-mode="pelatihan"` pada tombol `openPersonil`.
+- [x] **2. Rentang Tahun Normal Berdasarkan Katalog FTP (`2008–2027`) & Dukungan Tanggal Unreleased di Tahun Berjalan**:
+  - Berdasarkan hasil audit `synology_ftp_catalog.json` (82.989 berkas), folder tahun paling lama di FTP adalah **2008** (`/FTP-TDC_WDC/sertifikat/Sertifikat-Pelatihan/OTHER/.../2008 []` & `ARCHIVE/1/SCAN/.../7 November 2008`).
+  - `services/import_service.py` & `controllers/bulk_import_controller.py`: mengubah batas bawah rentang tahun normal dari `1980` menjadi **`2008`** (`MIN_FTP_CATALOG_YEAR = 2008`) dan batas atas tetap **`2027`**.
+  - Mengizinkan input tanggal terbit *unreleased* selama masih di tahun berjalan (`tgl.year <= today_wib().year`, misal input `2026-12-30` saat hari ini `2026-11-07`) baik melalui Bulk Import Excel maupun form input manual (`#fTgl`, `#fRenTgl`, `#fLatMulai`, `#fLatSelesai`).
+- [x] **3. Jenis Sertifikasi Tanpa Masa Akhir (`Selamanya` / `Always Active`) + Dummy Excel & Dummy PDF**:
+  - `models/master_sertifikasi.py`, `models/sertifikasi.py`, `migrations/versions/0001_baseline.py`, `migrations/versions/0003_fase4_pln_disc2.py`, `config/database.py`: mendukung `masa_berlaku_tahun = 0` (Selamanya / Always Active) dan seed master default `SKK-TETAP-00` (`Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)`).
+  - `services/sertifikasi_service.py`, `controllers/sertifikasi_controller.py`, `services/import_service.py`, `services/email_service.py`: sertifikat permanen mengembalikan `is_permanent: True`, `tgl_expired: None` (tampil `-`), `sisa_hari: None` (tampil `-`), dan `status_masa_berlaku: "ALWAYS_ACTIVE"` (tampil badge `Always Active`), serta otomatis dikecualikan dari pengingat email kedaluwarsa.
+  - `public/js/core/data.js`, `public/js/ui/charts.js`, `public/js/features/sertifikasi.js`, `views/index.html`, `public/css/components.css`: menampilkan `Berlaku s/d = -`, `Sisa = -`, dan badge status `Always Active` (`.status.always-active`), menyediakan opsi `Selamanya — Tanpa Masa Akhir (Always Active)` pada form tambah sertifikat baru & filter status.
+  - `scripts/generate_data_uji.py`: menghasilkan berkas dummy siap uji:
+    - `/home/dapp/Projects/Program_1/Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx`
+    - `/home/dapp/Projects/Program_1/data_uji/05_Sertifikasi_Always_Active_Selamanya_TDC.xlsx`
+    - `/home/dapp/Projects/Program_1/data_uji/05_pdf_always_active_selamanya/*.pdf` (5 file PDF pasangan).
+- [x] **4. Optimisasi Tampilan Mobile / Handphone (`public/css/responsive.css`)**:
+  - Mengoptimalkan tata letak untuk layar smartphone (`<= 768px` dan `<= 420px`): topbar sticky bebas overflow, navigasi tab & tombol aksi responsif, grid KPI 2 kolom proporsional, form input & filter ramah sentuhan (`touch-action: manipulation`), tabel scroll horizontal halus (`-webkit-overflow-scrolling: touch`), serta modal bottom-sheet & kartu profil detail pegawai yang rapi di layar HP.
 
 ## 2. System State & Invariants
-- **Active Port:** `http://127.0.0.1:8600` (`ALLOW_DATA_RESET=1 uvicorn main:app --host 127.0.0.1 --port 8600`).
-- **Database:** PostgreSQL aktif dan data dummy `2026-11-04` tetap utuh.
+- **Active Port:** `8000-8099` (MASP AGY 1 port allocation).
+- **Database:** Neon Cloud PostgreSQL / SQLite test harness (`0003_fase4`).
 
-## 3. Next Actionable Steps
-- [ ] Seluruh tampilan operasional siap didemokan dengan estetika Enterprise tanpa emoji AI slop.
-- **Resume Command:** `ALLOW_DATA_RESET=1 .venv/bin/uvicorn main:app --host 127.0.0.1 --port 8600`
+## 3. Issues Encountered & Root Causes (If Any)
+- *None.*
+
+## 4. Next Actionable Steps (Resume Point for Next Model/Agent)
+- [x] Seluruh 4 poin koreksi final pra-presentasi telah selesai diimplementasikan dan terverifikasi.
+- **Resume Command:** `.venv/bin/python run_all_tests.py`

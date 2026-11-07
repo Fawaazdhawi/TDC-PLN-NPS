@@ -269,7 +269,7 @@ class TestFase3(unittest.TestCase):
         self.assertTrue(d["per_unit"])
         self.assertIn("expired", d["antrian_tindakan"])
         all_rows = client.get("/api/sertifikasi", headers=self.staff).json()["data"]
-        self.assertEqual(d["antrian_tindakan"]["expired"], sum(1 for x in all_rows if x["sisa_hari"] < 0))
+        self.assertEqual(d["antrian_tindakan"]["expired"], sum(1 for x in all_rows if x["sisa_hari"] is not None and x["sisa_hari"] < 0))
 
     # ------------------------------------------------------------------ Soft delete & audit
     def test_09_soft_delete_pegawai_dan_pulihkan(self):
@@ -375,6 +375,37 @@ class TestFase3(unittest.TestCase):
             command.upgrade(cfg, "head")  # idempoten
         eng.dispose()
         os.remove(path)
+
+    def test_15_sertifikat_selamanya_always_active_dan_rentang_tahun_ftp_2008(self):
+        y = today_wib().year
+        head_ext = HEAD + ["Masa_Berlaku_Tahun", "Tanggal_Selesai"]
+        rows = [
+            # 1) Sertifikat Selamanya (Always Active) dengan tanggal akhir tahun berjalan (unreleased di tahun yang sama, mis. 30 Des)
+            ["8800901A", "Pegawai Tetap Satu", "tetap.satu@contoh.co.id", "JBT-TDC-01", "SERTIFIKASI", "SKK-TETAP-00",
+             "TETAP-2026-01", "Sertifikasi Asesor Kompetensi Tetap", y, f"{y}-12-30", "SELAMANYA", "-"],
+            # 2) Sertifikat tahun paling tua di katalog FTP (2008) -> diterima
+            ["8800902A", "Pegawai FTP 2008", "ftp.2008@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+             "FTP-2008-01", "Sertifikasi Arsip Katalog FTP 2008", 2008, "2008-11-07", 3, ""],
+            # 3) Sertifikat di bawah rentang normal katalog FTP (2007 < 2008) -> ditolak
+            ["8800903A", "Pegawai Sebelum 2008", "old.2007@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+             "OLD-2007-01", "Sertifikasi Di Bawah Rentang FTP", 2007, "2007-05-10", 3, ""],
+        ]
+        r = _import(self.staff, rows, head=head_ext)
+        self.assertEqual(r.status_code, 200, r.text)
+        b = r.json()
+        self.assertEqual(b["inserted_count"], 2, b)
+        self.assertEqual(b["error_count"], 1, b)
+        self.assertIn("2008", b["errors"][0]["pesan"])
+
+        # Verifikasi sertifikat Selamanya (Always Active) mengembalikan tgl_expired=None, sisa_hari=None, status=ALWAYS_ACTIVE
+        perm_list = client.get("/api/sertifikasi?status_masa_berlaku=ALWAYS_ACTIVE", headers=self.staff).json()["data"]
+        self.assertTrue(any(x["nomor_sertifikat"] == "TETAP-2026-01" for x in perm_list))
+        perm_item = next(x for x in perm_list if x["nomor_sertifikat"] == "TETAP-2026-01")
+        self.assertTrue(perm_item["is_permanent"])
+        self.assertIsNone(perm_item["tgl_expired"])
+        self.assertIsNone(perm_item["sisa_hari"])
+        self.assertEqual(perm_item["status_masa_berlaku"], "ALWAYS_ACTIVE")
+        self.assertEqual(perm_item["masa_berlaku_tahun"], 0)
 
 
 if __name__ == "__main__":

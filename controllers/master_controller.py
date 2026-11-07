@@ -502,11 +502,11 @@ def create_master_sertifikasi(payload: MasterSertifikasiCreateSchema, db: Sessio
         raise HTTPException(status_code=400, detail="Kode dan nama sertifikasi wajib diisi.")
     clean_kode = payload.kode_sertifikasi.strip().upper()
 
-    # Validasi durasi mutlak 3 atau 5 tahun
-    if payload.masa_berlaku_tahun not in (3, 5):
+    # Validasi durasi: 0 (Selamanya / Always Active), 3, atau 5 tahun
+    if payload.masa_berlaku_tahun not in (0, 3, 5):
         raise HTTPException(
             status_code=400,
-            detail=f"Validasi Gagal: masa_berlaku_tahun harus bernilai 3 atau 5 tahun (input: {payload.masa_berlaku_tahun})."
+            detail=f"Validasi Gagal: masa_berlaku_tahun harus bernilai 0 (Selamanya), 3, atau 5 tahun (input: {payload.masa_berlaku_tahun})."
         )
 
     if db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.kode_sertifikasi == clean_kode).first():
@@ -538,10 +538,10 @@ def update_master_sertifikasi(
         raise HTTPException(status_code=404, detail=f"Master sertifikasi dengan ID {id_jenis} tidak ditemukan.")
 
     if payload.masa_berlaku_tahun is not None:
-        if payload.masa_berlaku_tahun not in (3, 5):
+        if payload.masa_berlaku_tahun not in (0, 3, 5):
             raise HTTPException(
                 status_code=400,
-                detail=f"Validasi Gagal: masa_berlaku_tahun harus bernilai 3 atau 5 tahun (input: {payload.masa_berlaku_tahun})."
+                detail=f"Validasi Gagal: masa_berlaku_tahun harus bernilai 0 (Selamanya), 3, atau 5 tahun (input: {payload.masa_berlaku_tahun})."
             )
         item.masa_berlaku_tahun = payload.masa_berlaku_tahun
 

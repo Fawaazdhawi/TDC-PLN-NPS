@@ -161,12 +161,12 @@ def download_template(
         ["Email_Korporat", "Ya untuk pegawai baru", "Tujuan email pengingat masa berlaku. Tidak boleh dipakai pegawai lain."],
         ["Kode_Jabatan", "Tidak", "Harus terdaftar di Master Kode Jabatan. Kosong = 'BELUM-DITENTUKAN'."],
         ["Kategori_Data", "Ya", "SERTIFIKASI atau PELATIHAN. Pelatihan tidak memiliki masa kedaluwarsa."],
-        ["Kode_Sertifikasi", "Ya untuk SERTIFIKASI", "Harus terdaftar di Master Sertifikasi (menentukan masa berlaku 3/5 tahun)."],
+        ["Kode_Sertifikasi", "Ya untuk SERTIFIKASI", "Harus terdaftar di Master Sertifikasi (3/5 tahun, atau SKK-TETAP-00 untuk Selamanya / Always Active)."],
         ["Nomor_Sertifikat", "Ya untuk SERTIFIKASI", "Sesuai yang tertera di dokumen."],
         ["Judul_Sertifikasi_Atau_Pelatihan", "Ya", "Judul sertifikat / pelatihan."],
-        ["Tahun", "Ya", "4 digit; untuk SERTIFIKASI harus sama dengan tahun tanggal terbit."],
-        ["Tanggal_Terbit_Atau_Mulai", "Ya untuk SERTIFIKASI", "Format YYYY-MM-DD (atau sel bertipe tanggal)."],
-        ["Masa_Berlaku_Tahun (opsional)", "Tidak", "Kolom tambahan ke-11: 3 atau 5 untuk menimpa durasi master."],
+        ["Tahun", "Ya", "4 digit (rentang wajar arsip FTP TDC: 2008–2027); untuk SERTIFIKASI harus sama dengan tahun tanggal terbit."],
+        ["Tanggal_Terbit_Atau_Mulai", "Ya untuk SERTIFIKASI", "Format YYYY-MM-DD (boleh tanggal di tahun berjalan meskipun akhir tahun)."],
+        ["Masa_Berlaku_Tahun (opsional)", "Tidak", "Kolom tambahan ke-11: 0 / 'SELAMANYA' / 'ALWAYS ACTIVE' (tanpa masa akhir), 3, atau 5 tahun."],
         ["Unit_Kerja (opsional)", "Tidak", "Kolom tambahan: unit kerja pegawai."],
         ["", "", ""],
         ["Aturan", "", "Baris dengan [Nama + NID + Judul + Tahun] yang sama di-SKIP (anti-duplikat)."],
@@ -269,6 +269,7 @@ def export_excel(
             query_sert = query_sert.filter(Sertifikasi.tahun_sertifikasi == tahun)
 
         for s in query_sert.order_by(Sertifikasi.tgl_expired.asc()).all():
+            perm = s.is_permanent() if hasattr(s, "is_permanent") else (s.tgl_expired and s.tgl_expired.year >= 9999)
             ws_sert.append([
                 s.id_sertifikasi,
                 s.pegawai.nid if s.pegawai else "",
@@ -283,9 +284,9 @@ def export_excel(
                 s.judul_sertifikasi,
                 s.tahun_sertifikasi,
                 s.tgl_terbit.isoformat() if s.tgl_terbit else "",
-                s.tgl_expired.isoformat() if s.tgl_expired else "",
-                Sertifikasi.hitung_status(s.tgl_expired) if s.tgl_expired else s.status_masa_berlaku,
-                s.hitung_sisa_hari()
+                "-" if perm else (s.tgl_expired.isoformat() if s.tgl_expired else ""),
+                "ALWAYS ACTIVE" if perm else (Sertifikasi.hitung_status(s.tgl_expired) if s.tgl_expired else s.status_masa_berlaku),
+                "-" if perm else s.hitung_sisa_hari()
             ])
 
     # 2. Sheet Rekap Pelatihan

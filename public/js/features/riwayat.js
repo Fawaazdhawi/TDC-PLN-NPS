@@ -19,7 +19,7 @@ export function renderHistory() {
   state.page.riw = pg.page;
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Nomor lama</th><th>Periode</th><th>Diarsipkan</th><th>Scan lama</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
           <span><b>${esc(s.judul)}</b></span>

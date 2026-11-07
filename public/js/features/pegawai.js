@@ -137,11 +137,18 @@ async function restorePegawai(el) {
 }
 
 // ------------------------------------------------------------------ detail personil
-export function personilHtml(p, { withActions = true } = {}) {
+export function personilHtml(p, { withActions = true, mode = 'all' } = {}) {
   const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
-  const aktif = certs.filter((s) => !s.is_history).sort((a, b) => a.sisa_hari - b.sisa_hari);
+  const aktif = certs.filter((s) => !s.is_history).sort((a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999));
   const hist = certs.filter((s) => s.is_history);
   const lats = state.pelatihan.filter((l) => l.nid === p.nid);
+  const showSert = mode !== 'pelatihan';
+  const showLat = mode !== 'sertifikasi';
+  const portfolioSummary = mode === 'sertifikasi'
+    ? `${aktif.length} Aktif · ${hist.length} Riwayat`
+    : mode === 'pelatihan'
+      ? `${lats.length} Pelatihan`
+      : `${aktif.length} Aktif · ${hist.length} Riwayat · ${lats.length} Pelatihan`;
   const initials = String(p.nama || 'PN')
     .split(/\s+/)
     .filter(Boolean)
@@ -149,6 +156,24 @@ export function personilHtml(p, { withActions = true } = {}) {
     .map((w) => w[0].toUpperCase())
     .join('');
   const pdfBtn = (x, kind) => `<button class="icon-btn pdf ${x.has_pdf ? '' : 'no-pdf'}" title="${x.has_pdf ? 'Pratinjau / unduh' : 'Belum ada scan'}" aria-label="PDF" data-action="previewPdf" data-id="${esc(x.id)}" data-kind="${kind}">${ICON.pdf}</button>`;
+  const sertAktifSection = showSert ? `<div class="dossier-section">
+      <div class="dossier-sec-head"><h4>Sertifikasi Kompetensi Berjalan</h4><span class="muted">${aktif.length} dokumen aktif</span></div>
+      <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Sertifikasi</th><th>Nomor Dokumen</th><th>Berlaku s/d</th><th>Status</th><th>PDF</th></tr></thead><tbody>${
+        aktif.map((s) => `<tr><td><b>${esc(s.judul)}</b></td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
+    </div>` : '';
+  const sertHistSection = showSert ? `<div class="dossier-section">
+      <div class="dossier-sec-head"><h4>Riwayat Sertifikasi (Periode Lama)</h4><span class="muted">${hist.length} arsip</span></div>
+      <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
+        hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
+    </div>` : '';
+  const latSection = showLat ? `<div class="dossier-section">
+      <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${lats.length} kegiatan</span></div>
+      <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Pelatihan</th><th>Penyelenggara</th><th>Tanggal</th><th>PDF</th></tr></thead><tbody>${
+        lats.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>
+    </div>` : '';
+  const bottomBlock = showSert && showLat
+    ? `<div class="horiz-pair dossier-split">${sertHistSection}${latSection}</div>`
+    : `${sertHistSection}${latSection}`;
   return `<div class="dossier-head">
       <div class="dossier-id">
         <div class="dossier-avatar" aria-hidden="true">${esc(initials)}</div>
@@ -162,33 +187,19 @@ export function personilHtml(p, { withActions = true } = {}) {
       </div>
       <div class="modal-actions-inline">
         ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti password</button>` : ''}
-        ${withActions && canManage() ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
-        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}">${ICON.download} Export Excel</button>
+        ${withActions && canManage() && showSert ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
+        ${withActions && canManage() && !showSert && showLat ? `<button class="btn btn-outline" data-action="openPelatihanForm" data-nid="${esc(p.nid)}">+ Pelatihan</button>` : ''}
+        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Export Excel</button>
       </div>
     </div>
     <div class="dossier-meta-grid">
       <div class="dm-cell"><span>Unit Kerja</span><b>${esc(p.unit || '-')}</b></div>
       <div class="dm-cell"><span>Jabatan &amp; Kode</span><b>${esc(p.jabatan || '-')}</b> ${p.kode_jabatan ? `<code>${esc(p.kode_jabatan)}</code>` : ''}</div>
       <div class="dm-cell"><span>Email Korporat</span><b class="wrap-any">${esc(p.email || '-')}</b></div>
-      <div class="dm-cell"><span>Ringkasan Portofolio</span><b>${aktif.length} Aktif · ${hist.length} Riwayat · ${lats.length} Pelatihan</b></div>
+      <div class="dm-cell"><span>Ringkasan Portofolio</span><b>${portfolioSummary}</b></div>
     </div>
-    <div class="dossier-section">
-      <div class="dossier-sec-head"><h4>Sertifikasi Kompetensi Berjalan</h4><span class="muted">${aktif.length} dokumen aktif</span></div>
-      <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Sertifikasi</th><th>Nomor Dokumen</th><th>Berlaku s/d</th><th>Status</th><th>PDF</th></tr></thead><tbody>${
-        aktif.map((s) => `<tr><td><b>${esc(s.judul)}</b></td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
-    </div>
-    <div class="horiz-pair dossier-split">
-      <div class="dossier-section">
-        <div class="dossier-sec-head"><h4>Riwayat Sertifikasi (Periode Lama)</h4><span class="muted">${hist.length} arsip</span></div>
-        <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
-          hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
-      </div>
-      <div class="dossier-section">
-        <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${lats.length} kegiatan</span></div>
-        <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Pelatihan</th><th>Penyelenggara</th><th>Tanggal</th><th>PDF</th></tr></thead><tbody>${
-          lats.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>
-      </div>
-    </div>`;
+    ${sertAktifSection}
+    ${bottomBlock}`;
 }
 
 function openPersonil(el) {
@@ -196,21 +207,34 @@ function openPersonil(el) {
   if (isViewer() && state.currentUser && state.currentUser.nid !== nid) return toast.info('Anda hanya dapat melihat data Anda sendiri.');
   const p = state.pegawai.find((x) => x.nid === nid);
   if (!p) return toast.info('Data pegawai belum termuat. Coba muat ulang.');
-  openModal(personilHtml(p), { wide: true, label: `Detail ${p.nama}` });
+  const rawMode = el.dataset.mode;
+  const viewMode = state.activeView === 'sertifikasi' || state.activeView === 'history'
+    ? 'sertifikasi'
+    : state.activeView === 'pelatihan'
+      ? 'pelatihan'
+      : 'all';
+  const mode = rawMode || viewMode;
+  const label = mode === 'sertifikasi' ? `Detail Sertifikasi ${p.nama}` : mode === 'pelatihan' ? `Detail Pelatihan ${p.nama}` : `Detail ${p.nama}`;
+  openModal(personilHtml(p, { mode }), { wide: true, label });
 }
 
 function exportPegawaiExcel(el) {
   if (!window.XLSX) return toast.err('Pustaka Excel belum termuat.');
   const p = state.pegawai.find((x) => x.nid === el.dataset.nid) || (state.currentUser && state.currentUser.nid === el.dataset.nid ? state.currentUser : null);
   if (!p) return;
+  const mode = el.dataset.mode || 'all';
   const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
   const lats = state.pelatihan.filter((l) => l.nid === p.nid);
   const X = window.XLSX;
   const wb = X.utils.book_new();
   X.utils.book_append_sheet(wb, X.utils.json_to_sheet([{ Nama: p.nama, NID: p.nid, Jabatan: p.jabatan, 'Kode Jabatan': p.kode_jabatan, Unit: p.unit, Email: p.email }]), 'Profil');
-  X.utils.book_append_sheet(wb, X.utils.json_to_sheet(certs.map((s) => ({ Judul: s.judul, Kode: s.kode_sertifikasi, Nomor: s.nomor_sertifikat, Lembaga: s.provider,
-    Terbit: toIsoDate(s.tanggal_kegiatan), 'Berlaku Sampai': toIsoDate(s.tanggal_berlaku), Status: s.is_history ? 'Riwayat' : ({ AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status]) }))), 'Sertifikasi');
-  X.utils.book_append_sheet(wb, X.utils.json_to_sheet(lats.map((l) => ({ Judul: l.judul, Penyelenggara: l.provider, Mulai: toIsoDate(l.tanggal_mulai), Selesai: toIsoDate(l.tanggal_selesai) }))), 'Pelatihan');
+  if (mode !== 'pelatihan') {
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(certs.map((s) => ({ Judul: s.judul, Kode: s.kode_sertifikasi, Nomor: s.nomor_sertifikat, Lembaga: s.provider,
+      Terbit: toIsoDate(s.tanggal_kegiatan), 'Berlaku Sampai': s.is_permanent ? '-' : toIsoDate(s.tanggal_berlaku), Status: s.is_history ? 'Riwayat' : ({ ALWAYS_ACTIVE: 'Always Active', AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || s.status) }))), 'Sertifikasi');
+  }
+  if (mode !== 'sertifikasi') {
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(lats.map((l) => ({ Judul: l.judul, Penyelenggara: l.provider, Mulai: toIsoDate(l.tanggal_mulai), Selesai: toIsoDate(l.tanggal_selesai) }))), 'Pelatihan');
+  }
   X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${p.nid}.xlsx`);
 }
 

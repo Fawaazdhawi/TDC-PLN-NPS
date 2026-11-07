@@ -166,9 +166,13 @@ def make_certificate_image(nama, nid, judul, nomor, terbit, masa, kategori, rnd,
     d.text((cx, int(480 * s)), teks, fill=(80, 80, 80), font=font(int(18 * s)), anchor="mm")
     d.text((cx, int(525 * s)), judul[:70], fill=(0, 110, 130), font=font(int(24 * s), True), anchor="mm")
     if kategori == "sertifikasi":
-        exp = terbit.replace(year=terbit.year + masa) if not (terbit.month == 2 and terbit.day == 29) else terbit.replace(year=terbit.year + masa, day=28)
-        d.text((cx, int(575 * s)), f"Berlaku {terbit.strftime('%d-%m-%Y')} s/d {exp.strftime('%d-%m-%Y')} ({masa} tahun)",
-               fill=(40, 40, 40), font=font(int(17 * s)), anchor="mm")
+        if masa == 0:
+            d.text((cx, int(575 * s)), f"Terbit: {terbit.strftime('%d-%m-%Y')} · Berlaku s/d: - (SELAMANYA / ALWAYS ACTIVE)",
+                   fill=(3, 105, 161), font=font(int(17 * s), True), anchor="mm")
+        else:
+            exp = terbit.replace(year=terbit.year + masa) if not (terbit.month == 2 and terbit.day == 29) else terbit.replace(year=terbit.year + masa, day=28)
+            d.text((cx, int(575 * s)), f"Berlaku {terbit.strftime('%d-%m-%Y')} s/d {exp.strftime('%d-%m-%Y')} ({masa} tahun)",
+                   fill=(40, 40, 40), font=font(int(17 * s)), anchor="mm")
     else:
         d.text((cx, int(575 * s)), f"Dilaksanakan {terbit.strftime('%d-%m-%Y')}", fill=(40, 40, 40), font=font(int(17 * s)), anchor="mm")
     d.ellipse([W - int(330 * s), H - int(250 * s), W - int(170 * s), H - int(90 * s)], outline=(170, 20, 30), width=int(5 * s))
@@ -600,6 +604,25 @@ def build_demo_mas_risanto(acuan: date, out_dir: str):
          "BNSP", "A6A4", "Level 2", "Pelaksana Madya", "D001", 720, 5, "SKP_DJK", False),
     ]
 
+    # --- SERTIFIKAT TANPA MASA AKHIR (SELAMANYA / ALWAYS ACTIVE) ---
+    perm_specs = [
+        ("9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "SKK-TETAP-00", "No. 601/BNSP-TETAP/2026", "Sertifikasi Kompetensi Asesor Kompetensi Ketenagalistrikan Tetap",
+         "BNSP / LSP PLN", "ASESOR-01", "Level 6", "Teknisi / Analis Utama", "D001", date(acuan.year, 12, 30), "BNSP_TETAP", True),
+        ("9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "SKK-TETAP-00", "No. 602/BNSP-TETAP/2026", "Sertifikasi Kompetensi Instruktur Ahli Pembangkitan Tetap",
+         "BNSP / LSP PLN", "INST-02", "Level 5", "Teknisi / Analis Madya", "D001", date(acuan.year, 11, 7), "BNSP_TETAP", True),
+        ("9924003C", "Theo Kawalisa Pinem", "theopinem05@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+         "SKK-TETAP-00", "No. 603/PII-IPM/2024", "Sertifikasi Insinyur Profesional Madya (IPM) Ketenagalistrikan",
+         "Persatuan Insinyur Indonesia (PII)", "PII-IPM", "Level 7", "Ahli Muda", "D002", date(2024, 5, 15), "PROFESI_TETAP", True),
+        ("9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "SKK-TETAP-00", "No. 604/LSP-PLN/2008", "Sertifikasi Kompetensi Dasar Operasi Pembangkit Thermal",
+         "LSP PT PLN (Persero)", "KIT-2008", "Level 3", "Pelaksana Utama", "D002", date(2008, 11, 7), "ARSIP_2008", True),
+        ("9926013M", "Rizky Firmansyah", "ahmaddafa1017+akt1@gmail.com", "JBT-KIT-01", "UP Gresik",
+         "SKK-TETAP-00", "No. 605/ISO-LA/2025", "Sertifikasi Lead Auditor ISO 45001 Sistem Manajemen K3",
+         "IRCA / TUV Rheinland", "ISO-45001", "Level 5", "Teknisi / Analis Madya", "D001", date(2025, 8, 20), "ISO_TETAP", True),
+    ]
+
     pel_specs = [
         ("9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
          "PLT-2026-001", "Pelatihan Operasi & Proteksi Sistem Pembangkit Terintegrasi", "PLN Corporate University", 45, True),
@@ -627,6 +650,20 @@ def build_demo_mas_risanto(acuan: date, out_dir: str):
         ])
         if make_p:
             pdf_targets.append((nid, nama, judul, "sertifikasi", "digital", nomor, terbit, masa))
+
+    perm_rows = []
+    perm_pdf_targets = []
+    for (nid, nama, email, jab, unit, kode_s, nomor, judul, prov, rc, lvl, peran, inst, terbit_dt, subf, make_p) in perm_specs:
+        row_data = [
+            nid, nama, email, jab, unit, "SERTIFIKASI", kode_s, nomor, judul,
+            prov, rc, lvl, peran, inst, terbit_dt.year, terbit_dt.isoformat(), "SELAMANYA", "-", subf,
+        ]
+        perm_rows.append(row_data)
+        master_rows.append(row_data)
+        if make_p:
+            target_tuple = (nid, nama, judul, "sertifikasi", "digital", nomor, terbit_dt, 0)
+            perm_pdf_targets.append(target_tuple)
+            pdf_targets.append(target_tuple)
 
     for (nid, nama, email, jab, unit, nomor, judul, prov, hari_lalu, make_p) in pel_specs:
         mulai = acuan - timedelta(days=hari_lalu)
@@ -657,6 +694,33 @@ def build_demo_mas_risanto(acuan: date, out_dir: str):
 
     for t in pdf_targets:
         make_pdf(t, rnd, pdf_dir)
+
+    # 5. File Khusus Sertifikasi Tanpa Masa Akhir (Selamanya / Always Active) + Folder PDF-nya
+    perm_pdf_dir = os.path.join(out_dir, "05_pdf_always_active_selamanya")
+    os.makedirs(perm_pdf_dir, exist_ok=True)
+    for old_f in os.listdir(perm_pdf_dir):
+        if old_f.endswith(".pdf"):
+            try:
+                os.remove(os.path.join(perm_pdf_dir, old_f))
+            except OSError:
+                pass
+    for t in perm_pdf_targets:
+        make_pdf(t, rnd, perm_pdf_dir)
+
+    perm_note = [
+        "DATA UJI SERTIFIKASI TANPA MASA AKHIR (SELAMANYA / ALWAYS ACTIVE) — PT PLN NPS DIVISI TDC",
+        "- Kategori_Data tetap SERTIFIKASI (bukan PELATIHAN).",
+        "- Kode_Sertifikasi = SKK-TETAP-00 (atau Masa_Berlaku_Tahun = SELAMANYA / 0 / ALWAYS ACTIVE, Tanggal_Selesai = '-').",
+        "- Di tabel Monitoring Sertifikasi akan tampil: Berlaku s/d = '-', Sisa = '-', Status = Always Active.",
+        "- Mencakup uji Tanggal Terbit di akhir tahun berjalan (30 Desember 2026) serta batas tahun terendah katalog FTP (7 November 2008).",
+        "- File PDF pasangan tersedia di folder 05_pdf_always_active_selamanya/ (dan juga di 02_pdf_scan_massal/).",
+    ]
+    perm_xlsx_1 = os.path.join(out_dir, "05_Sertifikasi_Always_Active_Selamanya_TDC.xlsx")
+    perm_xlsx_2 = os.path.join(out_dir, "Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx")
+    perm_xlsx_root = os.path.join(ROOT, "Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx")
+    save_xlsx(perm_xlsx_1, perm_rows, head=head_master, note=perm_note)
+    save_xlsx(perm_xlsx_2, perm_rows, head=head_master, note=perm_note)
+    save_xlsx(perm_xlsx_root, perm_rows, head=head_master, note=perm_note)
 
     # 3A. File Teks Daftar Cek Massal WA
     wa_txt_path = os.path.join(out_dir, "03_Daftar_Cek_Massal_WA.txt")

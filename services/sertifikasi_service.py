@@ -66,24 +66,40 @@ def calculate_expiry_and_status(
     reference_date: Optional[date] = None
 ) -> Dict[str, Any]:
     """
-    Menghitung tgl_expired otomatis berdasarkan masa_berlaku_tahun (3 atau 5 tahun dari Master)
+    Menghitung tgl_expired otomatis berdasarkan masa_berlaku_tahun (0=Selamanya/Always Active, 3, atau 5 tahun dari Master)
     dan menentukan status warna indikator Dashboard:
+    - ALWAYS_ACTIVE (Hijau #16A34A): Masa berlaku selamanya (masa_berlaku_tahun == 0)
     - AKTIF   (Hijau  #16A34A): Sisa masa berlaku > 60 hari
     - WARNING (Kuning #EAB308): Sisa masa berlaku 0 s.d. 60 hari (H-60 & H-30)
     - EXPIRED (Merah  #DC2626): Sisa masa berlaku < 0 hari (sudah lewat tgl_expired)
     """
     tgl_terbit_dt = _parse_date(tgl_terbit_str)
     today = reference_date or today_wib()
+    if int(masa_berlaku_tahun) == 0:
+        return {
+            "tgl_terbit": tgl_terbit_dt.isoformat(),
+            "tgl_expired": None,
+            "tgl_expired_db": "9999-12-31",
+            "masa_berlaku_tahun": 0,
+            "is_permanent": True,
+            "sisa_hari": None,
+            "status_masa_berlaku": "ALWAYS_ACTIVE",
+            "status_db": "AKTIF",
+            "warna_indikator": WARNA["AKTIF"],
+        }
     tgl_expired_dt = add_years_safely(tgl_terbit_dt, int(masa_berlaku_tahun))
     sisa_hari = (tgl_expired_dt - today).days
     status_label, warna_hex = status_from_days(sisa_hari)
     return {
         "tgl_terbit": tgl_terbit_dt.isoformat(),
         "tgl_expired": tgl_expired_dt.isoformat(),
+        "tgl_expired_db": tgl_expired_dt.isoformat(),
         "masa_berlaku_tahun": int(masa_berlaku_tahun),
+        "is_permanent": False,
         "sisa_hari": sisa_hari,
         "status_masa_berlaku": status_label,
-        "warna_indikator": warna_hex
+        "status_db": status_label,
+        "warna_indikator": warna_hex,
     }
 
 
@@ -194,11 +210,24 @@ def get_pegawai_by_id(id_pegawai: int, allow_deleted: bool = False) -> Dict[str,
 # ==============================================================================
 def _enrich(item, today: date) -> Dict[str, Any]:
     d = item.to_dict()
-    sisa = (item.tgl_expired - today).days if item.tgl_expired else 0
-    st, warna = status_from_days(sisa)
-    d["sisa_hari"] = sisa
-    d["status_masa_berlaku"] = st
-    d["warna_indikator"] = warna
+    perm = item.is_permanent() if hasattr(item, "is_permanent") else (
+        (item.master_jenis is not None and int(item.master_jenis.masa_berlaku_tahun) == 0)
+        or (item.tgl_expired is not None and item.tgl_expired.year >= 9999)
+    )
+    if perm:
+        d["is_permanent"] = True
+        d["masa_berlaku_tahun"] = 0
+        d["tgl_expired"] = None
+        d["sisa_hari"] = None
+        d["status_masa_berlaku"] = "ALWAYS_ACTIVE"
+        d["warna_indikator"] = WARNA["AKTIF"]
+    else:
+        sisa = (item.tgl_expired - today).days if item.tgl_expired else 0
+        st, warna = status_from_days(sisa)
+        d["is_permanent"] = False
+        d["sisa_hari"] = sisa
+        d["status_masa_berlaku"] = st
+        d["warna_indikator"] = warna
     if item.master_jenis:
         d["lembaga_penerbit"] = item.master_jenis.lembaga_penerbit
         d["kategori_bidang"] = item.master_jenis.kategori_bidang
@@ -207,6 +236,8 @@ def _enrich(item, today: date) -> Dict[str, Any]:
 
 def _status_filter(query, Sertifikasi, status_value: str, today: date):
     s = (status_value or "").strip().upper()
+    if s in ("ALWAYS_ACTIVE", "ALWAYS ACTIVE", "SELAMANYA", "PERMANEN"):
+        return query.filter(Sertifikasi.tgl_expired >= date(9999, 1, 1))
     if s == "EXPIRED":
         return query.filter(Sertifikasi.tgl_expired < today)
     if s == "WARNING":
@@ -265,9 +296,15 @@ def query_sertifikasi(
             if unit_kerja:
                 query = query.filter(Pegawai.unit_kerja == unit_kerja)
             if sisa_min is not None:
-                query = query.filter(Sertifikasi.tgl_expired >= today + timedelta(days=int(sisa_min)))
+                query = query.filter(
+                    Sertifikasi.tgl_expired >= today + timedelta(days=int(sisa_min)),
+                    Sertifikasi.tgl_expired < date(9999, 1, 1),
+                )
             if sisa_max is not None:
-                query = query.filter(Sertifikasi.tgl_expired <= today + timedelta(days=int(sisa_max)))
+                query = query.filter(
+                    Sertifikasi.tgl_expired <= today + timedelta(days=int(sisa_max)),
+                    Sertifikasi.tgl_expired < date(9999, 1, 1),
+                )
             if q and q.strip():
                 like = f"%{escape_like(q.strip())}%"
                 query = query.filter(or_(Pegawai.nama_lengkap.ilike(like, escape="\\"), Pegawai.nid.ilike(like, escape="\\"),
@@ -352,10 +389,11 @@ def create_new_sertifikasi(
     peran_skp: Optional[str] = None,
     institute_code: Optional[str] = None,
     subfolder_ftp: Optional[str] = None,
+    masa_berlaku_override: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Menambahkan sertifikasi baru:
-    1. Ambil durasi 3/5 tahun dari master, hitung tgl_expired & status.
+    1. Ambil durasi 0 (Selamanya / Always Active) / 3 / 5 tahun dari master (atau masa_berlaku_override), hitung tgl_expired & status.
     2. Kombinasi [Pegawai + Judul + Tahun] yang sudah ada DITOLAK (409) — dulu data lama ditimpa diam-diam.
     3. PDF (opsional) disimpan dalam transaksi yang sama sebagai dokumen versi pertama.
     """
@@ -374,7 +412,8 @@ def create_new_sertifikasi(
                                                      "mvc_trace": {"loop_back_view": "SertifikasiModalView"}})
     pegawai = get_pegawai_by_id(id_pegawai)
     master = get_master_jenis_sertifikasi(id_jenis_sertifikasi)
-    calc = calculate_expiry_and_status(tgl_terbit, int(master["masa_berlaku_tahun"]))
+    effective_masa = int(masa_berlaku_override) if masa_berlaku_override is not None else int(master["masa_berlaku_tahun"])
+    calc = calculate_expiry_and_status(tgl_terbit, effective_masa)
     pdf_info = validate_and_store_single_pdf(
         original_filename=original_pdf_filename, file_bytes=None, nid=pegawai["nid"],
         nama_pegawai=pegawai["nama_lengkap"], kode_sertifikasi=master["kode_sertifikasi"], tahun=tahun_sertifikasi,
@@ -406,8 +445,8 @@ def create_new_sertifikasi(
             sert_db = Sertifikasi(
                 id_pegawai=int(id_pegawai), id_jenis_sertifikasi=int(id_jenis_sertifikasi), nomor_sertifikat=nomor,
                 judul_sertifikasi=judul_final, tahun_sertifikasi=int(tahun_sertifikasi),
-                tgl_terbit=_parse_date(calc["tgl_terbit"]), tgl_expired=_parse_date(calc["tgl_expired"]),
-                status_masa_berlaku=calc["status_masa_berlaku"], file_pdf_path=None, perpanjangan_ke=0,
+                tgl_terbit=_parse_date(calc["tgl_terbit"]), tgl_expired=_parse_date(calc["tgl_expired_db"]),
+                status_masa_berlaku=calc["status_db"], file_pdf_path=None, perpanjangan_ke=0,
                 resource_code=rc_resolved, level_skp=norm_lvl, peran_skp=(peran_skp or "").strip() or None,
                 institute_code=ic_resolved, subfolder_ftp=(subfolder_ftp or "").strip() or None,
             )
@@ -444,7 +483,8 @@ def create_new_sertifikasi(
         "unit_kerja": pegawai["unit_kerja"],
         "id_jenis_sertifikasi": int(id_jenis_sertifikasi),
         "kode_sertifikasi": master["kode_sertifikasi"],
-        "masa_berlaku_tahun": int(master["masa_berlaku_tahun"]),
+        "masa_berlaku_tahun": calc["masa_berlaku_tahun"],
+        "is_permanent": calc["is_permanent"],
         "nomor_sertifikat": nomor,
         "judul_sertifikasi": judul_final,
         "tahun_sertifikasi": int(tahun_sertifikasi),
@@ -588,8 +628,8 @@ def renew_existing_sertifikasi(
         sert_db.nomor_sertifikat = nomor
         sert_db.tahun_sertifikasi = int(tahun_sertifikasi_baru)
         sert_db.tgl_terbit = _parse_date(calc_baru["tgl_terbit"])
-        sert_db.tgl_expired = _parse_date(calc_baru["tgl_expired"])
-        sert_db.status_masa_berlaku = calc_baru["status_masa_berlaku"]
+        sert_db.tgl_expired = _parse_date(calc_baru["tgl_expired_db"])
+        sert_db.status_masa_berlaku = calc_baru["status_db"]
         sert_db.perpanjangan_ke = int(sert_db.perpanjangan_ke or 0) + 1
         sert_db.id_dokumen = None
         sert_db.file_pdf_path = None
@@ -602,9 +642,10 @@ def renew_existing_sertifikasi(
                 build_download_filename(peg.nid if peg else "", peg.nama_lengkap if peg else "", sert_db.judul_sertifikasi),
                 archived_by_user_id)
 
+        exp_label = calc_baru["tgl_expired"] or "Selamanya (Always Active)"
         record_audit("PERPANJANGAN", "Sertifikasi", sert_db.id_sertifikasi,
                      f"Perpanjangan ke-{sert_db.perpanjangan_ke}: {sert_db.judul_sertifikasi} "
-                     f"({riwayat_db.nomor_sertifikat_lama} → {nomor}), berlaku s/d {calc_baru['tgl_expired']}"
+                     f"({riwayat_db.nomor_sertifikat_lama} → {nomor}), berlaku s/d {exp_label}"
                      + (" + scan PDF baru" if doc_meta else ""), user, db=db)
         db.commit()
 
@@ -997,6 +1038,136 @@ def delete_pelatihan_bulk(ids: List[int], user: Optional[Dict[str, Any]] = None)
     return sum(1 for id_val in ids if delete_pelatihan(id_val, user))
 
 
+def update_existing_sertifikasi(
+    id_sertifikasi: int,
+    id_pegawai: Optional[int] = None,
+    id_jenis_sertifikasi: Optional[int] = None,
+    nomor_sertifikat: Optional[str] = None,
+    judul_sertifikasi: Optional[str] = None,
+    tahun_sertifikasi: Optional[int] = None,
+    tgl_terbit: Optional[str] = None,
+    resource_code: Optional[str] = None,
+    level_skp: Optional[str] = None,
+    peran_skp: Optional[str] = None,
+    institute_code: Optional[str] = None,
+    subfolder_ftp: Optional[str] = None,
+    masa_berlaku_override: Optional[int] = None,
+    user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    from models import Sertifikasi
+    from services.audit_service import record_audit
+    from services.import_service import normalize_level_skp, resolve_resource_and_institute
+
+    try:
+        db = _session()
+        try:
+            item = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sertifikasi)).first()
+            if not item:
+                raise _not_found("SERTIFIKASI_NOT_FOUND", f"Sertifikasi ID {id_sertifikasi} tidak ditemukan.", "SertifikasiModel")
+            if id_pegawai is not None:
+                item.id_pegawai = int(id_pegawai)
+            if id_jenis_sertifikasi is not None:
+                item.id_jenis_sertifikasi = int(id_jenis_sertifikasi)
+            if nomor_sertifikat is not None and nomor_sertifikat.strip():
+                item.nomor_sertifikat = nomor_sertifikat.strip()
+            if judul_sertifikasi is not None and judul_sertifikasi.strip():
+                item.judul_sertifikasi = judul_sertifikasi.strip()
+            if tahun_sertifikasi is not None:
+                item.tahun_sertifikasi = int(tahun_sertifikasi)
+            if tgl_terbit is not None and tgl_terbit.strip():
+                item.tgl_terbit = _parse_date(tgl_terbit)
+
+            master = get_master_jenis_sertifikasi(item.id_jenis_sertifikasi)
+            if masa_berlaku_override is not None:
+                effective_masa = int(masa_berlaku_override)
+            elif item.tgl_expired and item.tgl_expired.year >= 9999 and id_jenis_sertifikasi is None:
+                effective_masa = 0
+            else:
+                effective_masa = int(master["masa_berlaku_tahun"])
+
+            calc = calculate_expiry_and_status(item.tgl_terbit.isoformat(), effective_masa)
+            item.tgl_expired = _parse_date(calc["tgl_expired_db"])
+            item.status_masa_berlaku = calc["status_db"]
+
+            if level_skp is not None:
+                item.level_skp = normalize_level_skp(level_skp)
+            if peran_skp is not None:
+                item.peran_skp = peran_skp.strip() or None
+            if subfolder_ftp is not None:
+                item.subfolder_ftp = subfolder_ftp.strip() or None
+            if resource_code is not None or institute_code is not None:
+                rc_res, ic_res = resolve_resource_and_institute(
+                    judul=item.judul_sertifikasi,
+                    peran_skp=item.peran_skp,
+                    level_skp=item.level_skp,
+                    resource_code_in=resource_code if resource_code is not None else item.resource_code,
+                    institute_code_in=institute_code if institute_code is not None else item.institute_code,
+                )
+                item.resource_code = rc_res
+                item.institute_code = ic_res
+
+            record_audit("UBAH_SERTIFIKASI", "Sertifikasi", item.id_sertifikasi,
+                         f"{item.judul_sertifikasi} ({item.nomor_sertifikat})", user, db=db)
+            db.commit()
+            db.refresh(item)
+            return _enrich(item, today_wib())
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _db_error(exc)
+
+
+def update_existing_pelatihan(
+    id_pelatihan: int,
+    id_pegawai: Optional[int] = None,
+    judul_pelatihan: Optional[str] = None,
+    penyelenggara: Optional[str] = None,
+    tahun_pelaksanaan: Optional[int] = None,
+    tgl_mulai: Optional[str] = None,
+    tgl_selesai: Optional[str] = None,
+    user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    from models import Pelatihan
+    from services.audit_service import record_audit
+
+    try:
+        db = _session()
+        try:
+            item = db.query(Pelatihan).filter(Pelatihan.id_pelatihan == int(id_pelatihan)).first()
+            if not item:
+                raise _not_found("PELATIHAN_NOT_FOUND", f"Pelatihan ID {id_pelatihan} tidak ditemukan.", "PelatihanModel")
+            if id_pegawai is not None:
+                item.id_pegawai = int(id_pegawai)
+            if judul_pelatihan is not None and judul_pelatihan.strip():
+                item.judul_pelatihan = judul_pelatihan.strip()
+            if penyelenggara is not None:
+                item.penyelenggara = penyelenggara.strip() or "PLN Corporate University"
+            if tahun_pelaksanaan is not None:
+                item.tahun_pelaksanaan = int(tahun_pelaksanaan)
+            if tgl_mulai is not None:
+                item.tgl_mulai = _parse_date(tgl_mulai, "PelatihanModalView") if tgl_mulai else None
+            if tgl_selesai is not None:
+                item.tgl_selesai = _parse_date(tgl_selesai, "PelatihanModalView") if tgl_selesai else None
+            record_audit("UBAH_PELATIHAN", "Pelatihan", item.id_pelatihan, item.judul_pelatihan, user, db=db)
+            db.commit()
+            db.refresh(item)
+            return item.to_dict()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _db_error(exc, "PelatihanModalView")
+
+
 # ==============================================================================
 # PDF (UNGGAH & UNDUH)
 # ==============================================================================
@@ -1322,7 +1493,8 @@ def build_sertifikasi_bulk_zip(
                 jab = (peg.jabatan.nama_jabatan if (peg and peg.jabatan) else "-")
                 unit = peg.unit_kerja if peg else "-"
                 kode_sert = s.master_jenis.kode_sertifikasi if s.master_jenis else (s.resource_code or "SERT-01")
-                masa_thn = s.master_jenis.masa_berlaku_tahun if s.master_jenis else 3
+                perm_s = s.is_permanent() if hasattr(s, "is_permanent") else (s.tgl_expired and s.tgl_expired.year >= 9999)
+                masa_thn = 0 if perm_s else (s.master_jenis.masa_berlaku_tahun if s.master_jenis else 3)
                 penyelenggara = s.master_jenis.lembaga_penerbit if (s.master_jenis and s.master_jenis.lembaga_penerbit) else "DJK ESDM / Kemnaker"
                 base_fname = build_download_filename(nid, nama, s.judul_sertifikasi or "Sertifikasi")
 
@@ -1363,7 +1535,7 @@ def build_sertifikasi_bulk_zip(
                     s.resource_code or "-",
                     s.nomor_sertifikat,
                     s.tgl_terbit.isoformat() if s.tgl_terbit else "",
-                    s.tgl_expired.isoformat() if s.tgl_expired else "",
+                    "-" if perm_s else (s.tgl_expired.isoformat() if s.tgl_expired else ""),
                     "VALID" if has_doc else "BELUM_ADA_SCAN",
                     f"Path ZIP: {arc_path}" if has_doc else "Scan PDF belum diunggah",
                 ]
@@ -1380,7 +1552,7 @@ def build_sertifikasi_bulk_zip(
                     s.tgl_terbit.isoformat() if s.tgl_terbit else "",
                     masa_thn,
                     unit,
-                    s.tgl_expired.isoformat() if s.tgl_expired else "",
+                    "-" if perm_s else (s.tgl_expired.isoformat() if s.tgl_expired else ""),
                     penyelenggara,
                     s.resource_code or "",
                     s.level_skp or "",

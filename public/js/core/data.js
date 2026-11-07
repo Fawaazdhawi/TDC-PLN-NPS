@@ -30,7 +30,14 @@ export function describeLastSync() {
 }
 
 export function mapSertifikasi(s) {
-  const sisa = daysUntil(s.tgl_expired);
+  const isPerm = Boolean(
+    s.is_permanent
+    || s.masa_berlaku_tahun === 0
+    || s.status_masa_berlaku === 'ALWAYS_ACTIVE'
+    || !s.tgl_expired
+    || String(s.tgl_expired).startsWith('9999')
+  );
+  const sisa = isPerm ? null : daysUntil(s.tgl_expired);
   return {
     id: `SRT_${s.id_sertifikasi}`,
     id_sertifikasi: s.id_sertifikasi,
@@ -43,7 +50,8 @@ export function mapSertifikasi(s) {
     judul: s.judul_sertifikasi || s.nama_sertifikasi || '',
     kode_sertifikasi: s.kode_sertifikasi || '',
     id_jenis_sertifikasi: s.id_jenis_sertifikasi,
-    masa_berlaku_tahun: s.masa_berlaku_tahun,
+    masa_berlaku_tahun: isPerm ? 0 : s.masa_berlaku_tahun,
+    is_permanent: isPerm,
     nomor_sertifikat: s.nomor_sertifikat || '',
     provider: s.lembaga_penerbit || '-',
     kategori: s.kategori_bidang || '',
@@ -54,9 +62,9 @@ export function mapSertifikasi(s) {
     subfolder_ftp: s.subfolder_ftp || '',
     tahun: s.tahun_sertifikasi,
     tanggal_kegiatan: parseDateOnly(s.tgl_terbit),
-    tanggal_berlaku: parseDateOnly(s.tgl_expired),
+    tanggal_berlaku: isPerm ? null : parseDateOnly(s.tgl_expired),
     sisa_hari: sisa,
-    status: statusFromDays(sisa),
+    status: isPerm ? 'ALWAYS_ACTIVE' : statusFromDays(sisa),
     perpanjangan_ke: s.perpanjangan_ke || 0,
     is_history: false,
     has_pdf: !!s.has_pdf,

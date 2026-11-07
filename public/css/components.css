@@ -827,6 +827,16 @@ tbody tr:hover td, tr:hover td {
   color: var(--badge-aktif-text);
   border-color: var(--badge-aktif-border);
 }
+.status.always-active {
+  background: rgba(14, 165, 233, 0.12);
+  color: #0369A1;
+  border-color: rgba(14, 165, 233, 0.35);
+}
+[data-theme="dark"] .status.always-active {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7DD3FC;
+  border-color: rgba(56, 189, 248, 0.4);
+}
 .status.warn {
   background: var(--badge-warn-bg);
   color: var(--badge-warn-text);
@@ -849,6 +859,7 @@ tbody tr:hover td, tr:hover td {
   display: inline-block;
 }
 .status.aktif .dot-indicator { background: #10B981; }
+.status.always-active .dot-indicator { background: #0EA5E9; }
 .status.warn .dot-indicator { background: #F59E0B; }
 .status.expired .dot-indicator { background: #EF4444; }
 .status.history .dot-indicator { background: #64748B; }

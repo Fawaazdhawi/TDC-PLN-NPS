@@ -87,6 +87,7 @@ export function sparkline(points, { width = 140, height = 30, color = '#007A8C' 
 /** Status pill dengan ikon + teks (tidak hanya warna). */
 export function statusPill(status) {
   const map = {
+    ALWAYS_ACTIVE: ['always-active', 'Always Active', '<polyline points="20 6 9 17 4 12"></polyline>'],
     AKTIF: ['aktif', 'Aktif', '<polyline points="20 6 9 17 4 12"></polyline>'],
     WARNING: ['warn', 'Akan Expired', '<circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline>'],
     EXPIRED: ['expired', 'Expired', '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>'],

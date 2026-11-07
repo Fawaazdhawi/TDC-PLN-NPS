@@ -65,7 +65,7 @@ export function renderLatTable() {
     <th>Pegawai</th><th>Judul pelatihan</th><th>Penyelenggara</th><th>Mulai</th><th>Selesai</th><th>Masa berlaku</th><th>Aksi</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((l) => `<tr>
       <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(l.judul)}" data-change="toggleSelectLat" data-id="${esc(l.id)}" ${state.selectedLat.has(l.id) ? 'checked' : ''}></td>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(l.nid)}"><b>${esc(l.nama)}</b><small>${esc(l.nid)}${l.unit ? ' · ' + esc(l.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(l.nid)}" data-mode="pelatihan"><b>${esc(l.nama)}</b><small>${esc(l.nid)}${l.unit ? ' · ' + esc(l.unit) : ''}</small></button></td>
       <td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td class="nowrap">${fmtDate(l.tanggal_selesai)}</td>
       <td><span class="status history">Tidak kedaluwarsa</span></td>
       <td class="nowrap row-actions">
@@ -82,15 +82,17 @@ export function renderLatTable() {
 function openPelatihanForm(el) {
   if (!canManage()) return;
   const from = el && el.dataset.from ? state.pelatihan.find((x) => x.id === el.dataset.from) : null;
+  const presetNid = from ? from.nid : (el && el.dataset.nid ? el.dataset.nid : '');
+  const maxDate = `${todayWib().getFullYear()}-12-31`;
   openModal(`<h3>${from ? 'Catat pelatihan ulang' : 'Data pelatihan baru'}</h3>
     <p class="note">Pelatihan tidak memiliki masa kedaluwarsa. ${from ? 'Pelatihan sebelumnya tetap tersimpan sebagai catatan tersendiri.' : ''}</p>
     <div class="form-grid two">
-      <label class="field"><span>NID pegawai <b class="req">*</b></span><input id="fLatNid" list="nidListLat" value="${esc(from ? from.nid : '')}" data-input="updateLatPreview" autocomplete="off"></label>
+      <label class="field"><span>NID pegawai <b class="req">*</b></span><input id="fLatNid" list="nidListLat" value="${esc(presetNid)}" data-input="updateLatPreview" autocomplete="off"></label>
       <div class="field"><span>Nama pegawai</span><div class="readonly" id="fLatNama">—</div></div>
       <label class="field full"><span>Judul pelatihan <b class="req">*</b></span><input id="fLatJudul" value="${esc(from ? from.judul : '')}" data-input="updateLatPreview"></label>
       <label class="field full"><span>Penyelenggara</span><input id="fLatProv" value="${esc(from ? from.provider : 'PLN Corporate University')}"></label>
-      <label class="field"><span>Tanggal mulai <b class="req">*</b></span><input type="date" id="fLatMulai" max="${toIsoDate(todayWib())}"></label>
-      <label class="field"><span>Tanggal selesai</span><input type="date" id="fLatSelesai"></label>
+      <label class="field"><span>Tanggal mulai <b class="req">*</b></span><input type="date" id="fLatMulai" min="2008-01-01" max="${maxDate}"></label>
+      <label class="field"><span>Tanggal selesai</span><input type="date" id="fLatSelesai" min="2008-01-01" max="${maxDate}"></label>
       <label class="upload-box full" for="fLatFile"><span class="upload-ico">${ICON.upload}</span><b>Lampirkan bukti / sertifikat pelatihan</b><small>PDF / JPG / PNG · maks. 4 MB</small>
         <input type="file" id="fLatFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fLatInfo" data-submit="btnSaveLat"></label>
       <div class="file-info full" id="fLatInfo" hidden></div>

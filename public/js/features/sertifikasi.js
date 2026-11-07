@@ -35,7 +35,7 @@ export function filteredSertifikasi() {
   const sort = byId('sertSort')?.value || 'sisa';
   let rows = active();
   if (isViewer() && state.currentUser) rows = rows.filter((s) => s.nid === state.currentUser.nid);
-  if (state.sertRange) rows = rows.filter((s) => s.sisa_hari >= state.sertRange.min && s.sisa_hari <= state.sertRange.max);
+  if (state.sertRange) rows = rows.filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari >= state.sertRange.min && s.sisa_hari <= state.sertRange.max);
   if (q) rows = rows.filter((s) => `${s.nama} ${s.nid} ${s.judul} ${s.nomor_sertifikat} ${s.resource_code || ''} ${s.level_skp || ''} ${s.unit || ''}`.toLowerCase().includes(q));
   if (unit) rows = rows.filter((s) => s.unit === unit);
   if (st) rows = rows.filter((s) => s.status === st);
@@ -44,7 +44,7 @@ export function filteredSertifikasi() {
   if (year) rows = rows.filter((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear() === Number(year));
   if (judul) rows = rows.filter((s) => s.judul === judul);
   const cmp = {
-    sisa: (a, b) => (a.sisa_hari ?? 0) - (b.sisa_hari ?? 0),
+    sisa: (a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999),
     nama: (a, b) => a.nama.localeCompare(b.nama, 'id'),
     terbaru: (a, b) => (b.tanggal_kegiatan || 0) - (a.tanggal_kegiatan || 0),
     judul: (a, b) => a.judul.localeCompare(b.judul, 'id'),
@@ -56,12 +56,19 @@ function renderKpi() {
   const el = byId('kpiGridSert');
   if (!el) return;
   const rows = active();
-  const c = { AKTIF: 0, WARNING: 0, EXPIRED: 0 };
-  rows.forEach((s) => { c[s.status] += 1; });
+  const c = { AKTIF: 0, ALWAYS_ACTIVE: 0, WARNING: 0, EXPIRED: 0 };
+  rows.forEach((s) => {
+    if (s.status === 'ALWAYS_ACTIVE') {
+      c.AKTIF += 1;
+      c.ALWAYS_ACTIVE += 1;
+    } else {
+      c[s.status] = (c[s.status] || 0) + 1;
+    }
+  });
   const noPdf = rows.filter((s) => !s.has_pdf).length;
   el.innerHTML = [
     ['', 'Total Sertifikasi', rows.length],
-    ['aktif', '<span class="dot-indicator aktif"></span> Aktif', c.AKTIF],
+    ['aktif', `<span class="dot-indicator aktif"></span> Aktif${c.ALWAYS_ACTIVE ? ` (${c.ALWAYS_ACTIVE} Tetap)` : ''}`, c.AKTIF],
     [c.WARNING ? 'warn' : '', '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60h', c.WARNING],
     [c.EXPIRED ? 'danger' : '', '<span class="dot-indicator danger"></span> Expired', c.EXPIRED],
     [noPdf ? 'warn' : '', 'Belum Ada Scan PDF', noPdf],
@@ -92,7 +99,7 @@ export function renderSertTable() {
       <th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Terbit</th><th>Berlaku s/d</th><th>Sisa</th><th class="num-col">Perp.</th><th>Status</th><th>Aksi</th>
     </tr></thead><tbody>${pg.items.length ? pg.items.map((s) => `<tr>
       <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(s.judul)}" data-change="toggleSelectSert" data-id="${esc(s.id)}" ${state.selected.has(s.id) ? 'checked' : ''}></td>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
           <span><b>${esc(s.judul)}</b></span>
@@ -102,9 +109,9 @@ export function renderSertTable() {
         <small class="muted-block">${esc(s.kode_sertifikasi || '-')} · ${/^no\.?\s/i.test(s.nomor_sertifikat || '') ? '' : 'No. '}${esc(s.nomor_sertifikat || '-')}${s.peran_skp ? ` · ${esc(s.peran_skp)}` : ''}</small>
       </td>
       <td>${esc(s.provider)}</td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)}</td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td>
-      <td>${sisaBar(s.sisa_hari)}</td><td class="num-col">${s.perpanjangan_ke || '-'}</td><td>${statusPill(s.status)}</td>
+      <td>${sisaBar(s.sisa_hari)}</td><td class="num-col">${s.is_permanent ? '-' : (s.perpanjangan_ke || '-')}</td><td>${statusPill(s.status)}</td>
       <td class="nowrap row-actions">
-        <button class="icon-btn renew" title="Perpanjang sertifikasi" aria-label="Perpanjang" data-action="openRenew" data-id="${esc(s.id)}" ${canEdit ? '' : 'hidden'}>${ICON.renew}</button>
+        <button class="icon-btn renew" title="Perpanjang sertifikasi" aria-label="Perpanjang" data-action="openRenew" data-id="${esc(s.id)}" ${canEdit && !s.is_permanent ? '' : 'hidden'}>${ICON.renew}</button>
         <button class="icon-btn" title="Riwayat periode lama" aria-label="Riwayat" data-action="openRiwayat" data-id="${esc(s.id)}">${ICON.history}</button>
         <button class="icon-btn" title="${s.has_pdf ? 'Ganti scan (salah unggah)' : 'Unggah scan'}" aria-label="Unggah / ganti scan" data-action="openEditScan" data-id="${esc(s.id)}" data-kind="sertifikasi" ${canEdit ? '' : 'hidden'}>${ICON.edit}</button>
         <button class="icon-btn pdf ${s.has_pdf ? '' : 'no-pdf'}" title="${s.has_pdf ? 'Pratinjau / unduh PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button>
@@ -123,12 +130,15 @@ function updateSelectionUi() {
 }
 
 // ------------------------------------------------------------------ input sertifikat baru (+PDF, 1 transaksi)
+const fmtMasterDur = (m) => (m.masa_berlaku_tahun === 0 ? 'Selamanya / Always Active' : `${m.masa_berlaku_tahun} th`);
+
 function openUploadSert(el) {
   if (!canManage()) return;
   const masters = state.masterSertifikasi;
   const presetNid = el && el.dataset.nid ? el.dataset.nid : '';
+  const maxDate = `${todayWib().getFullYear()}-12-31`;
   openModal(`<h3>Sertifikat baru</h3>
-    <p class="note">Pilih dari 1.137 katalog kompetensi resmi atau daftarkan jenis sertifikat baru. Data & scan PDF disimpan dalam satu transaksi.</p>
+    <p class="note">Pilih dari katalog kompetensi resmi atau daftarkan jenis sertifikat baru (3 tahun, 5 tahun, atau Selamanya / Always Active). Data &amp; scan PDF disimpan dalam satu transaksi.</p>
     <div class="form-grid two">
       <label class="field"><span>NID pegawai <b class="req">*</b></span><input id="fNid" list="nidList" value="${esc(presetNid)}" autocomplete="off" data-input="updateSertPreview" placeholder="Ketik NID atau nama"></label>
       <div class="field"><span>Nama pegawai</span><div class="readonly" id="fNamaPeg">—</div></div>
@@ -141,7 +151,7 @@ function openUploadSert(el) {
         <select id="fKodeSert" data-change="handleKodeSertChange">
           <option value="">— Pilih kode dari katalog (${masters.length} tersedia) —</option>
           <option value="__CUSTOM__">+ Input Jenis Sertifikat Baru (Kustom)...</option>
-          ${masters.slice(0, 150).map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}
+          ${masters.slice(0, 150).map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${fmtMasterDur(m)})</option>`).join('')}
         </select>
       </div>
 
@@ -152,12 +162,13 @@ function openUploadSert(el) {
         </div>
         <div class="form-grid two">
           <label class="field"><span>Kode Sertifikasi / Resource Code Baru <b class="req">*</b></span>
-            <input id="fCustomKode" placeholder="mis. K3-SCAFFOLD-01 / B6P5" autocomplete="off" data-input="updateSertPreview">
+            <input id="fCustomKode" placeholder="mis. K3-SCAFFOLD-01 / SKK-TETAP-01" autocomplete="off" data-input="updateSertPreview">
           </label>
           <label class="field"><span>Masa Berlaku <b class="req">*</b></span>
             <select id="fCustomMasa" data-change="updateSertPreview">
               <option value="3">3 Tahun (Standar Teknis / K3)</option>
               <option value="5">5 Tahun (DJK ESDM / Manajerial)</option>
+              <option value="0">Selamanya — Tanpa Masa Akhir (Always Active)</option>
             </select>
           </label>
           <label class="field full"><span>Nama / Judul Jenis Sertifikasi Baru <b class="req">*</b></span>
@@ -174,7 +185,7 @@ function openUploadSert(el) {
       </div>
 
       <label class="field"><span>Nomor sertifikat <b class="req">*</b></span><input id="fNoSert" placeholder="Sesuai yang tertera di dokumen"></label>
-      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" max="${toIsoDate(todayWib())}" data-change="updateSertPreview"></label>
+      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" min="2008-01-01" max="${maxDate}" data-change="updateSertPreview"></label>
       <label class="field full"><span>Judul sertifikat</span><input id="fJudul" data-input="updateSertPreview" placeholder="Kosongkan = otomatis sesuai nama jenis sertifikasi"></label>
       <label class="field"><span>Resource Code (opsional)</span><input id="fResourceCode" placeholder="mis. B6P5, BAMT, N010, KTL222"></label>
       <label class="field"><span>Level SKP (opsional)</span><select id="fLevelSkp">
@@ -189,7 +200,13 @@ function openUploadSert(el) {
         <option value="Level 8">Level 8 — Ahli Madya</option>
         <option value="Level 9">Level 9 — Ahli Utama</option>
       </select></label>
-      <div class="field full"><span>Berlaku sampai (otomatis)</span><div class="readonly" id="fBerlaku">—</div></div>
+      <label class="field"><span>Masa berlaku sertifikat</span><select id="fMasaOverride" data-change="updateSertPreview">
+        <option value="AUTO">Sesuai Master Katalog (3 / 5 Tahun / Selamanya)</option>
+        <option value="0">Selamanya — Tanpa Masa Akhir (Always Active)</option>
+        <option value="3">3 Tahun</option>
+        <option value="5">5 Tahun</option>
+      </select></label>
+      <div class="field"><span>Berlaku sampai (otomatis)</span><div class="readonly" id="fBerlaku">—</div></div>
       <label class="upload-box full" for="fPdfFile"><span class="upload-ico">${ICON.upload}</span><b>Lampirkan scan sertifikat (disarankan)</b><small>PDF / JPG / PNG · maks. 4 MB · dioptimalkan ≤ 500 KB</small>
         <input type="file" id="fPdfFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fPdfInfo" data-submit="btnSaveSert"></label>
       <div class="file-info full" id="fPdfInfo" hidden></div>
@@ -210,7 +227,7 @@ function filterKodeSertOptions() {
   const displayed = filtered.slice(0, 100);
   sel.innerHTML = `<option value="">— Pilih kode (${filtered.length} hasil) —</option>
     <option value="__CUSTOM__">+ Input Jenis Sertifikat Baru (Kustom)...</option>
-    ${displayed.map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${m.masa_berlaku_tahun} th)</option>`).join('')}`;
+    ${displayed.map((m) => `<option value="${m.id}">${esc(m.kode)} — ${esc(m.nama)} (${fmtMasterDur(m)})</option>`).join('')}`;
   if (prev && (prev === '__CUSTOM__' || displayed.some((m) => String(m.id) === prev))) {
     sel.value = prev;
   } else if (filtered.length === 1 && q) {
@@ -282,7 +299,7 @@ function updateSertPreview() {
   let masaTahun = 3;
   let defaultJudul = '';
   if (isCustom) {
-    masaTahun = parseInt(byId('fCustomMasa')?.value || '3', 10);
+    masaTahun = parseInt(byId('fCustomMasa')?.value ?? '3', 10);
     defaultJudul = (byId('fCustomNama')?.value || '').trim();
     const customKode = (byId('fCustomKode')?.value || '').trim().toUpperCase();
     if (!byId('fResourceCode')?.value && customKode) {
@@ -298,11 +315,21 @@ function updateSertPreview() {
       }
     }
   }
+  const overrideVal = byId('fMasaOverride')?.value || 'AUTO';
+  if (overrideVal !== 'AUTO') {
+    masaTahun = parseInt(overrideVal, 10);
+  }
 
   const judul = (byId('fJudul')?.value || '').trim() || defaultJudul;
   if (byId('fNamaPeg')) byId('fNamaPeg').textContent = p ? `${p.nama} · ${p.unit || '-'}` : (nid ? 'NID belum terdaftar' : '—');
   const tgl = parseDateOnly(byId('fTgl')?.value);
-  if (byId('fBerlaku')) byId('fBerlaku').textContent = tgl && masaTahun ? `${fmtDate(addYears(tgl, masaTahun))} (${masaTahun} tahun)` : '—';
+  if (byId('fBerlaku')) {
+    if (masaTahun === 0) {
+      byId('fBerlaku').textContent = '- (Selamanya · Always Active)';
+    } else {
+      byId('fBerlaku').textContent = tgl && masaTahun ? `${fmtDate(addYears(tgl, masaTahun))} (${masaTahun} tahun)` : '—';
+    }
+  }
   const name = p && judul ? buildFileName(p.nid, p.nama, judul) : '';
   if (byId('fNamePreview')) byId('fNamePreview').textContent = name || '—';
   const f = byId('fPdfFile'); if (f && name) f.dataset.filename = name;
@@ -313,10 +340,15 @@ async function saveSertifikasi(btn) {
   const p = state.pegawai.find((x) => x.nid.toUpperCase() === nid);
   let idJenis = byId('fKodeSert').value;
   const isCustom = idJenis === '__CUSTOM__' || (byId('fCustomMasterBox') && !byId('fCustomMasterBox').hasAttribute('hidden'));
+  const overrideVal = byId('fMasaOverride')?.value || 'AUTO';
   const nomor = byId('fNoSert').value.trim();
   const tgl = byId('fTgl').value;
 
   if (!p) return toast.warn('NID tidak ditemukan di data pegawai. Tambahkan pegawainya terlebih dahulu.', 'Data Belum Lengkap');
+  if (!isCustom && !idJenis && overrideVal === '0') {
+    const permMaster = state.masterSertifikasi.find((m) => m.masa_berlaku_tahun === 0 || m.kode === 'SKK-TETAP-00');
+    if (permMaster) idJenis = String(permMaster.id);
+  }
   if (!isCustom && !idJenis) return toast.warn('Pilih kode sertifikasi dari master atau input jenis baru.', 'Data Belum Lengkap');
   if (!nomor) return toast.warn('Nomor sertifikat wajib diisi sesuai dokumen.', 'Data Belum Lengkap');
   if (!tgl) return toast.warn('Tanggal terbit wajib diisi.', 'Data Belum Lengkap');
@@ -326,13 +358,13 @@ async function saveSertifikasi(btn) {
       if (isCustom) {
         const customKode = (byId('fCustomKode')?.value || '').trim().toUpperCase();
         const customNama = (byId('fCustomNama')?.value || '').trim();
-        const customMasa = parseInt(byId('fCustomMasa')?.value || '3', 10);
+        const customMasa = parseInt(byId('fCustomMasa')?.value ?? '3', 10);
         const customLembaga = (byId('fCustomLembaga')?.value || '').trim();
         const customKategori = (byId('fCustomKategori')?.value || '').trim();
 
-        if (!customKode) throw new Error('Kode Sertifikasi Baru wajib diisi (misal: K3-01 / B6P5).');
+        if (!customKode) throw new Error('Kode Sertifikasi Baru wajib diisi (misal: K3-01 / SKK-TETAP-01).');
         if (!customNama) throw new Error('Nama / Judul Jenis Sertifikasi Baru wajib diisi.');
-        if (![3, 5].includes(customMasa)) throw new Error('Masa berlaku harus 3 atau 5 tahun.');
+        if (![0, 3, 5].includes(customMasa)) throw new Error('Masa berlaku harus 3 tahun, 5 tahun, atau Selamanya (Always Active).');
 
         const resMaster = await api.post('/api/master-sertifikasi', {
           kode_sertifikasi: customKode,
@@ -367,6 +399,11 @@ async function saveSertifikasi(btn) {
       fd.append('tgl_terbit', tgl);
       fd.append('judul_sertifikasi', byId('fJudul').value.trim());
 
+      if (overrideVal !== 'AUTO') {
+        fd.append('masa_berlaku_tahun', overrideVal);
+        if (overrideVal === '0') fd.append('is_permanent', 'true');
+      }
+
       const resCode = (byId('fResourceCode')?.value || '').trim().toUpperCase();
       const levelSkp = (byId('fLevelSkp')?.value || '').trim();
       if (resCode) fd.append('resource_code', resCode);
@@ -392,6 +429,7 @@ function openRenew(el) {
   const m = state.masterSertifikasi.find((x) => x.kode === s.kode_sertifikasi);
   const dur = m ? m.masa_berlaku_tahun : (s.masa_berlaku_tahun || 3);
   const name = buildFileName(s.nid, s.nama, s.judul);
+  const maxDate = `${todayWib().getFullYear()}-12-31`;
   openModal(`<h3>Perpanjang sertifikasi</h3>
     <div class="callout"><b>${esc(s.judul)}</b> milik <b>${esc(s.nama)}</b> (${esc(s.nid)}) — periode saat ini ${fmtDate(s.tanggal_kegiatan)} s/d ${fmtDate(s.tanggal_berlaku)}.
       Data & scan periode lama otomatis diarsipkan ke Riwayat dan tidak akan tertimpa.</div>
@@ -402,7 +440,7 @@ function openRenew(el) {
         <input type="file" id="fRenOldFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fRenOldInfo" data-submit="btnSaveRenew" data-filename="${esc(name)}"></label>
       <div class="file-info full" id="fRenOldInfo" hidden></div>` : `<div class="note full">${ICON.check} Scan sertifikat periode lama sudah tersimpan di sistem dan otomatis dipindahkan ke Riwayat.</div>`}
       <label class="field full"><span>Nomor sertifikat baru <b class="req">*</b></span><input id="fRenNomor" placeholder="Sesuai sertifikat baru"></label>
-      <label class="field"><span>Tanggal terbit baru <b class="req">*</b></span><input type="date" id="fRenTgl" value="${toIsoDate(todayWib())}" min="${toIsoDate(addYears(s.tanggal_kegiatan || todayWib(), 0))}" data-change="updateRenewPreview" data-dur="${dur}"></label>
+      <label class="field"><span>Tanggal terbit baru <b class="req">*</b></span><input type="date" id="fRenTgl" value="${toIsoDate(todayWib())}" min="${toIsoDate(addYears(s.tanggal_kegiatan || todayWib(), 0))}" max="${maxDate}" data-change="updateRenewPreview" data-dur="${dur}"></label>
       <div class="field"><span>Berlaku sampai (master: ${dur} tahun)</span><div class="readonly" id="fRenBerlaku">${fmtDate(addYears(todayWib(), dur))}</div></div>
       <label class="upload-box full" for="fRenFile"><span class="upload-ico">${ICON.upload}</span><b>Scan sertifikat baru <b class="req">*</b></b><small>Disimpan sebagai ${esc(name)}</small>
         <input type="file" id="fRenFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fRenInfo" data-submit="btnSaveRenew" data-filename="${esc(name)}"></label>
@@ -557,13 +595,13 @@ async function exportExcel() {
       Judul_Sertifikasi_Atau_Pelatihan: s.judul || '',
       Tahun: yr,
       Tanggal_Terbit_Atau_Mulai: toIsoDate(s.tanggal_kegiatan),
-      Tanggal_Selesai: toIsoDate(s.tanggal_berlaku),
-      Masa_Berlaku_Tahun: s.masa_berlaku_tahun || 3,
+      Tanggal_Selesai: s.is_permanent ? '-' : toIsoDate(s.tanggal_berlaku),
+      Masa_Berlaku_Tahun: s.is_permanent ? 'SELAMANYA' : (s.masa_berlaku_tahun || 3),
       Penyelenggara: s.provider || 'DJK ESDM / Kemnaker',
       Nama_File_PDF: s.file_name || buildFileName(s.nid, s.nama, s.judul),
-      Sisa_Hari: s.sisa_hari,
+      Sisa_Hari: s.is_permanent ? '-' : s.sisa_hari,
       Perpanjangan_Ke: s.perpanjangan_ke || 0,
-      Status: { AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || s.status,
+      Status: { ALWAYS_ACTIVE: 'Always Active', AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || s.status,
       Scan_PDF: s.has_pdf ? 'Ada' : 'Belum',
     };
   });
@@ -586,7 +624,7 @@ async function exportExcel() {
       'Resource Code': s.resource_code || '-',
       'Nomor Sertifikat': s.nomor_sertifikat || '-',
       'Tanggal Terbit': toIsoDate(s.tanggal_kegiatan),
-      'Tanggal Expired': toIsoDate(s.tanggal_berlaku),
+      'Tanggal Expired': s.is_permanent ? '-' : toIsoDate(s.tanggal_berlaku),
       'Status Validasi': s.has_pdf ? 'VALID' : 'BELUM_ADA_SCAN',
       'Keterangan / Alasan Review': s.has_pdf ? 'Siap Import / Arsip' : 'Scan PDF belum diunggah',
     };
@@ -597,7 +635,7 @@ async function exportExcel() {
     const u = s.unit || 'Tanpa Unit';
     units[u] = units[u] || { 'Unit Kerja': u, Total: 0, Aktif: 0, 'Akan Expired': 0, Expired: 0 };
     units[u].Total += 1;
-    units[u][{ AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status]] += 1;
+    units[u][{ ALWAYS_ACTIVE: 'Aktif', AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || 'Aktif'] += 1;
   });
   const ringkas = Object.values(units).map((u) => ({
     ...u,

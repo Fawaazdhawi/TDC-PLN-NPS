@@ -465,6 +465,8 @@ def plan_reminders(
     mode = (schedule_mode or "DEFAULT").strip().upper()
     plan = []
     for c in certs:
+        if c.get("is_permanent") or c.get("sisa_hari") is None or not c.get("tgl_expired"):
+            continue
         sisa = int(c["sisa_hari"])
         if mode == "TDC_2X":
             tier = classify_reminder_tier_tdc2x(sisa)

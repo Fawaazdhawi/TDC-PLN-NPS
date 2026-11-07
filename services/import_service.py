@@ -247,6 +247,20 @@ def _cell_str(v: Any) -> str:
     return str(v).strip()
 
 
+_PERMANENT_TOKENS = {
+    "0", "-", "SELAMANYA", "ALWAYS ACTIVE", "ALWAYS_ACTIVE", "ALWAYS-ACTIVE",
+    "PERMANEN", "PERMANENT", "SEUMUR HIDUP", "TANPA MASA AKHIR", "TIDAK ADA",
+    "NON-EXPIRED", "NON EXPIRED",
+}
+
+MIN_FTP_CATALOG_YEAR = 2008  # Di-pin ke folder tahun tertua pada katalog FTP Synology TDC (2008)
+
+
+def _is_permanent_token(v: Any) -> bool:
+    s = _cell_str(v).upper()
+    return s in _PERMANENT_TOKENS
+
+
 def _parse_date_cell(v: Any) -> Tuple[Optional[date], Optional[str]]:
     if v is None or (isinstance(v, str) and not v.strip()):
         return None, None
@@ -257,7 +271,7 @@ def _parse_date_cell(v: Any) -> Tuple[Optional[date], Optional[str]]:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     s = str(v).strip()
-    if s in ("-", "NONE", "NULL", "N/A"):
+    if s.upper() in ("-", "NONE", "NULL", "N/A") or s.upper() in _PERMANENT_TOKENS:
         return None, None
     # Dukungan format 8 digit angka murni YYYYMMDD dari MSO765 (`For NPS 0726.xlsx`, mis. 20240514)
     if re.fullmatch(r"\d{8}", s):
@@ -557,10 +571,11 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     else:
         err("Tahun", "Tahun wajib diisi")
     this_year = today_wib().year
-    if tahun is not None and not (1980 <= tahun <= this_year + 1):
-        err("Tahun", f"Tahun {tahun} di luar rentang wajar (1980–{this_year + 1})")
-    if tgl and tgl > today_wib():
-        err("Tanggal_Terbit_Atau_Mulai", f"Tanggal {tgl.isoformat()} masih di masa depan")
+    max_year = max(this_year + 1, 2027)
+    if tahun is not None and not (MIN_FTP_CATALOG_YEAR <= tahun <= max_year):
+        err("Tahun", f"Tahun {tahun} di luar rentang wajar ({MIN_FTP_CATALOG_YEAR}–{max_year})")
+    if tgl and tgl.year > this_year:
+        err("Tanggal_Terbit_Atau_Mulai", f"Tanggal {tgl.isoformat()} masih di masa depan (melewati tahun berjalan {this_year})")
 
     if email and not EMAIL_RE.match(email):
         err("Email_Korporat", f"Format email '{email}' tidak valid")
@@ -596,58 +611,75 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     masa = None
     master = None
     if kategori == "SERTIFIKASI":
+        masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
+        tgl_selesai_raw = _cell_str(row.get("Tanggal_Selesai"))
+        wants_permanent = (
+            _is_permanent_token(masa_raw)
+            or (bool(tgl_selesai_raw) and _is_permanent_token(tgl_selesai_raw))
+            or kode_sert in ("SKK-TETAP-00", "SELAMANYA", "ALWAYS_ACTIVE", "ALWAYS-ACTIVE", "PERMANEN")
+        )
+        if kode_sert in ("SELAMANYA", "ALWAYS_ACTIVE", "ALWAYS-ACTIVE", "PERMANEN") and kode_sert not in ctx.master:
+            kode_sert = "SKK-TETAP-00"
         if not kode_sert:
-            # 1. Coba auto-match judul dengan master_jenis_sertifikasi yang sudah terdaftar
-            norm_j = judul.strip().lower()
-            matched_m = None
-            for m in ctx.master.values():
-                mj_norm = m.nama_sertifikasi.strip().lower()
-                if mj_norm == norm_j or mj_norm in norm_j or norm_j in mj_norm:
-                    matched_m = m
-                    break
-            if matched_m:
-                kode_sert = matched_m.kode_sertifikasi
-                master = matched_m
-                masa = int(master.masa_berlaku_tahun)
+            if wants_permanent and "SKK-TETAP-00" in ctx.master:
+                master = ctx.master["SKK-TETAP-00"]
+                kode_sert = master.kode_sertifikasi
+                masa = 0
             else:
-                # 2. Cek durasi dari Masa_Berlaku_Tahun, selisih tanggal terbit & selesai, atau Institute Code (D001=5 thn, D002=3 thn)
-                masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
-                calc_masa = None
-                if masa_raw:
-                    try:
-                        mv = int(float(masa_raw))
-                        if mv in (1, 2, 3, 4, 5):
-                            calc_masa = mv
-                    except ValueError:
-                        pass
-                if not calc_masa and tgl and tgl_selesai:
-                    calc_masa = 5 if (tgl_selesai - tgl).days > 365 * 3.5 else 3
-                if not calc_masa and institute_code == "D001":
-                    calc_masa = 5
-                if not calc_masa and (is_cert_manager or not kode_sert):
-                    calc_masa = 3  # Standar default masa berlaku sertifikasi PLN (3 tahun)
-
-                if calc_masa:
-                    master = _ensure_dynamic_master(ctx, judul, calc_masa, resource_code=resource_code, institute_code=institute_code)
-                    kode_sert = master.kode_sertifikasi
-                    masa = calc_masa
+                # 1. Coba auto-match judul dengan master_jenis_sertifikasi yang sudah terdaftar
+                norm_j = judul.strip().lower()
+                matched_m = None
+                for m in ctx.master.values():
+                    mj_norm = m.nama_sertifikasi.strip().lower()
+                    if mj_norm == norm_j or mj_norm in norm_j or norm_j in mj_norm:
+                        matched_m = m
+                        break
+                if matched_m:
+                    kode_sert = matched_m.kode_sertifikasi
+                    master = matched_m
+                    masa = 0 if wants_permanent else int(master.masa_berlaku_tahun)
                 else:
-                    err("Kode_Sertifikasi", "Kode sertifikasi wajib diisi untuk kategori SERTIFIKASI")
+                    # 2. Cek durasi dari Masa_Berlaku_Tahun, selisih tanggal terbit & selesai, atau Institute Code (D001=5 thn, D002=3 thn)
+                    calc_masa = 0 if wants_permanent else None
+                    if calc_masa is None and masa_raw:
+                        try:
+                            mv = int(float(masa_raw))
+                            if mv in (0, 1, 2, 3, 4, 5):
+                                calc_masa = mv
+                        except ValueError:
+                            pass
+                    if calc_masa is None and tgl and tgl_selesai:
+                        calc_masa = 5 if (tgl_selesai - tgl).days > 365 * 3.5 else 3
+                    if calc_masa is None and institute_code == "D001":
+                        calc_masa = 5
+                    if calc_masa is None and (is_cert_manager or not kode_sert):
+                        calc_masa = 3  # Standar default masa berlaku sertifikasi PLN (3 tahun)
+
+                    if calc_masa is not None:
+                        master = _ensure_dynamic_master(ctx, judul, calc_masa, resource_code=resource_code, institute_code=institute_code)
+                        kode_sert = master.kode_sertifikasi
+                        masa = calc_masa
+                    else:
+                        err("Kode_Sertifikasi", "Kode sertifikasi wajib diisi untuk kategori SERTIFIKASI")
         else:
             master = ctx.master.get(kode_sert)
             if master is None:
                 err("Kode_Sertifikasi", f"Kode sertifikasi '{kode_sert}' belum terdaftar di Master Sertifikasi")
             else:
-                masa = int(master.masa_berlaku_tahun)
-        masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
+                masa = 0 if wants_permanent else int(master.masa_berlaku_tahun)
         if masa_raw:
-            try:
-                mv = int(float(masa_raw))
-                if mv not in (1, 2, 3, 4, 5):
-                    raise ValueError
-                masa = mv
-            except ValueError:
-                err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' harus antara 1 sampai 5 tahun")
+            if _is_permanent_token(masa_raw):
+                masa = 0
+            else:
+                try:
+                    mv = int(float(masa_raw))
+                    if mv not in (0, 1, 2, 3, 4, 5):
+                        raise ValueError
+                    masa = mv
+                except ValueError:
+                    err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' harus 0 (Selamanya / Always Active) atau antara 1 sampai 5 tahun")
+        elif wants_permanent:
+            masa = 0
         if not nomor:
             if is_cert_manager:
                 rc_part = f"-{resource_code}" if resource_code else ""
@@ -693,7 +725,7 @@ def _ensure_dynamic_master(
     new_m = MasterJenisSertifikasi(
         kode_sertifikasi=kode,
         nama_sertifikasi=judul[:200],
-        masa_berlaku_tahun=masa if masa in (3, 5) else 3,
+        masa_berlaku_tahun=masa if masa in (0, 3, 5) else 3,
         lembaga_penerbit=lembaga,
         kategori_bidang="Ketenagalistrikan" if institute_code == "D002" else ("K3 & Lingkungan" if institute_code == "D001" else "Umum"),
     )
@@ -763,11 +795,16 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
 
     # ---------------- SERTIFIKASI ----------------
     today = today_wib()
-    if v.get("is_cert_manager") and v.get("tgl_selesai") and v["tgl_selesai"] > v["tgl"]:
+    is_perm_cert = (v["masa"] == 0) or bool(v.get("tgl_selesai") and v["tgl_selesai"].year >= 9999)
+    if is_perm_cert:
+        tgl_exp = date(9999, 12, 31)
+        status_now = "AKTIF"
+    elif v.get("is_cert_manager") and v.get("tgl_selesai") and v["tgl_selesai"] > v["tgl"]:
         tgl_exp = v["tgl_selesai"]
+        status_now, _ = status_from_days((tgl_exp - today).days)
     else:
         tgl_exp = add_years_safely(v["tgl"], v["masa"])
-    status_now, _ = status_from_days((tgl_exp - today).days)
+        status_now, _ = status_from_days((tgl_exp - today).days)
     existing = ctx.sert.get((peg.id_pegawai, judul_l), [])
     same_year = next((s for s in existing if int(s.tahun_sertifikasi) == v["tahun"]), None)
     if same_year is not None or (peg.id_pegawai, judul_l, v["tahun"]) in ctx.riw_keys:
@@ -853,8 +890,12 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     db.add(s)
     ctx.sert.setdefault((peg.id_pegawai, judul_l), []).append(s)
     ctx.batch_keys.add(dedup_key)
-    return {"aksi": "BARU", "pesan": f"Sertifikasi baru ({v['masa']} tahun, berlaku s/d {tgl_exp.isoformat()})",
-            "pegawai_baru": created_peg}
+    pesan_baru = (
+        "Sertifikasi baru (Selamanya — Berlaku s/d: -, Status: Always Active)"
+        if is_perm_cert
+        else f"Sertifikasi baru ({v['masa']} tahun, berlaku s/d {tgl_exp.isoformat()})"
+    )
+    return {"aksi": "BARU", "pesan": pesan_baru, "pegawai_baru": created_peg}
 
 
 def run_import(content: bytes, filename: str, user: Optional[Dict[str, Any]] = None, dry_run: bool = False) -> Dict[str, Any]:

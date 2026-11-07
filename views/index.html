@@ -210,7 +210,7 @@
             <div class="workbench-head">
               <div class="toolbar flush">
                 <input type="search" id="mainTableSearch" placeholder="Cari nama / NID / judul sertifikat..." data-input="renderDashboard" aria-label="Cari">
-                <select id="mainTableStatusFilter" data-change="renderDashboard" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+                <select id="mainTableStatusFilter" data-change="renderDashboard" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
               </div>
             </div>
             <div class="table-scroll-container flush"><table id="mainDetailTable"></table></div>
@@ -293,7 +293,7 @@
             <div class="workbench-head">
               <div class="toolbar flush">
                 <input type="search" id="manajemenTableSearch" placeholder="Cari nama / NID / judul..." data-input="renderManajemen" aria-label="Cari">
-                <select id="manajemenTableStatusFilter" data-change="renderManajemen" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+                <select id="manajemenTableStatusFilter" data-change="renderManajemen" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
               </div>
             </div>
             <div class="table-scroll-container flush"><table id="manajemenDetailTable"></table></div>
@@ -330,6 +330,7 @@
               <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status">
                 <option value="">Semua status</option>
                 <option value="AKTIF">Aktif</option>
+                <option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option>
                 <option value="WARNING">Akan expired (≤ 60 hari)</option>
                 <option value="EXPIRED">Expired</option>
               </select>

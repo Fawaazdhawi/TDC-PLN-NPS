@@ -102,6 +102,60 @@ _SCHEMA_LOCK = threading.Lock()
 _MIGRATION_LOCK_KEY = 772026  # kunci advisory PostgreSQL khusus migrasi aplikasi ini
 
 
+def _ensure_permanent_cert_constraint(conn) -> None:
+    """Memastikan constraint chk_masa_berlaku pada master_jenis_sertifikasi mengizinkan nilai 0 (Selamanya)."""
+    try:
+        if engine.dialect.name == "postgresql":
+            conn.execute(text("ALTER TABLE master_jenis_sertifikasi DROP CONSTRAINT IF EXISTS chk_masa_berlaku"))
+            conn.execute(text(
+                "ALTER TABLE master_jenis_sertifikasi "
+                "ADD CONSTRAINT chk_masa_berlaku CHECK (masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5))"
+            ))
+            conn.commit()
+        elif engine.dialect.name == "sqlite":
+            ddl = conn.execute(
+                text("SELECT sql FROM sqlite_master WHERE type='table' AND name='master_jenis_sertifikasi'")
+            ).scalar()
+            if ddl and "masa_berlaku_tahun IN (1, 2, 3, 4, 5)" in ddl:
+                conn.execute(text("PRAGMA foreign_keys=OFF"))
+                conn.execute(text("""
+                    CREATE TABLE master_jenis_sertifikasi__new (
+                        id_jenis_sertifikasi INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        kode_sertifikasi VARCHAR(50) NOT NULL UNIQUE,
+                        nama_sertifikasi VARCHAR(200) NOT NULL,
+                        masa_berlaku_tahun SMALLINT NOT NULL,
+                        lembaga_penerbit VARCHAR(150),
+                        kategori_bidang VARCHAR(100),
+                        created_at DATETIME DEFAULT (CURRENT_TIMESTAMP),
+                        updated_at DATETIME DEFAULT (CURRENT_TIMESTAMP),
+                        CONSTRAINT chk_masa_berlaku CHECK (masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5))
+                    )
+                """))
+                conn.execute(text("""
+                    INSERT INTO master_jenis_sertifikasi__new (
+                        id_jenis_sertifikasi, kode_sertifikasi, nama_sertifikasi,
+                        masa_berlaku_tahun, lembaga_penerbit, kategori_bidang, created_at, updated_at
+                    )
+                    SELECT
+                        id_jenis_sertifikasi, kode_sertifikasi, nama_sertifikasi,
+                        masa_berlaku_tahun, lembaga_penerbit, kategori_bidang, created_at, updated_at
+                    FROM master_jenis_sertifikasi
+                """))
+                conn.execute(text("DROP TABLE master_jenis_sertifikasi"))
+                conn.execute(text("ALTER TABLE master_jenis_sertifikasi__new RENAME TO master_jenis_sertifikasi"))
+                conn.execute(text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_master_jenis_sertifikasi_kode_sertifikasi "
+                    "ON master_jenis_sertifikasi (kode_sertifikasi)"
+                ))
+                conn.execute(text("PRAGMA foreign_keys=ON"))
+                conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
+
 def run_migrations() -> None:
     """Menjalankan `alembic upgrade head` secara programatik (idempoten & tahan deadlock)."""
     # Fast path: bila skema sudah berada di head ('0003_fase4'), tidak perlu Alembic atau lock
@@ -109,6 +163,7 @@ def run_migrations() -> None:
         with engine.connect() as check_conn:
             res = check_conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
             if res == "0003_fase4":
+                _ensure_permanent_cert_constraint(check_conn)
                 return
     except Exception:
         # Tabel alembic_version belum ada atau database baru dibuat -> lanjut migrasi
@@ -156,6 +211,14 @@ def seed_demo_data(db) -> None:
     from config.timeutil import today_wib
 
     if db.query(KodeJabatan).count() > 0:
+        if not db.query(MasterJenisSertifikasi).filter_by(kode_sertifikasi="SKK-TETAP-00").first():
+            db.add(MasterJenisSertifikasi(
+                kode_sertifikasi="SKK-TETAP-00",
+                nama_sertifikasi="Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)",
+                masa_berlaku_tahun=0,
+                lembaga_penerbit="BNSP / LSP PLN",
+                kategori_bidang="Kompetensi Permanen",
+            ))
         return
     j1 = KodeJabatan(kode_jabatan="JBT-TDC-01", nama_jabatan="Senior Officer Administrasi Sistem TDC", divisi_unit="Divisi Training & Development Center (TDC)", level_struktural="Supervisor")
     j2 = KodeJabatan(kode_jabatan="JBT-TDC-02", nama_jabatan="Officer Operasional Pelatihan & Sertifikasi", divisi_unit="Divisi Training & Development Center (TDC)", level_struktural="Staf")
@@ -183,7 +246,8 @@ def seed_demo_data(db) -> None:
     m2 = MasterJenisSertifikasi(kode_sertifikasi="SKT-KIT-02", nama_sertifikasi="Sertifikasi Kompetensi Pengoperasian Generator Pembangkit", masa_berlaku_tahun=3, lembaga_penerbit="LSP PLN", kategori_bidang="Pembangkitan")
     m3 = MasterJenisSertifikasi(kode_sertifikasi="AK3-UMUM-05", nama_sertifikasi="Ahli K3 Umum & Keselamatan Ketenagalistrikan", masa_berlaku_tahun=5, lembaga_penerbit="Kemnaker RI", kategori_bidang="K3 & Keselamatan")
     m4 = MasterJenisSertifikasi(kode_sertifikasi="SKK-KON-05", nama_sertifikasi="Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", masa_berlaku_tahun=5, lembaga_penerbit="LPJK / BNSP", kategori_bidang="Konstruksi")
-    db.add_all([m1, m2, m3, m4])
+    m5 = MasterJenisSertifikasi(kode_sertifikasi="SKK-TETAP-00", nama_sertifikasi="Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)", masa_berlaku_tahun=0, lembaga_penerbit="BNSP / LSP PLN", kategori_bidang="Kompetensi Permanen")
+    db.add_all([m1, m2, m3, m4, m5])
     db.flush()
 
     exp1 = today_wib() + timedelta(days=25)

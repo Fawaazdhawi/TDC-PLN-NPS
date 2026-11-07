@@ -14,13 +14,13 @@ from config.timeutil import iso_utc
 class MasterJenisSertifikasi(Base):
     __tablename__ = "master_jenis_sertifikasi"
     __table_args__ = (
-        CheckConstraint("masa_berlaku_tahun IN (1, 2, 3, 4, 5)", name="chk_masa_berlaku"),
+        CheckConstraint("masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5)", name="chk_masa_berlaku"),
     )
 
     id_jenis_sertifikasi = Column(Integer, primary_key=True, index=True, autoincrement=True)
     kode_sertifikasi = Column(String(50), unique=True, nullable=False, index=True)
     nama_sertifikasi = Column(String(200), nullable=False)
-    masa_berlaku_tahun = Column(SmallInteger, nullable=False)  # 3 atau 5 Tahun
+    masa_berlaku_tahun = Column(SmallInteger, nullable=False)  # 0 (Selamanya / Always Active), 3, atau 5 Tahun
     lembaga_penerbit = Column(String(150), nullable=True)
     kategori_bidang = Column(String(100), nullable=True)
     created_at = Column(DateTime, server_default=func.now())

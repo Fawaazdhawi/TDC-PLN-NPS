@@ -136,8 +136,51 @@ def upgrade() -> None:
     # ---------- 6. Dukungan nilai 'H-20' pada `log_notifikasi_email.tipe_pengingat` ----------
     if bind.dialect.name == "postgresql":
         op.execute("ALTER TYPE tipe_pengingat_enum ADD VALUE IF NOT EXISTS 'H-20'")
+        op.execute("ALTER TABLE master_jenis_sertifikasi DROP CONSTRAINT IF EXISTS chk_masa_berlaku")
+        op.execute(
+            "ALTER TABLE master_jenis_sertifikasi "
+            "ADD CONSTRAINT chk_masa_berlaku CHECK (masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5))"
+        )
     elif bind.dialect.name == "sqlite":
         _upgrade_sqlite_email_enum_if_needed(bind)
+        try:
+            ddl = bind.execute(
+                sa.text("SELECT sql FROM sqlite_master WHERE type='table' AND name='master_jenis_sertifikasi'")
+            ).scalar()
+            if ddl and "masa_berlaku_tahun IN (1, 2, 3, 4, 5)" in ddl:
+                bind.execute(sa.text("PRAGMA foreign_keys=OFF"))
+                bind.execute(sa.text("""
+                    CREATE TABLE master_jenis_sertifikasi__new (
+                        id_jenis_sertifikasi INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        kode_sertifikasi VARCHAR(50) NOT NULL UNIQUE,
+                        nama_sertifikasi VARCHAR(200) NOT NULL,
+                        masa_berlaku_tahun SMALLINT NOT NULL,
+                        lembaga_penerbit VARCHAR(150),
+                        kategori_bidang VARCHAR(100),
+                        created_at DATETIME DEFAULT (CURRENT_TIMESTAMP),
+                        updated_at DATETIME DEFAULT (CURRENT_TIMESTAMP),
+                        CONSTRAINT chk_masa_berlaku CHECK (masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5))
+                    )
+                """))
+                bind.execute(sa.text("""
+                    INSERT INTO master_jenis_sertifikasi__new (
+                        id_jenis_sertifikasi, kode_sertifikasi, nama_sertifikasi,
+                        masa_berlaku_tahun, lembaga_penerbit, kategori_bidang, created_at, updated_at
+                    )
+                    SELECT
+                        id_jenis_sertifikasi, kode_sertifikasi, nama_sertifikasi,
+                        masa_berlaku_tahun, lembaga_penerbit, kategori_bidang, created_at, updated_at
+                    FROM master_jenis_sertifikasi
+                """))
+                bind.execute(sa.text("DROP TABLE master_jenis_sertifikasi"))
+                bind.execute(sa.text("ALTER TABLE master_jenis_sertifikasi__new RENAME TO master_jenis_sertifikasi"))
+                bind.execute(sa.text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_master_jenis_sertifikasi_kode_sertifikasi "
+                    "ON master_jenis_sertifikasi (kode_sertifikasi)"
+                ))
+                bind.execute(sa.text("PRAGMA foreign_keys=ON"))
+        except Exception:
+            pass
 
 
 def downgrade() -> None:

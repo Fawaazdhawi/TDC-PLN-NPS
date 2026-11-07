@@ -75,7 +75,7 @@ def upgrade() -> None:
             sa.Column("kategori_bidang", sa.String(100)),
             sa.Column("created_at", sa.DateTime, server_default=sa.func.now()),
             sa.Column("updated_at", sa.DateTime, server_default=sa.func.now()),
-            sa.CheckConstraint("masa_berlaku_tahun IN (1, 2, 3, 4, 5)", name="chk_masa_berlaku"),
+            sa.CheckConstraint("masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5)", name="chk_masa_berlaku"),
         )
 
     if "sertifikasi" not in existing:

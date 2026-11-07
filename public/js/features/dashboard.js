@@ -18,7 +18,10 @@ function filterYear(certs, year) {
 
 function countStatus(certs) {
   const c = { AKTIF: 0, WARNING: 0, EXPIRED: 0 };
-  certs.forEach((s) => { c[s.status] = (c[s.status] || 0) + 1; });
+  certs.forEach((s) => {
+    const key = s.status === 'ALWAYS_ACTIVE' ? 'AKTIF' : s.status;
+    c[key] = (c[key] || 0) + 1;
+  });
   return c;
 }
 
@@ -38,7 +41,11 @@ function renderActionQueue() {
   const el = byId('actionGrid');
   if (!el) return;
   let exp = 0; let d30 = 0; let d60 = 0;
-  activeCerts().forEach((s) => { const d = s.sisa_hari; if (d < 0) exp += 1; else if (d <= 30) d30 += 1; else if (d <= 60) d60 += 1; });
+  activeCerts().forEach((s) => {
+    if (s.is_permanent || s.sisa_hari === null || s.sisa_hari === undefined) return;
+    const d = s.sisa_hari;
+    if (d < 0) exp += 1; else if (d <= 30) d30 += 1; else if (d <= 60) d60 += 1;
+  });
   const card = (cls, kind, label, num, hint) => `<button type="button" class="action-card ${cls}" data-action="openActionQueue" data-kind="${kind}">
       <span class="ac-top"><span class="ac-label">${label}</span><span class="ac-go">Lihat daftar →</span></span>
       <span class="ac-body-row"><span class="ac-num">${num}</span><span class="ac-hint">${hint}</span></span></button>`;
@@ -57,7 +64,7 @@ function renderKpiTrend() {
   const delta = last && prev && last.kepatuhan_pct !== null && prev.kepatuhan_pct !== null ? (last.kepatuhan_pct - prev.kepatuhan_pct).toFixed(1) : null;
   const certs = activeCerts();
   const c = countStatus(certs);
-  const d90 = certs.filter((s) => s.sisa_hari >= 0 && s.sisa_hari <= 90).length;
+  const d90 = certs.filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari >= 0 && s.sisa_hari <= 90).length;
   const year = new Date().getFullYear();
   const latYear = state.pelatihan.filter((l) => l.tahun === year).length;
   el.innerHTML = `
@@ -87,11 +94,11 @@ function detailTable(tableId, certs, searchId, statusId, withActions) {
   let rows = certs;
   if (q) rows = rows.filter((s) => `${s.nama} ${s.nid} ${s.judul}`.toLowerCase().includes(q));
   if (st) rows = rows.filter((s) => s.status === st);
-  rows = rows.slice().sort((a, b) => (a.sisa_hari ?? 0) - (b.sisa_hari ?? 0));
+  rows = rows.slice().sort((a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999));
   const shown = rows.slice(0, 300);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th>${withActions ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${
     shown.length ? shown.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
           <span><b>${esc(s.judul)}</b></span>
@@ -112,7 +119,12 @@ function renderUnitTable(tableId, certs) {
   if (!tbl) return;
   const units = {};
   state.pegawai.forEach((p) => { const u = p.unit || 'Tanpa Unit'; units[u] = units[u] || { unit: u, peg: 0, AKTIF: 0, WARNING: 0, EXPIRED: 0 }; units[u].peg += 1; });
-  certs.forEach((s) => { const u = s.unit || 'Tanpa Unit'; units[u] = units[u] || { unit: u, peg: 0, AKTIF: 0, WARNING: 0, EXPIRED: 0 }; units[u][s.status] += 1; });
+  certs.forEach((s) => {
+    const u = s.unit || 'Tanpa Unit';
+    units[u] = units[u] || { unit: u, peg: 0, AKTIF: 0, WARNING: 0, EXPIRED: 0 };
+    const key = s.status === 'ALWAYS_ACTIVE' ? 'AKTIF' : s.status;
+    units[u][key] = (units[u][key] || 0) + 1;
+  });
   const rows = Object.values(units).map((u) => ({ ...u, total: u.AKTIF + u.WARNING + u.EXPIRED }))
     .filter((u) => u.total > 0).sort((a, b) => b.EXPIRED - a.EXPIRED || pct(a.AKTIF, a.total) - pct(b.AKTIF, b.total));
   tbl.innerHTML = `<thead><tr><th>Unit kerja</th><th class="num-col">Pegawai</th><th class="num-col">Aktif</th><th class="num-col">Akan expired</th><th class="num-col">Expired</th><th>Kepatuhan</th></tr></thead><tbody>${
@@ -127,25 +139,25 @@ function renderReminderTable() {
   const tbl = byId('reminderTable');
   if (!tbl) return;
   const months = Number(byId('reminderMonths')?.value || 2);
-  const rows = activeCerts().filter((s) => s.sisa_hari <= months * 30).sort((a, b) => a.sisa_hari - b.sisa_hari).slice(0, 200);
+  const rows = activeCerts().filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari <= months * 30).sort((a, b) => a.sisa_hari - b.sisa_hari).slice(0, 200);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th></tr></thead><tbody>${
     rows.length ? rows.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}"><b>${esc(s.nama)}</b><small>${esc(s.nid)}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}</small></button></td>
       <td>${esc(s.judul)}</td><td>${fmtDate(s.tanggal_berlaku)}</td><td>${sisaBar(s.sisa_hari)}</td><td>${statusPill(s.status)}</td></tr>`).join('')
       : emptyRow(5, `Tidak ada sertifikat yang berakhir dalam ${months} bulan ke depan.`)}</tbody>`;
 }
 
 function renderRecentUploads() {
-  const recent = (list, id, kind) => {
+  const recent = (list, id, kind, mode) => {
     const tbl = byId(id);
     if (!tbl) return;
     const rows = list.filter((x) => x.created_at).sort((a, b) => b.created_at - a.created_at).slice(0, 8);
     tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>${kind}</th><th>Dicatat</th></tr></thead><tbody>${
-      rows.length ? rows.map((x) => `<tr><td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(x.nid)}">${esc(x.nama)}</button></td><td>${esc(x.judul)}</td><td class="nowrap">${fmtDateTime(x.created_at)}</td></tr>`).join('')
+      rows.length ? rows.map((x) => `<tr><td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(x.nid)}" data-mode="${mode}">${esc(x.nama)}</button></td><td>${esc(x.judul)}</td><td class="nowrap">${fmtDateTime(x.created_at)}</td></tr>`).join('')
         : emptyRow(3, 'Belum ada data.')}</tbody>`;
   };
-  recent(activeCerts(), 'dashSertHistTable', 'Sertifikasi');
-  recent(state.pelatihan, 'dashLatHistTable', 'Pelatihan');
+  recent(activeCerts(), 'dashSertHistTable', 'Sertifikasi', 'sertifikasi');
+  recent(state.pelatihan, 'dashLatHistTable', 'Pelatihan', 'pelatihan');
 }
 
 export function renderDashboard() {

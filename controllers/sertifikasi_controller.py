@@ -34,7 +34,7 @@ MAX_PDF_BYTES = 4 * 1024 * 1024  # dipertahankan untuk kompatibilitas impor modu
 
 class CreateSertifikasiRequest(BaseModel):
     id_pegawai: int = Field(..., description="ID Pegawai pemilik sertifikat")
-    id_jenis_sertifikasi: int = Field(..., description="ID Master Jenis Sertifikasi (penentu masa berlaku 3 atau 5 tahun)")
+    id_jenis_sertifikasi: int = Field(..., description="ID Master Jenis Sertifikasi (penentu masa berlaku 0=Selamanya, 3, atau 5 tahun)")
     nomor_sertifikat: str = Field(..., description="Nomor resmi sertifikat")
     judul_sertifikasi: Optional[str] = Field(default="", description="Judul sertifikasi (kosongkan untuk otomatis dari Master)")
     tahun_sertifikasi: int = Field(..., description="Tahun sertifikasi (4 digit)")
@@ -45,6 +45,8 @@ class CreateSertifikasiRequest(BaseModel):
     peran_skp: Optional[str] = Field(default=None, description="Peran kompetensi khusus SKP")
     institute_code: Optional[str] = Field(default=None, description="Kode institusi D001 / D002")
     subfolder_ftp: Optional[str] = Field(default=None, description="Subfolder kategori arsip FTP Synology")
+    masa_berlaku_tahun: Optional[int] = Field(default=None, description="Opsional override masa berlaku: 0 (Selamanya / Always Active), 3, atau 5")
+    is_permanent: Optional[bool] = Field(default=None, description="True jika sertifikat berlaku selamanya (Always Active)")
 
 
 class RenewSertifikasiRequest(BaseModel):
@@ -202,11 +204,12 @@ def get_sertifikasi_list(
     return {"status": "success", **res}
 
 
-@router.post("/sertifikasi", summary="Input Sertifikasi Baru + Hitung Otomatis 3/5 Tahun (MVC 2)")
+@router.post("/sertifikasi", summary="Input Sertifikasi Baru + Hitung Otomatis 0(Selamanya)/3/5 Tahun (MVC 2)")
 def create_sertifikasi_endpoint(
     payload: CreateSertifikasiRequest,
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
+    masa_override = 0 if payload.is_permanent else payload.masa_berlaku_tahun
     record = svc.create_new_sertifikasi(
         id_pegawai=payload.id_pegawai, id_jenis_sertifikasi=payload.id_jenis_sertifikasi,
         nomor_sertifikat=payload.nomor_sertifikat, judul_sertifikasi=payload.judul_sertifikasi or "",
@@ -214,10 +217,15 @@ def create_sertifikasi_endpoint(
         original_pdf_filename=payload.nama_file_pdf, user=current_user,
         resource_code=payload.resource_code, level_skp=payload.level_skp, peran_skp=payload.peran_skp,
         institute_code=payload.institute_code, subfolder_ftp=payload.subfolder_ftp,
+        masa_berlaku_override=masa_override,
     )
+    if record.get("is_permanent") or record.get("masa_berlaku_tahun") == 0:
+        msg = "Sertifikasi berhasil disimpan dengan masa berlaku Selamanya (Status: Always Active)."
+    else:
+        msg = f"Sertifikasi berhasil disimpan dengan masa berlaku {record['masa_berlaku_tahun']} tahun (Expired: {record['tgl_expired']})."
     return {
         "status": "success",
-        "message": f"Sertifikasi berhasil disimpan dengan masa berlaku {record['masa_berlaku_tahun']} tahun (Expired: {record['tgl_expired']}).",
+        "message": msg,
         "data": record,
         "mvc_trace": {"view_origin": "SertifikasiModalView", "controller": "SertifikasiController.create",
                       "model_queried": "MasterSertifikasiModel -> SertifikasiModel", "next_view": "SertifikasiTableView"},
@@ -237,20 +245,71 @@ async def create_sertifikasi_with_pdf_endpoint(
     peran_skp: Optional[str] = Form(default=None),
     institute_code: Optional[str] = Form(default=None),
     subfolder_ftp: Optional[str] = Form(default=None),
+    masa_berlaku_tahun: Optional[int] = Form(default=None),
+    is_permanent: Optional[bool] = Form(default=None),
     file: Optional[UploadFile] = File(default=None),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     raw = await _read_upload(file)
+    masa_override = 0 if is_permanent else masa_berlaku_tahun
     record = svc.create_new_sertifikasi(
         id_pegawai=id_pegawai, id_jenis_sertifikasi=id_jenis_sertifikasi, nomor_sertifikat=nomor_sertifikat,
         judul_sertifikasi=judul_sertifikasi or "", tahun_sertifikasi=tahun_sertifikasi, tgl_terbit=tgl_terbit,
         original_pdf_filename=(file.filename if file and file.filename else "scan_sertifikat.pdf"),
         pdf_bytes=raw, user=current_user, resource_code=resource_code, level_skp=level_skp,
         peran_skp=peran_skp, institute_code=institute_code, subfolder_ftp=subfolder_ftp,
+        masa_berlaku_override=masa_override,
     )
-    msg = f"Sertifikasi tersimpan (berlaku s/d {record['tgl_expired']})"
+    exp_txt = "Selamanya / Always Active" if (record.get("is_permanent") or not record.get("tgl_expired")) else f"berlaku s/d {record['tgl_expired']}"
+    msg = f"Sertifikasi tersimpan ({exp_txt})"
     msg += " beserta scan PDF." if record["pdf_tersimpan"] else ". Scan PDF belum dilampirkan."
     return {"status": "success", "message": msg, "data": record}
+
+
+@router.put("/sertifikasi/{id_sertifikasi}", summary="Ubah Data Sertifikasi")
+def update_sertifikasi_endpoint(
+    id_sertifikasi: int,
+    payload: Dict[str, Any],
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    is_perm = payload.get("is_permanent")
+    masa_ov = 0 if is_perm is True else payload.get("masa_berlaku_tahun")
+    updated = svc.update_existing_sertifikasi(
+        id_sertifikasi=id_sertifikasi,
+        id_pegawai=payload.get("id_pegawai"),
+        id_jenis_sertifikasi=payload.get("id_jenis_sertifikasi"),
+        nomor_sertifikat=payload.get("nomor_sertifikat"),
+        judul_sertifikasi=payload.get("judul_sertifikasi"),
+        tahun_sertifikasi=payload.get("tahun_sertifikasi"),
+        tgl_terbit=payload.get("tgl_terbit"),
+        resource_code=payload.get("resource_code"),
+        level_skp=payload.get("level_skp"),
+        peran_skp=payload.get("peran_skp"),
+        institute_code=payload.get("institute_code"),
+        subfolder_ftp=payload.get("subfolder_ftp"),
+        masa_berlaku_override=masa_ov,
+        user=current_user,
+    )
+    return {"status": "success", "message": "Data sertifikasi berhasil diperbarui.", "data": updated}
+
+
+@router.put("/pelatihan/{id_pelatihan}", summary="Ubah Data Pelatihan")
+def update_pelatihan_endpoint(
+    id_pelatihan: int,
+    payload: Dict[str, Any],
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    updated = svc.update_existing_pelatihan(
+        id_pelatihan=id_pelatihan,
+        id_pegawai=payload.get("id_pegawai"),
+        judul_pelatihan=payload.get("judul_pelatihan"),
+        penyelenggara=payload.get("penyelenggara"),
+        tahun_pelaksanaan=payload.get("tahun_pelaksanaan"),
+        tgl_mulai=payload.get("tgl_mulai"),
+        tgl_selesai=payload.get("tgl_selesai"),
+        user=current_user,
+    )
+    return {"status": "success", "message": "Data pelatihan berhasil diperbarui.", "data": updated}
 
 
 # ==============================================================================

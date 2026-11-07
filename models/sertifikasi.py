@@ -53,6 +53,8 @@ class Sertifikasi(Base):
         """
         Hitung status masa berlaku berdasarkan sisa hari terhadap hari ini
         """
+        if not tgl_exp or tgl_exp.year >= 9999:
+            return "ALWAYS_ACTIVE"
         from config.timeutil import today_wib
         today = today_wib()
         diff_days = (tgl_exp - today).days
@@ -64,14 +66,22 @@ class Sertifikasi(Base):
         else:
             return "AKTIF"
 
-    def hitung_sisa_hari(self) -> int:
-        if not self.tgl_expired:
-            return 0
+    def is_permanent(self) -> bool:
+        if self.master_jenis is not None and int(self.master_jenis.masa_berlaku_tahun) == 0:
+            return True
+        if self.tgl_expired is not None and self.tgl_expired.year >= 9999:
+            return True
+        return False
+
+    def hitung_sisa_hari(self):
+        if self.is_permanent() or not self.tgl_expired:
+            return None
         from config.timeutil import today_wib
         return (self.tgl_expired - today_wib()).days
 
     def to_dict(self):
-        sisa = self.hitung_sisa_hari()
+        perm = self.is_permanent()
+        sisa = None if perm else self.hitung_sisa_hari()
         return {
             "id_sertifikasi": self.id_sertifikasi,
             "id_pegawai": self.id_pegawai,
@@ -86,13 +96,14 @@ class Sertifikasi(Base):
             "id_jenis_sertifikasi": self.id_jenis_sertifikasi,
             "kode_sertifikasi": self.master_jenis.kode_sertifikasi if self.master_jenis else None,
             "nama_sertifikasi": self.master_jenis.nama_sertifikasi if self.master_jenis else None,
-            "masa_berlaku_tahun": self.master_jenis.masa_berlaku_tahun if self.master_jenis else None,
+            "masa_berlaku_tahun": 0 if perm else (self.master_jenis.masa_berlaku_tahun if self.master_jenis else None),
+            "is_permanent": perm,
             "nomor_sertifikat": self.nomor_sertifikat,
             "judul_sertifikasi": self.judul_sertifikasi,
             "tahun_sertifikasi": self.tahun_sertifikasi,
             "tgl_terbit": self.tgl_terbit.isoformat() if self.tgl_terbit else None,
-            "tgl_expired": self.tgl_expired.isoformat() if self.tgl_expired else None,
-            "status_masa_berlaku": self.status_masa_berlaku,
+            "tgl_expired": None if perm else (self.tgl_expired.isoformat() if self.tgl_expired else None),
+            "status_masa_berlaku": "ALWAYS_ACTIVE" if perm else self.status_masa_berlaku,
             "sisa_hari": sisa,
             "perpanjangan_ke": int(self.perpanjangan_ke or 0),
             "resource_code": self.resource_code,
