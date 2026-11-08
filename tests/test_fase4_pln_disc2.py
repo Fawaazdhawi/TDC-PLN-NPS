@@ -249,6 +249,24 @@ class TestFase4PlnDisc2(unittest.TestCase):
         self.assertEqual(r_send_again.status_code, 200)
         self.assertEqual(r_send_again.json()["total_emails_dispatched"], 0)
 
+        # Verifikasi batas jendela TDC_2X: hanya H-60 (31-60 hari) & H-30 (20-30 hari)
+        # Sisa < 20 hari (H-7, H-4, H-3, H-1, expired) HARUS None (TIDAK kirim email)
+        from services.email_service import classify_reminder_tier_tdc2x
+        self.assertEqual(classify_reminder_tier_tdc2x(60), "H-60")
+        self.assertEqual(classify_reminder_tier_tdc2x(45), "H-60")
+        self.assertEqual(classify_reminder_tier_tdc2x(31), "H-60")
+        self.assertEqual(classify_reminder_tier_tdc2x(30), "H-30")
+        self.assertEqual(classify_reminder_tier_tdc2x(25), "H-30")
+        self.assertEqual(classify_reminder_tier_tdc2x(20), "H-30")
+        self.assertIsNone(classify_reminder_tier_tdc2x(19), "Sisa 19 hari tidak boleh dikirimi email")
+        self.assertIsNone(classify_reminder_tier_tdc2x(15), "Sisa 15 hari tidak boleh dikirimi email")
+        self.assertIsNone(classify_reminder_tier_tdc2x(7), "Sisa 7 hari (H-7) tidak boleh dikirimi email pada TDC_2X")
+        self.assertIsNone(classify_reminder_tier_tdc2x(4), "Sisa 4 hari tidak boleh dikirimi email pada TDC_2X")
+        self.assertIsNone(classify_reminder_tier_tdc2x(3), "Sisa 3 hari tidak boleh dikirimi email pada TDC_2X")
+        self.assertIsNone(classify_reminder_tier_tdc2x(1), "Sisa 1 hari tidak boleh dikirimi email pada TDC_2X")
+        self.assertIsNone(classify_reminder_tier_tdc2x(0), "Sisa 0 hari tidak boleh dikirimi email pada TDC_2X")
+        self.assertIsNone(classify_reminder_tier_tdc2x(-5), "Expired tidak boleh dikirimi email pada TDC_2X")
+
     def test_04_validasi_scan_lama_sebelum_perpanjangan(self):
         # Ambil sertifikat milik 9418199Z yang belum punya PDF (SKP-17COL-2025-01)
         certs = self.client.get("/api/sertifikasi?nid=9418199Z", headers=self.admin_headers).json()["data"]

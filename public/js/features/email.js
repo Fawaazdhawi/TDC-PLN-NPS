@@ -52,7 +52,7 @@ async function showPlan(btn) {
       const data = await api.get('/api/notifications/email/rencana?schedule_mode=TDC_2X');
       const label = { AKAN_DIKIRIM: ['aktif', 'Akan dikirim'], SUDAH_TERKIRIM: ['history', 'Sudah terkirim periode ini'], DITAHAN_ALLOWLIST: ['warn', 'Ditahan (mode uji)'] };
       openModal(`<h3>Rencana pengingat hari ini (Jadwal TDC 2x: H-60 &amp; H-30)</h3>
-        <p class="note">Aturan Pengingat TDC: Email notifikasi hanya dikirim <b>2 kali</b> sebelum kedaluwarsa, yaitu <b>1x pada H-60</b> (sisa 31–60 hari) dan <b>1x pada H-30</b> (sisa 1–30 hari). Sertifikat berstatus Always Active (Selamanya) maupun di luar jendela H-60/H-30 tidak dikirimi email. Cron otomatis berjalan setiap pagi 09.00–10.00 WIB.</p>
+        <p class="note">Aturan Pengingat TDC: Email notifikasi hanya dikirim <b>2 kali</b> sebelum kedaluwarsa, yaitu <b>1x pada H-60</b> (sisa 31–60 hari) dan <b>1x pada H-30</b> (sisa 20–30 hari). Sertifikat berstatus Always Active (Selamanya) maupun di luar jendela H-60/H-30 tidak dikirimi email. Cron otomatis berjalan setiap pagi 09.00–10.00 WIB.</p>
         <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Pegawai</th><th>Email</th><th>Sertifikat</th><th>Sisa</th><th>Jenis</th><th>Rencana</th></tr></thead><tbody>${
           data.data.length ? data.data.map((r) => { const [c1, l1] = TIPE[r.tipe_pengingat] || ['history', r.tipe_pengingat]; const [c2, l2] = label[r.status_rencana] || ['history', r.status_rencana];
             return `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted-block">${esc(r.nid)}</small></td><td class="wrap-any">${esc(r.email_korporat)}</td><td>${esc(r.judul_sertifikasi)}</td>
@@ -86,7 +86,7 @@ async function scanEmailCandidates(btn) {
               <td>${esc(r.unit_kerja || '-')}</td><td class="wrap-any">${esc(r.email_korporat)}</td>
               <td>${esc(r.judul_sertifikasi)}</td><td class="num-col">${r.sisa_hari} hari</td>
               <td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`;
-          }).join('') : emptyRow(7, 'Tidak ada sertifikat yang berada pada jendela H-60 (31–60 hari) atau H-30 (1–30 hari).')}</tbody>
+          }).join('') : emptyRow(7, 'Tidak ada sertifikat yang berada pada jendela H-60 (31–60 hari) atau H-30 (20–30 hari).')}</tbody>
         </table></div>`;
       toast.ok(res.message || `${items.length} kandidat jatuh tempo ditemukan.`, 'Scan Selesai');
     } catch (e) { toast.err(e.message, 'Scan Gagal'); }

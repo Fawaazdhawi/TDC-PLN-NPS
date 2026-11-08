@@ -83,7 +83,7 @@ def scan_email_candidates(
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
-    Memindai sertifikat yang masuk jendela H-60 (31-60 hari) dan H-30 (1-30 hari) tanpa mengirim email,
+    Memindai sertifikat yang masuk jendela H-60 (31-60 hari) dan H-30 (20-30 hari) tanpa mengirim email,
     sehingga admin dapat memeriksa daftar kandidat sebelum menekan tombol Kirim Email.
     """
     return mail.scan_reminder_candidates(schedule_mode=schedule_mode)
@@ -145,7 +145,7 @@ def get_email_notification_logs(
         "allowlist": mail.allowlist_masked(),
         "jadwal": {
             "H-60": "1x pada jendela H-60 (sisa 31–60 hari)",
-            "H-30": "1x pada jendela H-30 (sisa 1–30 hari)",
+            "H-30": "1x pada jendela H-30 (sisa 20–30 hari)",
             "cron": "Setiap pagi 09.00–10.00 WIB (Vercel Cron 02:00 UTC) — hanya mengirim H-60 & H-30 (maks. 2x per sertifikat)",
         },
         "logs": logs,

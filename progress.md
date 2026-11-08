@@ -1,11 +1,26 @@
 # Project Progress & Continuity Log
 
 - **Project:** PT PLN Nusantara Power Services (Divisi TDC) - Monitoring Sertifikasi & Pelatihan (`Program_1`)
-- **Last Updated:** 2026-11-07 18:17:00
+- **Last Updated:** 2026-11-08 10:32:00
 - **Current Status:** COMPLETED
-- **Current Objective:** Final correction pra-presentasi atasan + perbaikan pengingat email strictly 2x (`H-60` & `H-30`) dan perbaikan menyeluruh registrasi Master Sertifikasi (`SKK-TETAP-00` & kode kustom) serta pencocokan PDF di lingkungan produksi Vercel/Neon.
+- **Current Objective:** Investigasi & perbaikan tuntas email pengingat kedaluwarsa ("berakhir dalam 4 hari, 3 hari, 7 hari") agar strictly hanya terkirim 2x pada H-60 (sisa 31-60 hari) & H-30 (sisa 20-30 hari) tanpa spam sisa < 20 hari.
 
 ## 1. Completed Work & Changes Made
+- [x] **7. Eliminasi Notifikasi Email H-7, H-4, H-3, H-2, H-1 & Pengetatan Batas Jendela TDC_2X (`H-60` & `H-30`)**:
+  - **Akar Masalah (Root Cause)**:
+    - Pada log database Neon (`log_notifikasi_email`), Vercel Cron harian mengeksekusi `/api/notifications/email/cron-daily` pukul 02:52 UTC (09:52 WIB).
+    - Definisi fungsi `classify_reminder_tier_tdc2x(sisa_hari)` sebelumnya menyertakan rentang `1 <= sisa_hari <= 30` sebagai `H-30`.
+    - Akibatnya, sertifikat uji coba di database yang memiliki sisa masa berlaku 4 hari, 3 hari, 2 hari, dan 1 hari (seperti ID 2304 `Uji Batas Sisa 8 Hari` [sisa 4 hari], ID 2305 `Uji Batas Sisa 7 Hari` [sisa 3 hari], ID 2283 `Maya Nugroho` [sisa 3 hari], ID 2149 `Gilang Ramadhan` [sisa 2 hari]) yang belum memiliki kunci `{exp}|H30|ONCE` dikirimkan email pengingat bertipe `H-30`.
+    - Template email pada `_headline()` menghasilkan teks: `"Sertifikat berakhir dalam {sisa} hari — pengingat 1 bulan sebelum expired (H-30)"`, sehingga email masuk ke inbox Dafa dengan subjek/judul "berakhir dalam 4 hari", "berakhir dalam 3 hari", dan "berakhir dalam 7 hari".
+  - **Solusi & Implementasi**:
+    - `services/email_service.py`: Mengubah `classify_reminder_tier_tdc2x(sisa_hari)` sehingga:
+      - `H-60`: `31 <= sisa_hari <= 60` (1x kirim).
+      - `H-30`: `20 <= sisa_hari <= 30` (1x kirim).
+      - Untuk `sisa_hari < 20` (termasuk sisa 7, 4, 3, 2, 1, 0 hari, maupun yang telah kedaluwarsa) **selalu mengembalikan `None`**.
+    - `controllers/email_controller.py`, `public/js/features/email.js`, `views/index.html`: Memperbarui seluruh dokumentasi dan teks UI bahwa jendela H-30 adalah sisa 20–30 hari.
+    - `tests/test_fase4_pln_disc2.py`: Menambahkan 14 baris penegakan unit test untuk memverifikasi nilai kembalian `classify_reminder_tier_tdc2x` pada sisa 60, 45, 31, 30, 25, 20 (mengembalikan H-60/H-30) dan sisa 19, 15, 7, 4, 3, 1, 0, -5 (wajib `None`).
+    - Verifikasi database riil Neon: `scan_reminder_candidates(schedule_mode="TDC_2X")` kini mengembalikan 0 kandidat `AKAN_DIKIRIM` dan sertifikat sisa 4, 3, 2, 1 hari sepenuhnya tereliminasi dari antrean.
+    - Semua test suite (`run_all_tests.py`) lulus 100%.
 - [x] **5. Penguncian Jadwal Pengingat Email Menjadi 2x (`H-60` dan `H-30` Saja — `TDC_2X`)**:
   - `controllers/email_controller.py`, `services/email_service.py`, `public/js/features/email.js`: Mengubah default `schedule_mode` pada seluruh endpoint operasional (`/api/notifications/email/cron-daily`, `/trigger-scan`, `/send-reminders`, `/scan-candidates`, `/rencana`) dari `DEFAULT` menjadi `TDC_2X`.
   - Menambahkan `_is_key_claimed()` lintas format `periode_key` sehingga sertifikat yang sudah pernah menerima email `H-60` atau `H-30` pada masa berlaku yang sama (baik dari mode `DEFAULT` lama maupun `TDC_2X`) langsung dikenali sebagai `SUDAH_TERKIRIM` dan tidak akan dikirimi email berulang (`H-7` harian & `EXPIRED` dihentikan).

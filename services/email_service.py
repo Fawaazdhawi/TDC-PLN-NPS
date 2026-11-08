@@ -118,14 +118,15 @@ def classify_reminder_tier(sisa_hari: int) -> Optional[str]:
 def classify_reminder_tier_tdc2x(sisa_hari: int) -> Optional[str]:
     """
     Aturan Pengingat Jatuh Tempo TDC 2X:
-    Notifikasi hanya dikirim maksimal 2 kali sebelum expired:
+    Notifikasi HANYA dikirim 2 kali sebelum expired:
     1. `H-60` (2 bulan sebelum expired: 31 <= sisa_hari <= 60) — 1x kirim
-    2. `H-30` (1 bulan sebelum expired: 1 <= sisa_hari <= 30) — 1x kirim
-    Di luar rentang 1..60 hari mengembalikan None.
+    2. `H-30` (1 bulan sebelum expired: 20 <= sisa_hari <= 30) — 1x kirim
+    Di luar jendela H-60 dan H-30 (termasuk sisa < 20 hari seperti H-7, H-4, H-3, H-2, H-1,
+    hari-H, dan sertifikat yang sudah kedaluwarsa) TIDAK AKAN dikirimi email pengingat (mengembalikan None).
     """
     if 31 <= sisa_hari <= 60:
         return "H-60"
-    if 1 <= sisa_hari <= 30:
+    if 20 <= sisa_hari <= 30:
         return "H-30"
     return None
 
@@ -593,7 +594,7 @@ def run_daily_email_reminder_scan(
     """
     [Scheduler Harian 09.00–10.00 WIB / Tombol Kirim Email]
     Memindai sertifikat dan mengirim pengingat yang jatuh tempo sesuai `schedule_mode`:
-    - `TDC_2X` (Default operasional & Cron): 2x kirim sebelum expired (1x pada H-60 [sisa 31-60 hari], dan 1x pada H-30 [sisa 1-30 hari]).
+    - `TDC_2X` (Default operasional & Cron): 2x kirim sebelum expired (1x pada H-60 [sisa 31-60 hari], dan 1x pada H-30 [sisa 20-30 hari]).
     - `DEFAULT`: H-60 bulanan / H-30 mingguan / H-7 harian / EXPIRED bulanan
     force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
     """
