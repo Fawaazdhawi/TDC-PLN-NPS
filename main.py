@@ -34,6 +34,7 @@ from controllers.db_viewer_controller import router as db_viewer_router
 from controllers.user_controller import router as user_router
 from controllers.audit_controller import router as audit_router
 from controllers.admin_controller import router as admin_router
+from controllers.sertifikat_eksternal_controller import router as sertifikat_eksternal_router
 from services.rbac_middleware import require_any_authenticated
 
 app = FastAPI(
@@ -63,6 +64,7 @@ app.include_router(db_viewer_router)
 app.include_router(user_router)
 app.include_router(audit_router)
 app.include_router(admin_router)
+app.include_router(sertifikat_eksternal_router)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 

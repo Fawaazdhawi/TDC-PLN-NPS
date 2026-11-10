@@ -1,0 +1,335 @@
+"""
+Controller Sertifikat Pelatihan Eksternal (Non-NID)
+PT PLN Nusantara Power Services (Divisi TDC)
+
+PIC: Ahmad Dafa Salam (Lead Backend) & Theo Kawalisa Pinem (Database Engineer)
+"""
+
+import io
+import urllib.parse
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from config.database import get_db
+from models.sertifikat_eksternal import SertifikatEksternal
+from services.dokumen_service import read_dokumen
+from services.rbac_middleware import require_admin_or_staff, require_any_authenticated
+from services import sertifikat_eksternal_service as svc
+
+router = APIRouter(prefix="/api/sertifikat-eksternal", tags=["Sertifikat Pelatihan Eksternal (Non-NID)"])
+
+
+class SingleGenerateRequest(BaseModel):
+    nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat (kosongkan untuk otomatis)")
+    nama_peserta: str = Field(..., description="Nama lengkap peserta eksternal")
+    instansi: str = Field(..., description="Instansi / Perusahaan / Lembaga asal")
+    email: Optional[str] = Field(default="", description="Email peserta")
+    no_telepon: Optional[str] = Field(default="", description="Nomor telepon/HP")
+    judul_pelatihan: str = Field(..., description="Judul program pelatihan")
+    tgl_pelaksanaan: Optional[str] = Field(default="", description="Rentang tanggal pelaksanaan, mis. 4–7 Mei 2026")
+    tgl_terbit: Optional[str] = Field(default="", description="Tanggal terbit YYYY-MM-DD")
+    kota_terbit: Optional[str] = Field(default="Surabaya", description="Kota penerbitan")
+    masa_berlaku_tahun: Optional[int] = Field(default=0, description="Masa berlaku dalam tahun (0 = Selamanya)")
+    predikat: Optional[str] = Field(default="Lulus Kompeten", description="Predikat kelulusan")
+    nama_penandatangan: Optional[str] = Field(default="WILLY SISKA", description="Nama atasan penandatangan")
+    jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
+    unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
+
+
+class UpdateCertificateRequest(BaseModel):
+    nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat")
+    nama_peserta: str = Field(..., description="Nama lengkap peserta")
+    instansi: str = Field(..., description="Instansi / Perusahaan")
+    email: Optional[str] = Field(default="", description="Email peserta")
+    no_telepon: Optional[str] = Field(default="", description="Nomor telepon/HP")
+    judul_pelatihan: str = Field(..., description="Judul program pelatihan")
+    tgl_pelaksanaan: Optional[str] = Field(default="", description="Rentang tanggal pelaksanaan")
+    tgl_terbit: Optional[str] = Field(default="", description="Tanggal terbit YYYY-MM-DD")
+    kota_terbit: Optional[str] = Field(default="Surabaya", description="Kota penerbitan")
+    masa_berlaku_tahun: Optional[int] = Field(default=0, description="Masa berlaku dalam tahun (0 = Selamanya)")
+    predikat: Optional[str] = Field(default="Lulus Kompeten", description="Predikat kelulusan")
+    nama_penandatangan: Optional[str] = Field(default="WILLY SISKA", description="Nama atasan penandatangan")
+    jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
+    unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
+
+
+class BulkGenerateRequest(BaseModel):
+    rows: List[Dict[str, Any]] = Field(..., description="Daftar baris peserta hasil parse CSV/Excel")
+    default_meta: Optional[Dict[str, Any]] = Field(default={}, description="Pengaturan default (judul, tanggal, dll)")
+
+
+@router.get("", summary="Daftar Sertifikat Eksternal (Filter, Pencarian, & KPI)")
+def get_external_certificates(
+    q: str = Query("", description="Pencarian nama, nomor, instansi, atau judul"),
+    judul: str = Query("", description="Filter judul pelatihan"),
+    instansi: str = Query("", description="Filter instansi/perusahaan"),
+    status: str = Query("", description="Filter status (AKTIF, ALWAYS_ACTIVE, EXPIRED)"),
+    tahun: str = Query("", description="Filter tahun terbit"),
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    return svc.list_certificates(
+        db=db,
+        q=q,
+        judul=judul,
+        instansi=instansi,
+        status_filter=status,
+        tahun=tahun,
+        page=page,
+        per_page=per_page,
+    )
+
+
+@router.post("/generate", summary="Generate Sertifikat Eksternal Satuan")
+def generate_single_certificate(
+    payload: SingleGenerateRequest,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    res = svc.create_single_certificate(db, payload.model_dump(), current_user)
+    return {"status": "ok", "message": "Sertifikat berhasil digenerate.", "data": res}
+
+
+@router.post("/preview-sample", summary="Pratinjau Langsung PDF Sertifikat (Tanpa Simpan)")
+def preview_sample_certificate(
+    payload: SingleGenerateRequest,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    pdf_bytes = svc.generate_certificate_pdf(payload.model_dump())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="preview_sertifikat.pdf"', "Cache-Control": "no-store"}
+    )
+
+
+@router.post("/parse-csv", summary="Parse Berkas CSV/Excel Peserta Eksternal")
+async def parse_external_csv(
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas kosong.")
+    rows = svc.parse_participant_file(raw, file.filename or "data.csv")
+    return {"status": "ok", "total_rows": len(rows), "rows": rows}
+
+
+@router.post("/bulk-generate", summary="Generate Massal Sertifikat Eksternal dari Data CSV/Excel")
+def bulk_generate_certificates(
+    payload: BulkGenerateRequest,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    res = svc.bulk_create_certificates(
+        db=db,
+        rows=payload.rows,
+        default_meta=payload.default_meta or {},
+        current_user=current_user,
+    )
+    return {"status": "ok", "message": f"Berhasil membuat {res['total_berhasil']} sertifikat.", "result": res}
+
+
+@router.get("/template-csv", summary="Unduh Template CSV Baku Peserta Eksternal")
+def download_csv_template():
+    csv_text = svc.generate_csv_template()
+    filename = "template_peserta_eksternal_pln_tdc.csv"
+    return Response(
+        content=csv_text.encode("utf-8-sig"),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        }
+    )
+
+
+@router.get("/export-excel", summary="Export Data Sertifikat Eksternal ke Excel")
+def export_certificates_to_excel(
+    q: str = Query("", description="Pencarian"),
+    judul: str = Query("", description="Filter judul"),
+    instansi: str = Query("", description="Filter instansi"),
+    status: str = Query("", description="Filter status"),
+    tahun: str = Query("", description="Filter tahun"),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+    res = svc.list_certificates(db, q=q, judul=judul, instansi=instansi, status_filter=status, tahun=tahun, page=1, per_page=1000)
+    items = res["items"]
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sertifikat Eksternal TDC"
+
+    headers = [
+        "No", "Nomor Sertifikat", "Nama Peserta", "Instansi / Perusahaan",
+        "Email", "No. Telepon", "Judul Pelatihan", "Pelaksanaan",
+        "Tanggal Terbit", "Masa Berlaku", "Status", "Predikat"
+    ]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color="072440", end_color="072440", fill_type="solid")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+
+    for i, item in enumerate(items, start=1):
+        ws.append([
+            i,
+            item["nomor_sertifikat"],
+            item["nama_peserta"],
+            item["instansi"],
+            item["email"],
+            item["no_telepon"],
+            item["judul_pelatihan"],
+            item["tgl_pelaksanaan"],
+            item["tgl_terbit"],
+            f"{item['masa_berlaku_tahun']} Tahun" if item['masa_berlaku_tahun'] > 0 else "Selamanya",
+            item["status_masa_berlaku"],
+            item["predikat"],
+        ])
+
+    # Auto-adjust column widths
+    for col in ws.columns:
+        max_len = max(len(str(cell.value or "")) for cell in col)
+        col_letter = openpyxl.utils.get_column_letter(col[0].column)
+        ws.column_dimensions[col_letter].width = max(max_len + 3, 12)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    filename = "rekap_sertifikat_eksternal_pln_tdc.xlsx"
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        }
+    )
+
+
+@router.get("/{id_sertifikat}/download-pdf", summary="Unduh File PDF Sertifikat Eksternal")
+def download_external_certificate_pdf(
+    id_sertifikat: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
+    if not cert:
+        raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
+
+    raw_bytes = None
+    if cert.id_dokumen:
+        doc = read_dokumen(db, cert.id_dokumen)
+        if doc:
+            raw_bytes = doc["bytes"]
+
+    if not raw_bytes:
+        # Fallback regenerasi on-the-fly bila dokumen BYTEA belum tersimpan
+        raw_bytes = svc.generate_certificate_pdf({
+            "nomor_sertifikat": cert.nomor_sertifikat,
+            "nama_peserta": cert.nama_peserta,
+            "instansi": cert.instansi,
+            "judul_pelatihan": cert.judul_pelatihan,
+            "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+            "tgl_terbit": cert.tgl_terbit,
+            "kota_terbit": cert.kota_terbit,
+            "nama_penandatangan": cert.nama_penandatangan,
+            "jabatan_penandatangan": cert.jabatan_penandatangan,
+            "unit_penandatangan": cert.unit_penandatangan,
+        })
+
+    clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}_{cert.nama_peserta.replace(' ', '_')}.pdf"
+    return Response(
+        content=raw_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{clean_fn}"; filename*=UTF-8\'\'{urllib.parse.quote(clean_fn)}',
+            "Cache-Control": "private, no-store",
+        }
+    )
+
+
+@router.get("/{id_sertifikat}", summary="Detail Sertifikat Eksternal")
+def get_single_certificate(
+    id_sertifikat: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    return svc.get_certificate(db, id_sertifikat)
+
+
+@router.put("/{id_sertifikat}", summary="Perbarui Data & Atasan Sertifikat Eksternal (Regenerate PDF)")
+def update_certificate_endpoint(
+    id_sertifikat: int,
+    payload: UpdateCertificateRequest,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    res = svc.update_certificate(db, id_sertifikat, payload.model_dump(), current_user)
+    return {"status": "ok", "message": "Data sertifikat dan dokumen PDF berhasil diperbarui.", "data": res}
+
+
+@router.get("/{id_sertifikat}/preview-pdf", summary="Preview PDF Sertifikat Eksternal (Inline Browser)")
+def preview_external_certificate_pdf(
+    id_sertifikat: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
+    if not cert:
+        raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
+
+    raw_bytes = None
+    if cert.id_dokumen:
+        doc = read_dokumen(db, cert.id_dokumen)
+        if doc:
+            raw_bytes = doc["bytes"]
+
+    if not raw_bytes:
+        raw_bytes = svc.generate_certificate_pdf({
+            "nomor_sertifikat": cert.nomor_sertifikat,
+            "nama_peserta": cert.nama_peserta,
+            "instansi": cert.instansi,
+            "judul_pelatihan": cert.judul_pelatihan,
+            "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+            "tgl_terbit": cert.tgl_terbit,
+            "kota_terbit": cert.kota_terbit,
+            "nama_penandatangan": cert.nama_penandatangan,
+            "jabatan_penandatangan": cert.jabatan_penandatangan,
+            "unit_penandatangan": cert.unit_penandatangan,
+        })
+
+    clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}.pdf"
+    return Response(
+        content=raw_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{clean_fn}"',
+            "Cache-Control": "private, no-store",
+        }
+    )
+
+
+@router.delete("/{id_sertifikat}", summary="Hapus Sertifikat Eksternal")
+def delete_external_certificate(
+    id_sertifikat: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    svc.delete_certificate(db, id_sertifikat, current_user)
+    return {"status": "ok", "message": "Sertifikat eksternal berhasil dihapus."}
+

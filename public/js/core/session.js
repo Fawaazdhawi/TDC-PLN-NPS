@@ -24,6 +24,7 @@ export const VIEW_TITLES = {
   dataPribadi: 'Data Pribadi Pegawai',
   sertifikasi: 'Data Sertifikasi Pegawai',
   pelatihan: 'Data Pelatihan Pegawai',
+  sertifikatEksternal: 'Sertifikat Pelatihan Eksternal',
   history: 'Riwayat & Arsip Sertifikasi',
   pegawai: 'Data Pegawai',
   import: 'Bulk Import Excel & PDF',
@@ -35,9 +36,9 @@ export const VIEW_TITLES = {
 
 /** Akses tampilan per peran (selaras dengan RBAC backend). */
 const VIEW_ACCESS = {
-  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'zonaUji', 'dataPribadi'],
-  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'history', 'pegawai', 'import', 'email', 'dataPribadi'],
-  manajemen: ['dashboardManajemen', 'dataPribadi'],
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'zonaUji', 'dataPribadi'],
+  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'history', 'pegawai', 'import', 'email', 'dataPribadi'],
+  manajemen: ['dashboardManajemen', 'sertifikatEksternal', 'dataPribadi'],
   viewer: ['dataPribadi'],
 };
 const HOME = { admin: 'dashboard', staff: 'dashboard', manajemen: 'dashboardManajemen', viewer: 'dataPribadi' };

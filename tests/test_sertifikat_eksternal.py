@@ -1,0 +1,188 @@
+"""
+Unit & Integration Test: Sertifikat Pelatihan Eksternal (Non-NID)
+PT PLN Nusantara Power Services (Divisi TDC)
+
+PIC: Ahmad Dafa Salam (Lead Backend)
+Pengujian:
+1. Unduh template CSV baku peserta eksternal tanpa kolom NID
+2. Generate sertifikat satuan dengan base template resmi & nomor otomatis
+3. Validasi berkas PDF yang dihasilkan (PyMuPDF) & penyimpanan di tabel dokumen
+4. Pratinjau PDF langsung tanpa simpan (live sample)
+5. Parsing file CSV peserta eksternal
+6. Generate massal (bulk) dari baris peserta
+7. Filter dan pencarian tabel data sertifikat eksternal
+8. Export rekap sertifikat eksternal ke Excel
+9. Unduh dan pratinjau PDF via endpoint terproteksi
+10. Penghapusan sertifikat dan dokumen terkait
+"""
+
+import os
+import unittest
+from fastapi.testclient import TestClient
+
+from main import app
+from services.auth_service import create_access_token
+
+os.environ["ALLOW_SQLITE_DEV"] = "1"
+os.environ["PLN_TESTING"] = "1"
+
+
+class TestSertifikatEksternal(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.client = TestClient(app)
+        # Login admin
+        res_login = cls.client.post("/api/auth/login", json={"username_nid": "8810001A", "password": "pln12345"})
+        assert res_login.status_code == 200, f"Login gagal: {res_login.text}"
+        cls.token = res_login.json()["access_token"]
+        cls.headers = {"Authorization": f"Bearer {cls.token}"}
+
+        # Bersihkan data test lama jika ada
+        from config.database import SessionLocal
+        from models.sertifikat_eksternal import SertifikatEksternal
+        db = SessionLocal()
+        try:
+            db.query(SertifikatEksternal).filter(
+                SertifikatEksternal.nomor_sertifikat.like("%TEST%") |
+                (SertifikatEksternal.nomor_sertifikat == "273/TDC/PLN-NPS/V/2026")
+            ).delete(synchronize_session=False)
+            db.commit()
+        finally:
+            db.close()
+
+    def test_01_template_csv(self):
+        res = self.client.get("/api/sertifikat-eksternal/template-csv")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("nama_peserta", res.text)
+        self.assertIn("instansi", res.text)
+        self.assertNotIn("nid", res.text.lower())
+
+    def test_02_generate_single_dan_dokumen_pdf(self):
+        payload = {
+            "nama_peserta": "AGUSLIM PUTRA",
+            "instansi": "PT Petrokimia Gresik",
+            "judul_pelatihan": "ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING",
+            "tgl_pelaksanaan": "4–7 Mei 2026",
+            "tgl_terbit": "2026-05-07",
+            "kota_terbit": "Surabaya",
+            "nomor_sertifikat": "273/TDC/PLN-NPS/V/2026",
+            "masa_berlaku_tahun": 0,
+            "predikat": "Lulus Kompeten",
+        }
+        res = self.client.post("/api/sertifikat-eksternal/generate", json=payload, headers=self.headers)
+        self.assertEqual(res.status_code, 200, res.text)
+        data = res.json()["data"]
+        self.assertEqual(data["nama_peserta"], "AGUSLIM PUTRA")
+        self.assertEqual(data["nomor_sertifikat"], "273/TDC/PLN-NPS/V/2026")
+        self.assertEqual(data["status_masa_berlaku"], "ALWAYS_ACTIVE")
+        self.assertTrue(data["has_pdf"])
+
+        cert_id = data["id_sertifikat_eksternal"]
+
+        # Unduh PDF
+        res_dl = self.client.get(f"/api/sertifikat-eksternal/{cert_id}/download-pdf", headers=self.headers)
+        self.assertEqual(res_dl.status_code, 200)
+        self.assertTrue(res_dl.content.startswith(b"%PDF-"))
+
+        # Pratinjau PDF
+        res_pv = self.client.get(f"/api/sertifikat-eksternal/{cert_id}/preview-pdf", headers=self.headers)
+        self.assertEqual(res_pv.status_code, 200)
+        self.assertTrue(res_pv.content.startswith(b"%PDF-"))
+
+    def test_03_preview_sample_tanpa_simpan(self):
+        payload = {
+            "nama_peserta": "CONTOH PESERTA",
+            "instansi": "PT MITRA ENERGI",
+            "judul_pelatihan": "PELATIHAN SIMULATOR BOILER",
+            "tgl_terbit": "2026-05-10",
+        }
+        res = self.client.post("/api/sertifikat-eksternal/preview-sample", json=payload, headers=self.headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.content.startswith(b"%PDF-"))
+
+    def test_04_parse_csv_dan_bulk_generate(self):
+        csv_text = (
+            "nama_peserta,instansi,email,no_telepon,judul_pelatihan,tgl_pelaksanaan,tgl_terbit,masa_berlaku_tahun,predikat\n"
+            "DWI HANDOKO,Universitas Indonesia,dwi@ui.ac.id,081234567,USC BOILER TRAINING,4–7 Mei 2026,2026-05-07,0,Lulus Kompeten\n"
+            "SITI NURHALIZA,PT Pupuk Indonesia,siti@pupuk.com,081987654,USC BOILER TRAINING,4–7 Mei 2026,2026-05-07,0,Sangat Baik\n"
+        )
+        res_parse = self.client.post(
+            "/api/sertifikat-eksternal/parse-csv",
+            files={"file": ("peserta.csv", csv_text.encode("utf-8"), "text/csv")},
+            headers=self.headers,
+        )
+        self.assertEqual(res_parse.status_code, 200)
+        rows = res_parse.json()["rows"]
+        self.assertEqual(len(rows), 2)
+
+        res_bulk = self.client.post(
+            "/api/sertifikat-eksternal/bulk-generate",
+            json={"rows": rows, "default_meta": {"judul_pelatihan": "USC BOILER TRAINING"}},
+            headers=self.headers,
+        )
+        self.assertEqual(res_bulk.status_code, 200)
+        result = res_bulk.json()["result"]
+        self.assertEqual(result["total_berhasil"], 2)
+
+    def test_05_list_dan_filter(self):
+        res = self.client.get("/api/sertifikat-eksternal?q=AGUSLIM", headers=self.headers)
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertGreaterEqual(data["total"], 1)
+        self.assertIn("kpi", data)
+
+    def test_06_export_excel(self):
+        res = self.client.get("/api/sertifikat-eksternal/export-excel", headers=self.headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("spreadsheetml", res.headers.get("content-type", ""))
+
+    def test_07_edit_sertifikat_dan_nama_atasan(self):
+        # 1. Cari sertifikat AGUSLIM
+        res_list = self.client.get("/api/sertifikat-eksternal?q=AGUSLIM", headers=self.headers)
+        self.assertEqual(res_list.status_code, 200)
+        items = res_list.json()["items"]
+        self.assertGreaterEqual(len(items), 1)
+        cert_id = items[0]["id_sertifikat_eksternal"]
+
+        # 2. Update data peserta dan ganti nama atasan penandatangan (dari Willy Siska ke nama baru)
+        edit_payload = {
+            "nomor_sertifikat": "273/TDC/PLN-NPS/V/2026",
+            "nama_peserta": "AGUSLIM PUTRA PRATAMA",
+            "instansi": "PT Petrokimia Gresik (Persero)",
+            "judul_pelatihan": "ADVANCED ULTRA-SUPERCRITICAL (USC) SIMULATOR TRAINING",
+            "tgl_pelaksanaan": "4–8 Mei 2026",
+            "tgl_terbit": "2026-05-08",
+            "kota_terbit": "Surabaya",
+            "masa_berlaku_tahun": 0,
+            "predikat": "Dengan Pujian (Honors)",
+            "nama_penandatangan": "IR. BAMBANG HENDRO, M.M.",
+            "jabatan_penandatangan": "Plt. Director Human Capital",
+            "unit_penandatangan": "PT PLN Nusantara Power Services",
+        }
+        res_edit = self.client.put(f"/api/sertifikat-eksternal/{cert_id}", json=edit_payload, headers=self.headers)
+        self.assertEqual(res_edit.status_code, 200, res_edit.text)
+        updated = res_edit.json()["data"]
+        self.assertEqual(updated["nama_peserta"], "AGUSLIM PUTRA PRATAMA")
+        self.assertEqual(updated["instansi"], "PT Petrokimia Gresik (Persero)")
+        self.assertEqual(updated["nama_penandatangan"], "IR. BAMBANG HENDRO, M.M.")
+        self.assertEqual(updated["jabatan_penandatangan"], "Plt. Director Human Capital")
+
+        # 3. Verifikasi PDF teregenerasi dengan teks atasan baru di dalamnya
+        res_dl = self.client.get(f"/api/sertifikat-eksternal/{cert_id}/download-pdf", headers=self.headers)
+        self.assertEqual(res_dl.status_code, 200)
+        import pymupdf
+        doc = pymupdf.open(stream=res_dl.content, filetype="pdf")
+        text = doc[0].get_text()
+        self.assertIn("AGUSLIM PUTRA PRATAMA", text)
+        self.assertIn("IR. BAMBANG HENDRO, M.M.", text)
+        self.assertIn("Plt. Director Human Capital", text)
+
+        # 4. Hapus sertifikat
+        res_del = self.client.delete(f"/api/sertifikat-eksternal/{cert_id}", headers=self.headers)
+        self.assertEqual(res_del.status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

@@ -1,0 +1,728 @@
+"""
+Service Sertifikat Pelatihan Eksternal (Non-NID)
+PT PLN Nusantara Power Services (Divisi TDC)
+
+PIC: Ahmad Dafa Salam (Lead Backend)
+Fokus:
+- Generator PDF resmi berbasis template PLN NPS & Danantara Indonesia (PyMuPDF)
+- Peletakan presisi sesuai spesifikasi template korporat
+- Pembuatan satuan & massal (CSV/Excel tanpa NID)
+- Filter, pencarian, dan integrasi penyimpanan dokumen BYTEA
+"""
+
+import csv
+import io
+import os
+import re
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
+
+import pymupdf
+from fastapi import HTTPException, status
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from config.database import ROOT_DIR
+from config.timeutil import today_wib
+from models.sertifikat_eksternal import SertifikatEksternal
+from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan
+
+BASE_DIR = ROOT_DIR
+TEMPLATE_BG_PATH = os.path.join(BASE_DIR, "public", "img", "certificate_template_base.jpg")
+
+ROMAN_MONTHS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
+INDONESIA_MONTHS = [
+    "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+]
+
+
+def _format_date_indonesia(d: date) -> str:
+    if not d:
+        return ""
+    m = INDONESIA_MONTHS[d.month] if 1 <= d.month <= 12 else str(d.month)
+    return f"{d.day} {m} {d.year}"
+
+
+def auto_generate_nomor_sertifikat(db: Session, tgl: Optional[date] = None) -> str:
+    """Format: {counter}/TDC/PLN-NPS/{ROMAN_MONTH}/{YEAR}"""
+    tgl = tgl or today_wib()
+    year = tgl.year
+    month_roman = ROMAN_MONTHS[tgl.month] if 1 <= tgl.month <= 12 else "I"
+    count = db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal)).scalar() or 0
+    next_num = count + 1
+
+    # Pastikan nomor unik
+    while True:
+        candidate = f"{next_num}/TDC/PLN-NPS/{month_roman}/{year}"
+        exists = db.query(SertifikatEksternal.id_sertifikat_eksternal).filter_by(nomor_sertifikat=candidate).first()
+        if not exists:
+            return candidate
+        next_num += 1
+
+
+def generate_certificate_pdf(data: Dict[str, Any]) -> bytes:
+    """
+    Menghasilkan file PDF Sertifikat A4 Landscape (842 x 595 pt)
+    berdasarkan background template resmi korporat dan koordinat tata letak presisi.
+    """
+    doc = pymupdf.open()
+    page = doc.new_page(width=842, height=595)
+
+    # 1. Background Image
+    bg_path = TEMPLATE_BG_PATH
+    if os.path.isfile(bg_path):
+        page.insert_image(pymupdf.Rect(0, 0, 842, 595), filename=bg_path)
+
+    # Helper untuk teks rata tengah
+    def draw_centered(y: float, text: str, fontsize: float, fontname: str = "helv",
+                      color: Tuple[float, float, float] = (0.1, 0.1, 0.1)):
+        if not text:
+            return
+        font = pymupdf.Font(fontname=fontname)
+        w = font.text_length(text, fontsize=fontsize)
+        x = (842 - w) / 2
+        page.insert_text((x, y), text, fontsize=fontsize, fontname=fontname, color=color)
+
+    # 2. Nomor Sertifikat (kiri atas di bawah logo Danantara)
+    nomor = str(data.get("nomor_sertifikat") or "").strip()
+    if nomor:
+        page.insert_text((72, 108), nomor, fontsize=12, fontname="hebo", color=(0.05, 0.05, 0.05))
+
+    # 3. Subtitle / Pengantar
+    draw_centered(220, "This certificate is proudly presented to", 15, "helv", (0.1, 0.1, 0.1))
+
+    # 4. Nama Peserta (Besar, Bold, Navy PLN)
+    nama = str(data.get("nama_peserta") or "NAMA PESERTA").strip().upper()
+    name_size = 28.0
+    if len(nama) > 35:
+        name_size = 20.0
+    elif len(nama) > 26:
+        name_size = 24.0
+    draw_centered(258, nama, name_size, "hebo", (0.04, 0.15, 0.32))
+
+    # 5. Instansi / Asal Perusahaan Peserta Eksternal (di bawah nama)
+    instansi = str(data.get("instansi") or "").strip()
+    if instansi:
+        draw_centered(278, instansi.upper(), 13, "hebo", (0.28, 0.28, 0.28))
+
+    # 6. Recognition Statement
+    draw_centered(304, "In recognition of the successful completion of the:", 14, "helv", (0.1, 0.1, 0.1))
+
+    # 7. Judul Pelatihan
+    judul = str(data.get("judul_pelatihan") or "PELATIHAN KOMPETENSI").strip().upper()
+    if len(judul) > 60:
+        # Wrap menjadi 2 baris jika sangat panjang
+        words = judul.split(" ")
+        mid = len(words) // 2
+        line1 = " ".join(words[:mid])
+        line2 = " ".join(words[mid:])
+        draw_centered(326, line1, 18, "hebo", (0.04, 0.15, 0.32))
+        draw_centered(346, line2, 18, "hebo", (0.04, 0.15, 0.32))
+    else:
+        title_size = 21.0 if len(judul) <= 45 else 18.0
+        draw_centered(334, judul, title_size, "hebo", (0.04, 0.15, 0.32))
+
+    # 8. Penyelenggara
+    penyelenggara_div = str(data.get("divisi_penyelenggara") or "Training Development Centre").strip()
+    penyelenggara_corp = str(data.get("penyelenggara") or "PT PLN Nusantara Power Services").strip()
+    draw_centered(362, f"Conducted by the {penyelenggara_div}", 13, "helv", (0.1, 0.1, 0.1))
+    draw_centered(380, penyelenggara_corp, 13, "helv", (0.1, 0.1, 0.1))
+
+    # 9. Tanggal Pelaksanaan
+    tgl_pelaksanaan = str(data.get("tgl_pelaksanaan") or "").strip()
+    if tgl_pelaksanaan:
+        draw_centered(402, f"Held on : {tgl_pelaksanaan}", 13, "helv", (0.1, 0.1, 0.1))
+
+    # 10. Kota & Tanggal Terbit (Kanan Bawah)
+    kota = str(data.get("kota_terbit") or "Surabaya").strip()
+    tgl_terbit_val = data.get("tgl_terbit")
+    if isinstance(tgl_terbit_val, str):
+        try:
+            tgl_dt = datetime.strptime(tgl_terbit_val, "%Y-%m-%d").date()
+            tgl_str = _format_date_indonesia(tgl_dt)
+        except Exception:
+            tgl_str = tgl_terbit_val
+    elif isinstance(tgl_terbit_val, (date, datetime)):
+        tgl_str = _format_date_indonesia(tgl_terbit_val)
+    else:
+        tgl_str = _format_date_indonesia(today_wib())
+
+    city_date_text = f"{kota}, {tgl_str}"
+    font_bold = pymupdf.Font(fontname="hebo")
+    w_cd = font_bold.text_length(city_date_text, fontsize=11)
+    page.insert_text((718 - w_cd, 540), city_date_text, fontsize=11, fontname="hebo", color=(0.05, 0.05, 0.05))
+
+    # 11. Signer / Penandatangan (Tengah Bawah)
+    nama_signer = str(data.get("nama_penandatangan") or "WILLY SISKA").strip().upper()
+    jabatan_signer = str(data.get("jabatan_penandatangan") or "Director Human Capital").strip()
+    unit_signer = str(data.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip()
+
+    # Tutupi area penandatangan bawaan template dengan latar putih bersih
+    cover_rect = pymupdf.Rect(320, 522, 560, 576)
+    page.draw_rect(cover_rect, color=(1, 1, 1), fill=(1, 1, 1))
+
+    # Cetak nama penandatangan (Navy PLN, Bold)
+    draw_centered(535, nama_signer, 13, "hebo", (0.04, 0.15, 0.32))
+
+    # Garis aksen emas di bawah nama
+    font_hebo = pymupdf.Font(fontname="hebo")
+    w_signer = font_hebo.text_length(nama_signer, fontsize=13)
+    line_w = max(w_signer * 0.9, 120.0)
+    line_x1 = (842 - line_w) / 2
+    line_x2 = (842 + line_w) / 2
+    page.draw_line(pymupdf.Point(line_x1, 541), pymupdf.Point(line_x2, 541), color=(0.85, 0.65, 0.15), width=1.2)
+
+    # Jabatan dan Unit Penandatangan
+    draw_centered(553, jabatan_signer, 10.5, "helv", (0.2, 0.2, 0.2))
+    draw_centered(566, unit_signer, 10.5, "helv", (0.04, 0.15, 0.32))
+
+    pdf_bytes = doc.tobytes(garbage=4, deflate=True, clean=True)
+    doc.close()
+    return pdf_bytes
+
+
+def _parse_date(val: Any) -> Optional[date]:
+    if not val:
+        return None
+    if isinstance(val, date):
+        return val
+    if isinstance(val, datetime):
+        return val.date()
+    val_str = str(val).strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(val_str, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def create_single_certificate(db: Session, payload: Dict[str, Any], current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Membuat 1 sertifikat eksternal, meng-generate PDF, dan menyimpannya di DB."""
+    nama_peserta = (payload.get("nama_peserta") or "").strip()
+    if not nama_peserta:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama peserta wajib diisi.")
+
+    instansi = (payload.get("instansi") or "").strip()
+    if not instansi:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Instansi / Perusahaan asal peserta wajib diisi.")
+
+    judul_pelatihan = (payload.get("judul_pelatihan") or "").strip()
+    if not judul_pelatihan:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Judul pelatihan wajib diisi.")
+
+    tgl_terbit = _parse_date(payload.get("tgl_terbit")) or today_wib()
+    masa_berlaku_tahun = int(payload.get("masa_berlaku_tahun") or 0)
+
+    # Hitung expired & status
+    if masa_berlaku_tahun > 0:
+        try:
+            tgl_expired = tgl_terbit.replace(year=tgl_terbit.year + masa_berlaku_tahun)
+        except ValueError:
+            tgl_expired = tgl_terbit.replace(year=tgl_terbit.year + masa_berlaku_tahun, day=28)
+        today = today_wib()
+        status_masa = "EXPIRED" if tgl_expired < today else "AKTIF"
+    else:
+        tgl_expired = None
+        status_masa = "ALWAYS_ACTIVE"
+
+    nomor = (payload.get("nomor_sertifikat") or "").strip()
+    if not nomor:
+        nomor = auto_generate_nomor_sertifikat(db, tgl_terbit)
+    else:
+        exists = db.query(SertifikatEksternal.id_sertifikat_eksternal).filter_by(nomor_sertifikat=nomor).first()
+        if exists:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=f"Nomor sertifikat '{nomor}' sudah digunakan. Harap gunakan nomor lain.")
+
+    tgl_pelaksanaan = (payload.get("tgl_pelaksanaan") or "").strip()
+    kota_terbit = (payload.get("kota_terbit") or "Surabaya").strip()
+    predikat = (payload.get("predikat") or "Lulus Kompeten").strip()
+    email = (payload.get("email") or "").strip() or None
+    no_telepon = (payload.get("no_telepon") or "").strip() or None
+
+    cert_record = SertifikatEksternal(
+        nomor_sertifikat=nomor,
+        nama_peserta=nama_peserta,
+        instansi=instansi,
+        email=email,
+        no_telepon=no_telepon,
+        judul_pelatihan=judul_pelatihan,
+        penyelenggara="PT PLN Nusantara Power Services",
+        divisi_penyelenggara="Training Development Centre",
+        tgl_pelaksanaan=tgl_pelaksanaan,
+        tgl_terbit=tgl_terbit,
+        kota_terbit=kota_terbit,
+        masa_berlaku_tahun=masa_berlaku_tahun,
+        tgl_expired=tgl_expired,
+        status_masa_berlaku=status_masa,
+        predikat=predikat,
+        nama_penandatangan=(payload.get("nama_penandatangan") or "WILLY SISKA").strip(),
+        jabatan_penandatangan=(payload.get("jabatan_penandatangan") or "Director Human Capital").strip(),
+        unit_penandatangan=(payload.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip(),
+        include_competencies=False,
+        created_by=current_user.get("id_user") if current_user else None,
+    )
+    db.add(cert_record)
+    db.flush()
+
+    # Generate PDF
+    pdf_data = {
+        "nomor_sertifikat": nomor,
+        "nama_peserta": nama_peserta,
+        "instansi": instansi,
+        "judul_pelatihan": judul_pelatihan,
+        "tgl_pelaksanaan": tgl_pelaksanaan,
+        "tgl_terbit": tgl_terbit,
+        "kota_terbit": kota_terbit,
+        "nama_penandatangan": cert_record.nama_penandatangan,
+        "jabatan_penandatangan": cert_record.jabatan_penandatangan,
+        "unit_penandatangan": cert_record.unit_penandatangan,
+    }
+    raw_pdf = generate_certificate_pdf(pdf_data)
+
+    # Simpan ke tabel dokumen
+    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', nama_peserta)
+    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', nomor)
+    file_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
+
+    uploader_id = current_user.get("id_user") if current_user else None
+    doc_row, _ = create_dokumen(
+        db=db,
+        kategori="sertifikat_eksternal",
+        ref_id=cert_record.id_sertifikat_eksternal,
+        id_pegawai=None,
+        file_name=file_name,
+        raw=raw_pdf,
+        uploaded_by=uploader_id,
+        optimize=False  # Simpan kualitas tinggi murni vector/high-res
+    )
+    cert_record.id_dokumen = doc_row.id_dokumen
+    cert_record.file_pdf_path = f"/api/sertifikat-eksternal/{cert_record.id_sertifikat_eksternal}/download-pdf"
+    db.commit()
+    db.refresh(cert_record)
+
+    # Audit log
+    try:
+        from services.audit_service import log_audit
+        log_audit(db, current_user, "CREATE", "sertifikat_eksternal", str(cert_record.id_sertifikat_eksternal),
+                  f"Generate sertifikat eksternal {nomor} ({nama_peserta} - {instansi})")
+    except Exception:
+        pass
+
+    return cert_record.to_dict()
+
+
+def get_certificate(db: Session, id_cert: int) -> Dict[str, Any]:
+    """Mengambil 1 objek sertifikat eksternal berdasarkan ID."""
+    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_cert).first()
+    if not cert:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sertifikat eksternal tidak ditemukan.")
+    return cert.to_dict()
+
+
+def update_certificate(
+    db: Session,
+    id_cert: int,
+    data: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Memperbarui data peserta/sertifikat/atasan dan meregenerasi PDF secara konsisten."""
+    import hashlib
+    from models import Dokumen
+
+    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_cert).first()
+    if not cert:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sertifikat eksternal tidak ditemukan.")
+
+    nama_peserta = (data.get("nama_peserta") or cert.nama_peserta).strip()
+    instansi = (data.get("instansi") or cert.instansi).strip()
+    judul_pelatihan = (data.get("judul_pelatihan") or cert.judul_pelatihan).strip()
+    if not nama_peserta:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama lengkap peserta wajib diisi.")
+    if not instansi:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Instansi / Perusahaan asal wajib diisi.")
+    if not judul_pelatihan:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Judul pelatihan wajib diisi.")
+
+    # Nomor sertifikat
+    nomor = (data.get("nomor_sertifikat") or cert.nomor_sertifikat).strip()
+    if nomor != cert.nomor_sertifikat:
+        dup = db.query(SertifikatEksternal.id_sertifikat_eksternal)\
+            .filter(SertifikatEksternal.nomor_sertifikat == nomor, SertifikatEksternal.id_sertifikat_eksternal != id_cert)\
+            .first()
+        if dup:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Nomor sertifikat '{nomor}' sudah dipakai oleh peserta lain.")
+        cert.nomor_sertifikat = nomor
+
+    # Tanggal terbit & masa berlaku
+    tgl_terbit_raw = data.get("tgl_terbit")
+    tgl_terbit = _parse_date(tgl_terbit_raw) if tgl_terbit_raw else cert.tgl_terbit
+    if not tgl_terbit:
+        tgl_terbit = cert.tgl_terbit
+
+    masa_berlaku_tahun = int(data.get("masa_berlaku_tahun", cert.masa_berlaku_tahun) or 0)
+    if masa_berlaku_tahun > 0:
+        tgl_expired = add_years_safe(tgl_terbit, masa_berlaku_tahun)
+        status_masa = "EXPIRED" if tgl_expired < today_wib() else "AKTIF"
+    else:
+        tgl_expired = None
+        status_masa = "ALWAYS_ACTIVE"
+
+    cert.nama_peserta = nama_peserta
+    cert.instansi = instansi
+    cert.judul_pelatihan = judul_pelatihan
+    cert.email = (data.get("email") or "").strip() or None
+    cert.no_telepon = (data.get("no_telepon") or "").strip() or None
+    cert.tgl_pelaksanaan = (data.get("tgl_pelaksanaan") or "").strip()
+    cert.tgl_terbit = tgl_terbit
+    cert.kota_terbit = (data.get("kota_terbit") or cert.kota_terbit or "Surabaya").strip()
+    cert.masa_berlaku_tahun = masa_berlaku_tahun
+    cert.tgl_expired = tgl_expired
+    cert.status_masa_berlaku = status_masa
+    cert.predikat = (data.get("predikat") or cert.predikat or "Lulus Kompeten").strip()
+    cert.nama_penandatangan = (data.get("nama_penandatangan") or cert.nama_penandatangan or "WILLY SISKA").strip()
+    cert.jabatan_penandatangan = (data.get("jabatan_penandatangan") or cert.jabatan_penandatangan or "Director Human Capital").strip()
+    cert.unit_penandatangan = (data.get("unit_penandatangan") or cert.unit_penandatangan or "PT PLN Nusantara Power Services").strip()
+
+    # Regenerate PDF dengan data terbaru & nama atasan yang baru
+    pdf_data = {
+        "nomor_sertifikat": cert.nomor_sertifikat,
+        "nama_peserta": cert.nama_peserta,
+        "instansi": cert.instansi,
+        "judul_pelatihan": cert.judul_pelatihan,
+        "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+        "tgl_terbit": cert.tgl_terbit,
+        "kota_terbit": cert.kota_terbit,
+        "nama_penandatangan": cert.nama_penandatangan,
+        "jabatan_penandatangan": cert.jabatan_penandatangan,
+        "unit_penandatangan": cert.unit_penandatangan,
+    }
+    raw_pdf = generate_certificate_pdf(pdf_data)
+
+    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
+    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
+    file_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
+    uploader_id = current_user.get("id_user") if current_user else None
+    sha_hash = hashlib.sha256(raw_pdf).hexdigest()
+
+    if cert.id_dokumen:
+        doc_row = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
+        if doc_row:
+            doc_row.file_name = file_name
+            doc_row.isi = raw_pdf
+            doc_row.ukuran = len(raw_pdf)
+            doc_row.ukuran_asli = len(raw_pdf)
+            doc_row.sha256 = sha_hash
+            doc_row.uploaded_by = uploader_id
+        else:
+            doc_row, _ = create_dokumen(
+                db=db,
+                kategori="sertifikat_eksternal",
+                ref_id=cert.id_sertifikat_eksternal,
+                id_pegawai=None,
+                file_name=file_name,
+                raw=raw_pdf,
+                uploaded_by=uploader_id,
+                optimize=False,
+            )
+            cert.id_dokumen = doc_row.id_dokumen
+    else:
+        doc_row, _ = create_dokumen(
+            db=db,
+            kategori="sertifikat_eksternal",
+            ref_id=cert.id_sertifikat_eksternal,
+            id_pegawai=None,
+            file_name=file_name,
+            raw=raw_pdf,
+            uploaded_by=uploader_id,
+            optimize=False,
+        )
+        cert.id_dokumen = doc_row.id_dokumen
+
+    cert.file_pdf_path = f"/api/sertifikat-eksternal/{cert.id_sertifikat_eksternal}/download-pdf"
+    db.commit()
+    db.refresh(cert)
+
+    try:
+        from services.audit_service import log_audit
+        log_audit(db, current_user, "UPDATE", "sertifikat_eksternal", str(cert.id_sertifikat_eksternal),
+                  f"Koreksi sertifikat eksternal {cert.nomor_sertifikat} ({cert.nama_peserta} - Atasan: {cert.nama_penandatangan})")
+    except Exception:
+        pass
+
+    return cert.to_dict()
+
+
+def bulk_create_certificates(
+    db: Session,
+    rows: List[Dict[str, Any]],
+    default_meta: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Memproses banyak peserta eksternal dari CSV/Excel sekaligus."""
+    if not rows:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tidak ada baris data peserta yang valid.")
+
+    created_items = []
+    errors = []
+
+    for idx, row in enumerate(rows, start=1):
+        try:
+            nama = row.get("nama_peserta") or row.get("nama_lengkap") or row.get("nama") or row.get("name")
+            instansi = row.get("instansi") or row.get("perusahaan") or row.get("institusi") or row.get("company")
+            judul = row.get("judul_pelatihan") or default_meta.get("judul_pelatihan")
+            tgl_terbit = row.get("tgl_terbit") or default_meta.get("tgl_terbit")
+            tgl_pelaksanaan = row.get("tgl_pelaksanaan") or default_meta.get("tgl_pelaksanaan")
+            kota = row.get("kota_terbit") or default_meta.get("kota_terbit") or "Surabaya"
+            masa = row.get("masa_berlaku_tahun") if row.get("masa_berlaku_tahun") is not None else default_meta.get("masa_berlaku_tahun", 0)
+            predikat = row.get("predikat") or default_meta.get("predikat") or "Lulus Kompeten"
+            nomor = row.get("nomor_sertifikat") or ""
+            nama_signer = row.get("nama_penandatangan") or default_meta.get("nama_penandatangan") or "WILLY SISKA"
+            jabatan_signer = row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital"
+            unit_signer = row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services"
+
+            if not nama or not str(nama).strip():
+                errors.append(f"Baris #{idx}: Nama peserta kosong.")
+                continue
+            if not instansi or not str(instansi).strip():
+                instansi = default_meta.get("instansi") or "Eksternal"
+            if not judul or not str(judul).strip():
+                errors.append(f"Baris #{idx} ({nama}): Judul pelatihan kosong.")
+                continue
+
+            item_payload = {
+                "nama_peserta": str(nama).strip(),
+                "instansi": str(instansi).strip(),
+                "email": str(row.get("email") or "").strip() or None,
+                "no_telepon": str(row.get("no_telepon") or row.get("telepon") or "").strip() or None,
+                "judul_pelatihan": str(judul).strip(),
+                "tgl_pelaksanaan": str(tgl_pelaksanaan or "").strip(),
+                "tgl_terbit": tgl_terbit,
+                "kota_terbit": kota,
+                "masa_berlaku_tahun": int(masa or 0),
+                "predikat": str(predikat).strip(),
+                "nomor_sertifikat": str(nomor).strip(),
+                "nama_penandatangan": str(nama_signer).strip(),
+                "jabatan_penandatangan": str(jabatan_signer).strip(),
+                "unit_penandatangan": str(unit_signer).strip(),
+            }
+            res = create_single_certificate(db, item_payload, current_user)
+            created_items.append(res)
+        except Exception as e:
+            errors.append(f"Baris #{idx}: {str(e)}")
+
+    return {
+        "total_diproses": len(rows),
+        "total_berhasil": len(created_items),
+        "total_gagal": len(errors),
+        "errors": errors,
+        "items": created_items,
+    }
+
+
+def list_certificates(
+    db: Session,
+    q: str = "",
+    judul: str = "",
+    instansi: str = "",
+    status_filter: str = "",
+    tahun: str = "",
+    page: int = 1,
+    per_page: int = 20,
+) -> Dict[str, Any]:
+    """Mengambil daftar sertifikat eksternal dengan filter lengkap dan ringkasan statistik KPI."""
+    query = db.query(SertifikatEksternal)
+
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                SertifikatEksternal.nama_peserta.ilike(term),
+                SertifikatEksternal.nomor_sertifikat.ilike(term),
+                SertifikatEksternal.instansi.ilike(term),
+                SertifikatEksternal.judul_pelatihan.ilike(term),
+            )
+        )
+
+    if judul and judul.strip():
+        query = query.filter(SertifikatEksternal.judul_pelatihan == judul.strip())
+
+    if instansi and instansi.strip():
+        query = query.filter(SertifikatEksternal.instansi == instansi.strip())
+
+    if status_filter and status_filter.strip():
+        sf = status_filter.strip().upper()
+        if sf == "AKTIF":
+            query = query.filter(SertifikatEksternal.status_masa_berlaku.in_(["AKTIF", "ALWAYS_ACTIVE"]))
+        elif sf in ("EXPIRED", "ALWAYS_ACTIVE"):
+            query = query.filter(SertifikatEksternal.status_masa_berlaku == sf)
+
+    if tahun and tahun.strip() and tahun.isdigit():
+        yr = int(tahun.strip())
+        query = query.filter(func.extract("year", SertifikatEksternal.tgl_terbit) == yr)
+
+    total_records = query.count()
+
+    # Pagination
+    page = max(1, page)
+    per_page = max(1, min(100, per_page))
+    offset = (page - 1) * per_page
+
+    items = query.order_by(SertifikatEksternal.id_sertifikat_eksternal.desc()).offset(offset).limit(per_page).all()
+
+    # Hitung KPI keseluruhan (tanpa limit pagination)
+    total_all = db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal)).scalar() or 0
+    total_peserta = db.query(func.count(func.distinct(SertifikatEksternal.nama_peserta))).scalar() or 0
+    total_mitra = db.query(func.count(func.distinct(SertifikatEksternal.instansi))).scalar() or 0
+    total_aktif = db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal)).filter(
+        SertifikatEksternal.status_masa_berlaku.in_(["AKTIF", "ALWAYS_ACTIVE"])
+    ).scalar() or 0
+
+    # Daftar opsi unik untuk dropdown filter
+    all_judul = [r[0] for r in db.query(func.distinct(SertifikatEksternal.judul_pelatihan)).all() if r[0]]
+    all_instansi = [r[0] for r in db.query(func.distinct(SertifikatEksternal.instansi)).all() if r[0]]
+
+    return {
+        "items": [it.to_dict() for it in items],
+        "total": total_records,
+        "page": page,
+        "per_page": per_page,
+        "total_pages": (total_records + per_page - 1) // per_page if total_records else 1,
+        "kpi": {
+            "total_sertifikat": total_all,
+            "total_peserta": total_peserta,
+            "total_instansi": total_mitra,
+            "total_aktif": total_aktif,
+        },
+        "filter_options": {
+            "judul": sorted(all_judul),
+            "instansi": sorted(all_instansi),
+        }
+    }
+
+
+def delete_certificate(db: Session, id_sertifikat: int, current_user: Optional[Dict[str, Any]] = None) -> bool:
+    """Menghapus sertifikat eksternal dan dokumen terkait."""
+    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
+    if not cert:
+        raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
+
+    doc_id = cert.id_dokumen
+    nomor = cert.nomor_sertifikat
+    nama = cert.nama_peserta
+
+    db.delete(cert)
+    db.flush()
+
+    if doc_id:
+        _delete_doc_if_orphan(db, doc_id, "sertifikat_eksternal", id_sertifikat)
+
+    db.commit()
+
+    try:
+        from services.audit_service import log_audit
+        log_audit(db, current_user, "DELETE", "sertifikat_eksternal", str(id_sertifikat),
+                  f"Hapus sertifikat eksternal {nomor} ({nama})")
+    except Exception:
+        pass
+
+    return True
+
+
+def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, Any]]:
+    """Parse CSV atau Excel (tanpa NID) menjadi daftar baris objek."""
+    fn_lower = filename.lower()
+    rows = []
+
+    if fn_lower.endswith(".csv"):
+        text = file_bytes.decode("utf-8-sig", errors="ignore")
+        # Deteksi delimiter (, atau ;)
+        first_line = text.split("\n")[0] if text else ""
+        delim = ";" if ";" in first_line and first_line.count(";") > first_line.count(",") else ","
+        reader = csv.DictReader(io.StringIO(text), delimiter=delim)
+        for r in reader:
+            clean_row = {k.strip().lower().replace(" ", "_"): (v.strip() if v else "") for k, v in r.items() if k}
+            if any(clean_row.values()):
+                rows.append(clean_row)
+    elif fn_lower.endswith((".xlsx", ".xls")):
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+        sheet = wb.active
+        all_rows = list(sheet.iter_rows(values_only=True))
+        if not all_rows:
+            return []
+        headers = [str(h).strip().lower().replace(" ", "_") if h else f"col_{i}" for i, h in enumerate(all_rows[0])]
+        for val_row in all_rows[1:]:
+            if not any(val_row):
+                continue
+            r_dict = {}
+            for i, h in enumerate(headers):
+                val = val_row[i] if i < len(val_row) else None
+                r_dict[h] = str(val).strip() if val is not None else ""
+            if any(r_dict.values()):
+                rows.append(r_dict)
+    else:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Hanya format file .CSV atau .XLSX yang didukung.")
+
+    # Normalisasi nama field
+    normalized = []
+    for r in rows:
+        nama = (
+            r.get("nama_peserta") or r.get("nama_lengkap") or r.get("nama") or
+            r.get("peserta") or r.get("nama_pegawai") or r.get("participant_name") or ""
+        )
+        instansi = (
+            r.get("instansi") or r.get("perusahaan") or r.get("institusi") or
+            r.get("lembaga") or r.get("company") or r.get("organization") or ""
+        )
+        email = r.get("email") or r.get("email_peserta") or ""
+        no_telp = r.get("no_telepon") or r.get("telepon") or r.get("hp") or r.get("no_hp") or ""
+        judul = r.get("judul_pelatihan") or r.get("pelatihan") or r.get("training_title") or ""
+        tgl_pelaksanaan = r.get("tgl_pelaksanaan") or r.get("pelaksanaan") or r.get("held_on") or ""
+        tgl_terbit = r.get("tgl_terbit") or r.get("tanggal_terbit") or r.get("date") or ""
+        nomor = r.get("nomor_sertifikat") or r.get("no_sertifikat") or r.get("nomor") or ""
+        predikat = r.get("predikat") or r.get("grade") or "Lulus Kompeten"
+        masa = r.get("masa_berlaku_tahun") or r.get("masa_berlaku") or 0
+
+        if nama:
+            normalized.append({
+                "nama_peserta": nama,
+                "instansi": instansi,
+                "email": email,
+                "no_telepon": no_telp,
+                "judul_pelatihan": judul,
+                "tgl_pelaksanaan": tgl_pelaksanaan,
+                "tgl_terbit": tgl_terbit,
+                "nomor_sertifikat": nomor,
+                "predikat": predikat,
+                "masa_berlaku_tahun": int(masa) if str(masa).isdigit() else 0,
+            })
+
+    return normalized
+
+
+def generate_csv_template() -> str:
+    """Menghasilkan teks CSV template baku peserta eksternal tanpa kolom NID."""
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=",")
+    writer.writerow([
+        "nama_peserta", "instansi", "email", "no_telepon",
+        "judul_pelatihan", "tgl_pelaksanaan", "tgl_terbit", "masa_berlaku_tahun", "predikat"
+    ])
+    writer.writerow([
+        "AGUSLIM PUTRA", "PT Petrokimia Gresik", "aguslim@petrokimia.co.id", "081234567890",
+        "ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING", "4–7 Mei 2026", "2026-05-07", "0", "Lulus Kompeten"
+    ])
+    writer.writerow([
+        "DWI HANDOKO", "Universitas Indonesia", "dwi.handoko@ui.ac.id", "081398765432",
+        "ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING", "4–7 Mei 2026", "2026-05-07", "0", "Sangat Baik (Distinction)"
+    ])
+    writer.writerow([
+        "SITI NURHALIZA", "PT Pupuk Indonesia", "siti.n@pupuk-indonesia.co.id", "081288889999",
+        "Sertifikasi Pengoperasian Generator & Turbin", "10–14 Mei 2026", "2026-05-14", "3", "Lulus Kompeten"
+    ])
+    return output.getvalue()
+

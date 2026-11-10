@@ -1,0 +1,76 @@
+"""
+Model SQLAlchemy: Tabel 'sertifikat_eksternal'
+Sertifikasi & Pelatihan Peserta Eksternal (Pihak Luar Perusahaan / Non-NID)
+PT PLN Nusantara Power Services (Divisi Training & Development Center - TDC)
+
+PIC: Ahmad Dafa Salam (Lead Backend) & Theo Kawalisa Pinem (Database Engineer)
+"""
+
+from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Text, ForeignKey, func
+from config.database import Base
+from config.timeutil import iso_utc
+
+
+class SertifikatEksternal(Base):
+    __tablename__ = "sertifikat_eksternal"
+
+    id_sertifikat_eksternal = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    nomor_sertifikat = Column(String(100), unique=True, nullable=False, index=True)
+    nama_peserta = Column(String(200), nullable=False, index=True)
+    instansi = Column(String(200), nullable=False, index=True)  # Perusahaan / Instansi Asal
+    email = Column(String(150), nullable=True)
+    no_telepon = Column(String(50), nullable=True)
+    judul_pelatihan = Column(String(255), nullable=False, index=True)
+    penyelenggara = Column(String(200), default="PT PLN Nusantara Power Services")
+    divisi_penyelenggara = Column(String(200), default="Training & Development Centre (TDC)")
+    tgl_pelaksanaan = Column(String(100), nullable=True)  # Contoh: "4–7 Mei 2026"
+    tgl_terbit = Column(Date, nullable=False)
+    kota_terbit = Column(String(100), default="Surabaya")
+    masa_berlaku_tahun = Column(Integer, default=0, nullable=False)  # 0 = Selamanya (Always Active), 1, 2, 3, 5
+    tgl_expired = Column(Date, nullable=True)
+    status_masa_berlaku = Column(String(20), default="AKTIF", nullable=False)  # AKTIF, ALWAYS_ACTIVE, EXPIRED
+    predikat = Column(String(100), default="Lulus Kompeten")
+    nama_penandatangan = Column(String(150), default="WILLY SISKA")
+    jabatan_penandatangan = Column(String(150), default="Director Human Capital")
+    unit_penandatangan = Column(String(150), default="PT PLN Nusantara Power Services")
+    include_competencies = Column(Boolean, default=True)
+    id_dokumen = Column(Integer, nullable=True, index=True)
+    file_pdf_path = Column(String(255), nullable=True)
+    catatan = Column(Text, nullable=True)
+    created_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    def to_dict(self):
+        return {
+            "id_sertifikat_eksternal": self.id_sertifikat_eksternal,
+            "nomor_sertifikat": self.nomor_sertifikat,
+            "nama_peserta": self.nama_peserta,
+            "instansi": self.instansi,
+            "email": self.email or "",
+            "no_telepon": self.no_telepon or "",
+            "judul_pelatihan": self.judul_pelatihan,
+            "penyelenggara": self.penyelenggara,
+            "divisi_penyelenggara": self.divisi_penyelenggara,
+            "tgl_pelaksanaan": self.tgl_pelaksanaan or "",
+            "tgl_terbit": self.tgl_terbit.isoformat() if self.tgl_terbit else None,
+            "kota_terbit": self.kota_terbit or "Surabaya",
+            "masa_berlaku_tahun": self.masa_berlaku_tahun,
+            "tgl_expired": self.tgl_expired.isoformat() if self.tgl_expired else None,
+            "status_masa_berlaku": self.status_masa_berlaku,
+            "predikat": self.predikat or "Lulus Kompeten",
+            "nama_penandatangan": self.nama_penandatangan,
+            "jabatan_penandatangan": self.jabatan_penandatangan,
+            "unit_penandatangan": self.unit_penandatangan,
+            "include_competencies": bool(self.include_competencies),
+            "id_dokumen": self.id_dokumen,
+            "has_pdf": bool(self.id_dokumen or self.file_pdf_path),
+            "file_pdf_path": (
+                f"/api/sertifikat-eksternal/{self.id_sertifikat_eksternal}/download-pdf"
+                if (self.id_dokumen or self.file_pdf_path)
+                else None
+            ),
+            "created_at": iso_utc(self.created_at),
+            "updated_at": iso_utc(self.updated_at),
+        }
+

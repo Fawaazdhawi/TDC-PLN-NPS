@@ -74,6 +74,8 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg><span>Monitoring Sertifikasi</span></button>
       <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan" title="Data Pelatihan">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg><span>Data Pelatihan</span></button>
+      <button type="button" data-view="sertifikatEksternal" data-action="navigate" id="nav-sertifikatEksternal" title="Sertifikat Eksternal">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg><span>Sertifikat Eksternal</span></button>
       <button type="button" data-view="pegawai" data-action="navigate" id="nav-pegawai" title="Data Pegawai">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>Data Pegawai</span></button>
       <button type="button" data-view="email" data-action="navigate" id="nav-email" title="Pengingat Email">
@@ -416,6 +418,262 @@
           </div>
           <div class="table-scroll-container flush"><table id="histSertTable"></table></div>
           <div id="histPager"></div>
+        </div>
+      </section>
+
+      <!-- ===================== SERTIFIKAT EKSTERNAL (1 TAB: 2 MENU GENERATE & DATA) ===================== -->
+      <section class="view" id="view-sertifikatEksternal" aria-label="Sertifikat Pelatihan Eksternal">
+        <div class="context-toolbar">
+          <div class="context-toolbar-left">
+            <span class="context-tag">PELATIHAN &amp; SERTIFIKASI EKSTERNAL</span>
+            <p class="context-desc">Penerbitan dan pemantauan sertifikat pelatihan resmi PLN NPS &amp; Danantara Indonesia untuk peserta eksternal (non-NID).</p>
+          </div>
+          <div class="context-filter" style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-outline" data-action="exportExtExcel">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              Export Excel
+            </button>
+          </div>
+        </div>
+
+        <!-- 2 MENU UTAMA: GENERATE & DATA -->
+        <div class="segmented-tab-nav" style="margin-bottom:18px;">
+          <div class="tab-pill-group" role="tablist">
+            <button type="button" class="tab-pill-btn active" id="tabExtMenuGenerate" data-action="switchExtSubMenu" data-menu="generate">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+              Menu Generate Sertifikat
+            </button>
+            <button type="button" class="tab-pill-btn" id="tabExtMenuData" data-action="switchExtSubMenu" data-menu="data">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+              Menu Data Sertifikat
+            </button>
+          </div>
+        </div>
+
+        <!-- 1. SUBVIEW MENU GENERATE -->
+        <div id="subviewExtGenerate">
+          <div class="segmented-tab-nav" style="margin-bottom:16px;">
+            <div class="tab-pill-group" role="tablist">
+              <button type="button" class="tab-pill-btn gen-tab-btn active" data-action="switchGenTab" data-tab="single">Input Formulir Satuan</button>
+              <button type="button" class="tab-pill-btn gen-tab-btn" data-action="switchGenTab" data-tab="bulk">Upload Massal (CSV / Excel)</button>
+            </div>
+          </div>
+
+          <!-- PANEL SATUAN -->
+          <div id="panelGenSingle" class="workbench-sheet">
+            <div class="workbench-head">
+              <div>
+                <h3>Formulir Data Diri Peserta Eksternal</h3>
+                <span class="muted">Isi data peserta pelatihan untuk langsung membuat sertifikat berformat presisi.</span>
+              </div>
+              <div class="toolbar flush">
+                <button type="button" class="btn btn-outline btn-sm" data-action="autoGenNomor">Auto-Generate Nomor</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="resetSingleForm">Reset Form</button>
+              </div>
+            </div>
+            <div class="workbench-body" style="padding:20px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:16px;">
+                <div>
+                  <label for="genSingleNama" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nama Lengkap Peserta <span style="color:var(--c-danger,#dc2626);">*</span></label>
+                  <input type="text" id="genSingleNama" placeholder="Contoh: AGUSLIM PUTRA" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="genSingleInstansi" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan Asal <span style="color:var(--c-danger,#dc2626);">*</span></label>
+                  <input type="text" id="genSingleInstansi" placeholder="Contoh: PT Petrokimia Gresik / Universitas Indonesia" style="width:100%;" autocomplete="off">
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:16px;">
+                <div style="grid-column:1 / -1;">
+                  <label for="genSingleJudul" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Judul Program Pelatihan <span style="color:var(--c-danger,#dc2626);">*</span></label>
+                  <input type="text" id="genSingleJudul" placeholder="Contoh: ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING" style="width:100%;" autocomplete="off">
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px;margin-bottom:16px;">
+                <div>
+                  <label for="genSingleNomor" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nomor Sertifikat</label>
+                  <input type="text" id="genSingleNomor" placeholder="Otomatis jika kosong (mis. 273/TDC/PLN-NPS/V/2026)" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="genSinglePelaksanaan" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Rentang Waktu Pelaksanaan</label>
+                  <input type="text" id="genSinglePelaksanaan" placeholder="Contoh: 4–7 Mei 2026" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="genSingleTglTerbit" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Tanggal Terbit Sertifikat</label>
+                  <input type="date" id="genSingleTglTerbit" style="width:100%;">
+                </div>
+                <div>
+                  <label for="genSingleKota" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Kota Penerbitan</label>
+                  <input type="text" id="genSingleKota" value="Surabaya" style="width:100%;" autocomplete="off">
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px;margin-bottom:20px;">
+                <div>
+                  <label for="genSingleMasa" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Masa Berlaku Sertifikat</label>
+                  <select id="genSingleMasa" style="width:100%;">
+                    <option value="0" selected>Berlaku Selamanya (Always Active / Non-Expired)</option>
+                    <option value="1">1 Tahun</option>
+                    <option value="2">2 Tahun</option>
+                    <option value="3">3 Tahun</option>
+                    <option value="5">5 Tahun</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="genSinglePredikat" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Predikat / Hasil Kelulusan</label>
+                  <select id="genSinglePredikat" style="width:100%;">
+                    <option value="Lulus Kompeten" selected>Lulus Kompeten</option>
+                    <option value="Sangat Baik (Distinction)">Sangat Baik (Distinction)</option>
+                    <option value="Dengan Pujian (Honors)">Dengan Pujian (Honors)</option>
+                    <option value="Peserta Pelatihan">Peserta Pelatihan</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="genSingleEmail" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Email Peserta (Opsional)</label>
+                  <input type="email" id="genSingleEmail" placeholder="peserta@instansi.co.id" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="genSingleTelp" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">No. Telepon / HP (Opsional)</label>
+                  <input type="tel" id="genSingleTelp" placeholder="08xxxxxxxxxx" style="width:100%;" autocomplete="off">
+                </div>
+              </div>
+
+              <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border,#e2e8f0);padding:14px;border-radius:8px;margin-bottom:20px;">
+                <h4 style="margin:0 0 10px 0;font-size:0.85rem;font-weight:600;color:var(--c-text,#1e293b);">Penandatangan Resmi Sertifikat (Atasan)</h4>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;">
+                  <div>
+                    <label for="genSingleSignerNama" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Nama Atasan Penandatangan</label>
+                    <input type="text" id="genSingleSignerNama" value="WILLY SISKA" placeholder="WILLY SISKA" style="width:100%;" autocomplete="off">
+                  </div>
+                  <div>
+                    <label for="genSingleSignerJabatan" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Jabatan Penandatangan</label>
+                    <input type="text" id="genSingleSignerJabatan" value="Director Human Capital" placeholder="Director Human Capital" style="width:100%;" autocomplete="off">
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn btn-primary" id="btnSubmitSingleGen" data-action="submitSingleGenerate" style="min-width:200px;">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  Generate Sertifikat Sekarang
+                </button>
+                <button type="button" class="btn btn-outline" data-action="previewSingleLive">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                  Pratinjau Desain (Live Preview)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL MASSAL (UPLOAD CSV / EXCEL) -->
+          <div id="panelGenBulk" class="workbench-sheet" hidden>
+            <div class="workbench-head">
+              <div>
+                <h3>Upload Massal Peserta Eksternal (CSV / Excel)</h3>
+                <span class="muted">Generate banyak sertifikat sekaligus untuk rombongan peserta pelatihan luar perusahaan.</span>
+              </div>
+              <div class="toolbar flush">
+                <button type="button" class="btn btn-outline btn-sm" data-action="downloadCsvTemplate">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  Unduh Format CSV Baku
+                </button>
+              </div>
+            </div>
+            <div class="workbench-body" style="padding:20px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:20px;">
+                <div>
+                  <label for="bulkDefaultJudul" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Judul Pelatihan (Default jika kolom di CSV kosong)</label>
+                  <input type="text" id="bulkDefaultJudul" placeholder="Contoh: ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="bulkDefaultPelaksanaan" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Waktu Pelaksanaan (Default)</label>
+                  <input type="text" id="bulkDefaultPelaksanaan" placeholder="Contoh: 4–7 Mei 2026" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="bulkDefaultTglTerbit" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Tanggal Terbit (Default)</label>
+                  <input type="date" id="bulkDefaultTglTerbit" style="width:100%;">
+                </div>
+                <div>
+                  <label for="bulkDefaultInstansi" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi Asal (Default)</label>
+                  <input type="text" id="bulkDefaultInstansi" placeholder="Eksternal" value="Eksternal" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="bulkDefaultMasa" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Masa Berlaku (Default)</label>
+                  <select id="bulkDefaultMasa" style="width:100%;">
+                    <option value="0" selected>Berlaku Selamanya (Always Active)</option>
+                    <option value="1">1 Tahun</option>
+                    <option value="2">2 Tahun</option>
+                    <option value="3">3 Tahun</option>
+                    <option value="5">5 Tahun</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Upload Area -->
+              <label class="upload-box full" for="bulkCertFileInput" style="margin-bottom:16px;cursor:pointer;">
+                <span class="upload-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></span>
+                <b>Pilih Berkas CSV atau Excel Data Peserta</b>
+                <small>Format .CSV atau .XLSX tanpa kolom NID · Kolom: nama_peserta, instansi, email, no_telepon, judul_pelatihan, dll.</small>
+                <input type="file" id="bulkCertFileInput" accept=".csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" data-change="onBulkFileChange" class="visually-hidden">
+              </label>
+              <div class="file-info" id="bulkFileInfo" hidden style="margin-bottom:16px;"></div>
+
+              <!-- Preview Box -->
+              <div id="bulkPreviewBox" hidden style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:16px;margin-bottom:16px;background:var(--bg-card,#ffffff);">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                  <h4 style="margin:0;">Pratinjau Data Peserta yang Siap Digenerate</h4>
+                  <span class="badge-subtle" id="bulkPreviewCount">0 Data Peserta</span>
+                </div>
+                <div class="table-scroll-container-sm flush" style="max-height:260px;margin-bottom:16px;">
+                  <table id="bulkPreviewTable"></table>
+                </div>
+                <div style="display:flex;gap:12px;align-items:center;">
+                  <button type="button" class="btn btn-primary" id="btnSubmitBulkGen" data-action="submitBulkGenerate">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    Generate Semua Sertifikat Massal
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. SUBVIEW MENU DATA SERTIFIKAT -->
+        <div id="subviewExtData" hidden>
+          <!-- KPI GRID -->
+          <div class="kpi-grid kpi-4 telemetry-ledger" id="extKpiGrid" style="margin-bottom:16px;"></div>
+
+          <!-- WORKBENCH SHEET -->
+          <div class="workbench-sheet">
+            <div class="workbench-head stack">
+              <div class="toolbar flush">
+                <input type="search" id="extSearch" placeholder="Cari nama peserta / no. sertifikat / instansi / judul..." data-input="filterExtCertificates" aria-label="Cari sertifikat eksternal" style="flex:1;min-width:240px;">
+                <select id="extJudulFilter" data-change="filterExtCertificates" aria-label="Filter judul pelatihan">
+                  <option value="">Semua Judul Pelatihan</option>
+                </select>
+                <select id="extInstansiFilter" data-change="filterExtCertificates" aria-label="Filter instansi">
+                  <option value="">Semua Instansi / Perusahaan</option>
+                </select>
+                <select id="extStatusFilter" data-change="filterExtCertificates" aria-label="Filter status">
+                  <option value="">Semua Status</option>
+                  <option value="AKTIF">Aktif / Berlaku</option>
+                  <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
+                  <option value="EXPIRED">Expired</option>
+                </select>
+                <select id="extYearFilter" data-change="filterExtCertificates" aria-label="Filter tahun">
+                  <option value="">Semua Tahun</option>
+                  <option value="2026">2026</option>
+                  <option value="2025">2025</option>
+                </select>
+                <button type="button" class="btn btn-outline btn-sm" data-action="resetExtFilter">Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-scroll-container flush">
+              <table id="extCertTable"></table>
+            </div>
+            <div id="extCertPager"></div>
+          </div>
         </div>
       </section>
 
