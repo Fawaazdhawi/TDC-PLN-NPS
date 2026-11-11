@@ -186,6 +186,64 @@ class TestSertifikatEksternal(unittest.TestCase):
         res_del = self.client.delete(f"/api/sertifikat-eksternal/{cert_id}", headers=self.headers)
         self.assertEqual(res_del.status_code, 200)
 
+    def test_08_template_desain_workflow(self):
+        import io
+        from PIL import Image
+
+        # 1. Info template awal (default korporat bawaan sistem)
+        res_info = self.client.get("/api/sertifikat-eksternal/template-desain", headers=self.headers)
+        self.assertEqual(res_info.status_code, 200)
+        data_info = res_info.json()["data"]
+        self.assertFalse(data_info["is_custom"])
+        self.assertIn("PLN NPS", data_info["nama_template"] + data_info["status_label"])
+
+        # 2. Preview gambar template awal
+        res_img = self.client.get("/api/sertifikat-eksternal/template-desain/preview-image", headers=self.headers)
+        self.assertEqual(res_img.status_code, 200)
+        self.assertTrue(res_img.content.startswith(b"\xff\xd8") or res_img.content.startswith(b"\x89PNG"))
+
+        # 3. Buat gambar template kustom landscape (misal era kepemimpinan baru)
+        img_dummy = Image.new("RGB", (2400, 1697), color=(240, 244, 250))
+        buf = io.BytesIO()
+        img_dummy.save(buf, format="JPEG", quality=90)
+        dummy_bytes = buf.getvalue()
+
+        # 4. Upload template kustom baru
+        upload_data = {
+            "nama_template": "Desain Sertifikat Kepemimpinan 2026/2027",
+            "catatan": "Penyelarasan logo dan penyesuaian corporate branding baru",
+        }
+        files = {
+            "file": ("desain_baru_2026.jpg", dummy_bytes, "image/jpeg"),
+        }
+        res_upload = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            data=upload_data,
+            files=files,
+            headers=self.headers,
+        )
+        self.assertEqual(res_upload.status_code, 200, res_upload.text)
+        tpl_data = res_upload.json()["data"]
+        self.assertTrue(tpl_data["is_custom"])
+        self.assertEqual(tpl_data["nama_template"], "Desain Sertifikat Kepemimpinan 2026/2027")
+
+        # 5. Verifikasi preview PDF menggunakan template baru yang aktif
+        preview_payload = {
+            "nama_peserta": "TEST CUSTOM TEMPLATE",
+            "instansi": "PT PLN INDONESIA POWER",
+            "judul_pelatihan": "PELATIHAN ADVANCED COMBINED CYCLE",
+            "tgl_terbit": "2026-06-01",
+        }
+        res_pv = self.client.post("/api/sertifikat-eksternal/preview-sample", json=preview_payload, headers=self.headers)
+        self.assertEqual(res_pv.status_code, 200)
+        self.assertTrue(res_pv.content.startswith(b"%PDF-"))
+
+        # 6. Reset kembali ke template bawaan sistem
+        res_reset = self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
+        self.assertEqual(res_reset.status_code, 200)
+        reset_data = res_reset.json()["data"]
+        self.assertFalse(reset_data["is_custom"])
+
 
 if __name__ == "__main__":
     unittest.main()

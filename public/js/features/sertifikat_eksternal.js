@@ -39,17 +39,24 @@ function switchExtSubMenu(target) {
   currentExtSubMenu = menu;
   const tabGen = byId('tabExtMenuGenerate');
   const tabData = byId('tabExtMenuData');
+  const tabTemplate = byId('tabExtMenuTemplate');
   if (tabGen) tabGen.classList.toggle('active', menu === 'generate');
   if (tabData) tabData.classList.toggle('active', menu === 'data');
+  if (tabTemplate) tabTemplate.classList.toggle('active', menu === 'template');
+
   const subGen = byId('subviewExtGenerate');
   const subData = byId('subviewExtData');
+  const subTemplate = byId('subviewExtTemplate');
   if (subGen) subGen.hidden = menu !== 'generate';
   if (subData) subData.hidden = menu !== 'data';
+  if (subTemplate) subTemplate.hidden = menu !== 'template';
 
   if (menu === 'generate') {
     initGenerateFormDefaults();
   } else if (menu === 'data') {
     loadExternalCertificates();
+  } else if (menu === 'template') {
+    loadTemplateDesainInfo();
   }
 }
 
@@ -234,6 +241,12 @@ export function initSertifikatEksternal() {
     deleteExtCert,
     exportExtExcel,
     gotoExtPage,
+    loadTemplateDesainInfo,
+    pickTemplateFile,
+    clearPickedTemplate,
+    submitUploadTemplate,
+    resetTemplateToDefault,
+    zoomActiveTemplate,
   });
 }
 
@@ -983,4 +996,197 @@ async function downloadCertificatePdf(id) {
   } catch (e) {
     toast.err(e.message, 'Gagal Mengunduh PDF');
   }
+}
+
+// ==============================================================================
+// MANAJEMEN TEMPLATE DESAIN SERTIFIKAT EKSTERNAL
+// ==============================================================================
+
+let pickedTemplateFile = null;
+let activeTemplateData = null;
+
+async function loadTemplateDesainInfo() {
+  try {
+    const res = await api.get('/api/sertifikat-eksternal/template-desain');
+    const data = res.data;
+    activeTemplateData = data;
+
+    const badge = byId('tplStatusBadge');
+    if (badge) {
+      if (data.is_custom) {
+        badge.textContent = 'Template Kustom Aktif';
+        badge.style.background = '#e0f2fe';
+        badge.style.color = '#0369a1';
+      } else {
+        badge.textContent = 'Standar Bawaan Korporat';
+        badge.style.background = '#f1f5f9';
+        badge.style.color = '#475569';
+      }
+    }
+
+    const tplImg = byId('tplActivePreviewImg');
+    if (tplImg) {
+      tplImg.src = `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
+      tplImg.style.display = 'block';
+    }
+    const fb = byId('tplImgFallback');
+    if (fb) fb.style.display = 'none';
+
+    if (byId('tplNamaVal')) byId('tplNamaVal').textContent = data.nama_template || '-';
+    if (byId('tplFilenameVal')) byId('tplFilenameVal').textContent = data.file_name || '-';
+    if (byId('tplDimenSizeVal')) byId('tplDimenSizeVal').textContent = `${data.lebar_px || 2400} × ${data.tinggi_px || 1697} px (${data.ukuran_formatted || '-'})`;
+    if (byId('tplUploaderVal')) byId('tplUploaderVal').textContent = data.uploaded_by_name || '-';
+    if (byId('tplUpdatedVal')) {
+      byId('tplUpdatedVal').textContent = data.updated_at
+        ? new Date(data.updated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : 'Standar Bawaan Sistem';
+    }
+    if (byId('tplCatatanVal')) byId('tplCatatanVal').textContent = data.catatan || 'Tidak ada catatan tambahan.';
+
+    const btnReset = byId('btnResetTemplate');
+    if (btnReset) {
+      btnReset.style.display = data.is_custom ? 'inline-flex' : 'none';
+    }
+  } catch (err) {
+    toast.err(err.message, 'Gagal Memuat Info Template');
+  }
+}
+
+function pickTemplateFile(el) {
+  const file = el.files?.[0];
+  if (!file) return;
+
+  const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+  if (!validTypes.includes(file.type.toLowerCase()) && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
+    toast.err('Harap pilih berkas gambar bertipe PNG, JPG, JPEG, atau WebP.', 'Format Tidak Valid');
+    el.value = '';
+    return;
+  }
+
+  pickedTemplateFile = file;
+  const promptBox = byId('tplDropPrompt');
+  const previewBox = byId('tplPickedPreview');
+  const thumbImg = byId('tplPickedThumb');
+  const nameEl = byId('tplPickedName');
+  const metaEl = byId('tplPickedMeta');
+  const btnSubmit = byId('btnUploadTemplateSubmit');
+  const btnCancel = byId('btnCancelPickTpl');
+  const inputNama = byId('tplInputNama');
+
+  if (promptBox) promptBox.style.display = 'none';
+  if (previewBox) previewBox.style.display = 'block';
+
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    if (thumbImg) thumbImg.src = evt.target.result;
+  };
+  reader.readAsDataURL(file);
+
+  if (nameEl) nameEl.textContent = file.name;
+  if (metaEl) metaEl.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+
+  if (inputNama && !inputNama.value.trim()) {
+    inputNama.value = `Desain Template ${file.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ')}`;
+  }
+
+  if (btnSubmit) btnSubmit.disabled = false;
+  if (btnCancel) btnCancel.style.display = 'inline-flex';
+}
+
+function clearPickedTemplate() {
+  pickedTemplateFile = null;
+  const fileInput = byId('tplFileInput');
+  if (fileInput) fileInput.value = '';
+  const promptBox = byId('tplDropPrompt');
+  const previewBox = byId('tplPickedPreview');
+  const btnSubmit = byId('btnUploadTemplateSubmit');
+  const btnCancel = byId('btnCancelPickTpl');
+  const thumbImg = byId('tplPickedThumb');
+
+  if (promptBox) promptBox.style.display = 'block';
+  if (previewBox) previewBox.style.display = 'none';
+  if (thumbImg) thumbImg.src = '';
+  if (btnSubmit) btnSubmit.disabled = true;
+  if (btnCancel) btnCancel.style.display = 'none';
+}
+
+async function submitUploadTemplate() {
+  if (!pickedTemplateFile) {
+    toast.err('Silakan pilih berkas gambar template terlebih dahulu.', 'Peringatan');
+    return;
+  }
+
+  const inputNama = byId('tplInputNama');
+  const nama = inputNama ? inputNama.value.trim() : '';
+  if (!nama) {
+    toast.err('Nama versi / keterangan desain wajib diisi.', 'Form Belum Lengkap');
+    if (inputNama) inputNama.focus();
+    return;
+  }
+
+  const inputCatatan = byId('tplInputCatatan');
+  const catatan = inputCatatan ? inputCatatan.value.trim() : '';
+
+  const btnSubmit = byId('btnUploadTemplateSubmit');
+  const origText = btnSubmit ? btnSubmit.innerHTML : '';
+  if (btnSubmit) {
+    btnSubmit.disabled = true;
+    btnSubmit.innerHTML = '<span class="il-spinner" style="width:14px;height:14px;vertical-align:middle;margin-right:6px;"></span> Mengunggah...';
+  }
+
+  try {
+    toast.info('Mengunggah dan mengoptimasi desain template...', 'Unggah Template');
+    const formData = new FormData();
+    formData.append('file', pickedTemplateFile);
+    formData.append('nama_template', nama);
+    formData.append('catatan', catatan);
+
+    await api.upload('/api/sertifikat-eksternal/template-desain/upload', formData);
+    toast.ok('Template desain sertifikat berhasil diperbarui dan diterapkan!', 'Berhasil');
+
+    clearPickedTemplate();
+    if (inputNama) inputNama.value = '';
+    if (inputCatatan) inputCatatan.value = '';
+
+    await loadTemplateDesainInfo();
+  } catch (err) {
+    toast.err(err.message, 'Gagal Unggah Template');
+  } finally {
+    if (btnSubmit) {
+      btnSubmit.disabled = !pickedTemplateFile;
+      btnSubmit.innerHTML = origText;
+    }
+  }
+}
+
+async function resetTemplateToDefault() {
+  const confirmed = confirm('Yakin ingin mereset desain template kembali ke template standar resmi korporat bawaan?');
+  if (!confirmed) return;
+
+  try {
+    toast.info('Mereset template ke standar resmi korporat bawaan...', 'Reset Template');
+    await api.post('/api/sertifikat-eksternal/template-desain/reset-default');
+    toast.ok('Template berhasil dikembalikan ke standar resmi korporat bawaan.', 'Reset Berhasil');
+    await loadTemplateDesainInfo();
+  } catch (err) {
+    toast.err(err.message, 'Gagal Reset Template');
+  }
+}
+
+function zoomActiveTemplate() {
+  const imgUrl = `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
+  const nama = activeTemplateData?.nama_template || 'Template Sertifikat';
+
+  openModal(`
+    <div style="padding:10px;text-align:center;">
+      <h3 style="margin-bottom:6px;font-size:16px;">${esc(nama)}</h3>
+      <p style="color:#64748b;font-size:12px;margin-bottom:12px;">Pratinjau Resolusi Asli Latar Belakang Sertifikat</p>
+      <div style="max-height:75vh;overflow:auto;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;display:flex;align-items:center;justify-content:center;padding:10px;">
+        <img src="${imgUrl}" alt="${esc(nama)}" style="max-width:100%;height:auto;object-fit:contain;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,0.1);">
+      </div>
+    </div>
+  `, {
+    wide: true,
+    label: 'Pratinjau Ukuran Penuh Template Desain',
+  });
 }

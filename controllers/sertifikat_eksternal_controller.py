@@ -9,7 +9,7 @@ import io
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -98,9 +98,10 @@ def generate_single_certificate(
 @router.post("/preview-sample", summary="Pratinjau Langsung PDF Sertifikat (Tanpa Simpan)")
 def preview_sample_certificate(
     payload: SingleGenerateRequest,
+    db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
-    pdf_bytes = svc.generate_certificate_pdf(payload.model_dump())
+    pdf_bytes = svc.generate_certificate_pdf(payload.model_dump(), db=db)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -261,6 +262,67 @@ def download_external_certificate_pdf(
             "Cache-Control": "private, no-store",
         }
     )
+
+
+# ==============================================================================
+# MANAJEMEN TEMPLATE DESAIN SERTIFIKAT (KUSTOM / PERGANTIAN KEPEMIMPINAN)
+# ==============================================================================
+
+@router.get("/template-desain", summary="Informasi Metadata Template Desain Aktif")
+def get_template_design_info(
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    info = svc.get_active_template_info(db)
+    return {"status": "ok", "data": info}
+
+
+@router.get("/template-desain/preview-image", summary="Pratinjau Gambar Template Desain Aktif")
+def preview_template_design_image(
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    img_bytes, mime_type = svc.get_active_template_image(db)
+    return Response(
+        content=img_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": 'inline; filename="template_preview.jpg"',
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+        }
+    )
+
+
+@router.post("/template-desain/upload", summary="Unggah Desain Template Sertifikat Baru")
+async def upload_template_design(
+    file: UploadFile = File(...),
+    catatan: str = Form(""),
+    nama_template: str = Form(""),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas gambar template tidak boleh kosong.")
+    res = svc.upload_custom_template(
+        db=db,
+        file_bytes=raw_bytes,
+        filename=file.filename or "template.png",
+        content_type=file.content_type or "image/png",
+        catatan=catatan,
+        nama_template=nama_template,
+        current_user=current_user,
+    )
+    return {"status": "ok", "message": "Template desain sertifikat berhasil diperbarui dan diterapkan.", "data": res}
+
+
+@router.post("/template-desain/reset-default", summary="Reset Template ke Standar Resmi Bawaan")
+def reset_template_design_to_default(
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    res = svc.reset_to_default_template(db, current_user)
+    return {"status": "ok", "message": "Template desain berhasil di-reset ke standar resmi korporat bawaan.", "data": res}
 
 
 @router.get("/{id_sertifikat}", summary="Detail Sertifikat Eksternal")

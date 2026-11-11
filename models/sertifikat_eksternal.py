@@ -6,7 +6,8 @@ PT PLN Nusantara Power Services (Divisi Training & Development Center - TDC)
 PIC: Ahmad Dafa Salam (Lead Backend) & Theo Kawalisa Pinem (Database Engineer)
 """
 
-from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Text, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Text, ForeignKey, LargeBinary, func
+from sqlalchemy.orm import deferred
 from config.database import Base
 from config.timeutil import iso_utc
 
@@ -73,4 +74,39 @@ class SertifikatEksternal(Base):
             "created_at": iso_utc(self.created_at),
             "updated_at": iso_utc(self.updated_at),
         }
+
+
+class TemplateSertifikatEksternal(Base):
+    __tablename__ = "template_sertifikat_eksternal"
+
+    id_template = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    nama_template = Column(String(200), nullable=False, default="Template Desain Sertifikat Eksternal")
+    file_name = Column(String(255), nullable=False)
+    mime_type = Column(String(100), nullable=False, default="image/jpeg")
+    ukuran_bytes = Column(Integer, nullable=False)
+    isi_bytes = deferred(Column(LargeBinary, nullable=False))
+    lebar_px = Column(Integer, nullable=True)
+    tinggi_px = Column(Integer, nullable=True)
+    is_active = Column(Boolean, default=True, index=True)
+    catatan = Column(Text, nullable=True)
+    uploaded_by = Column(Integer, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    def to_dict(self):
+        return {
+            "id_template": self.id_template,
+            "nama_template": self.nama_template,
+            "file_name": self.file_name,
+            "mime_type": self.mime_type,
+            "ukuran_bytes": self.ukuran_bytes,
+            "lebar_px": self.lebar_px,
+            "tinggi_px": self.tinggi_px,
+            "is_active": bool(self.is_active),
+            "catatan": self.catatan or "",
+            "uploaded_by": self.uploaded_by,
+            "created_at": iso_utc(self.created_at),
+            "updated_at": iso_utc(self.updated_at),
+        }
+
 

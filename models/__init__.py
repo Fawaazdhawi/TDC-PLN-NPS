@@ -14,7 +14,7 @@ from models.riwayat_sertifikasi import RiwayatSertifikasi
 from models.pelatihan import Pelatihan
 from models.email_log import LogNotifikasiEmail
 from models.fase3 import Dokumen, AuditLog, LoginAttempt, KpiSnapshot, EllipseSyncConfig, JadwalPelatihanMingguan
-from models.sertifikat_eksternal import SertifikatEksternal
+from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
 
 __all__ = [
     "KodeJabatan",
@@ -32,4 +32,5 @@ __all__ = [
     "EllipseSyncConfig",
     "JadwalPelatihanMingguan",
     "SertifikatEksternal",
+    "TemplateSertifikatEksternal",
 ]

@@ -364,9 +364,17 @@ def init_database(force: bool = False) -> None:
                 models.SertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
             except Exception:
                 pass
+            try:
+                models.TemplateSertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
+            except Exception:
+                pass
         else:
             try:
                 models.SertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
+            except Exception:
+                pass
+            try:
+                models.TemplateSertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
             except Exception:
                 pass
         if _seed_allowed():

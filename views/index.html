@@ -436,7 +436,7 @@
           </div>
         </div>
 
-        <!-- 2 MENU UTAMA: GENERATE & DATA -->
+        <!-- 3 MENU UTAMA: GENERATE, DATA, & TEMPLATE DESAIN -->
         <div class="segmented-tab-nav" style="margin-bottom:18px;">
           <div class="tab-pill-group" role="tablist">
             <button type="button" class="tab-pill-btn active" id="tabExtMenuGenerate" data-action="switchExtSubMenu" data-menu="generate">
@@ -446,6 +446,10 @@
             <button type="button" class="tab-pill-btn" id="tabExtMenuData" data-action="switchExtSubMenu" data-menu="data">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
               Menu Data Sertifikat
+            </button>
+            <button type="button" class="tab-pill-btn" id="tabExtMenuTemplate" data-action="switchExtSubMenu" data-menu="template">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+              Menu Template Desain
             </button>
           </div>
         </div>
@@ -673,6 +677,137 @@
               <table id="extCertTable"></table>
             </div>
             <div id="extCertPager"></div>
+          </div>
+        </div>
+
+        <!-- 3. SUBVIEW MENU TEMPLATE DESAIN -->
+        <div id="subviewExtTemplate" hidden>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(360px, 1fr));gap:20px;align-items:start;">
+            
+            <!-- PANEL KIRI: TEMPLATE AKTIF SAAT INI -->
+            <div class="workbench-sheet">
+              <div class="workbench-head">
+                <div>
+                  <h3>Template Desain Aktif</h3>
+                  <span class="muted">Desain sertifikat yang saat ini digunakan saat menerbitkan sertifikat</span>
+                </div>
+                <div>
+                  <span id="tplStatusBadge" class="badge" style="background:#e0f2fe;color:#0284c7;font-weight:600;padding:4px 10px;border-radius:12px;font-size:12px;">Memuat...</span>
+                </div>
+              </div>
+              <div class="workbench-body">
+                <!-- Preview Gambar Template -->
+                <div style="position:relative;width:100%;aspect-ratio:1.414/1;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f8fafc;display:flex;align-items:center;justify-content:center;margin-bottom:16px;">
+                  <img id="tplActivePreviewImg" src="/api/sertifikat-eksternal/template-desain/preview-image" alt="Preview Template Sertifikat" style="width:100%;height:100%;object-fit:contain;display:block;">
+                  <div id="tplImgFallback" style="display:none;color:#64748b;text-align:center;padding:20px;">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-bottom:8px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                    <div>Gagal memuat gambar preview</div>
+                  </div>
+                </div>
+
+                <!-- Informasi Detail Template -->
+                <div style="background:#f8fafc;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;line-height:1.6;border:1px solid #e2e8f0;">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                    <span style="color:#64748b;">Nama Versi:</span>
+                    <strong id="tplNamaVal" style="color:#0f172a;">-</strong>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                    <span style="color:#64748b;">Nama Berkas:</span>
+                    <span id="tplFilenameVal" style="font-family:monospace;color:#0f172a;">-</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                    <span style="color:#64748b;">Dimensi &amp; Ukuran:</span>
+                    <span id="tplDimenSizeVal">-</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                    <span style="color:#64748b;">Diunggah Oleh:</span>
+                    <span id="tplUploaderVal">-</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                    <span style="color:#64748b;">Tanggal Update:</span>
+                    <span id="tplUpdatedVal">-</span>
+                  </div>
+                  <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;">
+                    <span style="color:#64748b;display:block;margin-bottom:2px;">Keterangan / Catatan:</span>
+                    <span id="tplCatatanVal" style="font-style:italic;color:#334155;">-</span>
+                  </div>
+                </div>
+
+                <!-- Aksi Template -->
+                <div style="display:flex;gap:10px;justify-content:flex-end;">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnTplZoom" data-action="zoomActiveTemplate">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+                    Lihat Ukuran Penuh
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btnResetTemplate" data-action="resetTemplateToDefault" style="display:none;color:#dc2626;border-color:#fca5a5;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                    Reset ke Standar Bawaan
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANEL KANAN: FORM UPLOAD TEMPLATE BARU -->
+            <div class="workbench-sheet">
+              <div class="workbench-head">
+                <div>
+                  <h3>Unggah Desain Template Baru</h3>
+                  <span class="muted">Perbarui latar belakang sertifikat saat pergantian kepemimpinan / branding</span>
+                </div>
+              </div>
+              <div class="workbench-body">
+                <form id="formUploadTemplate">
+                  <!-- Dropzone / File Picker -->
+                  <div style="margin-bottom:16px;">
+                    <label class="upload-box dropzone" id="tplDropZone" for="tplFileInput" style="cursor:pointer;padding:24px 16px;text-align:center;border:2px dashed #cbd5e1;border-radius:8px;background:#fcfcfd;display:block;">
+                      <div id="tplDropPrompt">
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" style="margin-bottom:8px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        <b style="display:block;margin-bottom:4px;color:#0f172a;">Pilih atau Tarik Berkas Gambar ke Sini</b>
+                        <small style="color:#64748b;display:block;">Format: PNG, JPG, JPEG (Mendatar / Landscape)</small>
+                      </div>
+                      <div id="tplPickedPreview" style="display:none;margin-top:10px;">
+                        <img id="tplPickedThumb" src="" alt="Thumbnail" style="max-height:130px;max-width:100%;border-radius:6px;border:1px solid #e2e8f0;margin-bottom:6px;box-shadow:0 2px 4px rgba(0,0,0,0.05);object-fit:contain;">
+                        <div id="tplPickedName" style="font-weight:600;font-size:12px;color:#0f172a;"></div>
+                        <div id="tplPickedMeta" style="font-size:11px;color:#64748b;"></div>
+                      </div>
+                      <input type="file" id="tplFileInput" class="visually-hidden" accept="image/png,image/jpeg,image/jpg,image/webp" data-change="pickTemplateFile">
+                    </label>
+                  </div>
+
+                  <!-- Petunjuk Spesifikasi -->
+                  <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#1e40af;line-height:1.5;">
+                    <strong>Petunjuk Spesifikasi Desain:</strong>
+                    <ul style="margin:4px 0 0 18px;padding:0;">
+                      <li>Orientasi <b>Landscape</b> (A4 mendatar, rasio ~1.414 : 1).</li>
+                      <li>Resolusi disarankan <b>2400 × 1697 px</b> (300 DPI) agar tajam dan tidak pecah saat dicetak.</li>
+                      <li>Template dasar hanya berisi latar belakang, logo, dan bingkai resmi (tanpa teks nama peserta / nomor).</li>
+                    </ul>
+                  </div>
+
+                  <!-- Input Nama Versi / Desain -->
+                  <div class="field-block" style="margin-bottom:14px;">
+                    <label for="tplInputNama" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Nama Versi / Keterangan Desain <span style="color:#ef4444;">*</span></label>
+                    <input type="text" id="tplInputNama" placeholder="Contoh: Desain Kepemimpinan Direksi Periode 2026/2027" style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;" autocomplete="off" required>
+                  </div>
+
+                  <!-- Input Catatan Tambahan -->
+                  <div class="field-block" style="margin-bottom:18px;">
+                    <label for="tplInputCatatan" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Catatan Perubahan (Opsional)</label>
+                    <textarea id="tplInputCatatan" rows="2" placeholder="Contoh: Penyesuaian corporate branding & logo kepemimpinan baru" style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;resize:vertical;"></textarea>
+                  </div>
+
+                  <!-- Tombol Submit -->
+                  <div style="display:flex;justify-content:flex-end;gap:10px;">
+                    <button type="button" class="btn btn-outline" id="btnCancelPickTpl" data-action="clearPickedTemplate" style="display:none;">Batal</button>
+                    <button type="button" class="btn btn-primary" id="btnUploadTemplateSubmit" data-action="submitUploadTemplate" disabled>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                      Unggah &amp; Terapkan Template Baru
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
           </div>
         </div>
       </section>

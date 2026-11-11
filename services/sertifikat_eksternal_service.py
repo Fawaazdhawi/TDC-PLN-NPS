@@ -23,21 +23,30 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from config.database import ROOT_DIR
-from config.timeutil import today_wib
-from models.sertifikat_eksternal import SertifikatEksternal
+from config.timeutil import iso_utc, today_wib
+from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
+from models.user import User
 from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan
 
 BASE_DIR = ROOT_DIR
-_CACHED_TEMPLATE_BYTES: Optional[bytes] = None
+_CACHED_DEFAULT_TEMPLATE_BYTES: Optional[bytes] = None
+_CACHED_CUSTOM_TEMPLATE_BYTES: Optional[bytes] = None
 
 
-def _get_template_image_bytes() -> bytes:
-    """Mendapatkan bytes gambar template latar belakang sertifikat resmi PLN NPS & Danantara.
+def clear_template_cache():
+    """Mengosongkan cache in-memory untuk memuat ulang template terbaru."""
+    global _CACHED_DEFAULT_TEMPLATE_BYTES, _CACHED_CUSTOM_TEMPLATE_BYTES
+    _CACHED_DEFAULT_TEMPLATE_BYTES = None
+    _CACHED_CUSTOM_TEMPLATE_BYTES = None
+
+
+def _get_default_template_image_bytes() -> bytes:
+    """Mendapatkan bytes gambar template latar belakang sertifikat resmi bawaan korporat PLN NPS & Danantara.
     Mendukung multi-path fallback (services/assets, root, public/img) dan cache in-memory
     agar 100% tahan uji di Vercel Serverless Lambda."""
-    global _CACHED_TEMPLATE_BYTES
-    if _CACHED_TEMPLATE_BYTES:
-        return _CACHED_TEMPLATE_BYTES
+    global _CACHED_DEFAULT_TEMPLATE_BYTES
+    if _CACHED_DEFAULT_TEMPLATE_BYTES:
+        return _CACHED_DEFAULT_TEMPLATE_BYTES
 
     candidates = [
         # 1. Lokasi internal modul services/assets (100% dipaketkan runtime Vercel Python)
@@ -63,12 +72,12 @@ def _get_template_image_bytes() -> bytes:
                     img_hq = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
                     buf = io.BytesIO()
                     img_hq.save(buf, format="JPEG", quality=93, optimize=True)
-                    _CACHED_TEMPLATE_BYTES = buf.getvalue()
-                    return _CACHED_TEMPLATE_BYTES
+                    _CACHED_DEFAULT_TEMPLATE_BYTES = buf.getvalue()
+                    return _CACHED_DEFAULT_TEMPLATE_BYTES
                 else:
                     with open(p, "rb") as fh:
-                        _CACHED_TEMPLATE_BYTES = fh.read()
-                        return _CACHED_TEMPLATE_BYTES
+                        _CACHED_DEFAULT_TEMPLATE_BYTES = fh.read()
+                        return _CACHED_DEFAULT_TEMPLATE_BYTES
             except Exception:
                 pass
 
@@ -76,12 +85,231 @@ def _get_template_image_bytes() -> bytes:
     try:
         import base64
         from services.assets.template_embedded import TEMPLATE_JPEG_B64
-        _CACHED_TEMPLATE_BYTES = base64.b64decode(TEMPLATE_JPEG_B64)
-        return _CACHED_TEMPLATE_BYTES
+        _CACHED_DEFAULT_TEMPLATE_BYTES = base64.b64decode(TEMPLATE_JPEG_B64)
+        return _CACHED_DEFAULT_TEMPLATE_BYTES
     except Exception:
         pass
 
     raise RuntimeError("Berkas template sertifikat tidak ditemukan di runtime server.")
+
+
+def _get_template_image_bytes(db: Optional[Session] = None) -> bytes:
+    """Mendapatkan bytes gambar template latar belakang sertifikat.
+    Prioritas:
+    1. Template kustom aktif yang diunggah pengguna di database (tb_template_sertifikat_eksternal).
+    2. Template default resmi korporat PLN NPS & Danantara (services/assets, root, atau embedded).
+    """
+    global _CACHED_CUSTOM_TEMPLATE_BYTES
+    if _CACHED_CUSTOM_TEMPLATE_BYTES is not None:
+        return _CACHED_CUSTOM_TEMPLATE_BYTES
+
+    if db is not None:
+        try:
+            active_tpl = (
+                db.query(TemplateSertifikatEksternal)
+                .filter_by(is_active=True)
+                .order_by(TemplateSertifikatEksternal.id_template.desc())
+                .first()
+            )
+            if active_tpl and active_tpl.isi_bytes:
+                _CACHED_CUSTOM_TEMPLATE_BYTES = active_tpl.isi_bytes
+                return _CACHED_CUSTOM_TEMPLATE_BYTES
+        except Exception:
+            pass
+
+    return _get_default_template_image_bytes()
+
+
+def get_active_template_info(db: Session) -> Dict[str, Any]:
+    """Mengambil informasi metadata template desain sertifikat yang sedang aktif."""
+    active_tpl = (
+        db.query(TemplateSertifikatEksternal)
+        .filter_by(is_active=True)
+        .order_by(TemplateSertifikatEksternal.id_template.desc())
+        .first()
+    )
+    if active_tpl:
+        uploader_name = "Administrator"
+        if active_tpl.uploaded_by:
+            user_obj = db.query(User).filter_by(id_user=active_tpl.uploaded_by).first()
+            if user_obj:
+                if user_obj.pegawai and user_obj.pegawai.nama_lengkap:
+                    uploader_name = user_obj.pegawai.nama_lengkap
+                else:
+                    uploader_name = user_obj.username_nid
+
+        return {
+            "is_custom": True,
+            "status_label": "Template Kustom Aktif",
+            "id_template": active_tpl.id_template,
+            "nama_template": active_tpl.nama_template,
+            "file_name": active_tpl.file_name,
+            "mime_type": active_tpl.mime_type or "image/jpeg",
+            "ukuran_bytes": active_tpl.ukuran_bytes,
+            "ukuran_formatted": f"{active_tpl.ukuran_bytes / 1024:.1f} KB",
+            "lebar_px": active_tpl.lebar_px or 2400,
+            "tinggi_px": active_tpl.tinggi_px or 1697,
+            "catatan": active_tpl.catatan or "",
+            "uploaded_by_name": uploader_name,
+            "created_at": iso_utc(active_tpl.created_at),
+            "updated_at": iso_utc(active_tpl.updated_at),
+            "preview_url": "/api/sertifikat-eksternal/template-desain/preview-image",
+        }
+
+    default_bytes = _get_default_template_image_bytes()
+    return {
+        "is_custom": False,
+        "status_label": "Template Standar Korporat (PLN NPS & Danantara)",
+        "id_template": None,
+        "nama_template": "Desain Resmi Korporat (Default)",
+        "file_name": "Template desain sertifikat.png",
+        "mime_type": "image/jpeg",
+        "ukuran_bytes": len(default_bytes),
+        "ukuran_formatted": f"{len(default_bytes) / 1024:.1f} KB",
+        "lebar_px": 2400,
+        "tinggi_px": 1697,
+        "catatan": "Template standar resmi PT PLN Nusantara Power Services & Danantara Indonesia",
+        "uploaded_by_name": "Sistem (Default)",
+        "created_at": None,
+        "updated_at": None,
+        "preview_url": "/api/sertifikat-eksternal/template-desain/preview-image",
+    }
+
+
+def get_active_template_image(db: Session) -> Tuple[bytes, str]:
+    """Mengembalikan bytes gambar dan mime_type template aktif untuk pratinjau browser."""
+    active_tpl = (
+        db.query(TemplateSertifikatEksternal)
+        .filter_by(is_active=True)
+        .order_by(TemplateSertifikatEksternal.id_template.desc())
+        .first()
+    )
+    if active_tpl and active_tpl.isi_bytes:
+        return active_tpl.isi_bytes, active_tpl.mime_type or "image/jpeg"
+    return _get_default_template_image_bytes(), "image/jpeg"
+
+
+def upload_custom_template(
+    db: Session,
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    catatan: str = "",
+    nama_template: str = "",
+    current_user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Mengunggah berkas template desain sertifikat baru (PNG / JPG / JPEG / WebP).
+    Memvalidasi format lanskap & integritas gambar, mengoptimasi ke 300 DPI A4 Landscape,
+    dan mengaktifkannya sebagai template aktif di database.
+    """
+    if not file_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas gambar template tidak boleh kosong.")
+
+    lower_fn = filename.lower()
+    allowed_exts = (".png", ".jpg", ".jpeg", ".webp")
+    if not any(lower_fn.endswith(ext) for ext in allowed_exts):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Format berkas harus berupa gambar PNG, JPG, JPEG, atau WebP."
+        )
+
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(file_bytes))
+        img.verify()
+        # Buka kembali untuk processing
+        img = Image.open(io.BytesIO(file_bytes))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Berkas gambar tidak valid atau rusak: {str(exc)}"
+        )
+
+    width, height = img.size
+    if width <= height:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Template harus berorientasi mendatar (Landscape / mendatar). Dimensi gambar yang diunggah: {width}x{height} px."
+        )
+
+    if width < 1200 or height < 800:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Resolusi gambar terlalu rendah ({width}x{height} px). Disarankan minimal 2400x1697 px untuk hasil cetak tajam 300 DPI."
+        )
+
+    # Konversi ke RGB dan resize optimal 2400 x 1697 (A4 Landscape 841.92 x 595.32 pt)
+    img_rgb = img.convert("RGB")
+    target_w = 2400
+    target_h = int(target_w * 595.32 / 841.92)  # 1697 px
+    img_opt = img_rgb.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    img_opt.save(buf, format="JPEG", quality=94, optimize=True)
+    processed_bytes = buf.getvalue()
+
+    # Nonaktifkan template sebelumnya
+    db.query(TemplateSertifikatEksternal).filter_by(is_active=True).update({"is_active": False})
+
+    nama = nama_template.strip() or f"Desain Template ({filename})"
+    new_tpl = TemplateSertifikatEksternal(
+        nama_template=nama,
+        file_name=filename,
+        mime_type="image/jpeg",
+        ukuran_bytes=len(processed_bytes),
+        isi_bytes=processed_bytes,
+        lebar_px=target_w,
+        tinggi_px=target_h,
+        is_active=True,
+        catatan=catatan.strip(),
+        uploaded_by=current_user.get("id_user") if current_user else None,
+    )
+    db.add(new_tpl)
+    db.commit()
+    db.refresh(new_tpl)
+
+    # Segarkan in-memory cache
+    global _CACHED_CUSTOM_TEMPLATE_BYTES
+    _CACHED_CUSTOM_TEMPLATE_BYTES = processed_bytes
+
+    # Catat audit log
+    try:
+        from services.audit_service import log_audit
+        log_audit(
+            db,
+            current_user,
+            "UPLOAD_TEMPLATE",
+            "template_sertifikat_eksternal",
+            str(new_tpl.id_template),
+            f"Upload template desain sertifikat baru: '{nama}' ({filename}, {len(processed_bytes)} bytes)"
+        )
+    except Exception:
+        pass
+
+    return get_active_template_info(db)
+
+
+def reset_to_default_template(db: Session, current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Mereset template desain kembali ke template standar resmi korporat bawaan sistem."""
+    db.query(TemplateSertifikatEksternal).filter_by(is_active=True).update({"is_active": False})
+    db.commit()
+    clear_template_cache()
+
+    try:
+        from services.audit_service import log_audit
+        log_audit(
+            db,
+            current_user,
+            "RESET_TEMPLATE",
+            "template_sertifikat_eksternal",
+            "default",
+            "Reset template desain sertifikat kembali ke template resmi korporat bawaan sistem"
+        )
+    except Exception:
+        pass
+
+    return get_active_template_info(db)
+
 
 
 ROMAN_MONTHS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
@@ -115,17 +343,17 @@ def auto_generate_nomor_sertifikat(db: Session, tgl: Optional[date] = None) -> s
         next_num += 1
 
 
-def generate_certificate_pdf(data: Dict[str, Any]) -> bytes:
+def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None) -> bytes:
     """
     Menghasilkan file PDF Sertifikat A4 Landscape (841.92 x 595.32 pt)
-    berdasarkan background template resmi korporat ('Template Desain Sertifikat')
+    berdasarkan background template desain aktif (kustom di DB atau bawaan korporat)
     dan koordinat tata letak presisi sesuai spesifikasi 'sertifikat peserta-new 02jul2026.pdf'.
     """
     doc = pymupdf.open()
     page = doc.new_page(width=841.92, height=595.32)
 
     # 1. Background Image (Presisi A4 Landscape murni tanpa margin)
-    bg_bytes = _get_template_image_bytes()
+    bg_bytes = _get_template_image_bytes(db=db)
     page.insert_image(pymupdf.Rect(0, 0, 841.92, 595.32), stream=bg_bytes)
 
     # Helper untuk teks rata tengah presisi
@@ -345,7 +573,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         "jabatan_penandatangan": cert_record.jabatan_penandatangan,
         "unit_penandatangan": cert_record.unit_penandatangan,
     }
-    raw_pdf = generate_certificate_pdf(pdf_data)
+    raw_pdf = generate_certificate_pdf(pdf_data, db=db)
 
     # Simpan ke tabel dokumen
     clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', nama_peserta)
@@ -464,7 +692,7 @@ def update_certificate(
         "jabatan_penandatangan": cert.jabatan_penandatangan,
         "unit_penandatangan": cert.unit_penandatangan,
     }
-    raw_pdf = generate_certificate_pdf(pdf_data)
+    raw_pdf = generate_certificate_pdf(pdf_data, db=db)
 
     clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
     clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
