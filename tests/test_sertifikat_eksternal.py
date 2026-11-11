@@ -480,6 +480,70 @@ class TestSertifikatEksternal(unittest.TestCase):
         self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl}", headers=self.headers)
         self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
 
+    def test_13_upload_pdf_template_design_and_sample(self):
+        """Memverifikasi pengunggahan template desain berbasis PDF dan sampel teks PDF."""
+        import pymupdf
+
+        # 1. Buat template desain berupa dokumen PDF A4 Landscape
+        doc_tpl = pymupdf.open()
+        page_tpl = doc_tpl.new_page(width=841.92, height=595.32)
+        page_tpl.draw_rect(pymupdf.Rect(20, 20, 821.92, 575.32), color=(0.0, 0.4, 0.3), width=2)
+        tpl_pdf_bytes = doc_tpl.tobytes()
+        doc_tpl.close()
+
+        # 2. Buat sampel sertifikat berteks berupa PDF
+        doc_sample = pymupdf.open()
+        page_sample = doc_sample.new_page(width=841.92, height=595.32)
+        page_sample.insert_text((350, 150), "123/TDC/PLN-NPS/PDF/2026", fontsize=11, fontname="helv")
+        page_sample.insert_text((300, 220), "This certificate is proudly presented to", fontsize=14, fontname="helv")
+        page_sample.insert_text((320, 260), "BUDI HARTO", fontsize=26, fontname="hebo")
+        sample_pdf_bytes = doc_sample.tobytes()
+        doc_sample.close()
+
+        # 3. Upload berkas PDF template dan sampel teks PDF
+        files = {
+            "file": ("template_desain_vector.pdf", tpl_pdf_bytes, "application/pdf"),
+            "sample_file": ("sampel_teks_sertifikat.pdf", sample_pdf_bytes, "application/pdf"),
+        }
+        res_upload = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            data={
+                "nama_template": "Desain Vektor PDF 2026",
+                "catatan": "Desain template dari berkas PDF langsung",
+            },
+            files=files,
+            headers=self.headers,
+        )
+        self.assertEqual(res_upload.status_code, 200, res_upload.text)
+        tpl_data = res_upload.json()["data"]
+        self.assertTrue(tpl_data["is_custom"])
+        self.assertEqual(tpl_data["nama_template"], "Desain Vektor PDF 2026")
+        id_tpl = tpl_data["id_template"]
+
+        # 4. Generate sertifikat menggunakan template PDF ini
+        cert_payload = {
+            "nama_peserta": "IRWAN SANTOSO",
+            "instansi": "PT PLN NUSANTARA POWER SERVICES",
+            "judul_pelatihan": "ADVANCED TURBINE GOVERNOR",
+            "tgl_pelaksanaan": "20-22 Juli 2026",
+            "tgl_terbit": "2026-07-22",
+            "nomor_sertifikat": "777/TDC/PLN-NPS/VII/2026",
+            "id_template": id_tpl,
+        }
+        res_gen = self.client.post("/api/sertifikat-eksternal/generate", json=cert_payload, headers=self.headers)
+        self.assertEqual(res_gen.status_code, 200, res_gen.text)
+        id_cert = res_gen.json()["data"]["id_sertifikat_eksternal"]
+
+        # 5. Unduh PDF hasil generate
+        res_pdf = self.client.get(f"/api/sertifikat-eksternal/{id_cert}/download-pdf", headers=self.headers)
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertTrue(res_pdf.content.startswith(b"%PDF-"))
+
+        # 6. Bersihkan data test
+        self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+        self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl}", headers=self.headers)
+        self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1094,15 +1094,28 @@ let activeTemplateBlobUrl = null;
 
 function installTemplateDropzone() {
   const dz = byId('tplDropZone');
-  if (!dz || dz.dataset.ready) return;
-  dz.dataset.ready = '1';
-  ['dragover', 'dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
-    e.preventDefault();
-    dz.classList.toggle('drag', ev === 'dragover');
-    if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-      handlePickedTemplateFile(e.dataTransfer.files[0]);
-    }
-  }));
+  if (dz && !dz.dataset.ready) {
+    dz.dataset.ready = '1';
+    ['dragover', 'dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dz.classList.toggle('drag', ev === 'dragover');
+      if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handlePickedTemplateFile(e.dataTransfer.files[0]);
+      }
+    }));
+  }
+
+  const sdz = byId('tplSampleDropZone');
+  if (sdz && !sdz.dataset.ready) {
+    sdz.dataset.ready = '1';
+    ['dragover', 'dragleave', 'drop'].forEach((ev) => sdz.addEventListener(ev, (e) => {
+      e.preventDefault();
+      sdz.classList.toggle('drag', ev === 'dragover');
+      if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handlePickedSampleFile(e.dataTransfer.files[0]);
+      }
+    }));
+  }
 }
 
 async function loadTemplateDesainInfo() {
@@ -1177,9 +1190,10 @@ async function loadTemplateDesainInfo() {
 function handlePickedTemplateFile(file) {
   if (!file) return;
 
-  const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-  if (!validTypes.includes(file.type.toLowerCase()) && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
-    toast.err('Harap pilih berkas gambar bertipe PNG, JPG, JPEG, atau WebP.', 'Format Tidak Valid');
+  const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!validTypes.includes(file.type.toLowerCase()) && !/\.(png|jpe?g|webp|pdf)$/i.test(file.name)) {
+    toast.err('Harap pilih berkas template bertipe PDF atau gambar PNG, JPG, JPEG, WebP.', 'Format Tidak Valid');
     const el = byId('tplFileInput');
     if (el) el.value = '';
     return;
@@ -1198,14 +1212,20 @@ function handlePickedTemplateFile(file) {
   if (promptBox) promptBox.style.display = 'none';
   if (previewBox) previewBox.style.display = 'block';
 
-  const reader = new FileReader();
-  reader.onload = (evt) => {
-    if (thumbImg) thumbImg.src = evt.target.result;
-  };
-  reader.readAsDataURL(file);
+  if (isPdf) {
+    if (thumbImg) {
+      thumbImg.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="110" viewBox="0 0 160 110" fill="%23f8fafc"><rect width="160" height="110" rx="8" fill="%23f8fafc" stroke="%23cbd5e1" stroke-width="2"/><path d="M68 28h24l12 12v42H56V28h12z" fill="%23dc2626"/><text x="80" y="65" font-family="sans-serif" font-size="12" font-weight="bold" fill="%23ffffff" text-anchor="middle">PDF</text><text x="80" y="96" font-family="sans-serif" font-size="10" font-weight="600" fill="%23475569" text-anchor="middle">Dokumen Desain PDF</text></svg>';
+    }
+  } else {
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      if (thumbImg) thumbImg.src = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
 
-  if (nameEl) nameEl.textContent = file.name;
-  if (metaEl) metaEl.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+  if (nameEl) nameEl.textContent = (isPdf ? '📄 ' : '🖼️ ') + file.name;
+  if (metaEl) metaEl.textContent = `${(file.size / 1024).toFixed(1)} KB ${isPdf ? '· Dokumen Desain PDF (A4 Landscape)' : '· Berkas Gambar Desain'}`;
 
   if (inputNama && !inputNama.value.trim()) {
     inputNama.value = `Desain Template ${file.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ')}`;
@@ -1230,10 +1250,11 @@ function handlePickedSampleFile(file) {
   const metaEl = byId('tplSamplePickedMeta');
   const btnClear = byId('btnClearSampleFile');
 
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   if (promptBox) promptBox.style.display = 'none';
   if (infoBox) infoBox.style.display = 'block';
-  if (nameEl) nameEl.textContent = '📄 ' + file.name;
-  if (metaEl) metaEl.textContent = `Ukuran: ${(file.size / 1024).toFixed(1)} KB · Sistem akan mempelajari tata letak penulisan`;
+  if (nameEl) nameEl.textContent = (isPdf ? '📄 ' : '🖼️ ') + file.name;
+  if (metaEl) metaEl.textContent = `Ukuran: ${(file.size / 1024).toFixed(1)} KB ${isPdf ? '(Dokumen PDF Sampel Teks)' : '(Gambar Sampel Teks)'} · Sistem akan mempelajari tata letak penulisan`;
   if (btnClear) btnClear.style.display = 'inline-block';
 }
 

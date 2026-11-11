@@ -462,27 +462,55 @@ def upload_custom_template(
     dan mengaktifkannya sebagai template aktif di database.
     """
     if not file_bytes:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas gambar template tidak boleh kosong.")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas template desain tidak boleh kosong.")
 
     lower_fn = filename.lower()
-    allowed_exts = (".png", ".jpg", ".jpeg", ".webp")
-    if not any(lower_fn.endswith(ext) for ext in allowed_exts):
+    allowed_exts = (".png", ".jpg", ".jpeg", ".webp", ".pdf")
+    is_pdf = lower_fn.endswith(".pdf") or file_bytes.startswith(b"%PDF-") or "pdf" in (content_type or "").lower()
+
+    if not any(lower_fn.endswith(ext) for ext in allowed_exts) and not is_pdf:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Format berkas harus berupa gambar PNG, JPG, JPEG, atau WebP."
+            detail="Format berkas harus berupa dokumen PDF atau gambar PNG, JPG, JPEG, WebP."
         )
 
-    try:
-        from PIL import Image
-        img = Image.open(io.BytesIO(file_bytes))
-        img.verify()
-        # Buka kembali untuk processing
-        img = Image.open(io.BytesIO(file_bytes))
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Berkas gambar tidak valid atau rusak: {str(exc)}"
-        )
+    from PIL import Image
+
+    if is_pdf:
+        try:
+            doc = pymupdf.open(stream=file_bytes, filetype="pdf")
+            if len(doc) == 0:
+                raise ValueError("Berkas PDF template kosong atau tidak memiliki halaman.")
+            page = doc[0]
+            rect = page.rect
+            if rect.width < rect.height:
+                doc.close()
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Template PDF harus berorientasi mendatar (Landscape). Dimensi halaman yang diunggah: {rect.width:.1f}x{rect.height:.1f} pt."
+                )
+            # Render halaman 1 PDF ke gambar resolusi tinggi 300 DPI
+            pix = page.get_pixmap(dpi=300, alpha=False)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            doc.close()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Berkas PDF template tidak valid atau rusak: {str(exc)}"
+            )
+    else:
+        try:
+            img = Image.open(io.BytesIO(file_bytes))
+            img.verify()
+            # Buka kembali untuk processing
+            img = Image.open(io.BytesIO(file_bytes))
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Berkas gambar tidak valid atau rusak: {str(exc)}"
+            )
 
     width, height = img.size
     if width < height:

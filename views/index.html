@@ -824,15 +824,15 @@
                     <label class="upload-box dropzone" id="tplDropZone" for="tplFileInput" style="cursor:pointer;padding:18px 14px;text-align:center;border:2px dashed #cbd5e1;border-radius:8px;background:#fcfcfd;display:block;">
                       <div id="tplDropPrompt">
                         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" style="margin-bottom:6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                        <b style="display:block;font-size:13px;margin-bottom:2px;color:#0f172a;">Pilih atau Tarik Berkas Desain Latar Belakang</b>
-                        <small style="color:#64748b;display:block;font-size:11px;">Format: PNG, JPG, JPEG (Mendatar / Landscape A4)</small>
+                        <b style="display:block;font-size:13px;margin-bottom:2px;color:#0f172a;">Pilih atau Tarik Berkas Desain Latar Belakang (PDF / Gambar)</b>
+                        <small style="color:#64748b;display:block;font-size:11px;">Format: PDF, PNG, JPG, JPEG, WebP (Mendatar / Landscape A4)</small>
                       </div>
                       <div id="tplPickedPreview" style="display:none;margin-top:6px;">
                         <img id="tplPickedThumb" src="" alt="Thumbnail" style="max-height:110px;max-width:100%;border-radius:6px;border:1px solid #e2e8f0;margin-bottom:4px;box-shadow:0 2px 4px rgba(0,0,0,0.05);object-fit:contain;">
                         <div id="tplPickedName" style="font-weight:600;font-size:12px;color:#0f172a;"></div>
                         <div id="tplPickedMeta" style="font-size:11px;color:#64748b;"></div>
                       </div>
-                      <input type="file" id="tplFileInput" class="visually-hidden" accept="image/png,image/jpeg,image/jpg,image/webp" data-change="pickTemplateFile">
+                      <input type="file" id="tplFileInput" class="visually-hidden" accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp" data-change="pickTemplateFile">
                     </label>
                   </div>
 
@@ -845,7 +845,7 @@
                     <label class="upload-box dropzone" id="tplSampleDropZone" for="tplSampleFileInput" style="cursor:pointer;padding:14px 12px;text-align:center;border:1px dashed #94a3b8;border-radius:8px;background:#f8fafc;display:block;">
                       <div id="tplSamplePrompt">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" style="margin-bottom:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-                        <b style="display:block;font-size:12px;margin-bottom:2px;color:#334155;">Unggah Contoh Sertifikat yang Sudah Ada Tulisannya</b>
+                        <b style="display:block;font-size:12px;margin-bottom:2px;color:#334155;">Unggah Contoh Sertifikat yang Sudah Ada Tulisannya (PDF / Gambar)</b>
                         <small style="color:#64748b;display:block;font-size:11px;">Sistem akan mempelajari posisi teks (Nomor, Nama, NID, Judul, Tanggal, dll). Format: PDF / PNG / JPG</small>
                       </div>
                       <div id="tplSamplePickedInfo" style="display:none;margin-top:4px;">
@@ -860,6 +860,7 @@
                   <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:#1e40af;line-height:1.5;">
                     <strong>Petunjuk Spesifikasi Desain:</strong>
                     <ul style="margin:4px 0 0 18px;padding:0;">
+                      <li>Format berkas: Dokumen <b>PDF</b> (vektor cetak) atau gambar <b>PNG, JPG, JPEG, WebP</b>.</li>
                       <li>Orientasi <b>Landscape</b> (A4 mendatar, rasio ~1.414 : 1).</li>
                       <li>Resolusi disarankan <b>2400 × 1697 px</b> (300 DPI) agar tajam dan tidak pecah saat dicetak.</li>
                       <li>Template dasar hanya berisi latar belakang, logo, dan bingkai resmi (tanpa teks nama peserta / nomor).</li>
