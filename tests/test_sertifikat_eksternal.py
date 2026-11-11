@@ -17,14 +17,16 @@ Pengujian:
 """
 
 import os
+import sys
 import unittest
-from fastapi.testclient import TestClient
 
-from main import app
-from services.auth_service import create_access_token
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import tests._isolated_env  # noqa: F401,E402 — WAJIB sebelum import main
 
-os.environ["ALLOW_SQLITE_DEV"] = "1"
-os.environ["PLN_TESTING"] = "1"
+from fastapi.testclient import TestClient  # noqa: E402
+
+from main import app  # noqa: E402
+from services.auth_service import create_access_token  # noqa: E402
 
 
 class TestSertifikatEksternal(unittest.TestCase):

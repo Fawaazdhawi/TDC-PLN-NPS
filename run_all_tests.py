@@ -76,6 +76,9 @@ def main():
     # 13. Fase 5: Otomasi Operasional Harian Magang TDC (Bulk Audit WA/Excel, Highlight Kuning, Flyer WA, & Koreksi ZIP 2 Jenis Excel)
     run_command("FASE 5: Otomasi Harian Magang TDC (Bulk Audit WA/FTP, Highlight Kuning, Flyer WA, & Koreksi ZIP/Excel)", f'"{py}" tests/test_fase5_otomasi_magang.py')
 
+    # 14. Modul Fawwaz: Sertifikat Pelatihan Eksternal (Non-NID Satuan/Massal, Template CSV, Edit Atasan, & Regenerasi PDF)
+    run_command("SERTIFIKAT EKSTERNAL: Penerbitan Sertifikat Non-NID Satuan/Massal, Template CSV & Regenerasi PDF (Fawwaz)", f'"{py}" tests/test_sertifikat_eksternal.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

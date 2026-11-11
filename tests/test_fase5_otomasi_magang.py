@@ -44,6 +44,44 @@ class TestFase5OtomasiMagang(unittest.TestCase):
         cls.client = TestClient(app)
         cls.admin_headers = cls._login("8810001A", "pln12345")
 
+        # Pastikan data uji expired & aktif tersedia jika test dijalankan berurutan di TEST_DATABASE_URL bersama
+        from config.database import SessionLocal
+        from models import Pegawai, Sertifikasi, MasterJenisSertifikasi
+        from datetime import date
+        db = SessionLocal()
+        try:
+            p2 = db.query(Pegawai).filter(Pegawai.nid == "9210002B").first()
+            if p2:
+                exp_cert = db.query(Sertifikasi).filter(
+                    Sertifikasi.id_pegawai == p2.id_pegawai,
+                    Sertifikasi.tgl_expired < date.today()
+                ).first()
+                if not exp_cert:
+                    m2 = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.kode_sertifikasi == "SKT-KIT-02").first()
+                    if not m2:
+                        m2 = MasterJenisSertifikasi(
+                            kode_sertifikasi="SKT-KIT-02",
+                            nama_sertifikasi="Pengoperasian Generator Pembangkit Level 2",
+                            masa_berlaku_tahun=3,
+                            lembaga_penerbit="DJK",
+                            bidang="Pembangkitan"
+                        )
+                        db.add(m2)
+                        db.flush()
+                    db.add(Sertifikasi(
+                        id_pegawai=p2.id_pegawai,
+                        id_jenis_sertifikasi=m2.id_jenis_sertifikasi,
+                        nomor_sertifikat="No. 019/LSP-GEN/2022",
+                        judul_sertifikasi=m2.nama_sertifikasi,
+                        tahun_sertifikasi=2022,
+                        tgl_terbit=date(2022, 5, 1),
+                        tgl_expired=date(2025, 5, 1),
+                        status_masa_berlaku="EXPIRED",
+                    ))
+                    db.commit()
+        finally:
+            db.close()
+
     @classmethod
     def _login(cls, nid: str, password: str) -> dict:
         r = cls.client.post("/api/auth/login", json={"username_nid": nid, "password": password})
