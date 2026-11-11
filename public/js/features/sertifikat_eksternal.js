@@ -1004,8 +1004,23 @@ async function downloadCertificatePdf(id) {
 
 let pickedTemplateFile = null;
 let activeTemplateData = null;
+let activeTemplateBlobUrl = null;
+
+function installTemplateDropzone() {
+  const dz = byId('tplDropZone');
+  if (!dz || dz.dataset.ready) return;
+  dz.dataset.ready = '1';
+  ['dragover', 'dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
+    e.preventDefault();
+    dz.classList.toggle('drag', ev === 'dragover');
+    if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      handlePickedTemplateFile(e.dataTransfer.files[0]);
+    }
+  }));
+}
 
 async function loadTemplateDesainInfo() {
+  installTemplateDropzone();
   try {
     const res = await api.get('/api/sertifikat-eksternal/template-desain');
     const data = res.data;
@@ -1024,13 +1039,30 @@ async function loadTemplateDesainInfo() {
       }
     }
 
-    const tplImg = byId('tplActivePreviewImg');
-    if (tplImg) {
-      tplImg.src = `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
-      tplImg.style.display = 'block';
+    // Ambil gambar biner secara terautentikasi dan buat object URL lokal untuk rendering mulus
+    try {
+      if (activeTemplateBlobUrl) {
+        URL.revokeObjectURL(activeTemplateBlobUrl);
+        activeTemplateBlobUrl = null;
+      }
+      const imgRes = await api.get(`/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`, { raw: true });
+      const imgBlob = await imgRes.blob();
+      activeTemplateBlobUrl = URL.createObjectURL(imgBlob);
+
+      const tplImg = byId('tplActivePreviewImg');
+      if (tplImg) {
+        tplImg.src = activeTemplateBlobUrl;
+        tplImg.style.display = 'block';
+      }
+      const fb = byId('tplImgFallback');
+      if (fb) fb.style.display = 'none';
+    } catch (imgErr) {
+      const tplImg = byId('tplActivePreviewImg');
+      if (tplImg) {
+        tplImg.src = `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
+        tplImg.style.display = 'block';
+      }
     }
-    const fb = byId('tplImgFallback');
-    if (fb) fb.style.display = 'none';
 
     if (byId('tplNamaVal')) byId('tplNamaVal').textContent = data.nama_template || '-';
     if (byId('tplFilenameVal')) byId('tplFilenameVal').textContent = data.file_name || '-';
@@ -1052,14 +1084,14 @@ async function loadTemplateDesainInfo() {
   }
 }
 
-function pickTemplateFile(el) {
-  const file = el.files?.[0];
+function handlePickedTemplateFile(file) {
   if (!file) return;
 
   const validTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
   if (!validTypes.includes(file.type.toLowerCase()) && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
     toast.err('Harap pilih berkas gambar bertipe PNG, JPG, JPEG, atau WebP.', 'Format Tidak Valid');
-    el.value = '';
+    const el = byId('tplFileInput');
+    if (el) el.value = '';
     return;
   }
 
@@ -1091,6 +1123,11 @@ function pickTemplateFile(el) {
 
   if (btnSubmit) btnSubmit.disabled = false;
   if (btnCancel) btnCancel.style.display = 'inline-flex';
+}
+
+function pickTemplateFile(el) {
+  const file = el.files?.[0];
+  if (file) handlePickedTemplateFile(file);
 }
 
 function clearPickedTemplate() {
@@ -1174,7 +1211,7 @@ async function resetTemplateToDefault() {
 }
 
 function zoomActiveTemplate() {
-  const imgUrl = `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
+  const imgUrl = activeTemplateBlobUrl || `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
   const nama = activeTemplateData?.nama_template || 'Template Sertifikat';
 
   openModal(`

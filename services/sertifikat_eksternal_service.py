@@ -103,8 +103,8 @@ def _get_template_image_bytes(db: Optional[Session] = None) -> bytes:
     if _CACHED_CUSTOM_TEMPLATE_BYTES is not None:
         return _CACHED_CUSTOM_TEMPLATE_BYTES
 
-    if db is not None:
-        try:
+    try:
+        if db is not None:
             active_tpl = (
                 db.query(TemplateSertifikatEksternal)
                 .filter_by(is_active=True)
@@ -114,8 +114,20 @@ def _get_template_image_bytes(db: Optional[Session] = None) -> bytes:
             if active_tpl and active_tpl.isi_bytes:
                 _CACHED_CUSTOM_TEMPLATE_BYTES = active_tpl.isi_bytes
                 return _CACHED_CUSTOM_TEMPLATE_BYTES
-        except Exception:
-            pass
+        else:
+            from config.database import SessionLocal
+            with SessionLocal() as session:
+                active_tpl = (
+                    session.query(TemplateSertifikatEksternal)
+                    .filter_by(is_active=True)
+                    .order_by(TemplateSertifikatEksternal.id_template.desc())
+                    .first()
+                )
+                if active_tpl and active_tpl.isi_bytes:
+                    _CACHED_CUSTOM_TEMPLATE_BYTES = active_tpl.isi_bytes
+                    return _CACHED_CUSTOM_TEMPLATE_BYTES
+    except Exception:
+        pass
 
     return _get_default_template_image_bytes()
 
@@ -227,20 +239,28 @@ def upload_custom_template(
         )
 
     width, height = img.size
-    if width <= height:
+    if width < height:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Template harus berorientasi mendatar (Landscape / mendatar). Dimensi gambar yang diunggah: {width}x{height} px."
         )
 
-    if width < 1200 or height < 800:
+    if width < 400 or height < 300:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Resolusi gambar terlalu rendah ({width}x{height} px). Disarankan minimal 2400x1697 px untuk hasil cetak tajam 300 DPI."
         )
 
-    # Konversi ke RGB dan resize optimal 2400 x 1697 (A4 Landscape 841.92 x 595.32 pt)
-    img_rgb = img.convert("RGB")
+    # Tangani transparansi jika gambar berupa PNG ber-alpha (RGBA/LA/P)
+    if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        background = Image.new("RGB", rgba.size, (255, 255, 255))
+        background.paste(rgba, mask=rgba.split()[3])
+        img_rgb = background
+    else:
+        img_rgb = img.convert("RGB")
+
+    # Target 2400 x 1697 (~300 DPI A4 Landscape 841.92 x 595.32 pt)
     target_w = 2400
     target_h = int(target_w * 595.32 / 841.92)  # 1697 px
     img_opt = img_rgb.resize((target_w, target_h), Image.Resampling.LANCZOS)

@@ -251,7 +251,7 @@ def download_external_certificate_pdf(
             "nama_penandatangan": cert.nama_penandatangan,
             "jabatan_penandatangan": cert.jabatan_penandatangan,
             "unit_penandatangan": cert.unit_penandatangan,
-        })
+        }, db=db)
 
     clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}_{cert.nama_peserta.replace(' ', '_')}.pdf"
     return Response(
@@ -280,8 +280,11 @@ def get_template_design_info(
 @router.get("/template-desain/preview-image", summary="Pratinjau Gambar Template Desain Aktif")
 def preview_template_design_image(
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
+    """
+    Mengembalikan data biner gambar template aktif.
+    Dapat diakses langsung oleh tag <img> pada peramban web tanpa Bearer header.
+    """
     img_bytes, mime_type = svc.get_active_template_image(db)
     return Response(
         content=img_bytes,
@@ -289,6 +292,8 @@ def preview_template_design_image(
         headers={
             "Content-Disposition": 'inline; filename="template_preview.jpg"',
             "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
         }
     )
 
@@ -373,7 +378,7 @@ def preview_external_certificate_pdf(
             "nama_penandatangan": cert.nama_penandatangan,
             "jabatan_penandatangan": cert.jabatan_penandatangan,
             "unit_penandatangan": cert.unit_penandatangan,
-        })
+        }, db=db)
 
     clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}.pdf"
     return Response(
