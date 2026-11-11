@@ -1452,11 +1452,9 @@ function renderTemplateGalleryGrid() {
     return;
   }
 
-  const canEdit = canManage() || isAdmin() || !state.role || state.role !== 'viewer';
-
   container.innerHTML = templates.map((tpl) => {
-    const isAct = tpl.is_active;
-    const isCust = tpl.is_custom;
+    const isAct = Boolean(tpl.is_active);
+    const isCust = Boolean(tpl.is_custom || (tpl.id_template && Number(tpl.id_template) > 0));
     const previewUrl = tpl.id_template
       ? `/api/sertifikat-eksternal/template-desain/${tpl.id_template}/preview-image`
       : `/api/sertifikat-eksternal/template-desain/preview-image`;
@@ -1498,19 +1496,19 @@ function renderTemplateGalleryGrid() {
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:3px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
               Zoom
             </button>
-            ${isCust && canEdit ? `
+            ${isCust ? `
               <button type="button" class="btn btn-outline btn-sm" title="Sesuaikan Tata Letak Teks Template" data-action="openLayoutAdjusterModal" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#0284c7;border-color:#bae6fd;">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:3px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                 Atur Letak
               </button>
             ` : ''}
-            ${!isAct && canEdit ? `
+            ${!isAct ? `
               <button type="button" class="btn btn-primary btn-sm" title="Jadikan template aktif utama sistem" data-action="activateSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
                 ★ Jadikan Aktif
               </button>
             ` : ''}
-            ${isCust && canEdit ? `
-              <button type="button" class="btn btn-outline btn-sm" title="Hapus template kustom ini dari koleksi" data-action="deleteSpecificTemplate" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:600;">
+            ${isCust ? `
+              <button type="button" class="btn btn-outline btn-sm btn-delete-tpl" title="Hapus template kustom ini dari riwayat agar hemat ruang data" data-action="deleteSpecificTemplate" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#b91c1c;border-color:#fca5a5;background:#fef2f2;font-weight:700;">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:3px;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 Hapus
               </button>
@@ -1571,8 +1569,8 @@ async function deleteSpecificTemplate(el) {
 
   const isCurrentlyActive = (extState.templateOptions || []).find(t => t.id_template === id)?.is_active;
   const confirmMsg = isCurrentlyActive
-    ? `Template "${nama}" saat ini sedang AKTIF DIGUNAKAN.\n\nJika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat.\n\nYakin ingin menghapus template ini dari koleksi?`
-    : `Yakin ingin menghapus template "${nama}" dari koleksi dan riwayat desain tersimpan?`;
+    ? `⚠️ Perhatian: Template "${nama}" saat ini sedang AKTIF DIGUNAKAN.\n\nJika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat bawaan.\n\nYakin ingin menghapus template ini permanen?`
+    : `Yakin ingin menghapus template "${nama}" dari riwayat desain tersimpan?\n\nFile template ini akan dihapus dari sistem agar tidak memenuhi ruang penyimpanan data.`;
 
   const ok = confirm(confirmMsg);
   if (!ok) return;
@@ -1580,7 +1578,7 @@ async function deleteSpecificTemplate(el) {
   try {
     toast.info(`Menghapus template "${nama}"...`, 'Hapus Template');
     await api.del(`/api/sertifikat-eksternal/template-desain/${id}`);
-    toast.ok(`Template "${nama}" berhasil dihapus dari koleksi.`, 'Berhasil Dihapus');
+    toast.ok(`Template "${nama}" berhasil dihapus dari riwayat.`, 'Berhasil Dihapus');
     await loadTemplateDesainInfo();
     await loadTemplateOptions();
   } catch (err) {
