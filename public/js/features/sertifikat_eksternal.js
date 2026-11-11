@@ -276,6 +276,11 @@ export function initSertifikatEksternal() {
     zoomSpecificTemplate,
     activateSpecificTemplate,
     deleteSpecificTemplate,
+    openLayoutAdjusterModal,
+    openActiveLayoutAdjuster,
+    saveTemplateLayout,
+    resetLayoutToBaseline,
+    refreshAdjusterPreview,
   });
 }
 
@@ -1397,14 +1402,14 @@ function updateSingleTemplateMeta() {
   if (!val) {
     const activeTpl = options.find(t => t.is_active);
     if (activeTpl) {
-      metaEl.innerHTML = `<span style="color:#0284c7;font-weight:600;">✓ Mengikuti template aktif:</span> ${esc(activeTpl.nama_template)} (${activeTpl.is_custom ? 'Kustom' : 'Standar Bawaan'}, ${activeTpl.lebar_px || 2400}×${activeTpl.tinggi_px || 1697} px)`;
+      metaEl.innerHTML = `<span style="color:#0284c7;font-weight:600;">✓ Mengikuti template aktif:</span> ${esc(activeTpl.nama_template)} (${activeTpl.is_custom ? 'Kustom' : 'Standar Bawaan'}, ${activeTpl.lebar_px || 2400}×${activeTpl.tinggi_px || 1697} px) ${activeTpl.is_custom && canManage() ? `<a href="javascript:void(0)" data-action="openLayoutAdjusterModal" data-id="${activeTpl.id_template}" data-nama="${esc(activeTpl.nama_template)}" style="margin-left:6px;color:#0284c7;font-weight:600;text-decoration:underline;">[⚙️ Atur Tata Letak]</a>` : ''}`;
     } else {
       metaEl.textContent = 'Mengikuti desain aktif sistem.';
     }
   } else {
     const chosen = options.find(t => String(t.id_template) === String(val));
     if (chosen) {
-      metaEl.innerHTML = `<span style="color:#15803d;font-weight:600;">✓ Desain Terpilih:</span> ${esc(chosen.nama_template)} (${chosen.is_custom ? 'Kustom' : 'Standar Bawaan'}) · ${chosen.ukuran_formatted || ''}`;
+      metaEl.innerHTML = `<span style="color:#15803d;font-weight:600;">✓ Desain Terpilih:</span> ${esc(chosen.nama_template)} (${chosen.is_custom ? 'Kustom' : 'Standar Bawaan'}) · ${chosen.ukuran_formatted || ''} ${chosen.is_custom && canManage() ? `<a href="javascript:void(0)" data-action="openLayoutAdjusterModal" data-id="${chosen.id_template}" data-nama="${esc(chosen.nama_template)}" style="margin-left:6px;color:#0284c7;font-weight:600;text-decoration:underline;">[⚙️ Atur Tata Letak]</a>` : ''}`;
     } else {
       metaEl.textContent = '';
     }
@@ -1462,11 +1467,17 @@ function renderTemplateGalleryGrid() {
               ${tpl.catatan ? `<div style="margin-top:4px;font-style:italic;color:#475569;">"${esc(tpl.catatan)}"</div>` : ''}
             </div>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;">
+          <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" title="Lihat Ukuran Penuh" data-action="zoomSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:2px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
               Zoom
             </button>
+            ${isCust && canEdit ? `
+              <button type="button" class="btn btn-outline btn-sm" title="Sesuaikan Tata Letak Teks Template" data-action="openLayoutAdjusterModal" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#0284c7;border-color:#bae6fd;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:2px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                Atur Letak
+              </button>
+            ` : ''}
             ${!isAct && canEdit ? `
               <button type="button" class="btn btn-primary btn-sm" title="Jadikan template aktif utama sistem" data-action="activateSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
                 ★ Jadikan Aktif
@@ -1549,4 +1560,494 @@ async function refreshTemplateGallery() {
   toast.info('Memuat ulang galeri template...', 'Sinkronisasi');
   await loadTemplateOptions();
   toast.ok('Koleksi template berhasil diperbarui.', 'Selesai');
+}
+
+const DEFAULT_BASELINE_LAYOUT = {
+  nomor: { x: 72.0, y: 108.3, size: 12.0, align: 'left' },
+  subtitle: { y: 219.6, size: 15.0 },
+  nama: { y: 257.5, size: 28.0 },
+  nid: { y: 278.5, size: 14.0 },
+  instansi: { y: 285.0, size: 14.0 },
+  recognition: { y: 300.5, size: 14.0 },
+  judul: { y: 331.0, size: 22.0 },
+  penyelenggara_div: { y: 354.7, size: 14.0 },
+  penyelenggara_corp: { y: 371.7, size: 14.0 },
+  pelaksanaan: { y: 388.9, size: 14.0 },
+  kota_tgl: { x: 717.7, y: 541.7, size: 11.0, align: 'right' },
+  signer: { y_nama: 535.0, y_jabatan: 553.0, y_unit: 566.0, size_nama: 13.0, size_jabatan: 10.5, size_unit: 10.5, align: 'center' },
+  cover_signer_box: false,
+};
+
+let currentAdjusterTemplateId = null;
+let currentAdjusterBlobUrl = null;
+let adjusterDebounceTimer = null;
+
+async function openActiveLayoutAdjuster() {
+  const activeTpl = (extState.templateOptions || []).find(t => t.is_active);
+  if (!activeTpl || !activeTpl.id_template) {
+    toast.err('Template bawaan sistem memiliki tata letak resmi baku korporat. Untuk menyesuaikan tata letak, pilih salah satu template kustom dari galeri atau unggah template baru.', 'Info');
+    return;
+  }
+  openLayoutAdjusterModal({
+    dataset: {
+      id: activeTpl.id_template,
+      nama: activeTpl.nama_template || 'Template Aktif',
+    }
+  });
+}
+
+async function openLayoutAdjusterModal(el) {
+  const id = Number(el?.dataset?.id || 0);
+  const nama = el?.dataset?.nama || 'Template';
+
+  if (!id) {
+    toast.err('Template bawaan resmi sistem memiliki tata letak baku korporat dan tidak dapat diubah langsung. Silakan pilih atau unggah template kustom untuk penyesuaian posisi teks.', 'Peringatan');
+    return;
+  }
+
+  currentAdjusterTemplateId = id;
+
+  try {
+    toast.info('Memuat konfigurasi tata letak template...', 'Editor Tata Letak');
+    const res = await api.get(`/api/sertifikat-eksternal/template-desain/${id}/layout`);
+    const cfg = res.data || DEFAULT_BASELINE_LAYOUT;
+
+    const modalHtml = `
+      <div style="padding:4px 0 10px 0;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">
+          <div>
+            <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:600;padding:3px 8px;border-radius:12px;font-size:11px;margin-bottom:4px;display:inline-block;">⚙️ Penyesuaian Tata Letak Dinamis</span>
+            <h3 style="margin:2px 0 4px 0;font-size:17px;color:#0f172a;">${esc(nama)}</h3>
+            <p style="margin:0;font-size:12px;color:#64748b;">Atur koordinat teks (Y = atas-bawah, X = kiri-kanan) dan ukuran font agar pas dengan garis / bidang template ini.</p>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:16px;align-items:start;">
+          
+          <!-- KOLOM KIRI: LIVE PREVIEW IFRAME -->
+          <div style="position:sticky;top:0;">
+            <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;height:500px;overflow:hidden;position:relative;box-shadow:0 2px 6px rgba(0,0,0,0.06);">
+              <iframe id="layoutAdjusterIframe" src="/api/sertifikat-eksternal/template-desain/${id}/preview-pdf" style="width:100%;height:100%;border:none;display:block;"></iframe>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+              <span id="adjusterLiveStatus" style="font-size:11px;color:#64748b;">✓ Pratinjau langsung aktif</span>
+              <button type="button" class="btn btn-outline btn-sm" data-action="refreshAdjusterPreview" style="font-size:11px;padding:3px 8px;">
+                🔄 Perbarui Pratinjau
+              </button>
+            </div>
+          </div>
+
+          <!-- KOLOM KANAN: KONTROL SLIDER & INPUT KOORDINAT -->
+          <div style="max-height:540px;overflow-y:auto;padding-right:6px;" id="adjusterControlsContainer">
+            
+            <!-- 1. Nomor Sertifikat -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">1. Nomor Sertifikat</b>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi X (Kiri):</label>
+                  <input type="number" id="adj_nomor_x" value="${cfg.nomor?.x ?? 72}" step="1" min="10" max="800" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Y (Atas):</label>
+                  <input type="number" id="adj_nomor_y" value="${cfg.nomor?.y ?? 108.3}" step="1" min="20" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
+                  <input type="number" id="adj_nomor_size" value="${cfg.nomor?.size ?? 12}" step="0.5" min="8" max="24" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Rata Teks:</label>
+                  <select id="adj_nomor_align" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                    <option value="left" ${cfg.nomor?.align === 'left' ? 'selected' : ''}>Kiri (Left)</option>
+                    <option value="center" ${cfg.nomor?.align === 'center' ? 'selected' : ''}>Tengah (Center)</option>
+                    <option value="right" ${cfg.nomor?.align === 'right' ? 'selected' : ''}>Kanan (Right)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. Subtitle / Pengantar -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:4px;">2. Teks Pengantar (Subtitle)</b>
+              <small style="color:#64748b;display:block;margin-bottom:8px;font-size:11px;">"This certificate is proudly presented to"</small>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
+                  <input type="number" id="adj_sub_y" value="${cfg.subtitle?.y ?? 219.6}" step="1" min="100" max="400" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
+                  <input type="number" id="adj_sub_size" value="${cfg.subtitle?.size ?? 15}" step="0.5" min="9" max="24" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Nama Peserta -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">3. Nama Peserta</b>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
+                  <input type="number" id="adj_nama_y" value="${cfg.nama?.y ?? 257.5}" step="1" min="150" max="450" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
+                  <input type="number" id="adj_nama_size" value="${cfg.nama?.size ?? 28}" step="0.5" min="14" max="44" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. NID & Instansi -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">4. NID &amp; Instansi / Perusahaan</b>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Y NID:</label>
+                  <input type="number" id="adj_nid_y" value="${cfg.nid?.y ?? 278.5}" step="1" min="180" max="480" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Y Instansi:</label>
+                  <input type="number" id="adj_instansi_y" value="${cfg.instansi?.y ?? 285}" step="1" min="180" max="490" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+              <div>
+                <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font NID (pt):</label>
+                <input type="number" id="adj_nid_size" value="${cfg.nid?.size ?? 14}" step="0.5" min="8" max="20" class="adj-input" style="width:50%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+              </div>
+            </div>
+
+            <!-- 5. Kalimat Pengakuan (Recognition) -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:4px;">5. Kalimat Pengakuan (Recognition)</b>
+              <small style="color:#64748b;display:block;margin-bottom:8px;font-size:11px;">"In recognition of the successful completion of the:"</small>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
+                  <input type="number" id="adj_rec_y" value="${cfg.recognition?.y ?? 300.5}" step="1" min="200" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
+                  <input type="number" id="adj_rec_size" value="${cfg.recognition?.size ?? 14}" step="0.5" min="9" max="22" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+            </div>
+
+            <!-- 6. Judul Pelatihan -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">6. Judul Pelatihan</b>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
+                  <input type="number" id="adj_judul_y" value="${cfg.judul?.y ?? 331}" step="1" min="220" max="520" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
+                  <input type="number" id="adj_judul_size" value="${cfg.judul?.size ?? 22}" step="0.5" min="12" max="36" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+            </div>
+
+            <!-- 7. Penyelenggara & Tanggal Pelaksanaan -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">7. Penyelenggara &amp; Tanggal Pelaksanaan</b>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Y Divisi TDC:</label>
+                  <input type="number" id="adj_peny_div_y" value="${cfg.penyelenggara_div?.y ?? 354.7}" step="1" min="250" max="540" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Y PT PLN NPS:</label>
+                  <input type="number" id="adj_peny_corp_y" value="${cfg.penyelenggara_corp?.y ?? 371.7}" step="1" min="260" max="550" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+              <div>
+                <label style="font-size:11px;color:#64748b;display:block;">Y Tanggal Pelaksanaan (Held on):</label>
+                <input type="number" id="adj_pelaksanaan_y" value="${cfg.pelaksanaan?.y ?? 388.9}" step="1" min="270" max="560" class="adj-input" style="width:50%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+              </div>
+            </div>
+
+            <!-- 8. Kota & Tanggal Terbit -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">8. Kota &amp; Tanggal Terbit</b>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi X:</label>
+                  <input type="number" id="adj_kota_x" value="${cfg.kota_tgl?.x ?? 717.7}" step="1" min="300" max="820" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Y:</label>
+                  <input type="number" id="adj_kota_y" value="${cfg.kota_tgl?.y ?? 541.7}" step="1" min="350" max="585" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
+                  <input type="number" id="adj_kota_size" value="${cfg.kota_tgl?.size ?? 11}" step="0.5" min="7" max="18" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Rata Teks:</label>
+                  <select id="adj_kota_align" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                    <option value="right" ${cfg.kota_tgl?.align === 'right' ? 'selected' : ''}>Kanan (Right)</option>
+                    <option value="center" ${cfg.kota_tgl?.align === 'center' ? 'selected' : ''}>Tengah (Center)</option>
+                    <option value="left" ${cfg.kota_tgl?.align === 'left' ? 'selected' : ''}>Kiri (Left)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- 9. Penandatangan (Atasan) -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">9. Penandatangan (Atasan)</b>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Y Nama:</label>
+                  <input type="number" id="adj_signer_nama_y" value="${cfg.signer?.y_nama ?? 535}" step="1" min="400" max="580" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Y Jabatan:</label>
+                  <input type="number" id="adj_signer_jabatan_y" value="${cfg.signer?.y_jabatan ?? 553}" step="1" min="410" max="585" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Y Unit:</label>
+                  <input type="number" id="adj_signer_unit_y" value="${cfg.signer?.y_unit ?? 566}" step="1" min="420" max="592" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;margin-top:6px;">
+                <input type="checkbox" id="adj_cover_box" class="adj-input" ${cfg.cover_signer_box ? 'checked' : ''}>
+                <span>Tutupi latar penandatangan dengan kotak putih</span>
+              </label>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- FOOTER MODAL: RESET & SIMPAN -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;">
+          <button type="button" class="btn btn-outline btn-sm" data-action="resetLayoutToBaseline" style="color:#64748b;">
+            ↺ Reset ke Nilai Default
+          </button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-primary" id="btnSaveTemplateLayout" data-action="saveTemplateLayout">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+              Simpan Tata Letak Template
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    openModal(modalHtml, {
+      wide: true,
+      label: `Atur Tata Letak: ${nama}`,
+      onClose: () => {
+        if (currentAdjusterBlobUrl) {
+          URL.revokeObjectURL(currentAdjusterBlobUrl);
+          currentAdjusterBlobUrl = null;
+        }
+        currentAdjusterTemplateId = null;
+      }
+    });
+
+    const container = byId('adjusterControlsContainer');
+    if (container) {
+      container.querySelectorAll('.adj-input').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          triggerAdjusterDebounce();
+        });
+        inp.addEventListener('change', () => {
+          triggerAdjusterDebounce(true);
+        });
+      });
+    }
+
+  } catch (err) {
+    toast.err(err.message, 'Gagal Memuat Konfigurasi Layout');
+  }
+}
+
+function collectAdjusterLayoutFromForm() {
+  const getF = (id, def) => {
+    const el = byId(id);
+    if (!el) return def;
+    const v = parseFloat(el.value);
+    return isNaN(v) ? def : v;
+  };
+  const getS = (id, def) => {
+    const el = byId(id);
+    return el ? el.value : def;
+  };
+
+  return {
+    nomor: {
+      x: getF('adj_nomor_x', 72.0),
+      y: getF('adj_nomor_y', 108.3),
+      size: getF('adj_nomor_size', 12.0),
+      align: getS('adj_nomor_align', 'left'),
+    },
+    subtitle: {
+      y: getF('adj_sub_y', 219.6),
+      size: getF('adj_sub_size', 15.0),
+    },
+    nama: {
+      y: getF('adj_nama_y', 257.5),
+      size: getF('adj_nama_size', 28.0),
+    },
+    nid: {
+      y: getF('adj_nid_y', 278.5),
+      size: getF('adj_nid_size', 14.0),
+    },
+    instansi: {
+      y: getF('adj_instansi_y', 285.0),
+      size: getF('adj_nid_size', 14.0),
+    },
+    recognition: {
+      y: getF('adj_rec_y', 300.5),
+      size: getF('adj_rec_size', 14.0),
+    },
+    judul: {
+      y: getF('adj_judul_y', 331.0),
+      size: getF('adj_judul_size', 22.0),
+    },
+    penyelenggara_div: {
+      y: getF('adj_peny_div_y', 354.7),
+      size: 14.0,
+    },
+    penyelenggara_corp: {
+      y: getF('adj_peny_corp_y', 371.7),
+      size: 14.0,
+    },
+    pelaksanaan: {
+      y: getF('adj_pelaksanaan_y', 388.9),
+      size: 14.0,
+    },
+    kota_tgl: {
+      x: getF('adj_kota_x', 717.7),
+      y: getF('adj_kota_y', 541.7),
+      size: getF('adj_kota_size', 11.0),
+      align: getS('adj_kota_align', 'right'),
+    },
+    signer: {
+      y_nama: getF('adj_signer_nama_y', 535.0),
+      y_jabatan: getF('adj_signer_jabatan_y', 553.0),
+      y_unit: getF('adj_signer_unit_y', 566.0),
+      size_nama: 13.0,
+      size_jabatan: 10.5,
+      size_unit: 10.5,
+      align: 'center',
+    },
+    cover_signer_box: !!(byId('adj_cover_box')?.checked),
+  };
+}
+
+function triggerAdjusterDebounce(immediate = false) {
+  if (adjusterDebounceTimer) {
+    clearTimeout(adjusterDebounceTimer);
+    adjusterDebounceTimer = null;
+  }
+  const statusEl = byId('adjusterLiveStatus');
+  if (statusEl) statusEl.textContent = '⏳ Memperbarui pratinjau...';
+
+  if (immediate) {
+    refreshAdjusterPreview();
+  } else {
+    adjusterDebounceTimer = setTimeout(() => {
+      refreshAdjusterPreview();
+    }, 400);
+  }
+}
+
+async function refreshAdjusterPreview() {
+  if (!currentAdjusterTemplateId) return;
+  const layout = collectAdjusterLayoutFromForm();
+
+  try {
+    const res = await api.post(`/api/sertifikat-eksternal/template-desain/${currentAdjusterTemplateId}/preview-pdf`, { layout }, { raw: true });
+    const blob = await res.blob();
+    if (currentAdjusterBlobUrl) {
+      URL.revokeObjectURL(currentAdjusterBlobUrl);
+    }
+    currentAdjusterBlobUrl = URL.createObjectURL(blob);
+    const iframe = byId('layoutAdjusterIframe');
+    if (iframe) {
+      iframe.src = currentAdjusterBlobUrl + '#toolbar=0&navpanes=0';
+    }
+    const statusEl = byId('adjusterLiveStatus');
+    if (statusEl) statusEl.textContent = '✓ Pratinjau diperbarui';
+  } catch (err) {
+    const statusEl = byId('adjusterLiveStatus');
+    if (statusEl) statusEl.textContent = '⚠️ Gagal memperbarui: ' + err.message;
+  }
+}
+
+async function saveTemplateLayout() {
+  if (!currentAdjusterTemplateId) return;
+  const layout = collectAdjusterLayoutFromForm();
+  const btn = byId('btnSaveTemplateLayout');
+  const origText = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="il-spinner" style="width:14px;height:14px;vertical-align:middle;margin-right:6px;"></span> Menyimpan...';
+  }
+
+  try {
+    toast.info('Menyimpan konfigurasi tata letak template...', 'Simpan Tata Letak');
+    await api.put(`/api/sertifikat-eksternal/template-desain/${currentAdjusterTemplateId}/layout`, layout);
+    toast.ok('Tata letak teks berhasil disimpan dan diterapkan pada template ini!', 'Berhasil Disimpan');
+    await loadTemplateOptions();
+  } catch (err) {
+    toast.err(err.message, 'Gagal Menyimpan Tata Letak');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origText;
+    }
+  }
+}
+
+function resetLayoutToBaseline() {
+  const cfg = DEFAULT_BASELINE_LAYOUT;
+  const setV = (id, v) => { const el = byId(id); if (el) el.value = v; };
+
+  setV('adj_nomor_x', cfg.nomor.x);
+  setV('adj_nomor_y', cfg.nomor.y);
+  setV('adj_nomor_size', cfg.nomor.size);
+  setV('adj_nomor_align', cfg.nomor.align);
+
+  setV('adj_sub_y', cfg.subtitle.y);
+  setV('adj_sub_size', cfg.subtitle.size);
+
+  setV('adj_nama_y', cfg.nama.y);
+  setV('adj_nama_size', cfg.nama.size);
+
+  setV('adj_nid_y', cfg.nid.y);
+  setV('adj_nid_size', cfg.nid.size);
+  setV('adj_instansi_y', cfg.instansi.y);
+
+  setV('adj_rec_y', cfg.recognition.y);
+  setV('adj_rec_size', cfg.recognition.size);
+
+  setV('adj_judul_y', cfg.judul.y);
+  setV('adj_judul_size', cfg.judul.size);
+
+  setV('adj_peny_div_y', cfg.penyelenggara_div.y);
+  setV('adj_peny_corp_y', cfg.penyelenggara_corp.y);
+  setV('adj_pelaksanaan_y', cfg.pelaksanaan.y);
+
+  setV('adj_kota_x', cfg.kota_tgl.x);
+  setV('adj_kota_y', cfg.kota_tgl.y);
+  setV('adj_kota_size', cfg.kota_tgl.size);
+  setV('adj_kota_align', cfg.kota_tgl.align);
+
+  setV('adj_signer_nama_y', cfg.signer.y_nama);
+  setV('adj_signer_jabatan_y', cfg.signer.y_jabatan);
+  setV('adj_signer_unit_y', cfg.signer.y_unit);
+
+  const chk = byId('adj_cover_box');
+  if (chk) chk.checked = false;
+
+  triggerAdjusterDebounce(true);
+  toast.info('Nilai dikembalikan ke standar awal.', 'Reset');
 }

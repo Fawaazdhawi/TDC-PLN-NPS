@@ -421,6 +421,65 @@ class TestSertifikatEksternal(unittest.TestCase):
         # Reset template ke default
         self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
 
+    def test_11_template_layout_adjuster_endpoints(self):
+        """Memverifikasi endpoint konfigurasi tata letak kustom (GET/PUT/Preview) per template."""
+        from PIL import Image
+        import io
+
+        # 1. Pastikan template default memiliki konfigurasi lengkap
+        res_get_def = self.client.get("/api/sertifikat-eksternal/template-desain/0/layout", headers=self.headers)
+        self.assertEqual(res_get_def.status_code, 200)
+        def_layout = res_get_def.json()["data"]
+        for k in ["nomor", "subtitle", "nama", "nid", "instansi", "recognition", "judul", "penyelenggara_div", "signer"]:
+            self.assertIn(k, def_layout)
+
+        # 2. Unggah template kustom baru
+        img = Image.new("RGB", (2400, 1697), color=(250, 252, 255))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG")
+        bg_bytes = buf.getvalue()
+
+        res_up = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            files={"file": ("tpl_adj.jpg", bg_bytes, "image/jpeg")},
+            data={"nama_template": "Template Penyesuaian 2028", "catatan": "Uji penyesuaian tata letak"},
+            headers=self.headers,
+        )
+        self.assertEqual(res_up.status_code, 200)
+        id_tpl = res_up.json()["data"]["id_template"]
+
+        # 3. GET layout template kustom
+        res_get = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl}/layout", headers=self.headers)
+        self.assertEqual(res_get.status_code, 200)
+        layout = res_get.json()["data"]
+
+        # 4. PUT update tata letak kustom (ubah posisi vertikal nama & judul)
+        layout["nama"]["y"] = 275.0
+        layout["judul"]["y"] = 350.0
+        layout["cover_signer_box"] = False
+        res_put = self.client.put(f"/api/sertifikat-eksternal/template-desain/{id_tpl}/layout", json=layout, headers=self.headers)
+        self.assertEqual(res_put.status_code, 200)
+
+        # 5. Verifikasi tersimpan
+        res_get_updated = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl}/layout", headers=self.headers)
+        self.assertEqual(res_get_updated.status_code, 200)
+        self.assertEqual(res_get_updated.json()["data"]["nama"]["y"], 275.0)
+        self.assertEqual(res_get_updated.json()["data"]["judul"]["y"], 350.0)
+
+        # 6. Uji pratinjau PDF langsung dengan layout yang telah disesuaikan
+        res_prev_post = self.client.post(
+            f"/api/sertifikat-eksternal/template-desain/{id_tpl}/preview-pdf",
+            json={"layout": layout},
+            headers=self.headers,
+        )
+        self.assertEqual(res_prev_post.status_code, 200)
+        self.assertEqual(res_prev_post.headers.get("content-type"), "application/pdf")
+        self.assertTrue(res_prev_post.content.startswith(b"%PDF-"))
+
+        # 7. Bersihkan template kustom
+        self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl}", headers=self.headers)
+        self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
+
 
 if __name__ == "__main__":
     unittest.main()

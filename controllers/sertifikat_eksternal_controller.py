@@ -9,7 +9,7 @@ import io
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -39,6 +39,11 @@ class SingleGenerateRequest(BaseModel):
     jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
+    layout_override: Optional[Dict[str, Any]] = Field(default=None, description="Override tata letak teks untuk uji coba")
+
+
+class TemplateLayoutPreviewRequest(BaseModel):
+    layout: Optional[Dict[str, Any]] = Field(default=None, description="Konfigurasi tata letak teks untuk uji coba")
 
 
 class UpdateCertificateRequest(BaseModel):
@@ -393,6 +398,63 @@ def delete_template_design(
     """Menghapus template kustom dari sistem (tidak menghapus template standar resmi bawaan)."""
     res = svc.delete_custom_template(db, id_template, current_user)
     return {"status": "ok", "message": "Template kustom berhasil dihapus.", "data": res}
+
+
+@router.get("/template-desain/{id_template}/layout", summary="Ambil Konfigurasi Tata Letak Template")
+def get_template_layout_config(
+    id_template: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    layout = svc.get_template_layout(db, id_template)
+    return {"status": "ok", "id_template": id_template, "data": layout}
+
+
+@router.put("/template-desain/{id_template}/layout", summary="Perbarui Konfigurasi Tata Letak Template")
+def update_template_layout_config(
+    id_template: int,
+    payload: Dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    res = svc.update_template_layout(db, id_template, payload, current_user)
+    return {"status": "ok", "message": "Konfigurasi tata letak template berhasil diperbarui.", "data": res}
+
+
+@router.get("/template-desain/{id_template}/preview-pdf", summary="Pratinjau PDF Template dengan Dummy Data")
+def get_template_layout_preview_pdf(
+    id_template: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    pdf_bytes = svc.generate_preview_for_template(db, id_template, layout_override=None)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="preview_template_{id_template}.pdf"',
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+        }
+    )
+
+
+@router.post("/template-desain/{id_template}/preview-pdf", summary="Pratinjau PDF Template dengan Override Tata Letak")
+def post_template_layout_preview_pdf(
+    id_template: int,
+    payload: Optional[TemplateLayoutPreviewRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    layout_override = payload.layout if payload else None
+    pdf_bytes = svc.generate_preview_for_template(db, id_template, layout_override=layout_override)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="preview_template_{id_template}.pdf"',
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+        }
+    )
 
 
 @router.get("/{id_sertifikat}", summary="Detail Sertifikat Eksternal")
