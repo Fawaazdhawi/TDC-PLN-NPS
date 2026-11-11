@@ -28,7 +28,61 @@ from models.sertifikat_eksternal import SertifikatEksternal
 from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan
 
 BASE_DIR = ROOT_DIR
-TEMPLATE_BG_PATH = os.path.join(BASE_DIR, "public", "img", "certificate_template_base.jpg")
+_CACHED_TEMPLATE_BYTES: Optional[bytes] = None
+
+
+def _get_template_image_bytes() -> bytes:
+    """Mendapatkan bytes gambar template latar belakang sertifikat resmi PLN NPS & Danantara.
+    Mendukung multi-path fallback (services/assets, root, public/img) dan cache in-memory
+    agar 100% tahan uji di Vercel Serverless Lambda."""
+    global _CACHED_TEMPLATE_BYTES
+    if _CACHED_TEMPLATE_BYTES:
+        return _CACHED_TEMPLATE_BYTES
+
+    candidates = [
+        # 1. Lokasi internal modul services/assets (100% dipaketkan runtime Vercel Python)
+        os.path.join(os.path.dirname(__file__), "assets", "certificate_template_base.jpg"),
+        # 2. Lokasi root file resmi dari user ('Template desain sertifikat.png')
+        os.path.join(ROOT_DIR, "Template desain sertifikat.png"),
+        # 3. Lokasi assets absolut
+        os.path.join(ROOT_DIR, "services", "assets", "certificate_template_base.jpg"),
+        # 4. Lokasi public static
+        os.path.join(ROOT_DIR, "public", "img", "certificate_template_base.jpg"),
+    ]
+
+    for p in candidates:
+        if os.path.isfile(p):
+            try:
+                # Bila file PNG resolusi besar (~6MB), resize & kompres optimal untuk PDF
+                if p.lower().endswith(".png"):
+                    from PIL import Image
+                    img = Image.open(p).convert("RGB")
+                    # Target 2400 x 1697 (~300 DPI A4 Landscape 841.92 x 595.32 pt)
+                    target_w = 2400
+                    target_h = int(target_w * 595.32 / 841.92)
+                    img_hq = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+                    buf = io.BytesIO()
+                    img_hq.save(buf, format="JPEG", quality=93, optimize=True)
+                    _CACHED_TEMPLATE_BYTES = buf.getvalue()
+                    return _CACHED_TEMPLATE_BYTES
+                else:
+                    with open(p, "rb") as fh:
+                        _CACHED_TEMPLATE_BYTES = fh.read()
+                        return _CACHED_TEMPLATE_BYTES
+            except Exception:
+                pass
+
+    # 5. Fallback ke modul Python terkompilasi (100% tahan uji di Vercel Serverless tanpa dependensi filesystem)
+    try:
+        import base64
+        from services.assets.template_embedded import TEMPLATE_JPEG_B64
+        _CACHED_TEMPLATE_BYTES = base64.b64decode(TEMPLATE_JPEG_B64)
+        return _CACHED_TEMPLATE_BYTES
+    except Exception:
+        pass
+
+    raise RuntimeError("Berkas template sertifikat tidak ditemukan di runtime server.")
+
 
 ROMAN_MONTHS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
 INDONESIA_MONTHS = [
@@ -63,78 +117,82 @@ def auto_generate_nomor_sertifikat(db: Session, tgl: Optional[date] = None) -> s
 
 def generate_certificate_pdf(data: Dict[str, Any]) -> bytes:
     """
-    Menghasilkan file PDF Sertifikat A4 Landscape (842 x 595 pt)
-    berdasarkan background template resmi korporat dan koordinat tata letak presisi.
+    Menghasilkan file PDF Sertifikat A4 Landscape (841.92 x 595.32 pt)
+    berdasarkan background template resmi korporat ('Template Desain Sertifikat')
+    dan koordinat tata letak presisi sesuai spesifikasi 'sertifikat peserta-new 02jul2026.pdf'.
     """
     doc = pymupdf.open()
-    page = doc.new_page(width=842, height=595)
+    page = doc.new_page(width=841.92, height=595.32)
 
-    # 1. Background Image
-    bg_path = TEMPLATE_BG_PATH
-    if os.path.isfile(bg_path):
-        page.insert_image(pymupdf.Rect(0, 0, 842, 595), filename=bg_path)
+    # 1. Background Image (Presisi A4 Landscape murni tanpa margin)
+    bg_bytes = _get_template_image_bytes()
+    page.insert_image(pymupdf.Rect(0, 0, 841.92, 595.32), stream=bg_bytes)
 
-    # Helper untuk teks rata tengah
+    # Helper untuk teks rata tengah presisi
     def draw_centered(y: float, text: str, fontsize: float, fontname: str = "helv",
                       color: Tuple[float, float, float] = (0.1, 0.1, 0.1)):
         if not text:
             return
         font = pymupdf.Font(fontname=fontname)
         w = font.text_length(text, fontsize=fontsize)
-        x = (842 - w) / 2
+        x = (841.92 - w) / 2
         page.insert_text((x, y), text, fontsize=fontsize, fontname=fontname, color=color)
 
-    # 2. Nomor Sertifikat (kiri atas di bawah logo Danantara)
+    font_bold = pymupdf.Font(fontname="hebo")
+
+    # 2. Nomor Sertifikat (kiri atas di bawah logo Danantara, origin 72.0, 108.3)
     nomor = str(data.get("nomor_sertifikat") or "").strip()
     if nomor:
-        page.insert_text((72, 108), nomor, fontsize=12, fontname="hebo", color=(0.05, 0.05, 0.05))
+        page.insert_text((72.0, 108.3), nomor, fontsize=12.0, fontname="hebo", color=(0.05, 0.05, 0.05))
 
-    # 3. Subtitle / Pengantar
-    draw_centered(220, "This certificate is proudly presented to", 15, "helv", (0.1, 0.1, 0.1))
+    # 3. Subtitle / Pengantar (origin y: 219.6, size: 15.0)
+    draw_centered(219.6, "This certificate is proudly presented to", 15.0, "helv", (0.05, 0.05, 0.05))
 
-    # 4. Nama Peserta (Besar, Bold, Navy PLN)
+    # 4. Nama Peserta (origin y: 257.5, size: 28.0, Bold, Navy PLN NPS)
     nama = str(data.get("nama_peserta") or "NAMA PESERTA").strip().upper()
     name_size = 28.0
-    if len(nama) > 35:
-        name_size = 20.0
-    elif len(nama) > 26:
+    w_name = font_bold.text_length(nama, fontsize=name_size)
+    if w_name > 520.0:
+        name_size = 21.0
+    elif w_name > 420.0:
         name_size = 24.0
-    draw_centered(258, nama, name_size, "hebo", (0.04, 0.15, 0.32))
+    draw_centered(257.5, nama, name_size, "hebo", (0.04, 0.15, 0.32))
 
-    # 5. Instansi / Asal Perusahaan Peserta Eksternal (di bawah nama)
+    # 5. Instansi / Asal Perusahaan Peserta Eksternal (origin y: 278.5, size: 14.0, Bold)
     instansi = str(data.get("instansi") or "").strip()
     if instansi:
-        draw_centered(278, instansi.upper(), 13, "hebo", (0.28, 0.28, 0.28))
+        draw_centered(278.5, instansi.upper(), 14.0, "hebo", (0.2, 0.2, 0.2))
 
-    # 6. Recognition Statement
-    draw_centered(304, "In recognition of the successful completion of the:", 14, "helv", (0.1, 0.1, 0.1))
+    # 6. Recognition Statement (origin y: 300.5, size: 14.0)
+    draw_centered(300.5, "In recognition of the successful completion of the:", 14.0, "helv", (0.05, 0.05, 0.05))
 
-    # 7. Judul Pelatihan
+    # 7. Judul Program Pelatihan (origin y: 331.0, size: 22.0, Bold, Navy PLN)
     judul = str(data.get("judul_pelatihan") or "PELATIHAN KOMPETENSI").strip().upper()
-    if len(judul) > 60:
+    w_judul = font_bold.text_length(judul, fontsize=22.0)
+    if w_judul > 620.0:
         # Wrap menjadi 2 baris jika sangat panjang
         words = judul.split(" ")
         mid = len(words) // 2
         line1 = " ".join(words[:mid])
         line2 = " ".join(words[mid:])
-        draw_centered(326, line1, 18, "hebo", (0.04, 0.15, 0.32))
-        draw_centered(346, line2, 18, "hebo", (0.04, 0.15, 0.32))
+        draw_centered(322.0, line1, 18.0, "hebo", (0.04, 0.15, 0.32))
+        draw_centered(342.0, line2, 18.0, "hebo", (0.04, 0.15, 0.32))
     else:
-        title_size = 21.0 if len(judul) <= 45 else 18.0
-        draw_centered(334, judul, title_size, "hebo", (0.04, 0.15, 0.32))
+        title_size = 22.0 if w_judul <= 540.0 else 19.0
+        draw_centered(331.0, judul, title_size, "hebo", (0.04, 0.15, 0.32))
 
-    # 8. Penyelenggara
+    # 8. Penyelenggara (origin y: 354.7 & 371.7, size: 14.0)
     penyelenggara_div = str(data.get("divisi_penyelenggara") or "Training Development Centre").strip()
     penyelenggara_corp = str(data.get("penyelenggara") or "PT PLN Nusantara Power Services").strip()
-    draw_centered(362, f"Conducted by the {penyelenggara_div}", 13, "helv", (0.1, 0.1, 0.1))
-    draw_centered(380, penyelenggara_corp, 13, "helv", (0.1, 0.1, 0.1))
+    draw_centered(354.7, f"Conducted by the {penyelenggara_div}", 14.0, "helv", (0.05, 0.05, 0.05))
+    draw_centered(371.7, penyelenggara_corp, 14.0, "helv", (0.05, 0.05, 0.05))
 
-    # 9. Tanggal Pelaksanaan
+    # 9. Tanggal Pelaksanaan (origin y: 388.9, size: 14.0)
     tgl_pelaksanaan = str(data.get("tgl_pelaksanaan") or "").strip()
     if tgl_pelaksanaan:
-        draw_centered(402, f"Held on : {tgl_pelaksanaan}", 13, "helv", (0.1, 0.1, 0.1))
+        draw_centered(388.9, f"Held on : {tgl_pelaksanaan}", 14.0, "helv", (0.05, 0.05, 0.05))
 
-    # 10. Kota & Tanggal Terbit (Kanan Bawah)
+    # 10. Kota & Tanggal Terbit (origin y: 541.7, right margin 717.7, size: 11.0, Bold)
     kota = str(data.get("kota_terbit") or "Surabaya").strip()
     tgl_terbit_val = data.get("tgl_terbit")
     if isinstance(tgl_terbit_val, str):
@@ -149,33 +207,31 @@ def generate_certificate_pdf(data: Dict[str, Any]) -> bytes:
         tgl_str = _format_date_indonesia(today_wib())
 
     city_date_text = f"{kota}, {tgl_str}"
-    font_bold = pymupdf.Font(fontname="hebo")
-    w_cd = font_bold.text_length(city_date_text, fontsize=11)
-    page.insert_text((718 - w_cd, 540), city_date_text, fontsize=11, fontname="hebo", color=(0.05, 0.05, 0.05))
+    w_cd = font_bold.text_length(city_date_text, fontsize=11.0)
+    page.insert_text((717.7 - w_cd, 541.7), city_date_text, fontsize=11.0, fontname="hebo", color=(0.05, 0.05, 0.05))
 
-    # 11. Signer / Penandatangan (Tengah Bawah)
+    # 11. Signer / Penandatangan (Tengah Bawah, origin y: 535.0, 553.0, 566.0)
     nama_signer = str(data.get("nama_penandatangan") or "WILLY SISKA").strip().upper()
     jabatan_signer = str(data.get("jabatan_penandatangan") or "Director Human Capital").strip()
     unit_signer = str(data.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip()
 
-    # Tutupi area penandatangan bawaan template dengan latar putih bersih
-    cover_rect = pymupdf.Rect(320, 522, 560, 576)
+    # Tutupi area penandatangan bawaan template dengan latar putih bersih untuk render vektor tajam
+    cover_rect = pymupdf.Rect(320, 520, 560, 576)
     page.draw_rect(cover_rect, color=(1, 1, 1), fill=(1, 1, 1))
 
     # Cetak nama penandatangan (Navy PLN, Bold)
-    draw_centered(535, nama_signer, 13, "hebo", (0.04, 0.15, 0.32))
+    draw_centered(535.0, nama_signer, 13.0, "hebo", (0.04, 0.15, 0.32))
 
     # Garis aksen emas di bawah nama
-    font_hebo = pymupdf.Font(fontname="hebo")
-    w_signer = font_hebo.text_length(nama_signer, fontsize=13)
+    w_signer = font_bold.text_length(nama_signer, fontsize=13.0)
     line_w = max(w_signer * 0.9, 120.0)
-    line_x1 = (842 - line_w) / 2
-    line_x2 = (842 + line_w) / 2
-    page.draw_line(pymupdf.Point(line_x1, 541), pymupdf.Point(line_x2, 541), color=(0.85, 0.65, 0.15), width=1.2)
+    line_x1 = (841.92 - line_w) / 2
+    line_x2 = (841.92 + line_w) / 2
+    page.draw_line(pymupdf.Point(line_x1, 541.0), pymupdf.Point(line_x2, 541.0), color=(0.85, 0.65, 0.15), width=1.2)
 
     # Jabatan dan Unit Penandatangan
-    draw_centered(553, jabatan_signer, 10.5, "helv", (0.2, 0.2, 0.2))
-    draw_centered(566, unit_signer, 10.5, "helv", (0.04, 0.15, 0.32))
+    draw_centered(553.0, jabatan_signer, 10.5, "helv", (0.2, 0.2, 0.2))
+    draw_centered(566.0, unit_signer, 10.5, "helv", (0.04, 0.15, 0.32))
 
     pdf_bytes = doc.tobytes(garbage=4, deflate=True, clean=True)
     doc.close()
