@@ -1563,18 +1563,21 @@ async function refreshTemplateGallery() {
 }
 
 const DEFAULT_BASELINE_LAYOUT = {
-  nomor: { x: 72.0, y: 108.3, size: 12.0, align: 'left' },
+  nomor: { x: 420.96, y: 118.0, size: 12.0, align: 'center' },
+  cover_nomor_box: true,
+  cover_nomor_rect: { x1: 300.0, y1: 105.0, x2: 542.0, y2: 123.0 },
+  show_subtitle: false,
   subtitle: { y: 219.6, size: 15.0 },
-  nama: { y: 257.5, size: 28.0 },
-  nid: { y: 278.5, size: 14.0 },
-  instansi: { y: 285.0, size: 14.0 },
-  recognition: { y: 300.5, size: 14.0 },
-  judul: { y: 331.0, size: 22.0 },
-  penyelenggara_div: { y: 354.7, size: 14.0 },
-  penyelenggara_corp: { y: 371.7, size: 14.0 },
-  pelaksanaan: { y: 388.9, size: 14.0 },
-  kota_tgl: { x: 717.7, y: 541.7, size: 11.0, align: 'right' },
-  signer: { y_nama: 535.0, y_jabatan: 553.0, y_unit: 566.0, size_nama: 13.0, size_jabatan: 10.5, size_unit: 10.5, align: 'center' },
+  nama: { y: 252.0, size: 28.0 },
+  nid: { y: 273.0, size: 13.5 },
+  instansi: { y: 285.0, size: 13.0 },
+  recognition: { y: 300.0, size: 13.5 },
+  judul: { y: 330.0, size: 21.0 },
+  penyelenggara_div: { y: 352.0, size: 13.5 },
+  penyelenggara_corp: { y: 368.0, size: 13.5 },
+  pelaksanaan: { y: 385.0, size: 13.5 },
+  kota_tgl: { x: 710.0, y: 445.0, size: 11.0, align: 'right' },
+  signer: { y_nama: 455.0, y_jabatan: 472.0, y_unit: 485.0, size_nama: 13.0, size_jabatan: 10.5, size_unit: 10.5, align: 'center' },
   cover_signer_box: false,
 };
 
@@ -1645,15 +1648,15 @@ async function openLayoutAdjusterModal(el) {
               <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">1. Nomor Sertifikat</b>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
                 <div>
-                  <label style="font-size:11px;color:#64748b;display:block;">Posisi X (Kiri):</label>
-                  <input type="number" id="adj_nomor_x" value="${cfg.nomor?.x ?? 72}" step="1" min="10" max="800" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi X (Kiri/Pusat):</label>
+                  <input type="number" id="adj_nomor_x" value="${cfg.nomor?.x ?? 420.96}" step="1" min="10" max="800" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Y (Atas):</label>
-                  <input type="number" id="adj_nomor_y" value="${cfg.nomor?.y ?? 108.3}" step="1" min="20" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_nomor_y" value="${cfg.nomor?.y ?? 118.0}" step="1" min="20" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
                   <input type="number" id="adj_nomor_size" value="${cfg.nomor?.size ?? 12}" step="0.5" min="8" max="24" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
@@ -1661,18 +1664,29 @@ async function openLayoutAdjusterModal(el) {
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Rata Teks:</label>
                   <select id="adj_nomor_align" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                    <option value="center" ${cfg.nomor?.align === 'center' ? 'selected' : ''}>Tengah (Center - Rekomendasi)</option>
                     <option value="left" ${cfg.nomor?.align === 'left' ? 'selected' : ''}>Kiri (Left)</option>
-                    <option value="center" ${cfg.nomor?.align === 'center' ? 'selected' : ''}>Tengah (Center)</option>
                     <option value="right" ${cfg.nomor?.align === 'right' ? 'selected' : ''}>Kanan (Right)</option>
                   </select>
                 </div>
               </div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;">
+                <input type="checkbox" id="adj_cover_nomor" class="adj-input" ${cfg.cover_nomor_box !== false ? 'checked' : ''}>
+                <span>Tutup nomor dummy bawaan latar di bawah medali dengan kotak putih bersih</span>
+              </label>
             </div>
 
             <!-- 2. Subtitle / Pengantar -->
             <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
               <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:4px;">2. Teks Pengantar (Subtitle)</b>
               <small style="color:#64748b;display:block;margin-bottom:8px;font-size:11px;">"This certificate is proudly presented to"</small>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;margin-bottom:8px;">
+                <input type="checkbox" id="adj_show_subtitle" class="adj-input" ${cfg.show_subtitle ? 'checked' : ''}>
+                <span>Cetak teks pengantar secara otomatis</span>
+              </label>
+              <small style="color:#0284c7;background:#f0f9ff;border:1px solid #bae6fd;padding:4px 8px;border-radius:4px;display:block;margin-bottom:8px;font-size:11px;">
+                💡 <b>Catatan:</b> Jangan centang opsi ini bila gambar template latar Anda sudah memiliki teks pengantar tercetak agar teks tidak dobel / bertumpuk.
+              </small>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
@@ -1691,7 +1705,7 @@ async function openLayoutAdjusterModal(el) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
-                  <input type="number" id="adj_nama_y" value="${cfg.nama?.y ?? 257.5}" step="1" min="150" max="450" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_nama_y" value="${cfg.nama?.y ?? 252.0}" step="1" min="150" max="450" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
@@ -1706,16 +1720,16 @@ async function openLayoutAdjusterModal(el) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Y NID:</label>
-                  <input type="number" id="adj_nid_y" value="${cfg.nid?.y ?? 278.5}" step="1" min="180" max="480" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_nid_y" value="${cfg.nid?.y ?? 273.0}" step="1" min="180" max="480" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Y Instansi:</label>
-                  <input type="number" id="adj_instansi_y" value="${cfg.instansi?.y ?? 285}" step="1" min="180" max="490" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_instansi_y" value="${cfg.instansi?.y ?? 285.0}" step="1" min="180" max="490" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
               <div>
                 <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font NID (pt):</label>
-                <input type="number" id="adj_nid_size" value="${cfg.nid?.size ?? 14}" step="0.5" min="8" max="20" class="adj-input" style="width:50%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                <input type="number" id="adj_nid_size" value="${cfg.nid?.size ?? 13.5}" step="0.5" min="8" max="20" class="adj-input" style="width:50%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
               </div>
             </div>
 
@@ -1726,11 +1740,11 @@ async function openLayoutAdjusterModal(el) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
-                  <input type="number" id="adj_rec_y" value="${cfg.recognition?.y ?? 300.5}" step="1" min="200" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_rec_y" value="${cfg.recognition?.y ?? 300.0}" step="1" min="200" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
-                  <input type="number" id="adj_rec_size" value="${cfg.recognition?.size ?? 14}" step="0.5" min="9" max="22" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_rec_size" value="${cfg.recognition?.size ?? 13.5}" step="0.5" min="9" max="22" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
             </div>
@@ -1741,11 +1755,11 @@ async function openLayoutAdjusterModal(el) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Vertikal Y:</label>
-                  <input type="number" id="adj_judul_y" value="${cfg.judul?.y ?? 331}" step="1" min="220" max="520" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_judul_y" value="${cfg.judul?.y ?? 330.0}" step="1" min="220" max="520" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
-                  <input type="number" id="adj_judul_size" value="${cfg.judul?.size ?? 22}" step="0.5" min="12" max="36" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_judul_size" value="${cfg.judul?.size ?? 21.0}" step="0.5" min="12" max="36" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
             </div>
@@ -1756,16 +1770,16 @@ async function openLayoutAdjusterModal(el) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y Divisi TDC:</label>
-                  <input type="number" id="adj_peny_div_y" value="${cfg.penyelenggara_div?.y ?? 354.7}" step="1" min="250" max="540" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_peny_div_y" value="${cfg.penyelenggara_div?.y ?? 352.0}" step="1" min="250" max="540" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y PT PLN NPS:</label>
-                  <input type="number" id="adj_peny_corp_y" value="${cfg.penyelenggara_corp?.y ?? 371.7}" step="1" min="260" max="550" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_peny_corp_y" value="${cfg.penyelenggara_corp?.y ?? 368.0}" step="1" min="260" max="550" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
               <div>
                 <label style="font-size:11px;color:#64748b;display:block;">Y Tanggal Pelaksanaan (Held on):</label>
-                <input type="number" id="adj_pelaksanaan_y" value="${cfg.pelaksanaan?.y ?? 388.9}" step="1" min="270" max="560" class="adj-input" style="width:50%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                <input type="number" id="adj_pelaksanaan_y" value="${cfg.pelaksanaan?.y ?? 385.0}" step="1" min="270" max="560" class="adj-input" style="width:50%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
               </div>
             </div>
 
@@ -1775,11 +1789,11 @@ async function openLayoutAdjusterModal(el) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi X:</label>
-                  <input type="number" id="adj_kota_x" value="${cfg.kota_tgl?.x ?? 717.7}" step="1" min="300" max="820" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_kota_x" value="${cfg.kota_tgl?.x ?? 710.0}" step="1" min="300" max="820" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Y:</label>
-                  <input type="number" id="adj_kota_y" value="${cfg.kota_tgl?.y ?? 541.7}" step="1" min="350" max="585" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_kota_y" value="${cfg.kota_tgl?.y ?? 445.0}" step="1" min="350" max="585" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -1804,15 +1818,15 @@ async function openLayoutAdjusterModal(el) {
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y Nama:</label>
-                  <input type="number" id="adj_signer_nama_y" value="${cfg.signer?.y_nama ?? 535}" step="1" min="400" max="580" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_signer_nama_y" value="${cfg.signer?.y_nama ?? 455.0}" step="1" min="380" max="520" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y Jabatan:</label>
-                  <input type="number" id="adj_signer_jabatan_y" value="${cfg.signer?.y_jabatan ?? 553}" step="1" min="410" max="585" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_signer_jabatan_y" value="${cfg.signer?.y_jabatan ?? 472.0}" step="1" min="390" max="530" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y Unit:</label>
-                  <input type="number" id="adj_signer_unit_y" value="${cfg.signer?.y_unit ?? 566}" step="1" min="420" max="592" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_signer_unit_y" value="${cfg.signer?.y_unit ?? 485.0}" step="1" min="400" max="540" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
               <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;margin-top:6px;">
@@ -1882,57 +1896,60 @@ function collectAdjusterLayoutFromForm() {
 
   return {
     nomor: {
-      x: getF('adj_nomor_x', 72.0),
-      y: getF('adj_nomor_y', 108.3),
+      x: getF('adj_nomor_x', 420.96),
+      y: getF('adj_nomor_y', 118.0),
       size: getF('adj_nomor_size', 12.0),
-      align: getS('adj_nomor_align', 'left'),
+      align: getS('adj_nomor_align', 'center'),
     },
+    cover_nomor_box: !!(byId('adj_cover_nomor')?.checked),
+    cover_nomor_rect: { x1: 300.0, y1: 105.0, x2: 542.0, y2: 123.0 },
+    show_subtitle: !!(byId('adj_show_subtitle')?.checked),
     subtitle: {
       y: getF('adj_sub_y', 219.6),
       size: getF('adj_sub_size', 15.0),
     },
     nama: {
-      y: getF('adj_nama_y', 257.5),
+      y: getF('adj_nama_y', 252.0),
       size: getF('adj_nama_size', 28.0),
     },
     nid: {
-      y: getF('adj_nid_y', 278.5),
-      size: getF('adj_nid_size', 14.0),
+      y: getF('adj_nid_y', 273.0),
+      size: getF('adj_nid_size', 13.5),
     },
     instansi: {
       y: getF('adj_instansi_y', 285.0),
-      size: getF('adj_nid_size', 14.0),
+      size: getF('adj_nid_size', 13.0),
     },
     recognition: {
-      y: getF('adj_rec_y', 300.5),
-      size: getF('adj_rec_size', 14.0),
+      y: getF('adj_rec_y', 300.0),
+      size: getF('adj_rec_size', 13.5),
     },
     judul: {
-      y: getF('adj_judul_y', 331.0),
-      size: getF('adj_judul_size', 22.0),
+      y: getF('adj_judul_y', 330.0),
+      size: getF('adj_judul_size', 21.0),
     },
     penyelenggara_div: {
-      y: getF('adj_peny_div_y', 354.7),
-      size: 14.0,
+      y: getF('adj_peny_div_y', 352.0),
+      size: 13.5,
     },
     penyelenggara_corp: {
-      y: getF('adj_peny_corp_y', 371.7),
-      size: 14.0,
+      y: getF('adj_peny_corp_y', 368.0),
+      size: 13.5,
     },
     pelaksanaan: {
-      y: getF('adj_pelaksanaan_y', 388.9),
-      size: 14.0,
+      y: getF('adj_pelaksanaan_y', 385.0),
+      size: 13.5,
     },
     kota_tgl: {
-      x: getF('adj_kota_x', 717.7),
-      y: getF('adj_kota_y', 541.7),
+      x: getF('adj_kota_x', 710.0),
+      y: getF('adj_kota_y', 445.0),
       size: getF('adj_kota_size', 11.0),
       align: getS('adj_kota_align', 'right'),
     },
     signer: {
-      y_nama: getF('adj_signer_nama_y', 535.0),
-      y_jabatan: getF('adj_signer_jabatan_y', 553.0),
-      y_unit: getF('adj_signer_unit_y', 566.0),
+      y_nama: getF('adj_signer_nama_y', 455.0),
+      y_jabatan: getF('adj_signer_jabatan_y', 472.0),
+      y_unit: getF('adj_signer_unit_y', 485.0),
       size_nama: 13.0,
       size_jabatan: 10.5,
       size_unit: 10.5,
@@ -2044,6 +2061,12 @@ function resetLayoutToBaseline() {
   setV('adj_signer_nama_y', cfg.signer.y_nama);
   setV('adj_signer_jabatan_y', cfg.signer.y_jabatan);
   setV('adj_signer_unit_y', cfg.signer.y_unit);
+
+  const chkCoverNomor = byId('adj_cover_nomor');
+  if (chkCoverNomor) chkCoverNomor.checked = cfg.cover_nomor_box !== false;
+
+  const chkShowSub = byId('adj_show_subtitle');
+  if (chkShowSub) chkShowSub.checked = !!cfg.show_subtitle;
 
   const chk = byId('adj_cover_box');
   if (chk) chk.checked = false;

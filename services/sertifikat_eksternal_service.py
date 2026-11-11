@@ -232,28 +232,31 @@ def get_active_template_image(db: Session) -> Tuple[bytes, str]:
 
 
 DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
-    "nomor": {"x": 72.0, "y": 108.3, "size": 12.0, "align": "left"},
+    "nomor": {"x": 420.96, "y": 118.0, "size": 12.0, "align": "center"},
+    "cover_nomor_box": True,
+    "cover_nomor_rect": {"x1": 300.0, "y1": 105.0, "x2": 542.0, "y2": 123.0},
+    "show_subtitle": False,
     "subtitle": {"y": 219.6, "size": 15.0},
-    "nama": {"y": 257.5, "size": 28.0},
-    "nid": {"y": 278.5, "size": 14.0},
-    "instansi": {"y": 285.0, "size": 14.0},
-    "recognition": {"y": 300.5, "size": 14.0},
-    "judul": {"y": 331.0, "size": 22.0},
-    "penyelenggara_div": {"y": 354.7, "size": 14.0},
-    "penyelenggara_corp": {"y": 371.7, "size": 14.0},
-    "pelaksanaan": {"y": 388.9, "size": 14.0},
-    "kota_tgl": {"x": 717.7, "y": 541.7, "size": 11.0, "align": "right"},
+    "nama": {"y": 252.0, "size": 28.0},
+    "nid": {"y": 273.0, "size": 13.5},
+    "instansi": {"y": 285.0, "size": 13.0},
+    "recognition": {"y": 300.0, "size": 13.5},
+    "judul": {"y": 330.0, "size": 21.0},
+    "penyelenggara_div": {"y": 352.0, "size": 13.5},
+    "penyelenggara_corp": {"y": 368.0, "size": 13.5},
+    "pelaksanaan": {"y": 385.0, "size": 13.5},
+    "kota_tgl": {"x": 710.0, "y": 445.0, "size": 11.0, "align": "right"},
     "signer": {
-        "y_nama": 535.0,
-        "y_jabatan": 553.0,
-        "y_unit": 566.0,
+        "y_nama": 455.0,
+        "y_jabatan": 472.0,
+        "y_unit": 485.0,
         "size_nama": 13.0,
         "size_jabatan": 10.5,
         "size_unit": 10.5,
         "align": "center",
     },
     "cover_signer_box": False,
-    "cover_rect": {"x1": 320.0, "y1": 520.0, "x2": 560.0, "y2": 576.0},
+    "cover_rect": {"x1": 320.0, "y1": 435.0, "x2": 560.0, "y2": 495.0},
 }
 
 
@@ -321,7 +324,12 @@ def parse_certificate_layout(sample_bytes: bytes, filename: str = "") -> Dict[st
         # 1. Nomor sertifikat
         for s in spans:
             if (re.search(r"\d+/[A-Z0-9\-_/]+", s["text"]) or s["text"].lower().startswith("no")) and s["y"] < 200.0:
-                layout["nomor"] = {"x": s["x"], "y": s["y"], "size": s["size"], "align": "left"}
+                if 260.0 <= s["x"] <= 580.0:
+                    layout["nomor"] = {"x": 420.96, "y": s["y"], "size": s["size"], "align": "center"}
+                    layout["cover_nomor_box"] = True
+                else:
+                    layout["nomor"] = {"x": 420.96, "y": 118.0, "size": s["size"], "align": "center"}
+                    layout["cover_nomor_box"] = True
                 break
 
         # 2. Subtitle ("This certificate is proudly presented to" / "Sertifikat ini diberikan kepada")
@@ -335,6 +343,7 @@ def parse_certificate_layout(sample_bytes: bytes, filename: str = "") -> Dict[st
                 layout["subtitle"] = {"y": s["y"], "size": s["size"]}
                 found_subtitle = s
                 break
+        layout["show_subtitle"] = False
 
         # 3. Nama Peserta (span setelah subtitle dengan font size besar / bold)
         sub_y = found_subtitle["y"] if found_subtitle else 219.6
@@ -389,12 +398,17 @@ def parse_certificate_layout(sample_bytes: bytes, filename: str = "") -> Dict[st
 
         # 8. Kota & Tanggal Terbit (kanan bawah)
         for s in spans:
-            if s["x"] > 450.0 and s["y"] > 480.0 and any(m.lower() in s["text"].lower() for m in INDONESIA_MONTHS if m):
-                layout["kota_tgl"] = {"x": 717.7, "y": s["y"], "size": s["size"], "align": "right"}
+            if s["x"] > 450.0 and s["y"] >= 400.0 and any(m.lower() in s["text"].lower() for m in INDONESIA_MONTHS if m):
+                safe_y = min(s["y"], 450.0) if s["y"] > 500.0 else s["y"]
+                layout["kota_tgl"] = {"x": 710.0, "y": safe_y, "size": s["size"], "align": "right"}
                 break
 
         # 9. Penandatangan (Atasan) di bagian bawah
-        bottom_spans = [s for s in spans if s["y"] > 480.0 and not (s["x"] > 550.0 and any(m.lower() in s["text"].lower() for m in INDONESIA_MONTHS if m))]
+        bottom_spans = [
+            s for s in spans
+            if 400.0 <= s["y"] <= 530.0
+            and not (s["x"] > 550.0 and any(m.lower() in s["text"].lower() for m in INDONESIA_MONTHS if m))
+        ]
         title_keywords = ["director", "direktur", "manager", "kepala", "general manager", "vice president", "human capital"]
         found_signer_title = None
         for s in bottom_spans:
@@ -404,19 +418,24 @@ def parse_certificate_layout(sample_bytes: bytes, filename: str = "") -> Dict[st
                 break
 
         if found_signer_title:
-            names_above = [s for s in bottom_spans if found_signer_title["y"] - 35.0 <= s["y"] < found_signer_title["y"]]
+            y_title = min(found_signer_title["y"], 475.0)
+            names_above = [s for s in bottom_spans if y_title - 35.0 <= s["y"] < y_title]
             if names_above:
                 best_signer_name = max(names_above, key=lambda s: s["size"])
-                layout["signer"]["y_nama"] = best_signer_name["y"]
+                layout["signer"]["y_nama"] = min(best_signer_name["y"], 455.0)
                 layout["signer"]["size_nama"] = best_signer_name["size"]
-            layout["signer"]["y_jabatan"] = found_signer_title["y"]
+            else:
+                layout["signer"]["y_nama"] = y_title - 17.0
+            layout["signer"]["y_jabatan"] = y_title
             layout["signer"]["size_jabatan"] = found_signer_title["size"]
 
-            units_below = [s for s in bottom_spans if found_signer_title["y"] < s["y"] <= found_signer_title["y"] + 25.0]
+            units_below = [s for s in bottom_spans if y_title < s["y"] <= y_title + 25.0]
             if units_below:
                 best_unit = units_below[0]
-                layout["signer"]["y_unit"] = best_unit["y"]
+                layout["signer"]["y_unit"] = min(best_unit["y"], 488.0)
                 layout["signer"]["size_unit"] = best_unit["size"]
+            else:
+                layout["signer"]["y_unit"] = min(y_title + 13.0, 488.0)
 
         return layout
     except Exception:
@@ -512,6 +531,12 @@ def upload_custom_template(
     # Pastikan kotak penutup tanda tangan nonaktif secara default pada template kustom baru
     if "cover_signer_box" not in layout_dict:
         layout_dict["cover_signer_box"] = False
+    if "cover_nomor_box" not in layout_dict:
+        layout_dict["cover_nomor_box"] = True
+    if "cover_nomor_rect" not in layout_dict:
+        layout_dict["cover_nomor_rect"] = {"x1": 300.0, "y1": 105.0, "x2": 542.0, "y2": 123.0}
+    if "show_subtitle" not in layout_dict:
+        layout_dict["show_subtitle"] = False
 
     layout_cfg_json = json.dumps(layout_dict)
 
@@ -868,57 +893,58 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
 
     # Ambil koordinat & parameter teks
     cfg_nomor = cfg.get("nomor", {})
-    pos_nomor_x = float(cfg_nomor.get("x", 72.0))
-    pos_nomor_y = float(cfg_nomor.get("y", 108.3))
+    pos_nomor_x = float(cfg_nomor.get("x", 420.96))
+    pos_nomor_y = float(cfg_nomor.get("y", 118.0))
     pos_nomor_size = float(cfg_nomor.get("size", 12.0))
-    pos_nomor_align = cfg_nomor.get("align", "left")
+    pos_nomor_align = cfg_nomor.get("align", "center")
 
     cfg_sub = cfg.get("subtitle", {})
     pos_sub_y = float(cfg_sub.get("y", 219.6))
     pos_sub_size = float(cfg_sub.get("size", 15.0))
+    show_subtitle = bool(cfg.get("show_subtitle", False))
 
     cfg_nama = cfg.get("nama", {})
-    pos_nama_y = float(cfg_nama.get("y", 257.5))
+    pos_nama_y = float(cfg_nama.get("y", 252.0))
     pos_nama_size = float(cfg_nama.get("size", 28.0))
 
     cfg_nid = cfg.get("nid", {})
-    pos_nid_y = float(cfg_nid.get("y", 278.5))
-    pos_nid_size = float(cfg_nid.get("size", 14.0))
+    pos_nid_y = float(cfg_nid.get("y", 273.0))
+    pos_nid_size = float(cfg_nid.get("size", 13.5))
 
     cfg_instansi = cfg.get("instansi", {})
     pos_instansi_y = float(cfg_instansi.get("y", 285.0))
-    pos_instansi_size = float(cfg_instansi.get("size", 14.0))
+    pos_instansi_size = float(cfg_instansi.get("size", 13.0))
 
     cfg_rec = cfg.get("recognition", {})
-    pos_rec_y = float(cfg_rec.get("y", 300.5))
-    pos_rec_size = float(cfg_rec.get("size", 14.0))
+    pos_rec_y = float(cfg_rec.get("y", 300.0))
+    pos_rec_size = float(cfg_rec.get("size", 13.5))
 
     cfg_judul = cfg.get("judul", {})
-    pos_judul_y = float(cfg_judul.get("y", 331.0))
-    pos_judul_size = float(cfg_judul.get("size", 22.0))
+    pos_judul_y = float(cfg_judul.get("y", 330.0))
+    pos_judul_size = float(cfg_judul.get("size", 21.0))
 
     cfg_peny_div = cfg.get("penyelenggara_div", {})
-    pos_penyelenggara_div_y = float(cfg_peny_div.get("y", 354.7))
-    pos_penyelenggara_div_size = float(cfg_peny_div.get("size", 14.0))
+    pos_penyelenggara_div_y = float(cfg_peny_div.get("y", 352.0))
+    pos_penyelenggara_div_size = float(cfg_peny_div.get("size", 13.5))
 
     cfg_peny_corp = cfg.get("penyelenggara_corp", {})
-    pos_penyelenggara_corp_y = float(cfg_peny_corp.get("y", 371.7))
-    pos_penyelenggara_corp_size = float(cfg_peny_corp.get("size", 14.0))
+    pos_penyelenggara_corp_y = float(cfg_peny_corp.get("y", 368.0))
+    pos_penyelenggara_corp_size = float(cfg_peny_corp.get("size", 13.5))
 
     cfg_pelaksanaan = cfg.get("pelaksanaan", {})
-    pos_pelaksanaan_y = float(cfg_pelaksanaan.get("y", 388.9))
-    pos_pelaksanaan_size = float(cfg_pelaksanaan.get("size", 14.0))
+    pos_pelaksanaan_y = float(cfg_pelaksanaan.get("y", 385.0))
+    pos_pelaksanaan_size = float(cfg_pelaksanaan.get("size", 13.5))
 
     cfg_kota = cfg.get("kota_tgl", {})
-    pos_kota_x = float(cfg_kota.get("x", 717.7))
-    pos_kota_y = float(cfg_kota.get("y", 541.7))
+    pos_kota_x = float(cfg_kota.get("x", 710.0))
+    pos_kota_y = float(cfg_kota.get("y", 445.0))
     pos_kota_size = float(cfg_kota.get("size", 11.0))
     pos_kota_align = cfg_kota.get("align", "right")
 
     cfg_signer = cfg.get("signer", {})
-    pos_signer_nama_y = float(cfg_signer.get("y_nama", 535.0))
-    pos_signer_jabatan_y = float(cfg_signer.get("y_jabatan", 553.0))
-    pos_signer_unit_y = float(cfg_signer.get("y_unit", 566.0))
+    pos_signer_nama_y = float(cfg_signer.get("y_nama", 455.0))
+    pos_signer_jabatan_y = float(cfg_signer.get("y_jabatan", 472.0))
+    pos_signer_unit_y = float(cfg_signer.get("y_unit", 485.0))
     pos_signer_nama_size = float(cfg_signer.get("size_nama", 13.0))
     pos_signer_jabatan_size = float(cfg_signer.get("size_jabatan", 10.5))
     pos_signer_unit_size = float(cfg_signer.get("size_unit", 10.5))
@@ -938,6 +964,17 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     font_bold = pymupdf.Font(fontname="hebo")
 
     # 3. Nomor Sertifikat
+    # Tutupi area nomor dummy jika cover_nomor_box aktif
+    if cfg.get("cover_nomor_box", False):
+        cnr = cfg.get("cover_nomor_rect", {})
+        rect_nom = pymupdf.Rect(
+            float(cnr.get("x1", 300.0)),
+            float(cnr.get("y1", 105.0)),
+            float(cnr.get("x2", 542.0)),
+            float(cnr.get("y2", 123.0)),
+        )
+        page.draw_rect(rect_nom, color=(1, 1, 1), fill=(1, 1, 1))
+
     nomor = str(data.get("nomor_sertifikat") or "").strip()
     if nomor:
         if pos_nomor_align == "right":
@@ -948,8 +985,9 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         else:
             page.insert_text((pos_nomor_x, pos_nomor_y), nomor, fontsize=pos_nomor_size, fontname="hebo", color=(0.05, 0.05, 0.05))
 
-    # 4. Subtitle / Pengantar
-    draw_centered(pos_sub_y, "This certificate is proudly presented to", pos_sub_size, "helv", (0.05, 0.05, 0.05))
+    # 4. Subtitle / Pengantar (Hanya dicetak jika diaktifkan di konfigurasi layout)
+    if show_subtitle:
+        draw_centered(pos_sub_y, "This certificate is proudly presented to", pos_sub_size, "helv", (0.05, 0.05, 0.05))
 
     # 5. Nama Peserta (Navy PLN NPS)
     nama = str(data.get("nama_peserta") or "NAMA PESERTA").strip().upper()
@@ -1035,9 +1073,9 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         cr = cfg.get("cover_rect", {})
         cover_rect = pymupdf.Rect(
             float(cr.get("x1", 320.0)),
-            float(cr.get("y1", 520.0)),
+            float(cr.get("y1", 435.0)),
             float(cr.get("x2", 560.0)),
-            float(cr.get("y2", 576.0)),
+            float(cr.get("y2", 495.0)),
         )
         page.draw_rect(cover_rect, color=(1, 1, 1), fill=(1, 1, 1))
 
