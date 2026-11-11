@@ -58,7 +58,7 @@ class TestSertifikatEksternal(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn("nama_peserta", res.text)
         self.assertIn("instansi", res.text)
-        self.assertNotIn("nid", res.text.lower())
+        self.assertIn("nid", res.text.lower())
 
     def test_02_generate_single_dan_dokumen_pdf(self):
         payload = {
@@ -338,6 +338,87 @@ class TestSertifikatEksternal(unittest.TestCase):
 
         # 7. Bersihkan sertifikat test & reset default
         self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+        self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
+
+    def test_09_nid_support_dan_edit(self):
+        """Memverifikasi sertifikat dengan NID tersimpan, dirender di PDF, dan dapat dikoreksi/diedit."""
+        payload = {
+            "nama_peserta": "IRWAN PRASETYO",
+            "nid": "98765432",
+            "instansi": "PT PLN Nusantara Power Services",
+            "judul_pelatihan": "POWER PLANT DIGITAL TWIN CERTIFICATION",
+            "tgl_pelaksanaan": "15-18 Juni 2026",
+            "tgl_terbit": "2026-06-18",
+            "nomor_sertifikat": "999/TDC/NID/VI/2026",
+            "masa_berlaku_tahun": 0,
+        }
+        res_gen = self.client.post("/api/sertifikat-eksternal/generate", json=payload, headers=self.headers)
+        self.assertEqual(res_gen.status_code, 200, res_gen.text)
+        data = res_gen.json()["data"]
+        self.assertEqual(data["nid"], "98765432")
+        id_cert = data["id_sertifikat_eksternal"]
+
+        # Edit sertifikat & ubah NID
+        update_payload = {
+            "nomor_sertifikat": "999/TDC/NID/VI/2026",
+            "nama_peserta": "IRWAN PRASETYO, M.T.",
+            "nid": "11223344",
+            "instansi": "PT PLN Nusantara Power Services",
+            "judul_pelatihan": "POWER PLANT DIGITAL TWIN CERTIFICATION",
+            "tgl_pelaksanaan": "15-18 Juni 2026",
+            "tgl_terbit": "2026-06-18",
+            "kota_terbit": "Surabaya",
+            "masa_berlaku_tahun": 0,
+            "predikat": "Sangat Baik (Distinction)",
+            "nama_penandatangan": "WILLY SISKA",
+            "jabatan_penandatangan": "Director Human Capital",
+        }
+        res_up = self.client.put(f"/api/sertifikat-eksternal/{id_cert}", json=update_payload, headers=self.headers)
+        self.assertEqual(res_up.status_code, 200, res_up.text)
+        updated = res_up.json()["data"]
+        self.assertEqual(updated["nid"], "11223344")
+        self.assertEqual(updated["nama_peserta"], "IRWAN PRASETYO, M.T.")
+
+        # Bersihkan
+        self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+
+    def test_10_upload_template_with_sample_layout_learning(self):
+        """Memverifikasi pengunggahan template desain disertai sampel PDF untuk pembelajaran tata letak teks presisi."""
+        from PIL import Image
+        import io
+
+        # 1. Gambar latar belakang template baru
+        img = Image.new("RGB", (2400, 1697), color=(245, 248, 255))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        bg_bytes = buf.getvalue()
+
+        # 2. Baca sampel PDF referensi jika ada
+        import os
+        sample_path = "sertifikat peserta-new 02jul2026.pdf"
+        sample_bytes = None
+        if os.path.exists(sample_path):
+            with open(sample_path, "rb") as f:
+                sample_bytes = f.read()
+
+        files = {
+            "file": ("template_learning.png", bg_bytes, "image/png"),
+        }
+        if sample_bytes:
+            files["sample_file"] = ("sample.pdf", sample_bytes, "application/pdf")
+
+        res_up = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            files=files,
+            data={"nama_template": "Template AI Learned 2026", "catatan": "Otomatis ekstrak koordinat teks"},
+            headers=self.headers,
+        )
+        self.assertEqual(res_up.status_code, 200, res_up.text)
+        tpl_data = res_up.json()["data"]
+        if sample_bytes:
+            self.assertTrue(tpl_data["has_custom_layout"])
+
+        # Reset template ke default
         self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
 
 

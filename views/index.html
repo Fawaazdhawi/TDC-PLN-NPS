@@ -70,12 +70,25 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg><span>Dashboard</span></button>
       <button type="button" data-view="dashboardManajemen" data-action="navigate" id="nav-dashboardManajemen" title="Dashboard Eksekutif">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg><span>Dashboard Eksekutif</span></button>
-      <button type="button" data-view="sertifikasi" data-action="navigate" id="nav-sertifikasi" title="Monitoring Sertifikasi">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg><span>Monitoring Sertifikasi</span></button>
+      <div class="nav-dropdown" id="nav-dropdown-sertifikat">
+        <button type="button" class="nav-dropdown-toggle" id="nav-btn-sertifikat" data-action="toggleSidebarSertifikat" title="Sertifikat">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          <span>Sertifikat</span>
+          <svg class="chevron-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div class="nav-sub-menu" id="nav-submenu-sertifikat">
+          <button type="button" data-view="sertifikasi" data-action="navigate" id="nav-sertifikasi" title="Data Sertifikasi Internal">
+            <span class="sub-dot"></span>
+            <span>Internal</span>
+          </button>
+          <button type="button" data-view="sertifikatEksternal" data-action="navigateSertifikatEksternal" id="nav-sertifikatEksternal" title="Data Sertifikat Eksternal">
+            <span class="sub-dot"></span>
+            <span>Eksternal</span>
+          </button>
+        </div>
+      </div>
       <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan" title="Data Pelatihan">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg><span>Data Pelatihan</span></button>
-      <button type="button" data-view="sertifikatEksternal" data-action="navigate" id="nav-sertifikatEksternal" title="Sertifikat Eksternal">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg><span>Sertifikat Eksternal</span></button>
       <button type="button" data-view="pegawai" data-action="navigate" id="nav-pegawai" title="Data Pegawai">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>Data Pegawai</span></button>
       <button type="button" data-view="email" data-action="navigate" id="nav-email" title="Pengingat Email">
@@ -309,7 +322,6 @@
         <div class="segmented-tab-nav">
           <div class="tab-pill-group" role="tablist">
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="sertifikasi">Data Sertifikasi</button>
-            <button type="button" class="tab-pill-btn" data-action="navigate" data-view="pelatihan">Data Pelatihan</button>
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
           <div class="tab-actions manage-only">
@@ -366,10 +378,9 @@
       <!-- PELATIHAN -->
       <section class="view" id="view-pelatihan" aria-label="Data pelatihan">
         <div class="segmented-tab-nav">
-          <div class="tab-pill-group" role="tablist">
-            <button type="button" class="tab-pill-btn" data-action="navigate" data-view="sertifikasi">Data Sertifikasi</button>
-            <button type="button" class="tab-pill-btn" data-action="navigate" data-view="pelatihan">Data Pelatihan</button>
-            <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
+          <div class="tab-section-header">
+            <h3 style="margin:0;font-size:1.15rem;font-weight:700;color:var(--text-main,#0f172a);">Data Pelatihan Pegawai</h3>
+            <span class="muted" style="font-size:0.83rem;">Daftar dan pemantauan riwayat pelatihan internal pegawai PLN NPS</span>
           </div>
           <div class="tab-actions manage-only">
             <button type="button" class="btn btn-outline" data-action="openJadwalMingguanModal">
@@ -407,7 +418,6 @@
         <div class="segmented-tab-nav">
           <div class="tab-pill-group" role="tablist">
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="sertifikasi">Data Sertifikasi</button>
-            <button type="button" class="tab-pill-btn" data-action="navigate" data-view="pelatihan">Data Pelatihan</button>
             <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp; Arsip</button>
           </div>
           <span class="muted">Arsip sertifikasi periode lama yang telah diperpanjang</span>
@@ -476,10 +486,14 @@
               </div>
             </div>
             <div class="workbench-body" style="padding:20px;">
-              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:16px;margin-bottom:16px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:16px;margin-bottom:16px;">
                 <div>
                   <label for="genSingleNama" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nama Lengkap Peserta <span style="color:var(--c-danger,#dc2626);">*</span></label>
                   <input type="text" id="genSingleNama" placeholder="Contoh: AGUSLIM PUTRA" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="genSingleNid" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">NID Peserta (Opsional)</label>
+                  <input type="text" id="genSingleNid" placeholder="Kosongkan jika non-NID (agak berjarak)" style="width:100%;" autocomplete="off">
                 </div>
                 <div>
                   <label for="genSingleInstansi" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan Asal <span style="color:var(--c-danger,#dc2626);">*</span></label>
@@ -784,20 +798,41 @@
               </div>
               <div class="workbench-body">
                 <form id="formUploadTemplate">
-                  <!-- Dropzone / File Picker -->
-                  <div style="margin-bottom:16px;">
-                    <label class="upload-box dropzone" id="tplDropZone" for="tplFileInput" style="cursor:pointer;padding:24px 16px;text-align:center;border:2px dashed #cbd5e1;border-radius:8px;background:#fcfcfd;display:block;">
+                  <!-- Dropzone 1: Desain Template Latar Belakang (Wajib) -->
+                  <div style="margin-bottom:14px;">
+                    <label style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">1. Berkas Desain Latar Belakang (Kosong) <span style="color:#ef4444;">*</span></label>
+                    <label class="upload-box dropzone" id="tplDropZone" for="tplFileInput" style="cursor:pointer;padding:18px 14px;text-align:center;border:2px dashed #cbd5e1;border-radius:8px;background:#fcfcfd;display:block;">
                       <div id="tplDropPrompt">
-                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" style="margin-bottom:8px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                        <b style="display:block;margin-bottom:4px;color:#0f172a;">Pilih atau Tarik Berkas Gambar ke Sini</b>
-                        <small style="color:#64748b;display:block;">Format: PNG, JPG, JPEG (Mendatar / Landscape)</small>
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" style="margin-bottom:6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        <b style="display:block;font-size:13px;margin-bottom:2px;color:#0f172a;">Pilih atau Tarik Berkas Desain Latar Belakang</b>
+                        <small style="color:#64748b;display:block;font-size:11px;">Format: PNG, JPG, JPEG (Mendatar / Landscape A4)</small>
                       </div>
-                      <div id="tplPickedPreview" style="display:none;margin-top:10px;">
-                        <img id="tplPickedThumb" src="" alt="Thumbnail" style="max-height:130px;max-width:100%;border-radius:6px;border:1px solid #e2e8f0;margin-bottom:6px;box-shadow:0 2px 4px rgba(0,0,0,0.05);object-fit:contain;">
+                      <div id="tplPickedPreview" style="display:none;margin-top:6px;">
+                        <img id="tplPickedThumb" src="" alt="Thumbnail" style="max-height:110px;max-width:100%;border-radius:6px;border:1px solid #e2e8f0;margin-bottom:4px;box-shadow:0 2px 4px rgba(0,0,0,0.05);object-fit:contain;">
                         <div id="tplPickedName" style="font-weight:600;font-size:12px;color:#0f172a;"></div>
                         <div id="tplPickedMeta" style="font-size:11px;color:#64748b;"></div>
                       </div>
                       <input type="file" id="tplFileInput" class="visually-hidden" accept="image/png,image/jpeg,image/jpg,image/webp" data-change="pickTemplateFile">
+                    </label>
+                  </div>
+
+                  <!-- Dropzone 2: Sampel Sertifikat yang Berisi Teks (Opsional untuk pelajari tata letak) -->
+                  <div style="margin-bottom:14px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                      <label style="display:block;font-weight:600;font-size:13px;margin:0;">2. Sampel Sertifikat Berteks (Pelajari Tata Letak) <span style="font-weight:normal;color:#64748b;font-size:11px;">(Opsional)</span></label>
+                      <button type="button" id="btnClearSampleFile" class="btn btn-outline btn-sm" data-action="clearPickedSample" style="display:none;padding:2px 8px;font-size:11px;">Hapus Sampel</button>
+                    </div>
+                    <label class="upload-box dropzone" id="tplSampleDropZone" for="tplSampleFileInput" style="cursor:pointer;padding:14px 12px;text-align:center;border:1px dashed #94a3b8;border-radius:8px;background:#f8fafc;display:block;">
+                      <div id="tplSamplePrompt">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" style="margin-bottom:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                        <b style="display:block;font-size:12px;margin-bottom:2px;color:#334155;">Unggah Contoh Sertifikat yang Sudah Ada Tulisannya</b>
+                        <small style="color:#64748b;display:block;font-size:11px;">Sistem akan mempelajari posisi teks (Nomor, Nama, NID, Judul, Tanggal, dll). Format: PDF / PNG / JPG</small>
+                      </div>
+                      <div id="tplSamplePickedInfo" style="display:none;margin-top:4px;">
+                        <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:600;padding:4px 8px;border-radius:6px;font-size:12px;" id="tplSamplePickedName"></span>
+                        <div id="tplSamplePickedMeta" style="font-size:11px;color:#64748b;margin-top:4px;"></div>
+                      </div>
+                      <input type="file" id="tplSampleFileInput" class="visually-hidden" accept="application/pdf,image/png,image/jpeg,image/jpg" data-change="pickSampleFile">
                     </label>
                   </div>
 

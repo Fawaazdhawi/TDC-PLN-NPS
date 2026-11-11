@@ -220,6 +220,7 @@ function gotoExtPage(el) {
 }
 
 export function initSertifikatEksternal() {
+  window.switchExtSubMenu = switchExtSubMenu;
   registerView('sertifikatEksternal', () => {
     switchExtSubMenu(currentExtSubMenu || 'generate');
     loadTemplateOptions();
@@ -253,6 +254,8 @@ export function initSertifikatEksternal() {
     loadTemplateDesainInfo,
     pickTemplateFile,
     clearPickedTemplate,
+    pickSampleFile,
+    clearPickedSample,
     submitUploadTemplate,
     resetTemplateToDefault,
     zoomActiveTemplate,
@@ -294,10 +297,14 @@ async function openEditExtModal(el) {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:14px;margin-bottom:14px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:14px;margin-bottom:14px;">
         <div>
           <label for="editExtNama" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Nama Lengkap Peserta <span style="color:var(--c-danger,#dc2626);">*</span></label>
           <input type="text" id="editExtNama" value="${esc(item.nama_peserta)}" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="editExtNid" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">NID Peserta (Opsional)</label>
+          <input type="text" id="editExtNid" value="${esc(item.nid || '')}" placeholder="Kosongkan jika non-NID" style="width:100%;" autocomplete="off">
         </div>
         <div>
           <label for="editExtInstansi" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan Asal <span style="color:var(--c-danger,#dc2626);">*</span></label>
@@ -412,6 +419,7 @@ async function submitEditExtCert() {
   if (!editTargetCertId) return;
 
   const nama = (byId('editExtNama')?.value || '').trim();
+  const nid = (byId('editExtNid')?.value || '').trim();
   const instansi = (byId('editExtInstansi')?.value || '').trim();
   const judul = (byId('editExtJudul')?.value || '').trim();
   const nomor = (byId('editExtNomor')?.value || '').trim();
@@ -451,6 +459,7 @@ async function submitEditExtCert() {
   const payload = {
     nomor_sertifikat: nomor,
     nama_peserta: nama,
+    nid: nid,
     instansi: instansi,
     email: email,
     no_telepon: telp,
@@ -504,13 +513,14 @@ function initGenerateFormDefaults(force = false) {
   if (signerJabatanInput && (!signerJabatanInput.value || force)) signerJabatanInput.value = 'Director Human Capital';
 
   if (force) {
-    const fields = ['genSingleNama', 'genSingleInstansi', 'genSingleEmail', 'genSingleTelp', 'genSingleJudul', 'genSinglePelaksanaan', 'genSingleNomor'];
+    const fields = ['genSingleNama', 'genSingleNid', 'genSingleInstansi', 'genSingleEmail', 'genSingleTelp', 'genSingleJudul', 'genSinglePelaksanaan', 'genSingleNomor'];
     fields.forEach((id) => { const el = byId(id); if (el) el.value = ''; });
   }
 }
 
 async function handleSingleGenerate() {
   const nama = (byId('genSingleNama')?.value || '').trim();
+  const nid = (byId('genSingleNid')?.value || '').trim();
   const instansi = (byId('genSingleInstansi')?.value || '').trim();
   const judul = (byId('genSingleJudul')?.value || '').trim();
   const tglTerbit = byId('genSingleTglTerbit')?.value || toIsoDate(todayWib());
@@ -544,6 +554,7 @@ async function handleSingleGenerate() {
 
   const payload = {
     nama_peserta: nama,
+    nid: nid,
     instansi: instansi,
     judul_pelatihan: judul,
     tgl_terbit: tglTerbit,
@@ -576,6 +587,7 @@ async function handleSingleGenerate() {
         <p class="muted">Nomor Registrasi: <b>${esc(created.nomor_sertifikat)}</b></p>
         <div class="detail-grid detail-2" style="text-align:left;margin:16px 0;background:var(--bg-subtle,#f1f5f9);padding:14px;border-radius:8px;">
           <div><span>Nama Peserta</span><b>${esc(created.nama_peserta)}</b></div>
+          <div><span>NID Peserta</span>${esc(created.nid || '- (Non-NID)')}</div>
           <div><span>Instansi / Asal</span><b>${esc(created.instansi)}</b></div>
           <div><span>Judul Pelatihan</span>${esc(created.judul_pelatihan)}</div>
           <div><span>Masa Berlaku</span>${created.masa_berlaku_tahun > 0 ? created.masa_berlaku_tahun + ' Tahun' : 'Berlaku Selamanya'}</div>
@@ -599,6 +611,7 @@ async function handleSingleGenerate() {
 
 async function handlePreviewLive() {
   const nama = (byId('genSingleNama')?.value || 'NAMA PESERTA CONTOH').trim();
+  const nid = (byId('genSingleNid')?.value || '').trim();
   const instansi = (byId('genSingleInstansi')?.value || 'PT MITRA INDUSTRI INDONESIA').trim();
   const judul = (byId('genSingleJudul')?.value || 'ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING').trim();
   const tglTerbit = byId('genSingleTglTerbit')?.value || toIsoDate(todayWib());
@@ -613,6 +626,7 @@ async function handlePreviewLive() {
 
   const payload = {
     nama_peserta: nama,
+    nid: nid,
     instansi: instansi,
     judul_pelatihan: judul,
     tgl_terbit: tglTerbit,
@@ -1178,6 +1192,41 @@ function handlePickedTemplateFile(file) {
   if (btnCancel) btnCancel.style.display = 'inline-flex';
 }
 
+let pickedSampleFile = null;
+
+function pickSampleFile(el) {
+  const file = el.files?.[0];
+  if (file) handlePickedSampleFile(file);
+}
+
+function handlePickedSampleFile(file) {
+  pickedSampleFile = file;
+  const promptBox = byId('tplSamplePrompt');
+  const infoBox = byId('tplSamplePickedInfo');
+  const nameEl = byId('tplSamplePickedName');
+  const metaEl = byId('tplSamplePickedMeta');
+  const btnClear = byId('btnClearSampleFile');
+
+  if (promptBox) promptBox.style.display = 'none';
+  if (infoBox) infoBox.style.display = 'block';
+  if (nameEl) nameEl.textContent = '📄 ' + file.name;
+  if (metaEl) metaEl.textContent = `Ukuran: ${(file.size / 1024).toFixed(1)} KB · Sistem akan mempelajari tata letak penulisan`;
+  if (btnClear) btnClear.style.display = 'inline-block';
+}
+
+function clearPickedSample() {
+  pickedSampleFile = null;
+  const fileInput = byId('tplSampleFileInput');
+  if (fileInput) fileInput.value = '';
+  const promptBox = byId('tplSamplePrompt');
+  const infoBox = byId('tplSamplePickedInfo');
+  const btnClear = byId('btnClearSampleFile');
+
+  if (promptBox) promptBox.style.display = 'block';
+  if (infoBox) infoBox.style.display = 'none';
+  if (btnClear) btnClear.style.display = 'none';
+}
+
 function pickTemplateFile(el) {
   const file = el.files?.[0];
   if (file) handlePickedTemplateFile(file);
@@ -1198,6 +1247,8 @@ function clearPickedTemplate() {
   if (thumbImg) thumbImg.src = '';
   if (btnSubmit) btnSubmit.disabled = true;
   if (btnCancel) btnCancel.style.display = 'none';
+
+  clearPickedSample();
 }
 
 async function submitUploadTemplate() {
@@ -1228,6 +1279,9 @@ async function submitUploadTemplate() {
     toast.info('Mengunggah dan mengoptimasi desain template...', 'Unggah Template');
     const formData = new FormData();
     formData.append('file', pickedTemplateFile);
+    if (pickedSampleFile) {
+      formData.append('sample_file', pickedSampleFile);
+    }
     formData.append('nama_template', nama);
     formData.append('catatan', catatan);
 
@@ -1235,6 +1289,7 @@ async function submitUploadTemplate() {
     toast.ok('Template desain sertifikat berhasil diperbarui dan diterapkan!', 'Berhasil');
 
     clearPickedTemplate();
+    clearPickedSample();
     if (inputNama) inputNama.value = '';
     if (inputCatatan) inputCatatan.value = '';
 
@@ -1370,6 +1425,10 @@ function renderTemplateGalleryGrid() {
       ? `<span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:11px;padding:3px 8px;border-radius:12px;">Kustom Unggahan</span>`
       : `<span class="badge" style="background:#fef3c7;color:#b45309;font-size:11px;padding:3px 8px;border-radius:12px;">Standar Bawaan</span>`;
 
+    const badgeLayout = tpl.has_custom_layout
+      ? `<span class="badge" style="background:#fef9c3;color:#854d0e;font-size:11px;padding:3px 8px;border-radius:12px;" title="Tata letak teks dipelajari dari sampel sertifikat">✨ Tata Letak Kustom</span>`
+      : '';
+
     return `
       <div class="template-card" style="border:${isAct ? '2px solid #0284c7' : '1px solid #cbd5e1'};border-radius:8px;background:#ffffff;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;">
         <div style="position:relative;width:100%;aspect-ratio:1.414/1;background:#f8fafc;border-bottom:1px solid #e2e8f0;overflow:hidden;display:flex;align-items:center;justify-content:center;">
@@ -1377,6 +1436,7 @@ function renderTemplateGalleryGrid() {
           <div style="position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap;">
             ${badgeActive}
             ${badgeType}
+            ${badgeLayout}
           </div>
         </div>
         <div style="padding:14px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">

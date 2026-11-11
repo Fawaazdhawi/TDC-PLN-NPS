@@ -18,6 +18,7 @@ class SertifikatEksternal(Base):
     id_sertifikat_eksternal = Column(Integer, primary_key=True, index=True, autoincrement=True)
     nomor_sertifikat = Column(String(100), unique=True, nullable=False, index=True)
     nama_peserta = Column(String(200), nullable=False, index=True)
+    nid = Column(String(50), nullable=True, index=True)  # NID jika peserta internal / BUMN / ber-NID
     instansi = Column(String(200), nullable=False, index=True)  # Perusahaan / Instansi Asal
     email = Column(String(150), nullable=True)
     no_telepon = Column(String(50), nullable=True)
@@ -48,6 +49,7 @@ class SertifikatEksternal(Base):
             "id_sertifikat_eksternal": self.id_sertifikat_eksternal,
             "nomor_sertifikat": self.nomor_sertifikat,
             "nama_peserta": self.nama_peserta,
+            "nid": self.nid or "",
             "instansi": self.instansi,
             "email": self.email or "",
             "no_telepon": self.no_telepon or "",
@@ -91,6 +93,7 @@ class TemplateSertifikatEksternal(Base):
     tinggi_px = Column(Integer, nullable=True)
     is_active = Column(Boolean, default=True, index=True)
     catatan = Column(Text, nullable=True)
+    layout_config = Column(Text, nullable=True)  # JSON konfigurasi koordinat tata letak teks hasil analisis sampel
     uploaded_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -106,6 +109,7 @@ class TemplateSertifikatEksternal(Base):
             "tinggi_px": self.tinggi_px,
             "is_active": bool(self.is_active),
             "catatan": self.catatan or "",
+            "has_custom_layout": bool(self.layout_config),
             "uploaded_by": self.uploaded_by,
             "created_at": iso_utc(self.created_at),
             "updated_at": iso_utc(self.updated_at),

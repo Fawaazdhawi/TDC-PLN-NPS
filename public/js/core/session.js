@@ -65,6 +65,20 @@ export function activateView(v, { push = true } = {}) {
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+
+  // Handle dropdown sidebar Sertifikat
+  const ddSertifikat = byId('nav-dropdown-sertifikat');
+  const btnDdToggle = byId('nav-btn-sertifikat');
+  const isSertView = (v === 'sertifikasi' || v === 'history' || v === 'sertifikatEksternal');
+  if (ddSertifikat) {
+    if (isSertView) {
+      ddSertifikat.classList.add('open');
+      if (btnDdToggle) btnDdToggle.classList.add('active-parent');
+    } else {
+      if (btnDdToggle) btnDdToggle.classList.remove('active-parent');
+    }
+  }
+
   $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${v}`));
   $$('.tab-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   const title = byId('pageTitle');
@@ -83,6 +97,15 @@ function applyRoleToNav() {
   show('sec-admin', isAdmin());
   show('nav-reset', isAdmin());
   show('sec-pribadi', true);
+
+  // Tampilkan container dropdown Sertifikat bila memiliki akses ke internal atau eksternal
+  const canSeeInternal = allowed.has('sertifikasi');
+  const canSeeEksternal = allowed.has('sertifikatEksternal');
+  const ddSertifikat = byId('nav-dropdown-sertifikat');
+  if (ddSertifikat) {
+    ddSertifikat.style.display = (canSeeInternal || canSeeEksternal) ? '' : 'none';
+  }
+
   const badge = byId('roleBadge');
   if (badge) { badge.textContent = ROLE_LABEL[state.role] || state.role; badge.className = `badge-role role-${state.role}`; }
   byId('sbUserName').textContent = `${state.currentUser.nama} (${state.currentUser.nid})`;
@@ -324,6 +347,18 @@ function toggleSidebar() {
   byId('sbToggleIcon').innerHTML = c ? '<polyline points="9 18 15 12 9 6"></polyline>' : '<polyline points="15 18 9 12 15 6"></polyline>';
 }
 
+function toggleSidebarSertifikat() {
+  const dd = byId('nav-dropdown-sertifikat');
+  if (dd) dd.classList.toggle('open');
+}
+
+function navigateSertifikatEksternal() {
+  activateView('sertifikatEksternal');
+  if (window.switchExtSubMenu) {
+    window.switchExtSubMenu('data');
+  }
+}
+
 export function initSession() {
   setUnauthorizedHandler(() => { if (state.currentUser) doLogout('Sesi login berakhir. Silakan masuk kembali.'); });
   ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach((ev) => window.addEventListener(ev, bump, { passive: true }));
@@ -352,6 +387,8 @@ export function initSession() {
     doLogin,
     doLogout: () => doLogout(''),
     navigate: (el) => activateView(el.dataset.view),
+    navigateSertifikatEksternal,
+    toggleSidebarSertifikat,
     toggleDarkMode,
     toggleSidebar,
     toggleMobileNav: () => toggleMobileNav(),

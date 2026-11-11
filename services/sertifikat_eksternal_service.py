@@ -12,6 +12,7 @@ Fokus:
 
 import csv
 import io
+import json
 import os
 import re
 from datetime import date, datetime, timedelta
@@ -188,6 +189,7 @@ def get_active_template_info(db: Session) -> Dict[str, Any]:
             "lebar_px": active_tpl.lebar_px or 2400,
             "tinggi_px": active_tpl.tinggi_px or 1697,
             "catatan": active_tpl.catatan or "",
+            "has_custom_layout": bool(active_tpl.layout_config),
             "uploaded_by_name": uploader_name,
             "created_at": iso_utc(active_tpl.created_at),
             "updated_at": iso_utc(active_tpl.updated_at),
@@ -207,6 +209,7 @@ def get_active_template_info(db: Session) -> Dict[str, Any]:
         "lebar_px": 2400,
         "tinggi_px": 1697,
         "catatan": "Template standar resmi PT PLN Nusantara Power Services & Danantara Indonesia",
+        "has_custom_layout": False,
         "uploaded_by_name": "Sistem (Default)",
         "created_at": None,
         "updated_at": None,
@@ -227,6 +230,131 @@ def get_active_template_image(db: Session) -> Tuple[bytes, str]:
     return _get_default_template_image_bytes(), "image/jpeg"
 
 
+def parse_certificate_layout(sample_bytes: bytes, filename: str = "") -> Optional[Dict[str, Any]]:
+    """
+    Menganalisis berkas sampel sertifikat berteks (PDF atau gambar) untuk mengekstrak
+    koordinat tata letak teks presisi (nomor, nama, NID, instansi, judul pelatihan, atasan, tanggal).
+    Blok kompetensi ('competencies acquired') secara eksplisit diabaikan sesuai spesifikasi.
+    """
+    if not sample_bytes:
+        return None
+
+    layout = {
+        "nomor": {"x": 72.0, "y": 108.3, "size": 12.0, "align": "left"},
+        "subtitle": {"y": 219.6, "size": 15.0},
+        "nama": {"y": 257.5, "size": 28.0},
+        "nid": {"y": 278.5, "size": 14.0},
+        "instansi": {"y": 285.0, "size": 14.0},
+        "recognition": {"y": 300.5, "size": 14.0},
+        "judul": {"y": 331.0, "size": 22.0},
+        "penyelenggara_div": {"y": 354.7, "size": 14.0},
+        "penyelenggara_corp": {"y": 371.7, "size": 14.0},
+        "pelaksanaan": {"y": 388.9, "size": 14.0},
+        "kota_tgl": {"x": 717.7, "y": 541.7, "size": 11.0, "align": "right"},
+        "signer": {"y_nama": 535.0, "y_jabatan": 553.0, "y_unit": 566.0},
+    }
+
+    is_pdf = filename.lower().endswith(".pdf") or sample_bytes.startswith(b"%PDF-")
+    if not is_pdf:
+        return layout
+
+    try:
+        doc = pymupdf.open(stream=sample_bytes, filetype="pdf")
+        if len(doc) == 0:
+            return layout
+        page = doc[0]
+        d = page.get_text("dict")
+        doc.close()
+
+        spans = []
+        for b in d.get("blocks", []):
+            if "lines" in b:
+                for line in b["lines"]:
+                    for s in line.get("spans", []):
+                        txt = (s.get("text") or "").strip()
+                        if txt:
+                            # Abaikan secara tegas blok kompetensi ("competencies acquired")
+                            if "competenc" in txt.lower():
+                                continue
+                            spans.append({
+                                "text": txt,
+                                "x": round(s["origin"][0], 1),
+                                "y": round(s["origin"][1], 1),
+                                "size": round(s["size"], 1),
+                                "font": s.get("font", ""),
+                                "flags": s.get("flags", 0),
+                            })
+
+        found_subtitle = None
+        found_name = None
+        found_recognition = None
+
+        # 1. Nomor sertifikat
+        for s in spans:
+            if re.search(r"\d+/[A-Z0-9\-_/]+", s["text"]) and s["y"] < 180.0:
+                layout["nomor"] = {"x": s["x"], "y": s["y"], "size": s["size"], "align": "left"}
+                break
+
+        # 2. Subtitle ("This certificate is proudly presented to")
+        for s in spans:
+            lower = s["text"].lower()
+            if "presented to" in lower or "proudly" in lower or "certificate is" in lower:
+                layout["subtitle"] = {"y": s["y"], "size": s["size"]}
+                found_subtitle = s
+                break
+
+        # 3. Nama Peserta (span setelah subtitle dengan font size besar / bold)
+        sub_y = found_subtitle["y"] if found_subtitle else 219.6
+        cand_names = [s for s in spans if sub_y < s["y"] < sub_y + 65.0]
+        if cand_names:
+            best_name = max(cand_names, key=lambda s: s["size"])
+            layout["nama"] = {"y": best_name["y"], "size": best_name["size"]}
+            found_name = best_name
+
+        # 4. Recognition ("In recognition of...")
+        for s in spans:
+            lower = s["text"].lower()
+            if "recognition of" in lower or "completion of" in lower:
+                layout["recognition"] = {"y": s["y"], "size": s["size"]}
+                found_recognition = s
+                break
+
+        rec_y = found_recognition["y"] if found_recognition else 300.5
+        name_y = found_name["y"] if found_name else 257.5
+
+        # 5. NID & Instansi (spans antara nama dan recognition)
+        middle_spans = [s for s in spans if name_y < s["y"] < rec_y]
+        for s in middle_spans:
+            if re.search(r"^\d{4,}[A-Z0-9]*$", s["text"]) or "nid" in s["text"].lower():
+                layout["nid"] = {"y": s["y"], "size": s["size"]}
+            else:
+                layout["instansi"] = {"y": s["y"], "size": s["size"]}
+
+        # 6. Judul Pelatihan (span setelah recognition)
+        cand_titles = [s for s in spans if rec_y < s["y"] < rec_y + 65.0]
+        if cand_titles:
+            best_title = max(cand_titles, key=lambda s: s["size"])
+            layout["judul"] = {"y": best_title["y"], "size": best_title["size"]}
+
+        # 7. Penyelenggara & Tanggal Pelaksanaan
+        for s in spans:
+            lower = s["text"].lower()
+            if "conducted by" in lower or "training development" in lower:
+                layout["penyelenggara_div"] = {"y": s["y"], "size": s["size"]}
+            elif "held on" in lower or "pelaksanaan" in lower:
+                layout["pelaksanaan"] = {"y": s["y"], "size": s["size"]}
+
+        # 8. Kota & Tanggal Terbit (kanan bawah)
+        for s in spans:
+            if s["x"] > 500.0 and s["y"] > 500.0 and any(m.lower() in s["text"].lower() for m in INDONESIA_MONTHS if m):
+                layout["kota_tgl"] = {"x": 717.7, "y": s["y"], "size": s["size"], "align": "right"}
+                break
+
+        return layout
+    except Exception:
+        return layout
+
+
 def upload_custom_template(
     db: Session,
     file_bytes: bytes,
@@ -234,11 +362,14 @@ def upload_custom_template(
     content_type: str,
     catatan: str = "",
     nama_template: str = "",
+    sample_bytes: Optional[bytes] = None,
+    sample_filename: Optional[str] = None,
     current_user: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Mengunggah berkas template desain sertifikat baru (PNG / JPG / JPEG / WebP).
     Memvalidasi format lanskap & integritas gambar, mengoptimasi ke 300 DPI A4 Landscape,
+    mempelajari tata letak teks dari sampel (bila disertakan),
     dan mengaktifkannya sebagai template aktif di database.
     """
     if not file_bytes:
@@ -294,6 +425,13 @@ def upload_custom_template(
     img_opt.save(buf, format="JPEG", quality=94, optimize=True)
     processed_bytes = buf.getvalue()
 
+    # Ekstrak tata letak dari berkas sampel berteks jika disertakan
+    layout_cfg_json = None
+    if sample_bytes:
+        layout_dict = parse_certificate_layout(sample_bytes, sample_filename or "sample.pdf")
+        if layout_dict:
+            layout_cfg_json = json.dumps(layout_dict)
+
     # Nonaktifkan template sebelumnya
     db.query(TemplateSertifikatEksternal).filter_by(is_active=True).update({"is_active": False})
 
@@ -308,6 +446,7 @@ def upload_custom_template(
         tinggi_px=target_h,
         is_active=True,
         catatan=catatan.strip(),
+        layout_config=layout_cfg_json,
         uploaded_by=current_user.get("id_user") if current_user else None,
     )
     db.add(new_tpl)
@@ -382,6 +521,7 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
             "is_active": is_default_active,
             "status_label": "Aktif Digunakan" if is_default_active else "Standar Bawaan",
             "catatan": "Desain resmi PT PLN Nusantara Power Services & Danantara Indonesia",
+            "has_custom_layout": False,
             "uploaded_by_name": "Sistem (Default)",
             "created_at": None,
             "preview_url": "/api/sertifikat-eksternal/template-desain/0/preview-image",
@@ -411,6 +551,7 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
             "is_active": bool(tpl.is_active),
             "status_label": "Aktif Digunakan" if tpl.is_active else "Tersimpan",
             "catatan": tpl.catatan or "",
+            "has_custom_layout": bool(tpl.layout_config),
             "uploaded_by_name": user_map.get(tpl.uploaded_by, "Administrator"),
             "created_at": iso_utc(tpl.created_at),
             "updated_at": iso_utc(tpl.updated_at),
@@ -522,7 +663,8 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     """
     Menghasilkan file PDF Sertifikat A4 Landscape (841.92 x 595.32 pt)
     berdasarkan background template desain aktif (kustom di DB atau bawaan korporat)
-    dan koordinat tata letak presisi sesuai spesifikasi 'sertifikat peserta-new 02jul2026.pdf'.
+    dan koordinat tata letak presisi yang dapat dipelajari secara dinamis dari sampel.
+    Blok kompetensi ('competencies acquired') secara eksplisit ditiadakan.
     """
     doc = pymupdf.open()
     page = doc.new_page(width=841.92, height=595.32)
@@ -531,6 +673,51 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     id_tpl = data.get("id_template")
     bg_bytes = _get_template_image_bytes(db=db, id_template=id_tpl)
     page.insert_image(pymupdf.Rect(0, 0, 841.92, 595.32), stream=bg_bytes)
+
+    # Muat tata letak jika template kustom memiliki konfigurasi hasil analisis sampel
+    cfg = None
+    if db:
+        tpl_obj = None
+        if id_tpl and str(id_tpl).isdigit() and int(id_tpl) > 0:
+            tpl_obj = db.query(TemplateSertifikatEksternal).filter_by(id_template=int(id_tpl)).first()
+        if not tpl_obj:
+            tpl_obj = db.query(TemplateSertifikatEksternal).filter_by(is_active=True).first()
+        if tpl_obj and tpl_obj.layout_config:
+            try:
+                cfg = json.loads(tpl_obj.layout_config)
+            except Exception:
+                cfg = None
+
+    pos_nomor_x = float(cfg.get("nomor", {}).get("x", 72.0)) if cfg and "nomor" in cfg else 72.0
+    pos_nomor_y = float(cfg.get("nomor", {}).get("y", 108.3)) if cfg and "nomor" in cfg else 108.3
+    pos_nomor_size = float(cfg.get("nomor", {}).get("size", 12.0)) if cfg and "nomor" in cfg else 12.0
+
+    pos_sub_y = float(cfg.get("subtitle", {}).get("y", 219.6)) if cfg and "subtitle" in cfg else 219.6
+    pos_sub_size = float(cfg.get("subtitle", {}).get("size", 15.0)) if cfg and "subtitle" in cfg else 15.0
+
+    pos_nama_y = float(cfg.get("nama", {}).get("y", 257.5)) if cfg and "nama" in cfg else 257.5
+    pos_nama_size = float(cfg.get("nama", {}).get("size", 28.0)) if cfg and "nama" in cfg else 28.0
+
+    pos_nid_y = float(cfg.get("nid", {}).get("y", 278.5)) if cfg and "nid" in cfg else 278.5
+    pos_nid_size = float(cfg.get("nid", {}).get("size", 14.0)) if cfg and "nid" in cfg else 14.0
+
+    pos_rec_y = float(cfg.get("recognition", {}).get("y", 300.5)) if cfg and "recognition" in cfg else 300.5
+    pos_rec_size = float(cfg.get("recognition", {}).get("size", 14.0)) if cfg and "recognition" in cfg else 14.0
+
+    pos_judul_y = float(cfg.get("judul", {}).get("y", 331.0)) if cfg and "judul" in cfg else 331.0
+
+    pos_penyelenggara_div_y = float(cfg.get("penyelenggara_div", {}).get("y", 354.7)) if cfg and "penyelenggara_div" in cfg else 354.7
+    pos_penyelenggara_corp_y = float(cfg.get("penyelenggara_corp", {}).get("y", 371.7)) if cfg and "penyelenggara_corp" in cfg else 371.7
+
+    pos_pelaksanaan_y = float(cfg.get("pelaksanaan", {}).get("y", 388.9)) if cfg and "pelaksanaan" in cfg else 388.9
+
+    pos_kota_x = float(cfg.get("kota_tgl", {}).get("x", 717.7)) if cfg and "kota_tgl" in cfg else 717.7
+    pos_kota_y = float(cfg.get("kota_tgl", {}).get("y", 541.7)) if cfg and "kota_tgl" in cfg else 541.7
+    pos_kota_size = float(cfg.get("kota_tgl", {}).get("size", 11.0)) if cfg and "kota_tgl" in cfg else 11.0
+
+    pos_signer_nama_y = float(cfg.get("signer", {}).get("y_nama", 535.0)) if cfg and "signer" in cfg else 535.0
+    pos_signer_jabatan_y = float(cfg.get("signer", {}).get("y_jabatan", 553.0)) if cfg and "signer" in cfg else 553.0
+    pos_signer_unit_y = float(cfg.get("signer", {}).get("y_unit", 566.0)) if cfg and "signer" in cfg else 566.0
 
     # Helper untuk teks rata tengah presisi
     def draw_centered(y: float, text: str, fontsize: float, fontname: str = "helv",
@@ -544,33 +731,45 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
 
     font_bold = pymupdf.Font(fontname="hebo")
 
-    # 2. Nomor Sertifikat (kiri atas di bawah logo Danantara, origin 72.0, 108.3)
+    # 2. Nomor Sertifikat (kiri atas di bawah logo Danantara)
     nomor = str(data.get("nomor_sertifikat") or "").strip()
     if nomor:
-        page.insert_text((72.0, 108.3), nomor, fontsize=12.0, fontname="hebo", color=(0.05, 0.05, 0.05))
+        page.insert_text((pos_nomor_x, pos_nomor_y), nomor, fontsize=pos_nomor_size, fontname="hebo", color=(0.05, 0.05, 0.05))
 
-    # 3. Subtitle / Pengantar (origin y: 219.6, size: 15.0)
-    draw_centered(219.6, "This certificate is proudly presented to", 15.0, "helv", (0.05, 0.05, 0.05))
+    # 3. Subtitle / Pengantar
+    draw_centered(pos_sub_y, "This certificate is proudly presented to", pos_sub_size, "helv", (0.05, 0.05, 0.05))
 
-    # 4. Nama Peserta (origin y: 257.5, size: 28.0, Bold, Navy PLN NPS)
+    # 4. Nama Peserta (Navy PLN NPS)
     nama = str(data.get("nama_peserta") or "NAMA PESERTA").strip().upper()
-    name_size = 28.0
+    name_size = pos_nama_size
     w_name = font_bold.text_length(nama, fontsize=name_size)
     if w_name > 520.0:
-        name_size = 21.0
+        name_size = max(pos_nama_size - 7.0, 18.0)
     elif w_name > 420.0:
-        name_size = 24.0
-    draw_centered(257.5, nama, name_size, "hebo", (0.04, 0.15, 0.32))
+        name_size = max(pos_nama_size - 4.0, 20.0)
+    draw_centered(pos_nama_y, nama, name_size, "hebo", (0.04, 0.15, 0.32))
 
-    # 5. Instansi / Asal Perusahaan Peserta Eksternal (origin y: 278.5, size: 14.0, Bold)
+    # 5. NID & Instansi Peserta
+    # Spesifikasi: NID tetap diadakan. Jika dari data tidak ada NID, tidak apa-apa agak berjarak.
+    # Kompetensi ('competencies acquired') secara eksplisit ditiadakan.
+    nid = str(data.get("nid") or "").strip()
     instansi = str(data.get("instansi") or "").strip()
-    if instansi:
-        draw_centered(278.5, instansi.upper(), 14.0, "hebo", (0.2, 0.2, 0.2))
 
-    # 6. Recognition Statement (origin y: 300.5, size: 14.0)
-    draw_centered(300.5, "In recognition of the successful completion of the:", 14.0, "helv", (0.05, 0.05, 0.05))
+    if nid and instansi:
+        # Jika ada NID dan Instansi: cetak NID pada pos_nid_y, dan instansi tepat di bawahnya
+        draw_centered(pos_nid_y - 2.0, nid, pos_nid_size, "hebo", (0.15, 0.15, 0.15))
+        draw_centered(pos_nid_y + 11.5, instansi.upper(), 11.5, "helv", (0.25, 0.25, 0.25))
+    elif nid:
+        # Jika hanya ada NID
+        draw_centered(pos_nid_y, nid, pos_nid_size, "hebo", (0.15, 0.15, 0.15))
+    elif instansi:
+        # Jika tidak ada NID (peserta eksternal): cetak instansi di pos_nid_y, area di bawahnya agak berjarak bersih
+        draw_centered(pos_nid_y, instansi.upper(), 13.5, "hebo", (0.2, 0.2, 0.2))
 
-    # 7. Judul Program Pelatihan (origin y: 331.0, size: 22.0, Bold, Navy PLN)
+    # 6. Recognition Statement
+    draw_centered(pos_rec_y, "In recognition of the successful completion of the:", pos_rec_size, "helv", (0.05, 0.05, 0.05))
+
+    # 7. Judul Program Pelatihan (Navy PLN)
     judul = str(data.get("judul_pelatihan") or "PELATIHAN KOMPETENSI").strip().upper()
     w_judul = font_bold.text_length(judul, fontsize=22.0)
     if w_judul > 620.0:
@@ -579,24 +778,24 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         mid = len(words) // 2
         line1 = " ".join(words[:mid])
         line2 = " ".join(words[mid:])
-        draw_centered(322.0, line1, 18.0, "hebo", (0.04, 0.15, 0.32))
-        draw_centered(342.0, line2, 18.0, "hebo", (0.04, 0.15, 0.32))
+        draw_centered(pos_judul_y - 9.0, line1, 18.0, "hebo", (0.04, 0.15, 0.32))
+        draw_centered(pos_judul_y + 11.0, line2, 18.0, "hebo", (0.04, 0.15, 0.32))
     else:
         title_size = 22.0 if w_judul <= 540.0 else 19.0
-        draw_centered(331.0, judul, title_size, "hebo", (0.04, 0.15, 0.32))
+        draw_centered(pos_judul_y, judul, title_size, "hebo", (0.04, 0.15, 0.32))
 
-    # 8. Penyelenggara (origin y: 354.7 & 371.7, size: 14.0)
+    # 8. Penyelenggara
     penyelenggara_div = str(data.get("divisi_penyelenggara") or "Training Development Centre").strip()
     penyelenggara_corp = str(data.get("penyelenggara") or "PT PLN Nusantara Power Services").strip()
-    draw_centered(354.7, f"Conducted by the {penyelenggara_div}", 14.0, "helv", (0.05, 0.05, 0.05))
-    draw_centered(371.7, penyelenggara_corp, 14.0, "helv", (0.05, 0.05, 0.05))
+    draw_centered(pos_penyelenggara_div_y, f"Conducted by the {penyelenggara_div}", 14.0, "helv", (0.05, 0.05, 0.05))
+    draw_centered(pos_penyelenggara_corp_y, penyelenggara_corp, 14.0, "helv", (0.05, 0.05, 0.05))
 
-    # 9. Tanggal Pelaksanaan (origin y: 388.9, size: 14.0)
+    # 9. Tanggal Pelaksanaan
     tgl_pelaksanaan = str(data.get("tgl_pelaksanaan") or "").strip()
     if tgl_pelaksanaan:
-        draw_centered(388.9, f"Held on : {tgl_pelaksanaan}", 14.0, "helv", (0.05, 0.05, 0.05))
+        draw_centered(pos_pelaksanaan_y, f"Held on : {tgl_pelaksanaan}", 14.0, "helv", (0.05, 0.05, 0.05))
 
-    # 10. Kota & Tanggal Terbit (origin y: 541.7, right margin 717.7, size: 11.0, Bold)
+    # 10. Kota & Tanggal Terbit (kanan bawah)
     kota = str(data.get("kota_terbit") or "Surabaya").strip()
     tgl_terbit_val = data.get("tgl_terbit")
     if isinstance(tgl_terbit_val, str):
@@ -611,10 +810,10 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         tgl_str = _format_date_indonesia(today_wib())
 
     city_date_text = f"{kota}, {tgl_str}"
-    w_cd = font_bold.text_length(city_date_text, fontsize=11.0)
-    page.insert_text((717.7 - w_cd, 541.7), city_date_text, fontsize=11.0, fontname="hebo", color=(0.05, 0.05, 0.05))
+    w_cd = font_bold.text_length(city_date_text, fontsize=pos_kota_size)
+    page.insert_text((pos_kota_x - w_cd, pos_kota_y), city_date_text, fontsize=pos_kota_size, fontname="hebo", color=(0.05, 0.05, 0.05))
 
-    # 11. Signer / Penandatangan (Tengah Bawah, origin y: 535.0, 553.0, 566.0)
+    # 11. Signer / Penandatangan (Tengah Bawah)
     nama_signer = str(data.get("nama_penandatangan") or "WILLY SISKA").strip().upper()
     jabatan_signer = str(data.get("jabatan_penandatangan") or "Director Human Capital").strip()
     unit_signer = str(data.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip()
@@ -624,18 +823,18 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     page.draw_rect(cover_rect, color=(1, 1, 1), fill=(1, 1, 1))
 
     # Cetak nama penandatangan (Navy PLN, Bold)
-    draw_centered(535.0, nama_signer, 13.0, "hebo", (0.04, 0.15, 0.32))
+    draw_centered(pos_signer_nama_y, nama_signer, 13.0, "hebo", (0.04, 0.15, 0.32))
 
     # Garis aksen emas di bawah nama
     w_signer = font_bold.text_length(nama_signer, fontsize=13.0)
     line_w = max(w_signer * 0.9, 120.0)
     line_x1 = (841.92 - line_w) / 2
     line_x2 = (841.92 + line_w) / 2
-    page.draw_line(pymupdf.Point(line_x1, 541.0), pymupdf.Point(line_x2, 541.0), color=(0.85, 0.65, 0.15), width=1.2)
+    page.draw_line(pymupdf.Point(line_x1, pos_signer_nama_y + 6.0), pymupdf.Point(line_x2, pos_signer_nama_y + 6.0), color=(0.85, 0.65, 0.15), width=1.2)
 
     # Jabatan dan Unit Penandatangan
-    draw_centered(553.0, jabatan_signer, 10.5, "helv", (0.2, 0.2, 0.2))
-    draw_centered(566.0, unit_signer, 10.5, "helv", (0.04, 0.15, 0.32))
+    draw_centered(pos_signer_jabatan_y, jabatan_signer, 10.5, "helv", (0.2, 0.2, 0.2))
+    draw_centered(pos_signer_unit_y, unit_signer, 10.5, "helv", (0.04, 0.15, 0.32))
 
     pdf_bytes = doc.tobytes(garbage=4, deflate=True, clean=True)
     doc.close()
@@ -710,6 +909,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     predikat = (payload.get("predikat") or "Lulus Kompeten").strip()
     email = (payload.get("email") or "").strip() or None
     no_telepon = (payload.get("no_telepon") or "").strip() or None
+    nid = (payload.get("nid") or "").strip() or None
 
     id_tpl = payload.get("id_template")
     id_template_val = int(id_tpl) if id_tpl and str(id_tpl).isdigit() and int(id_tpl) > 0 else None
@@ -717,6 +917,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     cert_record = SertifikatEksternal(
         nomor_sertifikat=nomor,
         nama_peserta=nama_peserta,
+        nid=nid,
         instansi=instansi,
         email=email,
         no_telepon=no_telepon,
@@ -744,6 +945,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     pdf_data = {
         "nomor_sertifikat": nomor,
         "nama_peserta": nama_peserta,
+        "nid": nid,
         "instansi": instansi,
         "judul_pelatihan": judul_pelatihan,
         "tgl_pelaksanaan": tgl_pelaksanaan,
@@ -847,6 +1049,8 @@ def update_certificate(
     cert.nama_peserta = nama_peserta
     cert.instansi = instansi
     cert.judul_pelatihan = judul_pelatihan
+    if "nid" in data:
+        cert.nid = (data.get("nid") or "").strip() or None
     cert.email = (data.get("email") or "").strip() or None
     cert.no_telepon = (data.get("no_telepon") or "").strip() or None
     cert.tgl_pelaksanaan = (data.get("tgl_pelaksanaan") or "").strip()
@@ -868,6 +1072,7 @@ def update_certificate(
     pdf_data = {
         "nomor_sertifikat": cert.nomor_sertifikat,
         "nama_peserta": cert.nama_peserta,
+        "nid": cert.nid,
         "instansi": cert.instansi,
         "judul_pelatihan": cert.judul_pelatihan,
         "tgl_pelaksanaan": cert.tgl_pelaksanaan,
@@ -974,6 +1179,7 @@ def bulk_create_certificates(
 
             item_payload = {
                 "nama_peserta": str(nama).strip(),
+                "nid": str(row.get("nid") or row.get("nip") or "").strip() or None,
                 "instansi": str(instansi).strip(),
                 "email": str(row.get("email") or "").strip() or None,
                 "no_telepon": str(row.get("no_telepon") or row.get("telepon") or "").strip() or None,
@@ -1155,6 +1361,7 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
             r.get("nama_peserta") or r.get("nama_lengkap") or r.get("nama") or
             r.get("peserta") or r.get("nama_pegawai") or r.get("participant_name") or ""
         )
+        nid = r.get("nid") or r.get("nip") or ""
         instansi = (
             r.get("instansi") or r.get("perusahaan") or r.get("institusi") or
             r.get("lembaga") or r.get("company") or r.get("organization") or ""
@@ -1171,6 +1378,7 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
         if nama:
             normalized.append({
                 "nama_peserta": nama,
+                "nid": str(nid).strip() or "",
                 "instansi": instansi,
                 "email": email,
                 "no_telepon": no_telp,
@@ -1186,23 +1394,23 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
 
 
 def generate_csv_template() -> str:
-    """Menghasilkan teks CSV template baku peserta eksternal tanpa kolom NID."""
+    """Menghasilkan teks CSV template baku peserta eksternal (termasuk kolom NID opsional)."""
     output = io.StringIO()
     writer = csv.writer(output, delimiter=",")
     writer.writerow([
-        "nama_peserta", "instansi", "email", "no_telepon",
+        "nama_peserta", "nid", "instansi", "email", "no_telepon",
         "judul_pelatihan", "tgl_pelaksanaan", "tgl_terbit", "masa_berlaku_tahun", "predikat"
     ])
     writer.writerow([
-        "AGUSLIM PUTRA", "PT Petrokimia Gresik", "aguslim@petrokimia.co.id", "081234567890",
+        "AGUSLIM PUTRA", "12345678", "PT Petrokimia Gresik", "aguslim@petrokimia.co.id", "081234567890",
         "ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING", "4–7 Mei 2026", "2026-05-07", "0", "Lulus Kompeten"
     ])
     writer.writerow([
-        "DWI HANDOKO", "Universitas Indonesia", "dwi.handoko@ui.ac.id", "081398765432",
+        "DWI HANDOKO", "", "Universitas Indonesia", "dwi.handoko@ui.ac.id", "081398765432",
         "ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING", "4–7 Mei 2026", "2026-05-07", "0", "Sangat Baik (Distinction)"
     ])
     writer.writerow([
-        "SITI NURHALIZA", "PT Pupuk Indonesia", "siti.n@pupuk-indonesia.co.id", "081288889999",
+        "SITI NURHALIZA", "87654321", "PT Pupuk Indonesia", "siti.n@pupuk-indonesia.co.id", "081288889999",
         "Sertifikasi Pengoperasian Generator & Turbin", "10–14 Mei 2026", "2026-05-14", "3", "Lulus Kompeten"
     ])
     return output.getvalue()

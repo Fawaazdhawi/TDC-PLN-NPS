@@ -384,8 +384,17 @@ def init_database(force: bool = False) -> None:
                     if cols and "id_template" not in cols:
                         col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN id_template INTEGER NULL"))
                         col_conn.commit()
+                    if cols and "nid" not in cols:
+                        col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN nid VARCHAR(50) NULL"))
+                        col_conn.commit()
+                    t_cols = [r[1] for r in col_conn.execute(text("PRAGMA table_info(template_sertifikat_eksternal)")).fetchall()]
+                    if t_cols and "layout_config" not in t_cols:
+                        col_conn.execute(text("ALTER TABLE template_sertifikat_eksternal ADD COLUMN layout_config TEXT NULL"))
+                        col_conn.commit()
                 else:
                     col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN IF NOT EXISTS id_template INTEGER NULL"))
+                    col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN IF NOT EXISTS nid VARCHAR(50) NULL"))
+                    col_conn.execute(text("ALTER TABLE template_sertifikat_eksternal ADD COLUMN IF NOT EXISTS layout_config TEXT NULL"))
                     col_conn.commit()
             except Exception:
                 pass

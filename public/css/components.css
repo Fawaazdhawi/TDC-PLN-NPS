@@ -260,6 +260,100 @@
   font-weight: 600;
 }
 
+/* Sidebar Nav Dropdown (Sertifikat Internal & Eksternal) */
+.nav-dropdown {
+  position: relative;
+  margin-bottom: 2px;
+}
+.nav-dropdown-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--sidebar-text);
+  padding: 7px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  white-space: nowrap;
+}
+.nav-dropdown-toggle:hover {
+  background: var(--bg-sidebar-hover);
+}
+.nav-dropdown-toggle.active-parent {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.nav-dropdown-toggle .chevron-ico {
+  margin-left: auto;
+  opacity: 0.7;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  flex-shrink: 0;
+}
+.nav-dropdown.open .nav-dropdown-toggle .chevron-ico {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+.nav-sub-menu {
+  display: none;
+  flex-direction: column;
+  margin: 3px 0 6px 14px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(255, 255, 255, 0.15);
+  gap: 2px;
+}
+.nav-dropdown.open .nav-sub-menu {
+  display: flex;
+}
+.nav-sub-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 12.5px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  color: var(--sidebar-text-muted);
+}
+.nav-sub-menu button:hover {
+  background: var(--bg-sidebar-hover);
+  color: var(--sidebar-text);
+}
+.nav-sub-menu button.active {
+  background: var(--bg-sidebar-active);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.nav-sub-menu .sub-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+.sidebar.collapsed .nav-dropdown-toggle .chevron-ico {
+  display: none !important;
+}
+.sidebar.collapsed .nav-dropdown {
+  width: 40px;
+  margin: 2px auto;
+}
+.sidebar.collapsed .nav-dropdown-toggle {
+  width: 40px;
+  justify-content: center;
+  padding: 8px;
+}
+.sidebar.collapsed .nav-sub-menu {
+  display: none !important;
+}
+
 .profile-box {
   padding: 12px 12px;
   border-top: 1px solid var(--sidebar-border);

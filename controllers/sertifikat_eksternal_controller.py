@@ -25,6 +25,7 @@ router = APIRouter(prefix="/api/sertifikat-eksternal", tags=["Sertifikat Pelatih
 class SingleGenerateRequest(BaseModel):
     nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat (kosongkan untuk otomatis)")
     nama_peserta: str = Field(..., description="Nama lengkap peserta eksternal")
+    nid: Optional[str] = Field(default="", description="NID peserta jika ada")
     instansi: str = Field(..., description="Instansi / Perusahaan / Lembaga asal")
     email: Optional[str] = Field(default="", description="Email peserta")
     no_telepon: Optional[str] = Field(default="", description="Nomor telepon/HP")
@@ -43,6 +44,7 @@ class SingleGenerateRequest(BaseModel):
 class UpdateCertificateRequest(BaseModel):
     nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat")
     nama_peserta: str = Field(..., description="Nama lengkap peserta")
+    nid: Optional[str] = Field(default="", description="NID peserta jika ada")
     instansi: str = Field(..., description="Instansi / Perusahaan")
     email: Optional[str] = Field(default="", description="Email peserta")
     no_telepon: Optional[str] = Field(default="", description="Nomor telepon/HP")
@@ -245,6 +247,7 @@ def download_external_certificate_pdf(
         raw_bytes = svc.generate_certificate_pdf({
             "nomor_sertifikat": cert.nomor_sertifikat,
             "nama_peserta": cert.nama_peserta,
+            "nid": cert.nid,
             "instansi": cert.instansi,
             "judul_pelatihan": cert.judul_pelatihan,
             "tgl_pelaksanaan": cert.tgl_pelaksanaan,
@@ -304,6 +307,7 @@ def preview_template_design_image(
 @router.post("/template-desain/upload", summary="Unggah Desain Template Sertifikat Baru")
 async def upload_template_design(
     file: UploadFile = File(...),
+    sample_file: Optional[UploadFile] = File(None),
     catatan: str = Form(""),
     nama_template: str = Form(""),
     db: Session = Depends(get_db),
@@ -312,6 +316,13 @@ async def upload_template_design(
     raw_bytes = await file.read()
     if not raw_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas gambar template tidak boleh kosong.")
+
+    sample_bytes = None
+    sample_fn = None
+    if sample_file and sample_file.filename:
+        sample_bytes = await sample_file.read()
+        sample_fn = sample_file.filename
+
     res = svc.upload_custom_template(
         db=db,
         file_bytes=raw_bytes,
@@ -319,6 +330,8 @@ async def upload_template_design(
         content_type=file.content_type or "image/png",
         catatan=catatan,
         nama_template=nama_template,
+        sample_bytes=sample_bytes,
+        sample_filename=sample_fn,
         current_user=current_user,
     )
     return {"status": "ok", "message": "Template desain sertifikat berhasil diperbarui dan diterapkan.", "data": res}
@@ -422,6 +435,7 @@ def preview_external_certificate_pdf(
         raw_bytes = svc.generate_certificate_pdf({
             "nomor_sertifikat": cert.nomor_sertifikat,
             "nama_peserta": cert.nama_peserta,
+            "nid": cert.nid,
             "instansi": cert.instansi,
             "judul_pelatihan": cert.judul_pelatihan,
             "tgl_pelaksanaan": cert.tgl_pelaksanaan,
