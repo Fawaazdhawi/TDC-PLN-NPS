@@ -254,6 +254,18 @@ def _parse_date(val: Any) -> Optional[date]:
     return None
 
 
+def add_years_safe(d: date, years: int) -> date:
+    """Menambahkan sejumlah tahun ke tanggal dengan penanganan tahun kabisat (leap year)."""
+    try:
+        return d.replace(year=d.year + years)
+    except ValueError:
+        # 29 Februari ke tahun non-kabisat dialihkan ke 28 Februari
+        return d.replace(year=d.year + years, day=28)
+
+
+add_years_safely = add_years_safe
+
+
 def create_single_certificate(db: Session, payload: Dict[str, Any], current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Membuat 1 sertifikat eksternal, meng-generate PDF, dan menyimpannya di DB."""
     nama_peserta = (payload.get("nama_peserta") or "").strip()
@@ -273,10 +285,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
 
     # Hitung expired & status
     if masa_berlaku_tahun > 0:
-        try:
-            tgl_expired = tgl_terbit.replace(year=tgl_terbit.year + masa_berlaku_tahun)
-        except ValueError:
-            tgl_expired = tgl_terbit.replace(year=tgl_terbit.year + masa_berlaku_tahun, day=28)
+        tgl_expired = add_years_safe(tgl_terbit, masa_berlaku_tahun)
         today = today_wib()
         status_masa = "EXPIRED" if tgl_expired < today else "AKTIF"
     else:

@@ -12,3 +12,4 @@ with open(out_path, "w", encoding="utf-8") as f:
     f.write(f'TEMPLATE_JPEG_B64 = "{b64_str}"\n')
 
 print(f"Generated {out_path} with length {len(b64_str)}")
+

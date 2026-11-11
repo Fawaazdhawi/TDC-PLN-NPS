@@ -156,7 +156,7 @@ class TestSertifikatEksternal(unittest.TestCase):
             "tgl_pelaksanaan": "4–8 Mei 2026",
             "tgl_terbit": "2026-05-08",
             "kota_terbit": "Surabaya",
-            "masa_berlaku_tahun": 0,
+            "masa_berlaku_tahun": 3,
             "predikat": "Dengan Pujian (Honors)",
             "nama_penandatangan": "IR. BAMBANG HENDRO, M.M.",
             "jabatan_penandatangan": "Plt. Director Human Capital",
@@ -169,6 +169,8 @@ class TestSertifikatEksternal(unittest.TestCase):
         self.assertEqual(updated["instansi"], "PT Petrokimia Gresik (Persero)")
         self.assertEqual(updated["nama_penandatangan"], "IR. BAMBANG HENDRO, M.M.")
         self.assertEqual(updated["jabatan_penandatangan"], "Plt. Director Human Capital")
+        self.assertEqual(updated["masa_berlaku_tahun"], 3)
+        self.assertEqual(updated["tgl_expired"], "2029-05-08")
 
         # 3. Verifikasi PDF teregenerasi dengan teks atasan baru di dalamnya
         res_dl = self.client.get(f"/api/sertifikat-eksternal/{cert_id}/download-pdf", headers=self.headers)
