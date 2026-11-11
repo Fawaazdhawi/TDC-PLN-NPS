@@ -93,12 +93,38 @@ def _get_default_template_image_bytes() -> bytes:
     raise RuntimeError("Berkas template sertifikat tidak ditemukan di runtime server.")
 
 
-def _get_template_image_bytes(db: Optional[Session] = None) -> bytes:
+def get_template_bytes_by_id(db: Optional[Session], id_template: Optional[int]) -> Tuple[bytes, str]:
+    """Mengembalikan bytes dan mime_type template berdasarkan id_template spesifik (0 atau None = default)."""
+    if not id_template or id_template <= 0:
+        return _get_default_template_image_bytes(), "image/jpeg"
+
+    try:
+        if db is not None:
+            tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
+            if tpl and tpl.isi_bytes:
+                return tpl.isi_bytes, tpl.mime_type or "image/jpeg"
+        else:
+            from config.database import SessionLocal
+            with SessionLocal() as session:
+                tpl = session.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
+                if tpl and tpl.isi_bytes:
+                    return tpl.isi_bytes, tpl.mime_type or "image/jpeg"
+    except Exception:
+        pass
+
+    return _get_default_template_image_bytes(), "image/jpeg"
+
+
+def _get_template_image_bytes(db: Optional[Session] = None, id_template: Optional[int] = None) -> bytes:
     """Mendapatkan bytes gambar template latar belakang sertifikat.
     Prioritas:
-    1. Template kustom aktif yang diunggah pengguna di database (tb_template_sertifikat_eksternal).
-    2. Template default resmi korporat PLN NPS & Danantara (services/assets, root, atau embedded).
+    1. Bila id_template spesifik diberikan (> 0), muat template tersebut dari DB.
+    2. Template kustom aktif yang diunggah pengguna di database (tb_template_sertifikat_eksternal).
+    3. Template default resmi korporat PLN NPS & Danantara (services/assets, root, atau embedded).
     """
+    if id_template and id_template > 0:
+        return get_template_bytes_by_id(db, id_template)[0]
+
     global _CACHED_CUSTOM_TEMPLATE_BYTES
     if _CACHED_CUSTOM_TEMPLATE_BYTES is not None:
         return _CACHED_CUSTOM_TEMPLATE_BYTES
@@ -331,6 +357,135 @@ def reset_to_default_template(db: Session, current_user: Optional[Dict[str, Any]
     return get_active_template_info(db)
 
 
+def list_available_templates(db: Session) -> List[Dict[str, Any]]:
+    """Daftar seluruh template desain sertifikat (bawaan resmi + seluruh template kustom yang terunggah)."""
+    active_custom = (
+        db.query(TemplateSertifikatEksternal)
+        .filter_by(is_active=True)
+        .order_by(TemplateSertifikatEksternal.id_template.desc())
+        .first()
+    )
+    default_bytes = _get_default_template_image_bytes()
+    is_default_active = (active_custom is None)
+
+    items: List[Dict[str, Any]] = [
+        {
+            "id_template": 0,
+            "nama_template": "Standar Resmi Korporat (Default)",
+            "file_name": "Template desain sertifikat.png",
+            "mime_type": "image/jpeg",
+            "ukuran_bytes": len(default_bytes),
+            "ukuran_formatted": f"{len(default_bytes) / 1024:.1f} KB",
+            "lebar_px": 2400,
+            "tinggi_px": 1697,
+            "is_default": True,
+            "is_active": is_default_active,
+            "status_label": "Aktif Digunakan" if is_default_active else "Standar Bawaan",
+            "catatan": "Desain resmi PT PLN Nusantara Power Services & Danantara Indonesia",
+            "uploaded_by_name": "Sistem (Default)",
+            "created_at": None,
+            "preview_url": "/api/sertifikat-eksternal/template-desain/0/preview-image",
+        }
+    ]
+
+    custom_templates = db.query(TemplateSertifikatEksternal).order_by(TemplateSertifikatEksternal.id_template.desc()).all()
+    user_ids = {t.uploaded_by for t in custom_templates if t.uploaded_by}
+    user_map = {}
+    if user_ids:
+        users = db.query(User).filter(User.id_user.in_(user_ids)).all()
+        for u in users:
+            name = (u.pegawai.nama_lengkap if u.pegawai and u.pegawai.nama_lengkap else u.username_nid) or "Pengguna"
+            user_map[u.id_user] = name
+
+    for tpl in custom_templates:
+        items.append({
+            "id_template": tpl.id_template,
+            "nama_template": tpl.nama_template,
+            "file_name": tpl.file_name,
+            "mime_type": tpl.mime_type or "image/jpeg",
+            "ukuran_bytes": tpl.ukuran_bytes,
+            "ukuran_formatted": f"{tpl.ukuran_bytes / 1024:.1f} KB",
+            "lebar_px": tpl.lebar_px or 2400,
+            "tinggi_px": tpl.tinggi_px or 1697,
+            "is_default": False,
+            "is_active": bool(tpl.is_active),
+            "status_label": "Aktif Digunakan" if tpl.is_active else "Tersimpan",
+            "catatan": tpl.catatan or "",
+            "uploaded_by_name": user_map.get(tpl.uploaded_by, "Administrator"),
+            "created_at": iso_utc(tpl.created_at),
+            "updated_at": iso_utc(tpl.updated_at),
+            "preview_url": f"/api/sertifikat-eksternal/template-desain/{tpl.id_template}/preview-image",
+        })
+
+    return items
+
+
+def set_active_template(db: Session, id_template: int, current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Mengubah template yang aktif digunakan sebagai basis penerbitan sertifikat baru."""
+    if id_template <= 0:
+        db.query(TemplateSertifikatEksternal).filter_by(is_active=True).update({"is_active": False})
+        db.commit()
+        clear_template_cache()
+        return get_active_template_info(db)
+
+    tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
+    if not tpl:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template desain tidak ditemukan.")
+
+    db.query(TemplateSertifikatEksternal).filter_by(is_active=True).update({"is_active": False})
+    tpl.is_active = True
+    db.commit()
+    clear_template_cache()
+
+    try:
+        from services.audit_service import log_audit
+        log_audit(
+            db,
+            current_user,
+            "ACTIVATE_TEMPLATE",
+            "template_sertifikat_eksternal",
+            str(id_template),
+            f"Mengaktifkan template desain: '{tpl.nama_template}' (ID {id_template})"
+        )
+    except Exception:
+        pass
+
+    return get_active_template_info(db)
+
+
+def delete_custom_template(db: Session, id_template: int, current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Menghapus salah satu template desain kustom yang tersimpan."""
+    if id_template <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Template standar resmi korporat bawaan tidak dapat dihapus.")
+
+    tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
+    if not tpl:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template desain tidak ditemukan.")
+
+    nama = tpl.nama_template
+    was_active = tpl.is_active
+    db.delete(tpl)
+    db.commit()
+
+    if was_active:
+        clear_template_cache()
+
+    try:
+        from services.audit_service import log_audit
+        log_audit(
+            db,
+            current_user,
+            "DELETE_TEMPLATE",
+            "template_sertifikat_eksternal",
+            str(id_template),
+            f"Menghapus template desain: '{nama}' (ID {id_template})"
+        )
+    except Exception:
+        pass
+
+    return {"message": f"Template '{nama}' berhasil dihapus."}
+
+
 
 ROMAN_MONTHS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
 INDONESIA_MONTHS = [
@@ -373,7 +528,8 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     page = doc.new_page(width=841.92, height=595.32)
 
     # 1. Background Image (Presisi A4 Landscape murni tanpa margin)
-    bg_bytes = _get_template_image_bytes(db=db)
+    id_tpl = data.get("id_template")
+    bg_bytes = _get_template_image_bytes(db=db, id_template=id_tpl)
     page.insert_image(pymupdf.Rect(0, 0, 841.92, 595.32), stream=bg_bytes)
 
     # Helper untuk teks rata tengah presisi
@@ -555,6 +711,9 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     email = (payload.get("email") or "").strip() or None
     no_telepon = (payload.get("no_telepon") or "").strip() or None
 
+    id_tpl = payload.get("id_template")
+    id_template_val = int(id_tpl) if id_tpl and str(id_tpl).isdigit() and int(id_tpl) > 0 else None
+
     cert_record = SertifikatEksternal(
         nomor_sertifikat=nomor,
         nama_peserta=nama_peserta,
@@ -575,6 +734,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         jabatan_penandatangan=(payload.get("jabatan_penandatangan") or "Director Human Capital").strip(),
         unit_penandatangan=(payload.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip(),
         include_competencies=False,
+        id_template=id_template_val,
         created_by=current_user.get("id_user") if current_user else None,
     )
     db.add(cert_record)
@@ -592,6 +752,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         "nama_penandatangan": cert_record.nama_penandatangan,
         "jabatan_penandatangan": cert_record.jabatan_penandatangan,
         "unit_penandatangan": cert_record.unit_penandatangan,
+        "id_template": cert_record.id_template,
     }
     raw_pdf = generate_certificate_pdf(pdf_data, db=db)
 
@@ -699,6 +860,10 @@ def update_certificate(
     cert.jabatan_penandatangan = (data.get("jabatan_penandatangan") or cert.jabatan_penandatangan or "Director Human Capital").strip()
     cert.unit_penandatangan = (data.get("unit_penandatangan") or cert.unit_penandatangan or "PT PLN Nusantara Power Services").strip()
 
+    if "id_template" in data:
+        id_tpl = data.get("id_template")
+        cert.id_template = int(id_tpl) if id_tpl and str(id_tpl).isdigit() and int(id_tpl) > 0 else None
+
     # Regenerate PDF dengan data terbaru & nama atasan yang baru
     pdf_data = {
         "nomor_sertifikat": cert.nomor_sertifikat,
@@ -711,6 +876,7 @@ def update_certificate(
         "nama_penandatangan": cert.nama_penandatangan,
         "jabatan_penandatangan": cert.jabatan_penandatangan,
         "unit_penandatangan": cert.unit_penandatangan,
+        "id_template": cert.id_template,
     }
     raw_pdf = generate_certificate_pdf(pdf_data, db=db)
 
@@ -795,6 +961,7 @@ def bulk_create_certificates(
             nama_signer = row.get("nama_penandatangan") or default_meta.get("nama_penandatangan") or "WILLY SISKA"
             jabatan_signer = row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital"
             unit_signer = row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services"
+            id_tpl = row.get("id_template") or default_meta.get("id_template")
 
             if not nama or not str(nama).strip():
                 errors.append(f"Baris #{idx}: Nama peserta kosong.")
@@ -820,6 +987,7 @@ def bulk_create_certificates(
                 "nama_penandatangan": str(nama_signer).strip(),
                 "jabatan_penandatangan": str(jabatan_signer).strip(),
                 "unit_penandatangan": str(unit_signer).strip(),
+                "id_template": int(id_tpl) if id_tpl not in (None, "", "null") else None,
             }
             res = create_single_certificate(db, item_payload, current_user)
             created_items.append(res)

@@ -37,6 +37,7 @@ class SingleGenerateRequest(BaseModel):
     nama_penandatangan: Optional[str] = Field(default="WILLY SISKA", description="Nama atasan penandatangan")
     jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
+    id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
 
 
 class UpdateCertificateRequest(BaseModel):
@@ -54,6 +55,7 @@ class UpdateCertificateRequest(BaseModel):
     nama_penandatangan: Optional[str] = Field(default="WILLY SISKA", description="Nama atasan penandatangan")
     jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
+    id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
 
 
 class BulkGenerateRequest(BaseModel):
@@ -251,6 +253,7 @@ def download_external_certificate_pdf(
             "nama_penandatangan": cert.nama_penandatangan,
             "jabatan_penandatangan": cert.jabatan_penandatangan,
             "unit_penandatangan": cert.unit_penandatangan,
+            "id_template": cert.id_template,
         }, db=db)
 
     clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}_{cert.nama_peserta.replace(' ', '_')}.pdf"
@@ -330,6 +333,55 @@ def reset_template_design_to_default(
     return {"status": "ok", "message": "Template desain berhasil di-reset ke standar resmi korporat bawaan.", "data": res}
 
 
+@router.get("/template-desain/list", summary="Daftar Semua Template Desain Tersedia")
+def list_template_designs(
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    """Mengembalikan daftar semua template desain: default resmi dan template kustom tersimpan."""
+    templates = svc.list_available_templates(db)
+    return {"status": "ok", "data": templates}
+
+
+@router.get("/template-desain/{id_template}/preview-image", summary="Pratinjau Gambar Spesifik Template Desain")
+def preview_specific_template_image(
+    id_template: int,
+    db: Session = Depends(get_db),
+):
+    """Mengembalikan data biner gambar template kustom tertentu berdasarkan ID."""
+    img_bytes, mime_type = svc.get_template_bytes_by_id(db, id_template)
+    return Response(
+        content=img_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f'inline; filename="template_{id_template}.png"',
+            "Cache-Control": "public, max-age=3600",
+        }
+    )
+
+
+@router.put("/template-desain/{id_template}/activate", summary="Jadikan Template Sebagai Template Aktif/Default")
+def activate_template_design(
+    id_template: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """Menetapkan salah satu template kustom yang sudah terunggah menjadi template aktif sistem."""
+    res = svc.set_active_template(db, id_template, current_user)
+    return {"status": "ok", "message": "Template berhasil ditetapkan sebagai template aktif.", "data": res}
+
+
+@router.delete("/template-desain/{id_template}", summary="Hapus Template Kustom")
+def delete_template_design(
+    id_template: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """Menghapus template kustom dari sistem (tidak menghapus template standar resmi bawaan)."""
+    res = svc.delete_custom_template(db, id_template, current_user)
+    return {"status": "ok", "message": "Template kustom berhasil dihapus.", "data": res}
+
+
 @router.get("/{id_sertifikat}", summary="Detail Sertifikat Eksternal")
 def get_single_certificate(
     id_sertifikat: int,
@@ -378,6 +430,7 @@ def preview_external_certificate_pdf(
             "nama_penandatangan": cert.nama_penandatangan,
             "jabatan_penandatangan": cert.jabatan_penandatangan,
             "unit_penandatangan": cert.unit_penandatangan,
+            "id_template": cert.id_template,
         }, db=db)
 
     clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}.pdf"

@@ -377,6 +377,18 @@ def init_database(force: bool = False) -> None:
                 models.TemplateSertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
             except Exception:
                 pass
+        with engine.connect() as col_conn:
+            try:
+                if engine.dialect.name == "sqlite":
+                    cols = [r[1] for r in col_conn.execute(text("PRAGMA table_info(sertifikat_eksternal)")).fetchall()]
+                    if cols and "id_template" not in cols:
+                        col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN id_template INTEGER NULL"))
+                        col_conn.commit()
+                else:
+                    col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN IF NOT EXISTS id_template INTEGER NULL"))
+                    col_conn.commit()
+            except Exception:
+                pass
         if _seed_allowed():
             db = SessionLocal()
             try:

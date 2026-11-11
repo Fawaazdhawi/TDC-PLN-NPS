@@ -244,6 +244,102 @@ class TestSertifikatEksternal(unittest.TestCase):
         reset_data = res_reset.json()["data"]
         self.assertFalse(reset_data["is_custom"])
 
+    def test_09_template_gallery_dan_pemilihan_spesifik(self):
+        import io
+        from PIL import Image
+
+        # 1. Buat 2 gambar template kustom berbeda
+        img1 = Image.new("RGB", (2400, 1697), color=(230, 240, 255))
+        buf1 = io.BytesIO()
+        img1.save(buf1, format="PNG")
+        bytes1 = buf1.getvalue()
+
+        img2 = Image.new("RGB", (2400, 1697), color=(255, 245, 230))
+        buf2 = io.BytesIO()
+        img2.save(buf2, format="PNG")
+        bytes2 = buf2.getvalue()
+
+        # Upload Template Alpha
+        res_up1 = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            data={"nama_template": "Template Alpha TDC 2026", "catatan": "Tema Biru Laut"},
+            files={"file": ("alpha.png", bytes1, "image/png")},
+            headers=self.headers,
+        )
+        self.assertEqual(res_up1.status_code, 200)
+        tpl1 = res_up1.json()["data"]
+        id_tpl1 = tpl1["id_template"]
+
+        # Upload Template Beta
+        res_up2 = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            data={"nama_template": "Template Beta TDC 2026", "catatan": "Tema Emas Korporat"},
+            files={"file": ("beta.png", bytes2, "image/png")},
+            headers=self.headers,
+        )
+        self.assertEqual(res_up2.status_code, 200)
+        tpl2 = res_up2.json()["data"]
+        id_tpl2 = tpl2["id_template"]
+
+        # 2. Periksa endpoint list semua template
+        res_list = self.client.get("/api/sertifikat-eksternal/template-desain/list", headers=self.headers)
+        self.assertEqual(res_list.status_code, 200)
+        tpl_list = res_list.json()["data"]
+        self.assertGreaterEqual(len(tpl_list), 3)  # default + alpha + beta
+        names = [t["nama_template"] for t in tpl_list]
+        self.assertIn("Template Alpha TDC 2026", names)
+        self.assertIn("Template Beta TDC 2026", names)
+
+        # 3. Pratinjau gambar spesifik per ID
+        res_img1 = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl1}/preview-image")
+        self.assertEqual(res_img1.status_code, 200)
+        self.assertTrue(res_img1.content.startswith(b"\x89PNG") or res_img1.content.startswith(b"\xff\xd8"))
+
+        res_img2 = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl2}/preview-image")
+        self.assertEqual(res_img2.status_code, 200)
+        self.assertTrue(res_img2.content.startswith(b"\x89PNG") or res_img2.content.startswith(b"\xff\xd8"))
+
+        # 4. Generate sertifikat dengan memilih Template Beta secara spesifik
+        payload = {
+            "nama_peserta": "SITI AMINAH",
+            "instansi": "PT PLN NUSANTARA POWER",
+            "judul_pelatihan": "K3 LISTRIK TEGANGAN TINGGI",
+            "tgl_pelaksanaan": "10-12 Juni 2026",
+            "tgl_terbit": "2026-06-12",
+            "kota_terbit": "Surabaya",
+            "nomor_sertifikat": "888/TDC/TEST/VI/2026",
+            "masa_berlaku_tahun": 2,
+            "id_template": id_tpl2,
+        }
+        res_gen = self.client.post("/api/sertifikat-eksternal/generate", json=payload, headers=self.headers)
+        self.assertEqual(res_gen.status_code, 200, res_gen.text)
+        cert_data = res_gen.json()["data"]
+        self.assertEqual(cert_data["id_template"], id_tpl2)
+
+        # Unduh PDF yang dibuat dengan Template Beta
+        id_cert = cert_data["id_sertifikat_eksternal"]
+        res_pdf = self.client.get(f"/api/sertifikat-eksternal/{id_cert}/download-pdf", headers=self.headers)
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertTrue(res_pdf.content.startswith(b"%PDF-"))
+
+        # 5. Aktifkan Template Alpha sebagai template utama sistem
+        res_act = self.client.put(f"/api/sertifikat-eksternal/template-desain/{id_tpl1}/activate", headers=self.headers)
+        self.assertEqual(res_act.status_code, 200)
+        self.assertEqual(res_act.json()["data"]["nama_template"], "Template Alpha TDC 2026")
+
+        # Verifikasi bahwa Template Alpha kini adalah active template
+        res_active = self.client.get("/api/sertifikat-eksternal/template-desain", headers=self.headers)
+        self.assertEqual(res_active.status_code, 200)
+        self.assertEqual(res_active.json()["data"]["id_template"], id_tpl1)
+
+        # 6. Hapus Template Beta
+        res_del_tpl = self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl2}", headers=self.headers)
+        self.assertEqual(res_del_tpl.status_code, 200)
+
+        # 7. Bersihkan sertifikat test & reset default
+        self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+        self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
+
 
 if __name__ == "__main__":
     unittest.main()

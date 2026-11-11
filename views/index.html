@@ -543,6 +543,27 @@
                 </div>
               </div>
 
+              <!-- PILIHAN TEMPLATE DESAIN SERTIFIKAT -->
+              <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border,#e2e8f0);padding:14px;border-radius:8px;margin-bottom:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <h4 style="margin:0;font-size:0.85rem;font-weight:600;color:var(--c-text,#1e293b);display:flex;align-items:center;gap:6px;">
+                    <span>🎨</span> Pilihan Desain Latar Template Sertifikat
+                  </h4>
+                  <span class="muted" style="font-size:0.78rem;">Pilih template spesifik atau gunakan default aktif sistem</span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;align-items:center;">
+                  <div>
+                    <label for="genSingleTemplateId" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Pilih Template Desain</label>
+                    <select id="genSingleTemplateId" style="width:100%;">
+                      <option value="">Gunakan Template Aktif / Default Sistem</option>
+                    </select>
+                  </div>
+                  <div id="genSingleTemplateMeta" style="font-size:0.8rem;color:var(--text-muted,#64748b);line-height:1.4;">
+                    <!-- Keterangan template terpilih dinamis via JS -->
+                  </div>
+                </div>
+              </div>
+
               <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border,#e2e8f0);padding:14px;border-radius:8px;margin-bottom:20px;">
                 <h4 style="margin:0 0 10px 0;font-size:0.85rem;font-weight:600;color:var(--c-text,#1e293b);">Penandatangan Resmi Sertifikat (Atasan)</h4>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;">
@@ -610,6 +631,12 @@
                     <option value="2">2 Tahun</option>
                     <option value="3">3 Tahun</option>
                     <option value="5">5 Tahun</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="bulkDefaultTemplateId" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Pilihan Template Desain (Default)</label>
+                  <select id="bulkDefaultTemplateId" style="width:100%;">
+                    <option value="">Gunakan Template Aktif / Default Sistem</option>
                   </select>
                 </div>
               </div>
@@ -808,6 +835,27 @@
               </div>
             </div>
 
+          </div>
+
+          <!-- 3. KOLEKSI & RIWAYAT SEMUA TEMPLATE DESAIN TERSIMPAN -->
+          <div class="workbench-sheet" style="margin-top:20px;">
+            <div class="workbench-head">
+              <div>
+                <h3>Koleksi &amp; Riwayat Template Desain Tersimpan</h3>
+                <span class="muted">Pilih atau tetapkan template yang ingin digunakan untuk pembuatan sertifikat</span>
+              </div>
+              <div class="toolbar flush">
+                <button type="button" class="btn btn-outline btn-sm" data-action="refreshTemplateGallery">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                  Muat Ulang Koleksi
+                </button>
+              </div>
+            </div>
+            <div class="workbench-body">
+              <div id="tplGalleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));gap:16px;">
+                <div class="muted" style="padding:20px;text-align:center;grid-column:1/-1;">Memuat koleksi template...</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

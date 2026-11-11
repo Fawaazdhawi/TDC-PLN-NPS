@@ -35,6 +35,7 @@ class SertifikatEksternal(Base):
     jabatan_penandatangan = Column(String(150), default="Director Human Capital")
     unit_penandatangan = Column(String(150), default="PT PLN Nusantara Power Services")
     include_competencies = Column(Boolean, default=True)
+    id_template = Column(Integer, nullable=True, index=True)
     id_dokumen = Column(Integer, nullable=True, index=True)
     file_pdf_path = Column(String(255), nullable=True)
     catatan = Column(Text, nullable=True)
@@ -64,6 +65,7 @@ class SertifikatEksternal(Base):
             "jabatan_penandatangan": self.jabatan_penandatangan,
             "unit_penandatangan": self.unit_penandatangan,
             "include_competencies": bool(self.include_competencies),
+            "id_template": self.id_template,
             "id_dokumen": self.id_dokumen,
             "has_pdf": bool(self.id_dokumen or self.file_pdf_path),
             "file_pdf_path": (

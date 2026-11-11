@@ -22,6 +22,7 @@ let extState = {
   items: [],
   kpi: { total_sertifikat: 0, total_peserta: 0, total_instansi: 0, total_aktif: 0 },
   filterOptions: { judul: [], instansi: [] },
+  templateOptions: [],
   page: 1,
   perPage: 15,
   totalPages: 1,
@@ -53,10 +54,12 @@ function switchExtSubMenu(target) {
 
   if (menu === 'generate') {
     initGenerateFormDefaults();
+    loadTemplateOptions();
   } else if (menu === 'data') {
     loadExternalCertificates();
   } else if (menu === 'template') {
     loadTemplateDesainInfo();
+    loadTemplateOptions();
   }
 }
 
@@ -219,7 +222,13 @@ function gotoExtPage(el) {
 export function initSertifikatEksternal() {
   registerView('sertifikatEksternal', () => {
     switchExtSubMenu(currentExtSubMenu || 'generate');
+    loadTemplateOptions();
   });
+
+  const singleTplSel = byId('genSingleTemplateId');
+  if (singleTplSel) {
+    singleTplSel.addEventListener('change', updateSingleTemplateMeta);
+  }
 
   registerActions({
     switchExtSubMenu,
@@ -247,6 +256,10 @@ export function initSertifikatEksternal() {
     submitUploadTemplate,
     resetTemplateToDefault,
     zoomActiveTemplate,
+    refreshTemplateGallery,
+    zoomSpecificTemplate,
+    activateSpecificTemplate,
+    deleteSpecificTemplate,
   });
 }
 
@@ -263,6 +276,13 @@ async function openEditExtModal(el) {
   }
 
   editTargetCertId = id;
+
+  if (!extState.templateOptions || extState.templateOptions.length === 0) {
+    try {
+      const res = await api.get('/api/sertifikat-eksternal/template-desain/list');
+      extState.templateOptions = res.data || [];
+    } catch (_) {}
+  }
 
   openModal(`
     <div class="edit-ext-modal">
@@ -340,7 +360,7 @@ async function openEditExtModal(el) {
       </div>
 
       <!-- KOTAK EDIT ATASAN / PENANDATANGAN -->
-      <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border,#cbd5e1);padding:14px;border-radius:8px;margin-bottom:20px;">
+      <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border,#cbd5e1);padding:14px;border-radius:8px;margin-bottom:16px;">
         <h4 style="margin:0 0 10px 0;font-size:0.9rem;display:flex;align-items:center;gap:6px;">
           <span>✍️</span> Edit Penandatangan Sertifikat (Atasan)
         </h4>
@@ -353,6 +373,25 @@ async function openEditExtModal(el) {
             <label for="editExtSignerJabatan" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Jabatan Penandatangan <span style="color:var(--c-danger,#dc2626);">*</span></label>
             <input type="text" id="editExtSignerJabatan" value="${esc(item.jabatan_penandatangan || 'Director Human Capital')}" style="width:100%;" autocomplete="off">
           </div>
+        </div>
+      </div>
+
+      <!-- PILIHAN TEMPLATE DESAIN SERTIFIKAT -->
+      <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border,#cbd5e1);padding:14px;border-radius:8px;margin-bottom:20px;">
+        <h4 style="margin:0 0 10px 0;font-size:0.9rem;display:flex;align-items:center;gap:6px;">
+          <span>🎨</span> Pilihan Desain Latar Template Sertifikat
+        </h4>
+        <div>
+          <label for="editExtTemplateId" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Pilih Template Desain</label>
+          <select id="editExtTemplateId" style="width:100%;">
+            <option value="">Gunakan Template Aktif / Default Sistem</option>
+            ${(extState.templateOptions || []).map(t => {
+              const isSel = (item.id_template && String(item.id_template) === String(t.id_template)) || (!item.id_template && !t.id_template && t.is_active);
+              const val = t.id_template ? String(t.id_template) : '';
+              return `<option value="${val}" ${isSel ? 'selected' : ''}>${esc(t.nama_template)} ${t.is_active ? '★ (Aktif)' : ''} ${t.is_custom ? '[Kustom]' : '[Standar Bawaan]'}</option>`;
+            }).join('')}
+          </select>
+          <div class="muted" style="font-size:0.75rem;margin-top:4px;">Memilih template akan me-render ulang dokumen PDF sertifikat peserta menggunakan desain latar yang dipilih.</div>
         </div>
       </div>
 
@@ -385,6 +424,8 @@ async function submitEditExtCert() {
   const telp = (byId('editExtTelp')?.value || '').trim();
   const signerNama = (byId('editExtSignerNama')?.value || 'WILLY SISKA').trim();
   const signerJabatan = (byId('editExtSignerJabatan')?.value || 'Director Human Capital').trim();
+  const tplIdVal = byId('editExtTemplateId')?.value;
+  const idTemplate = tplIdVal ? parseInt(tplIdVal, 10) : null;
 
   if (!nama) {
     toast.err('Nama lengkap peserta wajib diisi.', 'Form Belum Lengkap');
@@ -421,6 +462,7 @@ async function submitEditExtCert() {
     predikat: predikat,
     nama_penandatangan: signerNama,
     jabatan_penandatangan: signerJabatan,
+    id_template: idTemplate,
   };
 
   const btn = byId('btnSaveEditExtCert');
@@ -481,6 +523,8 @@ async function handleSingleGenerate() {
   const telp = (byId('genSingleTelp')?.value || '').trim();
   const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
   const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
+  const tplIdVal = byId('genSingleTemplateId')?.value;
+  const idTemplate = tplIdVal ? parseInt(tplIdVal, 10) : null;
 
   if (!nama) {
     toast.err('Nama lengkap peserta wajib diisi.', 'Form Belum Lengkap');
@@ -512,6 +556,7 @@ async function handleSingleGenerate() {
     no_telepon: telp,
     nama_penandatangan: signerNama,
     jabatan_penandatangan: signerJabatan,
+    id_template: idTemplate,
   };
 
   const btn = byId('btnSubmitSingleGen');
@@ -563,6 +608,8 @@ async function handlePreviewLive() {
   const masa = parseInt(byId('genSingleMasa')?.value || '0', 10);
   const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
   const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
+  const tplIdVal = byId('genSingleTemplateId')?.value;
+  const idTemplate = tplIdVal ? parseInt(tplIdVal, 10) : null;
 
   const payload = {
     nama_peserta: nama,
@@ -575,6 +622,7 @@ async function handlePreviewLive() {
     masa_berlaku_tahun: masa,
     nama_penandatangan: signerNama,
     jabatan_penandatangan: signerJabatan,
+    id_template: idTemplate,
   };
 
   if (previewBlobUrl) {
@@ -700,6 +748,9 @@ async function handleBulkGenerate() {
     return;
   }
 
+  const bulkTplVal = byId('bulkDefaultTemplateId')?.value;
+  const bulkIdTpl = bulkTplVal ? parseInt(bulkTplVal, 10) : null;
+
   const defaultMeta = {
     judul_pelatihan: (byId('bulkDefaultJudul')?.value || '').trim(),
     tgl_pelaksanaan: (byId('bulkDefaultPelaksanaan')?.value || '').trim(),
@@ -707,6 +758,7 @@ async function handleBulkGenerate() {
     instansi: (byId('bulkDefaultInstansi')?.value || 'Eksternal').trim(),
     masa_berlaku_tahun: parseInt(byId('bulkDefaultMasa')?.value || '0', 10),
     kota_terbit: 'Surabaya',
+    id_template: bulkIdTpl,
   };
 
   const btn = byId('btnSubmitBulkGen');
@@ -877,6 +929,7 @@ function renderExtTable() {
               <div>${esc(item.instansi)}</div>
               ${item.predikat ? `<small class="badge-subtle">${esc(item.predikat)}</small>` : ''}
               <div class="muted" style="font-size:0.75rem;margin-top:2px;">Atasan: <b>${esc(item.nama_penandatangan || 'WILLY SISKA')}</b></div>
+              ${item.id_template ? `<div class="badge-subtle" style="font-size:0.7rem;margin-top:2px;display:inline-block;">Template #${item.id_template}</div>` : ''}
             </td>
             <td>
               <div style="font-weight:500;">${esc(item.judul_pelatihan)}</div>
@@ -1186,6 +1239,7 @@ async function submitUploadTemplate() {
     if (inputCatatan) inputCatatan.value = '';
 
     await loadTemplateDesainInfo();
+    await loadTemplateOptions();
   } catch (err) {
     toast.err(err.message, 'Gagal Unggah Template');
   } finally {
@@ -1205,6 +1259,7 @@ async function resetTemplateToDefault() {
     await api.post('/api/sertifikat-eksternal/template-desain/reset-default');
     toast.ok('Template berhasil dikembalikan ke standar resmi korporat bawaan.', 'Reset Berhasil');
     await loadTemplateDesainInfo();
+    await loadTemplateOptions();
   } catch (err) {
     toast.err(err.message, 'Gagal Reset Template');
   }
@@ -1226,4 +1281,199 @@ function zoomActiveTemplate() {
     wide: true,
     label: 'Pratinjau Ukuran Penuh Template Desain',
   });
+}
+
+async function loadTemplateOptions() {
+  try {
+    const res = await api.get('/api/sertifikat-eksternal/template-desain/list');
+    extState.templateOptions = res.data || [];
+    renderTemplateSelects();
+    renderTemplateGalleryGrid();
+  } catch (err) {
+    console.warn('Gagal memuat daftar template:', err);
+  }
+}
+
+function renderTemplateSelects() {
+  const options = extState.templateOptions || [];
+
+  const updateSelect = (selectId) => {
+    const sel = byId(selectId);
+    if (!sel) return;
+    const currentVal = sel.value;
+    let html = '<option value="">Gunakan Template Aktif / Default Sistem</option>';
+    for (const t of options) {
+      const activeMark = t.is_active ? ' ★ (Aktif)' : '';
+      const customMark = t.is_custom ? ' [Kustom]' : ' [Standar Bawaan]';
+      const val = t.id_template ? String(t.id_template) : '';
+      html += `<option value="${val}">${esc(t.nama_template)}${customMark}${activeMark}</option>`;
+    }
+    sel.innerHTML = html;
+    if (currentVal && Array.from(sel.options).some(o => o.value === currentVal)) {
+      sel.value = currentVal;
+    }
+  };
+
+  updateSelect('genSingleTemplateId');
+  updateSelect('bulkDefaultTemplateId');
+  updateSingleTemplateMeta();
+}
+
+function updateSingleTemplateMeta() {
+  const metaEl = byId('genSingleTemplateMeta');
+  if (!metaEl) return;
+  const sel = byId('genSingleTemplateId');
+  const val = sel?.value;
+  const options = extState.templateOptions || [];
+
+  if (!val) {
+    const activeTpl = options.find(t => t.is_active);
+    if (activeTpl) {
+      metaEl.innerHTML = `<span style="color:#0284c7;font-weight:600;">✓ Mengikuti template aktif:</span> ${esc(activeTpl.nama_template)} (${activeTpl.is_custom ? 'Kustom' : 'Standar Bawaan'}, ${activeTpl.lebar_px || 2400}×${activeTpl.tinggi_px || 1697} px)`;
+    } else {
+      metaEl.textContent = 'Mengikuti desain aktif sistem.';
+    }
+  } else {
+    const chosen = options.find(t => String(t.id_template) === String(val));
+    if (chosen) {
+      metaEl.innerHTML = `<span style="color:#15803d;font-weight:600;">✓ Desain Terpilih:</span> ${esc(chosen.nama_template)} (${chosen.is_custom ? 'Kustom' : 'Standar Bawaan'}) · ${chosen.ukuran_formatted || ''}`;
+    } else {
+      metaEl.textContent = '';
+    }
+  }
+}
+
+function renderTemplateGalleryGrid() {
+  const container = byId('tplGalleryGrid');
+  if (!container) return;
+
+  const templates = extState.templateOptions || [];
+  if (templates.length === 0) {
+    container.innerHTML = `<div class="muted" style="padding:20px;text-align:center;grid-column:1/-1;">Belum ada riwayat template desain tersimpan.</div>`;
+    return;
+  }
+
+  const canEdit = canManage();
+
+  container.innerHTML = templates.map((tpl) => {
+    const isAct = tpl.is_active;
+    const isCust = tpl.is_custom;
+    const previewUrl = tpl.id_template
+      ? `/api/sertifikat-eksternal/template-desain/${tpl.id_template}/preview-image`
+      : `/api/sertifikat-eksternal/template-desain/preview-image`;
+
+    const badgeActive = isAct
+      ? `<span class="badge" style="background:#dcfce7;color:#15803d;font-weight:600;font-size:11px;padding:3px 8px;border-radius:12px;">★ Aktif Digunakan</span>`
+      : `<span class="badge" style="background:#f1f5f9;color:#64748b;font-size:11px;padding:3px 8px;border-radius:12px;">Tersimpan</span>`;
+
+    const badgeType = isCust
+      ? `<span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:11px;padding:3px 8px;border-radius:12px;">Kustom Unggahan</span>`
+      : `<span class="badge" style="background:#fef3c7;color:#b45309;font-size:11px;padding:3px 8px;border-radius:12px;">Standar Bawaan</span>`;
+
+    return `
+      <div class="template-card" style="border:${isAct ? '2px solid #0284c7' : '1px solid #cbd5e1'};border-radius:8px;background:#ffffff;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;">
+        <div style="position:relative;width:100%;aspect-ratio:1.414/1;background:#f8fafc;border-bottom:1px solid #e2e8f0;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+          <img src="${previewUrl}" alt="${esc(tpl.nama_template)}" loading="lazy" style="width:100%;height:100%;object-fit:contain;display:block;">
+          <div style="position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap;">
+            ${badgeActive}
+            ${badgeType}
+          </div>
+        </div>
+        <div style="padding:14px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <h4 style="margin:0 0 6px 0;font-size:14px;color:#0f172a;line-height:1.3;">${esc(tpl.nama_template)}</h4>
+            <div style="font-size:12px;color:#64748b;margin-bottom:8px;line-height:1.5;">
+              <div>Berkas: <code style="font-size:11px;">${esc(tpl.file_name || '-')}</code></div>
+              <div>Dimensi: <b>${tpl.lebar_px || 2400} × ${tpl.tinggi_px || 1697} px</b> (${tpl.ukuran_formatted || '-'})</div>
+              <div>Diunggah: ${tpl.created_at ? fmtDate(tpl.created_at) : 'Bawaan Sistem'} ${tpl.uploaded_by_name ? `(${esc(tpl.uploaded_by_name)})` : ''}</div>
+              ${tpl.catatan ? `<div style="margin-top:4px;font-style:italic;color:#475569;">"${esc(tpl.catatan)}"</div>` : ''}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;">
+            <button type="button" class="btn btn-outline btn-sm" title="Lihat Ukuran Penuh" data-action="zoomSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:2px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              Zoom
+            </button>
+            ${!isAct && canEdit ? `
+              <button type="button" class="btn btn-primary btn-sm" title="Jadikan template aktif utama sistem" data-action="activateSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
+                ★ Jadikan Aktif
+              </button>
+            ` : ''}
+            ${isCust && canEdit ? `
+              <button type="button" class="btn btn-outline btn-sm" title="Hapus template kustom ini" data-action="deleteSpecificTemplate" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#dc2626;border-color:#fca5a5;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function zoomSpecificTemplate(el) {
+  const id = Number(el?.dataset?.id || 0);
+  const nama = el?.dataset?.nama || 'Pratinjau Template';
+  const url = id ? `/api/sertifikat-eksternal/template-desain/${id}/preview-image` : `/api/sertifikat-eksternal/template-desain/preview-image`;
+
+  openModal(`
+    <div style="padding:10px;text-align:center;">
+      <h3 style="margin-bottom:6px;font-size:16px;">${esc(nama)}</h3>
+      <p style="color:#64748b;font-size:12px;margin-bottom:12px;">Pratinjau Resolusi Penuh Latar Belakang Desain Sertifikat</p>
+      <div style="max-height:75vh;overflow:auto;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;display:flex;align-items:center;justify-content:center;padding:10px;">
+        <img src="${url}" alt="${esc(nama)}" style="max-width:100%;height:auto;object-fit:contain;border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,0.1);">
+      </div>
+    </div>
+  `, {
+    wide: true,
+    label: `Pratinjau Template: ${nama}`,
+  });
+}
+
+async function activateSpecificTemplate(el) {
+  const id = Number(el?.dataset?.id || 0);
+  const nama = el?.dataset?.nama || 'Template';
+
+  if (id === 0) {
+    await resetTemplateToDefault();
+    return;
+  }
+
+  const ok = confirm(`Aktifkan template "${nama}" sebagai template default sistem? Sertifikat baru akan otomatis menggunakan template ini kecuali ditentukan lain.`);
+  if (!ok) return;
+
+  try {
+    toast.info(`Mengaktifkan template "${nama}"...`, 'Aktivasi Template');
+    await api.put(`/api/sertifikat-eksternal/template-desain/${id}/activate`);
+    toast.ok(`Template "${nama}" kini aktif sebagai template utama!`, 'Aktivasi Berhasil');
+    await loadTemplateDesainInfo();
+    await loadTemplateOptions();
+  } catch (err) {
+    toast.err(err.message, 'Gagal Mengaktifkan Template');
+  }
+}
+
+async function deleteSpecificTemplate(el) {
+  const id = Number(el?.dataset?.id);
+  const nama = el?.dataset?.nama || 'Template';
+  if (!id) return;
+
+  const ok = confirm(`Yakin ingin menghapus template "${nama}"? Template yang sudah digunakan oleh sertifikat lama akan tetap tercatat, namun template ini tidak dapat dipilih lagi.`);
+  if (!ok) return;
+
+  try {
+    toast.info(`Menghapus template "${nama}"...`, 'Hapus Template');
+    await api.del(`/api/sertifikat-eksternal/template-desain/${id}`);
+    toast.ok(`Template "${nama}" berhasil dihapus.`, 'Berhasil Dihapus');
+    await loadTemplateDesainInfo();
+    await loadTemplateOptions();
+  } catch (err) {
+    toast.err(err.message, 'Gagal Menghapus Template');
+  }
+}
+
+async function refreshTemplateGallery() {
+  toast.info('Memuat ulang galeri template...', 'Sinkronisasi');
+  await loadTemplateOptions();
+  toast.ok('Koleksi template berhasil diperbarui.', 'Selesai');
 }
