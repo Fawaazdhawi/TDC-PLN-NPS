@@ -81,12 +81,14 @@
             <span class="sub-dot"></span>
             <span>Internal</span>
           </button>
-          <button type="button" data-view="sertifikatEksternal" data-action="navigateSertifikatEksternal" id="nav-sertifikatEksternal" title="Data Sertifikat Eksternal">
+          <button type="button" data-view="sertifikatEksternal" data-action="navigate" id="nav-sertifikatEksternal" title="Data Sertifikat Eksternal">
             <span class="sub-dot"></span>
             <span>Eksternal</span>
           </button>
         </div>
       </div>
+      <button type="button" data-view="generateSertifikat" data-action="navigate" id="nav-generateSertifikat" title="Generate Sertifikat">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg><span>Generate Sertifikat</span></button>
       <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan" title="Data Pelatihan">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg><span>Data Pelatihan</span></button>
       <button type="button" data-view="pegawai" data-action="navigate" id="nav-pegawai" title="Data Pegawai">
@@ -431,35 +433,82 @@
         </div>
       </section>
 
-      <!-- ===================== SERTIFIKAT EKSTERNAL (1 TAB: 2 MENU GENERATE & DATA) ===================== -->
-      <section class="view" id="view-sertifikatEksternal" aria-label="Sertifikat Pelatihan Eksternal">
+      <!-- ===================== DATA SERTIFIKAT EKSTERNAL ===================== -->
+      <section class="view" id="view-sertifikatEksternal" aria-label="Data Sertifikat Eksternal">
         <div class="context-toolbar">
           <div class="context-toolbar-left">
-            <span class="context-tag">PELATIHAN &amp; SERTIFIKASI EKSTERNAL</span>
-            <p class="context-desc">Penerbitan dan pemantauan sertifikat pelatihan resmi PLN NPS &amp; Danantara Indonesia untuk peserta eksternal (non-NID).</p>
+            <span class="context-tag">DATA SERTIFIKAT EKSTERNAL</span>
+            <p class="context-desc">Daftar dan pemantauan sertifikat pelatihan peserta eksternal resmi PLN NPS &amp; Danantara Indonesia.</p>
           </div>
           <div class="context-filter" style="display:flex;gap:8px;">
             <button type="button" class="btn btn-outline" data-action="exportExtExcel">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
               Export Excel
             </button>
+            <button type="button" class="btn btn-primary" data-action="gotoGenerateSertifikat">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+              + Generate Baru
+            </button>
           </div>
         </div>
 
-        <!-- 3 MENU UTAMA: GENERATE, DATA, & TEMPLATE DESAIN -->
+        <!-- 1. DATA SERTIFIKAT EKSTERNAL -->
+        <div id="subviewExtData">
+          <!-- KPI GRID -->
+          <div class="kpi-grid kpi-4 telemetry-ledger" id="extKpiGrid" style="margin-bottom:16px;"></div>
+
+          <!-- WORKBENCH SHEET -->
+          <div class="workbench-sheet">
+            <div class="workbench-head stack">
+              <div class="toolbar flush">
+                <input type="search" id="extSearch" placeholder="Cari nama peserta / no. sertifikat / instansi / judul..." data-input="filterExtCertificates" aria-label="Cari sertifikat eksternal" style="flex:1;min-width:240px;">
+                <select id="extJudulFilter" data-change="filterExtCertificates" aria-label="Filter judul pelatihan">
+                  <option value="">Semua Judul Pelatihan</option>
+                </select>
+                <select id="extInstansiFilter" data-change="filterExtCertificates" aria-label="Filter instansi">
+                  <option value="">Semua Instansi / Perusahaan</option>
+                </select>
+                <select id="extStatusFilter" data-change="filterExtCertificates" aria-label="Filter status">
+                  <option value="">Semua Status</option>
+                  <option value="AKTIF">Aktif / Berlaku</option>
+                  <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
+                  <option value="EXPIRED">Expired</option>
+                </select>
+                <select id="extYearFilter" data-change="filterExtCertificates" aria-label="Filter tahun">
+                  <option value="">Semua Tahun</option>
+                  <option value="2026">2026</option>
+                  <option value="2025">2025</option>
+                </select>
+                <button type="button" class="btn btn-outline btn-sm" data-action="resetExtFilter">Reset Filter</button>
+              </div>
+            </div>
+            <div class="table-scroll-container flush">
+              <table id="extCertTable"></table>
+            </div>
+            <div id="extCertPager"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== GENERATE SERTIFIKAT & TEMPLATE DESAIN ===================== -->
+      <section class="view" id="view-generateSertifikat" aria-label="Generate Sertifikat & Template Desain">
+        <div class="context-toolbar">
+          <div class="context-toolbar-left">
+            <span class="context-tag">PENERBITAN &amp; TEMPLATE SERTIFIKAT</span>
+            <p class="context-desc">Penerbitan sertifikat pelatihan resmi dan pengelolaan template desain latar belakang korporat.</p>
+          </div>
+        </div>
+
+        <!-- 2 TAB UTAMA: GENERATE & TEMPLATE DESAIN -->
         <div class="segmented-tab-nav" style="margin-bottom:18px;">
           <div class="tab-pill-group" role="tablist">
-            <button type="button" class="tab-pill-btn active" id="tabExtMenuGenerate" data-action="switchExtSubMenu" data-menu="generate">
+            <button type="button" class="tab-pill-btn active" id="tabGenMenuPenerbitan" data-action="switchGenMenu" data-menu="penerbitan">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-              Menu Generate Sertifikat
+              Penerbitan Sertifikat
             </button>
-            <button type="button" class="tab-pill-btn" id="tabExtMenuData" data-action="switchExtSubMenu" data-menu="data">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-              Menu Data Sertifikat
-            </button>
-            <button type="button" class="tab-pill-btn" id="tabExtMenuTemplate" data-action="switchExtSubMenu" data-menu="template">
+            <button type="button" class="tab-pill-btn" id="tabGenMenuTemplate" data-action="switchGenMenu" data-menu="template">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-              Menu Template Desain
+              Template Desain
             </button>
           </div>
         </div>
@@ -684,44 +733,7 @@
           </div>
         </div>
 
-        <!-- 2. SUBVIEW MENU DATA SERTIFIKAT -->
-        <div id="subviewExtData" hidden>
-          <!-- KPI GRID -->
-          <div class="kpi-grid kpi-4 telemetry-ledger" id="extKpiGrid" style="margin-bottom:16px;"></div>
-
-          <!-- WORKBENCH SHEET -->
-          <div class="workbench-sheet">
-            <div class="workbench-head stack">
-              <div class="toolbar flush">
-                <input type="search" id="extSearch" placeholder="Cari nama peserta / no. sertifikat / instansi / judul..." data-input="filterExtCertificates" aria-label="Cari sertifikat eksternal" style="flex:1;min-width:240px;">
-                <select id="extJudulFilter" data-change="filterExtCertificates" aria-label="Filter judul pelatihan">
-                  <option value="">Semua Judul Pelatihan</option>
-                </select>
-                <select id="extInstansiFilter" data-change="filterExtCertificates" aria-label="Filter instansi">
-                  <option value="">Semua Instansi / Perusahaan</option>
-                </select>
-                <select id="extStatusFilter" data-change="filterExtCertificates" aria-label="Filter status">
-                  <option value="">Semua Status</option>
-                  <option value="AKTIF">Aktif / Berlaku</option>
-                  <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
-                  <option value="EXPIRED">Expired</option>
-                </select>
-                <select id="extYearFilter" data-change="filterExtCertificates" aria-label="Filter tahun">
-                  <option value="">Semua Tahun</option>
-                  <option value="2026">2026</option>
-                  <option value="2025">2025</option>
-                </select>
-                <button type="button" class="btn btn-outline btn-sm" data-action="resetExtFilter">Reset Filter</button>
-              </div>
-            </div>
-            <div class="table-scroll-container flush">
-              <table id="extCertTable"></table>
-            </div>
-            <div id="extCertPager"></div>
-          </div>
-        </div>
-
-        <!-- 3. SUBVIEW MENU TEMPLATE DESAIN -->
+        <!-- 2. SUBVIEW MENU TEMPLATE DESAIN -->
         <div id="subviewExtTemplate" hidden>
           <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(360px, 1fr));gap:20px;align-items:start;">
             

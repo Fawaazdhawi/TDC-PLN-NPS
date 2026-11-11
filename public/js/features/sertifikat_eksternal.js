@@ -33,40 +33,48 @@ let extState = {
 
 let previewBlobUrl = null;
 
-let currentExtSubMenu = 'generate';
+let currentGenMenu = 'penerbitan';
 
-function switchExtSubMenu(target) {
-  const menu = (typeof target === 'string') ? target : (target?.dataset?.menu || 'generate');
-  currentExtSubMenu = menu;
-  const tabGen = byId('tabExtMenuGenerate');
-  const tabData = byId('tabExtMenuData');
-  const tabTemplate = byId('tabExtMenuTemplate');
-  if (tabGen) tabGen.classList.toggle('active', menu === 'generate');
-  if (tabData) tabData.classList.toggle('active', menu === 'data');
+function switchGenMenu(target) {
+  const menu = (typeof target === 'string') ? target : (target?.dataset?.menu || 'penerbitan');
+  currentGenMenu = menu;
+  const tabPenerbitan = byId('tabGenMenuPenerbitan');
+  const tabTemplate = byId('tabGenMenuTemplate');
+  if (tabPenerbitan) tabPenerbitan.classList.toggle('active', menu === 'penerbitan');
   if (tabTemplate) tabTemplate.classList.toggle('active', menu === 'template');
 
   const subGen = byId('subviewExtGenerate');
-  const subData = byId('subviewExtData');
   const subTemplate = byId('subviewExtTemplate');
-  if (subGen) subGen.hidden = menu !== 'generate';
-  if (subData) subData.hidden = menu !== 'data';
+  if (subGen) subGen.hidden = menu !== 'penerbitan';
   if (subTemplate) subTemplate.hidden = menu !== 'template';
 
-  if (menu === 'generate') {
+  if (menu === 'penerbitan') {
     initGenerateFormDefaults();
     loadTemplateOptions();
-  } else if (menu === 'data') {
-    loadExternalCertificates();
   } else if (menu === 'template') {
     loadTemplateDesainInfo();
     loadTemplateOptions();
   }
 }
 
+function gotoGenerateSertifikat() {
+  activateView('generateSertifikat');
+  switchGenMenu('penerbitan');
+}
+
 function openExtDataSubMenu() {
   closeModal();
   activateView('sertifikatEksternal');
-  switchExtSubMenu('data');
+}
+
+function switchExtSubMenu(target) {
+  const menu = (typeof target === 'string') ? target : (target?.dataset?.menu || 'data');
+  if (menu === 'data') {
+    activateView('sertifikatEksternal');
+  } else {
+    activateView('generateSertifikat');
+    switchGenMenu(menu === 'template' ? 'template' : 'penerbitan');
+  }
 }
 
 function switchGenTab(el) {
@@ -222,7 +230,10 @@ function gotoExtPage(el) {
 export function initSertifikatEksternal() {
   window.switchExtSubMenu = switchExtSubMenu;
   registerView('sertifikatEksternal', () => {
-    switchExtSubMenu(currentExtSubMenu || 'generate');
+    loadExternalCertificates();
+  });
+  registerView('generateSertifikat', () => {
+    switchGenMenu(currentGenMenu || 'penerbitan');
     loadTemplateOptions();
   });
 
@@ -232,6 +243,8 @@ export function initSertifikatEksternal() {
   }
 
   registerActions({
+    switchGenMenu,
+    gotoGenerateSertifikat,
     switchExtSubMenu,
     openExtDataSubMenu,
     openEditExtModal,
