@@ -721,6 +721,11 @@ def delete_custom_template(db: Session, id_template: int, current_user: Optional
 
     if was_active:
         clear_template_cache()
+        # Jika template aktif yang dihapus, otomatis aktifkan template tersimpan terbaru berikutnya jika ada
+        remaining = db.query(TemplateSertifikatEksternal).order_by(TemplateSertifikatEksternal.id_template.desc()).first()
+        if remaining:
+            remaining.is_active = True
+            db.commit()
 
     try:
         from services.audit_service import log_audit

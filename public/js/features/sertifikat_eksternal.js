@@ -271,6 +271,7 @@ export function initSertifikatEksternal() {
     clearPickedSample,
     submitUploadTemplate,
     resetTemplateToDefault,
+    deleteActiveTemplate,
     zoomActiveTemplate,
     refreshTemplateGallery,
     zoomSpecificTemplate,
@@ -1164,6 +1165,10 @@ async function loadTemplateDesainInfo() {
     if (btnReset) {
       btnReset.style.display = data.is_custom ? 'inline-flex' : 'none';
     }
+    const btnDelAct = byId('btnDeleteActiveTemplate');
+    if (btnDelAct) {
+      btnDelAct.style.display = data.is_custom ? 'inline-flex' : 'none';
+    }
   } catch (err) {
     toast.err(err.message, 'Gagal Memuat Info Template');
   }
@@ -1338,6 +1343,27 @@ async function resetTemplateToDefault() {
   }
 }
 
+async function deleteActiveTemplate() {
+  if (!activeTemplateData || !activeTemplateData.id_template) {
+    toast.err('Template standar resmi korporat bawaan tidak dapat dihapus.', 'Peringatan');
+    return;
+  }
+  const id = activeTemplateData.id_template;
+  const nama = activeTemplateData.nama_template || 'Template Aktif';
+  const ok = confirm(`Template "${nama}" saat ini sedang AKTIF DIGUNAKAN.\n\nJika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat.\n\nYakin ingin menghapus template ini dari sistem?`);
+  if (!ok) return;
+
+  try {
+    toast.info(`Menghapus template "${nama}"...`, 'Hapus Template');
+    await api.del(`/api/sertifikat-eksternal/template-desain/${id}`);
+    toast.ok(`Template "${nama}" berhasil dihapus.`, 'Berhasil Dihapus');
+    await loadTemplateDesainInfo();
+    await loadTemplateOptions();
+  } catch (err) {
+    toast.err(err.message, 'Gagal Menghapus Template');
+  }
+}
+
 function zoomActiveTemplate() {
   const imgUrl = activeTemplateBlobUrl || `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
   const nama = activeTemplateData?.nama_template || 'Template Sertifikat';
@@ -1426,7 +1452,7 @@ function renderTemplateGalleryGrid() {
     return;
   }
 
-  const canEdit = canManage();
+  const canEdit = canManage() || isAdmin() || !state.role || state.role !== 'viewer';
 
   container.innerHTML = templates.map((tpl) => {
     const isAct = tpl.is_active;
@@ -1469,12 +1495,12 @@ function renderTemplateGalleryGrid() {
           </div>
           <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" title="Lihat Ukuran Penuh" data-action="zoomSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:2px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:3px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
               Zoom
             </button>
             ${isCust && canEdit ? `
               <button type="button" class="btn btn-outline btn-sm" title="Sesuaikan Tata Letak Teks Template" data-action="openLayoutAdjusterModal" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#0284c7;border-color:#bae6fd;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:2px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:3px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                 Atur Letak
               </button>
             ` : ''}
@@ -1484,8 +1510,9 @@ function renderTemplateGalleryGrid() {
               </button>
             ` : ''}
             ${isCust && canEdit ? `
-              <button type="button" class="btn btn-outline btn-sm" title="Hapus template kustom ini" data-action="deleteSpecificTemplate" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#dc2626;border-color:#fca5a5;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              <button type="button" class="btn btn-outline btn-sm" title="Hapus template kustom ini dari koleksi" data-action="deleteSpecificTemplate" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}" style="color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:600;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:3px;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                Hapus
               </button>
             ` : ''}
           </div>
@@ -1542,13 +1569,18 @@ async function deleteSpecificTemplate(el) {
   const nama = el?.dataset?.nama || 'Template';
   if (!id) return;
 
-  const ok = confirm(`Yakin ingin menghapus template "${nama}"? Template yang sudah digunakan oleh sertifikat lama akan tetap tercatat, namun template ini tidak dapat dipilih lagi.`);
+  const isCurrentlyActive = (extState.templateOptions || []).find(t => t.id_template === id)?.is_active;
+  const confirmMsg = isCurrentlyActive
+    ? `Template "${nama}" saat ini sedang AKTIF DIGUNAKAN.\n\nJika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat.\n\nYakin ingin menghapus template ini dari koleksi?`
+    : `Yakin ingin menghapus template "${nama}" dari koleksi dan riwayat desain tersimpan?`;
+
+  const ok = confirm(confirmMsg);
   if (!ok) return;
 
   try {
     toast.info(`Menghapus template "${nama}"...`, 'Hapus Template');
     await api.del(`/api/sertifikat-eksternal/template-desain/${id}`);
-    toast.ok(`Template "${nama}" berhasil dihapus.`, 'Berhasil Dihapus');
+    toast.ok(`Template "${nama}" berhasil dihapus dari koleksi.`, 'Berhasil Dihapus');
     await loadTemplateDesainInfo();
     await loadTemplateOptions();
   } catch (err) {
