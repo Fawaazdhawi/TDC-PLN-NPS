@@ -233,7 +233,7 @@ def get_active_template_image(db: Session) -> Tuple[bytes, str]:
 
 DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
     "nomor": {"x": 420.96, "y": 155.0, "size": 11.5, "align": "center"},
-    "cover_nomor_box": True,
+    "cover_nomor_box": False,
     "cover_nomor_rect": {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0},
     "show_subtitle": False,
     "subtitle": {"y": 219.6, "size": 15.0},
@@ -326,11 +326,11 @@ def parse_certificate_layout(sample_bytes: bytes, filename: str = "") -> Dict[st
             if (re.search(r"\d+/[A-Z0-9\-_/]+", s["text"]) or s["text"].lower().startswith("no")) and s["y"] < 200.0:
                 if 260.0 <= s["x"] <= 580.0:
                     layout["nomor"] = {"x": 420.96, "y": s["y"], "size": s["size"], "align": "center"}
-                    layout["cover_nomor_box"] = True
+                    layout["cover_nomor_box"] = False
                     layout["cover_nomor_rect"] = {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0}
                 else:
                     layout["nomor"] = {"x": 420.96, "y": 155.0, "size": 11.5, "align": "center"}
-                    layout["cover_nomor_box"] = True
+                    layout["cover_nomor_box"] = False
                     layout["cover_nomor_rect"] = {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0}
                 break
 
@@ -530,11 +530,11 @@ def upload_custom_template(
     if not layout_dict:
         layout_dict = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT)
 
-    # Pastikan kotak penutup tanda tangan nonaktif secara default pada template kustom baru
+    # Pastikan kotak penutup tanda tangan dan nomor nonaktif secara default pada template kustom baru
     if "cover_signer_box" not in layout_dict:
         layout_dict["cover_signer_box"] = False
     if "cover_nomor_box" not in layout_dict:
-        layout_dict["cover_nomor_box"] = True
+        layout_dict["cover_nomor_box"] = False
     if "cover_nomor_rect" not in layout_dict:
         layout_dict["cover_nomor_rect"] = {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0}
     if "show_subtitle" not in layout_dict:
@@ -749,6 +749,8 @@ def get_template_layout(db: Session, id_template: int) -> Dict[str, Any]:
     """Mengambil konfigurasi tata letak teks untuk template tertentu (0 = bawaan resmi)."""
     base_layout = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT)
     if id_template <= 0:
+        # Template bawaan korporat legacy memiliki teks dummy nomor '273/TDC...', tutupi secara default
+        base_layout["cover_nomor_box"] = True
         return base_layout
 
     tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()

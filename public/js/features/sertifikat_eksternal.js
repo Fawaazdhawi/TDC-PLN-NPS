@@ -1594,7 +1594,7 @@ async function refreshTemplateGallery() {
 
 const DEFAULT_BASELINE_LAYOUT = {
   nomor: { x: 420.96, y: 155.0, size: 11.5, align: 'center' },
-  cover_nomor_box: true,
+  cover_nomor_box: false,
   cover_nomor_rect: { x1: 330.0, y1: 144.0, x2: 512.0, y2: 159.0 },
   show_subtitle: false,
   subtitle: { y: 219.6, size: 15.0 },
@@ -1701,8 +1701,8 @@ async function openLayoutAdjusterModal(el) {
                 </div>
               </div>
               <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;">
-                <input type="checkbox" id="adj_cover_nomor" class="adj-input" ${cfg.cover_nomor_box !== false ? 'checked' : ''}>
-                <span>Tutup nomor dummy bawaan latar di bawah medali dengan kotak putih bersih</span>
+                <input type="checkbox" id="adj_cover_nomor" class="adj-input" ${cfg.cover_nomor_box ? 'checked' : ''}>
+                <span>Tutup nomor dummy bawaan latar di bawah medali dengan kotak putih (Hanya jika template bawaan memiliki nomor lama)</span>
               </label>
             </div>
 
@@ -2093,7 +2093,7 @@ function resetLayoutToBaseline() {
   setV('adj_signer_unit_y', cfg.signer.y_unit);
 
   const chkCoverNomor = byId('adj_cover_nomor');
-  if (chkCoverNomor) chkCoverNomor.checked = cfg.cover_nomor_box !== false;
+  if (chkCoverNomor) chkCoverNomor.checked = Boolean(cfg.cover_nomor_box);
 
   const chkShowSub = byId('adj_show_subtitle');
   if (chkShowSub) chkShowSub.checked = !!cfg.show_subtitle;
