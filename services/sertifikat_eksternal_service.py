@@ -117,19 +117,25 @@ def get_template_bytes_by_id(db: Optional[Session], id_template: Optional[int]) 
     return _get_default_template_image_bytes(), "image/jpeg"
 
 
-def _get_template_image_bytes(db: Optional[Session] = None, id_template: Optional[int] = None) -> bytes:
+def _get_template_image_bytes(db: Optional[Session] = None, id_template: Optional[Any] = None) -> bytes:
     """Mendapatkan bytes gambar template latar belakang sertifikat.
     Prioritas:
-    1. Bila id_template spesifik diberikan (> 0), muat template tersebut dari DB.
-    2. Template kustom aktif yang diunggah pengguna di database (tb_template_sertifikat_eksternal).
-    3. Template default resmi korporat PLN NPS & Danantara (services/assets, root, atau embedded).
+    1. Bila id_template spesifik diberikan:
+       - id_template == 0: Template standar resmi korporat bawaan (PLN NPS & Danantara).
+       - id_template > 0: Template kustom spesifik dari DB.
+    2. Bila id_template is None atau kosong (""):
+       - Gunakan template kustom yang sedang aktif (is_active=True).
+       - Bila tidak ada template kustom aktif, fallback ke template standar resmi korporat bawaan.
     """
-    if id_template and id_template > 0:
-        return get_template_bytes_by_id(db, id_template)[0]
-
-    global _CACHED_CUSTOM_TEMPLATE_BYTES
-    if _CACHED_CUSTOM_TEMPLATE_BYTES is not None:
-        return _CACHED_CUSTOM_TEMPLATE_BYTES
+    if id_template is not None and str(id_template).strip() != "":
+        try:
+            id_int = int(id_template)
+            if id_int == 0:
+                return _get_default_template_image_bytes()
+            if id_int > 0:
+                return get_template_bytes_by_id(db, id_int)[0]
+        except (ValueError, TypeError):
+            pass
 
     try:
         if db is not None:
@@ -140,8 +146,7 @@ def _get_template_image_bytes(db: Optional[Session] = None, id_template: Optiona
                 .first()
             )
             if active_tpl and active_tpl.isi_bytes:
-                _CACHED_CUSTOM_TEMPLATE_BYTES = active_tpl.isi_bytes
-                return _CACHED_CUSTOM_TEMPLATE_BYTES
+                return active_tpl.isi_bytes
         else:
             from config.database import SessionLocal
             with SessionLocal() as session:
@@ -152,8 +157,7 @@ def _get_template_image_bytes(db: Optional[Session] = None, id_template: Optiona
                     .first()
                 )
                 if active_tpl and active_tpl.isi_bytes:
-                    _CACHED_CUSTOM_TEMPLATE_BYTES = active_tpl.isi_bytes
-                    return _CACHED_CUSTOM_TEMPLATE_BYTES
+                    return active_tpl.isi_bytes
     except Exception:
         pass
 
@@ -542,18 +546,12 @@ def upload_custom_template(
     img_opt.save(buf, format="JPEG", quality=94, optimize=True)
     processed_bytes = buf.getvalue()
 
-    # Ekstrak tata letak dari berkas sampel berteks atau salin tata letak template aktif
+    # Ekstrak tata letak dari berkas sampel berteks atau gunakan tata letak baku
     if sample_bytes:
         layout_dict = parse_certificate_layout(sample_bytes, sample_filename or "sample.pdf")
     else:
-        active_tpl = db.query(TemplateSertifikatEksternal).filter_by(is_active=True).first()
-        if active_tpl and active_tpl.layout_config:
-            try:
-                layout_dict = json.loads(active_tpl.layout_config)
-            except Exception:
-                layout_dict = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT)
-        else:
-            layout_dict = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT)
+        # Gunakan tata letak baseline standar untuk template baru yang belum disesuaikan
+        layout_dict = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT)
 
     if not layout_dict:
         layout_dict = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT)
@@ -918,17 +916,27 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     if override and isinstance(override, dict):
         _merge_layout_dicts(cfg, override)
     elif db:
-        tpl_obj = None
-        if id_tpl and str(id_tpl).isdigit() and int(id_tpl) > 0:
-            tpl_obj = db.query(TemplateSertifikatEksternal).filter_by(id_template=int(id_tpl)).first()
-        if not tpl_obj:
-            tpl_obj = db.query(TemplateSertifikatEksternal).filter_by(is_active=True).first()
-        if tpl_obj and tpl_obj.layout_config:
+        if id_tpl is not None and str(id_tpl).strip() != "":
             try:
-                stored = json.loads(tpl_obj.layout_config)
-                _merge_layout_dicts(cfg, stored)
+                id_int = int(id_tpl)
+                if id_int == 0:
+                    cfg = get_default_layout_config()
+                    cfg["cover_nomor_box"] = True  # template legacy bawaan memiliki teks dummy nomor
+                else:
+                    tpl_obj = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_int).first()
+                    if tpl_obj and tpl_obj.layout_config:
+                        stored = json.loads(tpl_obj.layout_config)
+                        _merge_layout_dicts(cfg, stored)
             except Exception:
                 pass
+        else:
+            active_tpl = db.query(TemplateSertifikatEksternal).filter_by(is_active=True).first()
+            if active_tpl and active_tpl.layout_config:
+                try:
+                    stored = json.loads(active_tpl.layout_config)
+                    _merge_layout_dicts(cfg, stored)
+                except Exception:
+                    pass
 
     # Ambil koordinat & parameter teks
     cfg_nomor = cfg.get("nomor", {})

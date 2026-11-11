@@ -553,7 +553,7 @@ async function handleSingleGenerate() {
   const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
   const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
-  const idTemplate = tplIdVal ? parseInt(tplIdVal, 10) : null;
+  const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
 
   if (!nama) {
     toast.err('Nama lengkap peserta wajib diisi.', 'Form Belum Lengkap');
@@ -641,7 +641,7 @@ async function handlePreviewLive() {
   const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
   const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
-  const idTemplate = tplIdVal ? parseInt(tplIdVal, 10) : null;
+  const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
 
   const payload = {
     nama_peserta: nama,
@@ -1425,11 +1425,11 @@ function renderTemplateSelects() {
     for (const t of options) {
       const activeMark = t.is_active ? ' ★ (Aktif)' : '';
       const customMark = t.is_custom ? ' [Kustom]' : ' [Standar Bawaan]';
-      const val = t.id_template ? String(t.id_template) : '';
+      const val = (t.id_template !== undefined && t.id_template !== null) ? String(t.id_template) : '';
       html += `<option value="${val}">${esc(t.nama_template)}${customMark}${activeMark}</option>`;
     }
     sel.innerHTML = html;
-    if (currentVal && Array.from(sel.options).some(o => o.value === currentVal)) {
+    if (currentVal !== undefined && currentVal !== null && currentVal !== '' && Array.from(sel.options).some(o => o.value === currentVal)) {
       sel.value = currentVal;
     }
   };
@@ -1446,7 +1446,7 @@ function updateSingleTemplateMeta() {
   const val = sel?.value;
   const options = extState.templateOptions || [];
 
-  if (!val) {
+  if (val === undefined || val === null || val === '') {
     const activeTpl = options.find(t => t.is_active);
     if (activeTpl) {
       metaEl.innerHTML = `<span style="color:#0284c7;font-weight:600;">✓ Mengikuti template aktif:</span> ${esc(activeTpl.nama_template)} (${activeTpl.is_custom ? 'Kustom' : 'Standar Bawaan'}, ${activeTpl.lebar_px || 2400}×${activeTpl.tinggi_px || 1697} px) ${activeTpl.is_custom && canManage() ? `<a href="javascript:void(0)" data-action="openLayoutAdjusterModal" data-id="${activeTpl.id_template}" data-nama="${esc(activeTpl.nama_template)}" style="margin-left:6px;color:#0284c7;font-weight:600;text-decoration:underline;">[⚙️ Atur Tata Letak]</a>` : ''}`;
