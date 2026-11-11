@@ -1563,9 +1563,9 @@ async function refreshTemplateGallery() {
 }
 
 const DEFAULT_BASELINE_LAYOUT = {
-  nomor: { x: 420.96, y: 118.0, size: 12.0, align: 'center' },
+  nomor: { x: 420.96, y: 155.0, size: 11.5, align: 'center' },
   cover_nomor_box: true,
-  cover_nomor_rect: { x1: 300.0, y1: 105.0, x2: 542.0, y2: 123.0 },
+  cover_nomor_rect: { x1: 330.0, y1: 144.0, x2: 512.0, y2: 159.0 },
   show_subtitle: false,
   subtitle: { y: 219.6, size: 15.0 },
   nama: { y: 252.0, size: 28.0 },
@@ -1653,13 +1653,13 @@ async function openLayoutAdjusterModal(el) {
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Posisi Y (Atas):</label>
-                  <input type="number" id="adj_nomor_y" value="${cfg.nomor?.y ?? 118.0}" step="1" min="20" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_nomor_y" value="${cfg.nomor?.y ?? 155.0}" step="1" min="20" max="500" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Ukuran Font (pt):</label>
-                  <input type="number" id="adj_nomor_size" value="${cfg.nomor?.size ?? 12}" step="0.5" min="8" max="24" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_nomor_size" value="${cfg.nomor?.size ?? 11.5}" step="0.5" min="8" max="24" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Rata Teks:</label>
@@ -1897,12 +1897,12 @@ function collectAdjusterLayoutFromForm() {
   return {
     nomor: {
       x: getF('adj_nomor_x', 420.96),
-      y: getF('adj_nomor_y', 118.0),
-      size: getF('adj_nomor_size', 12.0),
+      y: getF('adj_nomor_y', 155.0),
+      size: getF('adj_nomor_size', 11.5),
       align: getS('adj_nomor_align', 'center'),
     },
     cover_nomor_box: !!(byId('adj_cover_nomor')?.checked),
-    cover_nomor_rect: { x1: 300.0, y1: 105.0, x2: 542.0, y2: 123.0 },
+    cover_nomor_rect: { x1: 330.0, y1: 144.0, x2: 512.0, y2: 159.0 },
     show_subtitle: !!(byId('adj_show_subtitle')?.checked),
     subtitle: {
       y: getF('adj_sub_y', 219.6),

@@ -232,9 +232,9 @@ def get_active_template_image(db: Session) -> Tuple[bytes, str]:
 
 
 DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
-    "nomor": {"x": 420.96, "y": 118.0, "size": 12.0, "align": "center"},
+    "nomor": {"x": 420.96, "y": 155.0, "size": 11.5, "align": "center"},
     "cover_nomor_box": True,
-    "cover_nomor_rect": {"x1": 300.0, "y1": 105.0, "x2": 542.0, "y2": 123.0},
+    "cover_nomor_rect": {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0},
     "show_subtitle": False,
     "subtitle": {"y": 219.6, "size": 15.0},
     "nama": {"y": 252.0, "size": 28.0},
@@ -327,9 +327,11 @@ def parse_certificate_layout(sample_bytes: bytes, filename: str = "") -> Dict[st
                 if 260.0 <= s["x"] <= 580.0:
                     layout["nomor"] = {"x": 420.96, "y": s["y"], "size": s["size"], "align": "center"}
                     layout["cover_nomor_box"] = True
+                    layout["cover_nomor_rect"] = {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0}
                 else:
-                    layout["nomor"] = {"x": 420.96, "y": 118.0, "size": s["size"], "align": "center"}
+                    layout["nomor"] = {"x": 420.96, "y": 155.0, "size": 11.5, "align": "center"}
                     layout["cover_nomor_box"] = True
+                    layout["cover_nomor_rect"] = {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0}
                 break
 
         # 2. Subtitle ("This certificate is proudly presented to" / "Sertifikat ini diberikan kepada")
@@ -534,7 +536,7 @@ def upload_custom_template(
     if "cover_nomor_box" not in layout_dict:
         layout_dict["cover_nomor_box"] = True
     if "cover_nomor_rect" not in layout_dict:
-        layout_dict["cover_nomor_rect"] = {"x1": 300.0, "y1": 105.0, "x2": 542.0, "y2": 123.0}
+        layout_dict["cover_nomor_rect"] = {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0}
     if "show_subtitle" not in layout_dict:
         layout_dict["show_subtitle"] = False
 
@@ -894,8 +896,8 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     # Ambil koordinat & parameter teks
     cfg_nomor = cfg.get("nomor", {})
     pos_nomor_x = float(cfg_nomor.get("x", 420.96))
-    pos_nomor_y = float(cfg_nomor.get("y", 118.0))
-    pos_nomor_size = float(cfg_nomor.get("size", 12.0))
+    pos_nomor_y = float(cfg_nomor.get("y", 155.0))
+    pos_nomor_size = float(cfg_nomor.get("size", 11.5))
     pos_nomor_align = cfg_nomor.get("align", "center")
 
     cfg_sub = cfg.get("subtitle", {})
@@ -968,10 +970,10 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     if cfg.get("cover_nomor_box", False):
         cnr = cfg.get("cover_nomor_rect", {})
         rect_nom = pymupdf.Rect(
-            float(cnr.get("x1", 300.0)),
-            float(cnr.get("y1", 105.0)),
-            float(cnr.get("x2", 542.0)),
-            float(cnr.get("y2", 123.0)),
+            float(cnr.get("x1", 330.0)),
+            float(cnr.get("y1", 144.0)),
+            float(cnr.get("x2", 512.0)),
+            float(cnr.get("y2", 159.0)),
         )
         page.draw_rect(rect_nom, color=(1, 1, 1), fill=(1, 1, 1))
 
