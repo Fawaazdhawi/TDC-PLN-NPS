@@ -172,7 +172,7 @@ class TestSertifikatEksternal(unittest.TestCase):
         self.assertEqual(updated["masa_berlaku_tahun"], 3)
         self.assertEqual(updated["tgl_expired"], "2029-05-08")
 
-        # 3. Verifikasi PDF teregenerasi dengan teks atasan baru di dalamnya
+        # 3. Verifikasi PDF teregenerasi dengan nama & jabatan atasan baru menimpa posisi TTD secara presisi
         res_dl = self.client.get(f"/api/sertifikat-eksternal/{cert_id}/download-pdf", headers=self.headers)
         self.assertEqual(res_dl.status_code, 200)
         import pymupdf
@@ -542,6 +542,96 @@ class TestSertifikatEksternal(unittest.TestCase):
         # 6. Bersihkan data test
         self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
         self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl}", headers=self.headers)
+        self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
+
+    def test_14_dynamic_multi_template_layout_isolation(self):
+        """Memverifikasi isolasi dan keakuratan tata letak dinamis saat berganti antar beberapa template berbeda."""
+        import pymupdf
+
+        # 1. Buat Template A (gaya nomor di kiri-atas x=72, y=108.3, kota di y=541.7, tanpa signer di sampel)
+        doc_tpl_a = pymupdf.open()
+        page_tpl_a = doc_tpl_a.new_page(width=841.92, height=595.32)
+        page_tpl_a.draw_rect(pymupdf.Rect(380, 90, 460, 155), color=(0.8, 0.6, 0.1), fill=(0.8, 0.6, 0.1))  # medali di tengah
+        tpl_a_bytes = doc_tpl_a.tobytes()
+        doc_tpl_a.close()
+
+        doc_sample_a = pymupdf.open()
+        ps_a = doc_sample_a.new_page(width=841.92, height=595.32)
+        ps_a.insert_text((72.0, 108.3), "273/TDC/PLN-NPS/V/2026", fontsize=12.0, fontname="hebo")
+        ps_a.insert_text((294.0, 219.6), "This certificate is proudly presented to", fontsize=15.0, fontname="helv")
+        ps_a.insert_text((307.0, 257.5), "AGUSLIM PUTRA", fontsize=28.0, fontname="hebo")
+        ps_a.insert_text((610.7, 541.7), "Surabaya, 7 Mei 2026", fontsize=11.0, fontname="hebo")
+        sample_a_bytes = doc_sample_a.tobytes()
+        doc_sample_a.close()
+
+        res_up_a = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            data={"nama_template": "Template Korporat A"},
+            files={
+                "file": ("tpl_a.pdf", tpl_a_bytes, "application/pdf"),
+                "sample_file": ("sample_a.pdf", sample_a_bytes, "application/pdf"),
+            },
+            headers=self.headers,
+        )
+        self.assertEqual(res_up_a.status_code, 200, res_up_a.text)
+        id_tpl_a = res_up_a.json()["data"]["id_template"]
+
+        # 2. Buat Template B (gaya nomor di tengah x=420.96, y=155.0, signer di y=455)
+        doc_tpl_b = pymupdf.open()
+        page_tpl_b = doc_tpl_b.new_page(width=841.92, height=595.32)
+        page_tpl_b.draw_rect(pymupdf.Rect(15, 15, 826.92, 580.32), color=(0.1, 0.5, 0.3), width=3)
+        tpl_b_bytes = doc_tpl_b.tobytes()
+        doc_tpl_b.close()
+
+        doc_sample_b = pymupdf.open()
+        ps_b = doc_sample_b.new_page(width=841.92, height=595.32)
+        ps_b.insert_text((355.0, 155.0), "888/TDC/PLN-NPS/VI/2026", fontsize=11.5, fontname="hebo")
+        ps_b.insert_text((307.0, 250.0), "BUDI SANTOSO", fontsize=28.0, fontname="hebo")
+        ps_b.insert_text((375.0, 455.0), "WILLY SISKA", fontsize=13.0, fontname="hebo")
+        ps_b.insert_text((365.0, 472.0), "Director Human Capital", fontsize=10.5, fontname="helv")
+        ps_b.insert_text((610.0, 485.0), "Surabaya, 10 Juni 2026", fontsize=11.0, fontname="hebo")
+        sample_b_bytes = doc_sample_b.tobytes()
+        doc_sample_b.close()
+
+        res_up_b = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            data={"nama_template": "Template Geometris B"},
+            files={
+                "file": ("tpl_b.pdf", tpl_b_bytes, "application/pdf"),
+                "sample_file": ("sample_b.pdf", sample_b_bytes, "application/pdf"),
+            },
+            headers=self.headers,
+        )
+        self.assertEqual(res_up_b.status_code, 200, res_up_b.text)
+        id_tpl_b = res_up_b.json()["data"]["id_template"]
+
+        # 3. Verifikasi layout Template A dan Template B benar-benar independen
+        layout_a = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl_a}/layout", headers=self.headers).json()["data"]
+        layout_b = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl_b}/layout", headers=self.headers).json()["data"]
+
+        self.assertEqual(layout_a["nomor"]["align"], "left")
+        self.assertAlmostEqual(layout_a["nomor"]["x"], 72.0, delta=2.0)
+        self.assertAlmostEqual(layout_a["nomor"]["y"], 108.3, delta=2.0)
+        self.assertTrue(layout_a["show_subtitle"])
+        self.assertFalse(layout_a["show_signer"])
+        self.assertAlmostEqual(layout_a["kota_tgl"]["y"], 541.7, delta=2.0)
+
+        self.assertEqual(layout_b["nomor"]["align"], "center")
+        self.assertAlmostEqual(layout_b["nomor"]["y"], 155.0, delta=2.0)
+        self.assertTrue(layout_b["show_signer"])
+        self.assertAlmostEqual(layout_b["kota_tgl"]["y"], 485.0, delta=2.0)
+
+        # 4. Ubah posisi di Template B, pastikan Template A sama sekali tidak berubah
+        layout_b["nama"]["y"] = 262.0
+        self.client.put(f"/api/sertifikat-eksternal/template-desain/{id_tpl_b}/layout", json=layout_b, headers=self.headers)
+
+        layout_a_after = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl_a}/layout", headers=self.headers).json()["data"]
+        self.assertAlmostEqual(layout_a_after["nama"]["y"], 257.5, delta=1.0)
+        self.assertEqual(layout_a_after["nomor"]["align"], "left")
+
+        # 5. Bersihkan template test
+        self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl_a}", headers=self.headers)
+        self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl_b}", headers=self.headers)
         self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
 
 

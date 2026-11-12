@@ -499,7 +499,7 @@
           </div>
         </div>
 
-        <!-- 2 TAB UTAMA: GENERATE & TEMPLATE DESAIN -->
+        <!-- 3 TAB UTAMA: PENERBITAN, TEMPLATE DESAIN, & API KEY AI -->
         <div class="segmented-tab-nav" style="margin-bottom:18px;">
           <div class="tab-pill-group" role="tablist">
             <button type="button" class="tab-pill-btn active" id="tabGenMenuPenerbitan" data-action="switchGenMenu" data-menu="penerbitan">
@@ -509,6 +509,11 @@
             <button type="button" class="tab-pill-btn" id="tabGenMenuTemplate" data-action="switchGenMenu" data-menu="template">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
               Template Desain
+            </button>
+            <button type="button" class="tab-pill-btn" id="tabGenMenuAiKey" data-action="switchGenMenu" data-menu="aikey">
+              <span style="margin-right:4px;">🤖</span>
+              API Key AI
+              <span id="tabAiKeyDot" title="Status API Key" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#94a3b8;margin-left:5px;vertical-align:middle;"></span>
             </button>
           </div>
         </div>
@@ -845,8 +850,8 @@
                     <label class="upload-box dropzone" id="tplSampleDropZone" for="tplSampleFileInput" style="cursor:pointer;padding:14px 12px;text-align:center;border:1px dashed #94a3b8;border-radius:8px;background:#f8fafc;display:block;">
                       <div id="tplSamplePrompt">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" style="margin-bottom:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-                        <b style="display:block;font-size:12px;margin-bottom:2px;color:#334155;">Unggah Contoh Sertifikat yang Sudah Ada Tulisannya (PDF / Gambar)</b>
-                        <small style="color:#64748b;display:block;font-size:11px;">Sistem akan mempelajari posisi teks (Nomor, Nama, NID, Judul, Tanggal, dll). Format: PDF / PNG / JPG</small>
+                        <b style="display:block;font-size:12px;margin-bottom:2px;color:#334155;">Kosongkan untuk Deteksi Otomatis via Gemini AI Vision, atau Unggah Contoh Berteks</b>
+                        <small style="color:#64748b;display:block;font-size:11px;">Jika dikosongkan, sistem langsung mendeteksi tata letak dari gambar desain menggunakan Gemini AI (API Key Anda) + analisis piksel.</small>
                       </div>
                       <div id="tplSamplePickedInfo" style="display:none;margin-top:4px;">
                         <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:600;padding:4px 8px;border-radius:6px;font-size:12px;" id="tplSamplePickedName"></span>
@@ -910,6 +915,41 @@
             <div class="workbench-body">
               <div id="tplGalleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));gap:16px;">
                 <div class="muted" style="padding:20px;text-align:center;grid-column:1/-1;">Memuat koleksi template...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. SUBVIEW MENU API KEY AI -->
+        <div id="subviewExtAiKey" hidden>
+          <div class="workbench-sheet" style="max-width:680px;">
+            <div class="workbench-head">
+              <div>
+                <h3>🤖 Pengaturan API Key Gemini AI</h3>
+                <span class="muted">Digunakan untuk mendeteksi tata letak teks sertifikat secara otomatis tanpa mengunggah contoh teks</span>
+              </div>
+              <span id="extGeminiKeyBadge" class="badge" style="background:#f1f5f9;color:#475569;font-size:12px;padding:4px 10px;border-radius:12px;font-weight:600;">Belum Diisi</span>
+            </div>
+            <div class="workbench-body" style="padding:20px;">
+              <div style="margin-bottom:14px;">
+                <label for="extUserGeminiApiKey" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Gemini API Key Pribadi Anda</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <div style="flex:1;position:relative;display:flex;align-items:center;">
+                    <input type="password" id="extUserGeminiApiKey" placeholder="Tempel API Key di sini (AIzaSy...)" autocomplete="off" style="width:100%;padding:9px 38px 9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-family:monospace;font-size:13px;">
+                    <button type="button" data-action="toggleExtGeminiKeyVis" title="Tampilkan / Sembunyikan" style="position:absolute;right:8px;background:none;border:none;cursor:pointer;font-size:14px;padding:4px;">👁️</button>
+                  </div>
+                  <button type="button" class="btn btn-primary" data-action="saveExtGeminiKey">Simpan</button>
+                  <button type="button" class="btn btn-outline" data-action="clearExtGeminiKey">Hapus</button>
+                </div>
+              </div>
+
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;font-size:12.5px;color:#475569;line-height:1.6;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                <div>
+                  🔒 <b>Privasi &amp; Kuota Aman:</b> Tersimpan khusus di browser akun Anda sendiri (tidak memakai token orang lain) dan hanya dipakai <b>1× saat upload template / deteksi letak</b> (0 token saat cetak massal Excel).
+                </div>
+                <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="color:#0284c7;border-color:#bae6fd;text-decoration:none;white-space:nowrap;">
+                  🔑 Ambil Key Gratis di Google AI Studio ↗
+                </a>
               </div>
             </div>
           </div>

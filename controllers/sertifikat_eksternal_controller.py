@@ -242,13 +242,7 @@ def download_external_certificate_pdf(
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
 
     raw_bytes = None
-    if cert.id_dokumen:
-        doc = read_dokumen(db, cert.id_dokumen)
-        if doc:
-            raw_bytes = doc["bytes"]
-
-    if not raw_bytes:
-        # Fallback regenerasi on-the-fly bila dokumen BYTEA belum tersimpan
+    try:
         raw_bytes = svc.generate_certificate_pdf({
             "nomor_sertifikat": cert.nomor_sertifikat,
             "nama_peserta": cert.nama_peserta,
@@ -263,6 +257,14 @@ def download_external_certificate_pdf(
             "unit_penandatangan": cert.unit_penandatangan,
             "id_template": cert.id_template,
         }, db=db)
+    except Exception:
+        if cert.id_dokumen:
+            doc = read_dokumen(db, cert.id_dokumen)
+            if doc:
+                raw_bytes = doc["bytes"]
+
+    if not raw_bytes:
+        raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
 
     clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}_{cert.nama_peserta.replace(' ', '_')}.pdf"
     return Response(
@@ -421,6 +423,28 @@ def update_template_layout_config(
     return {"status": "ok", "message": "Konfigurasi tata letak template berhasil diperbarui.", "data": res}
 
 
+@router.post("/template-desain/{id_template}/auto-layout", summary="Deteksi Otomatis Tata Letak Teks untuk Template")
+async def auto_detect_template_layout_config(
+    id_template: int,
+    sample_file: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    sample_bytes = None
+    sample_fn = None
+    if sample_file and sample_file.filename:
+        sample_bytes = await sample_file.read()
+        sample_fn = sample_file.filename
+    res = svc.recalculate_template_layout(
+        db=db,
+        id_template=id_template,
+        sample_bytes=sample_bytes,
+        sample_filename=sample_fn,
+        current_user=current_user,
+    )
+    return {"status": "ok", "message": "Tata letak teks berhasil dideteksi dan disesuaikan secara otomatis.", "data": res}
+
+
 @router.get("/template-desain/{id_template}/preview-pdf", summary="Pratinjau PDF Template dengan Dummy Data")
 def get_template_layout_preview_pdf(
     id_template: int,
@@ -488,12 +512,7 @@ def preview_external_certificate_pdf(
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
 
     raw_bytes = None
-    if cert.id_dokumen:
-        doc = read_dokumen(db, cert.id_dokumen)
-        if doc:
-            raw_bytes = doc["bytes"]
-
-    if not raw_bytes:
+    try:
         raw_bytes = svc.generate_certificate_pdf({
             "nomor_sertifikat": cert.nomor_sertifikat,
             "nama_peserta": cert.nama_peserta,
@@ -508,6 +527,14 @@ def preview_external_certificate_pdf(
             "unit_penandatangan": cert.unit_penandatangan,
             "id_template": cert.id_template,
         }, db=db)
+    except Exception:
+        if cert.id_dokumen:
+            doc = read_dokumen(db, cert.id_dokumen)
+            if doc:
+                raw_bytes = doc["bytes"]
+
+    if not raw_bytes:
+        raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
 
     clean_fn = f"Sertifikat_{cert.nomor_sertifikat.replace('/', '_')}.pdf"
     return Response(

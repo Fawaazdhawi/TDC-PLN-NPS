@@ -35,19 +35,103 @@ let previewBlobUrl = null;
 
 let currentGenMenu = 'penerbitan';
 
+function getUserGeminiStorageKey() {
+  const userObj = state?.user || {};
+  const uid = userObj.username || userObj.id_user || userObj.email || 'default_user';
+  return `pln_tdc_gemini_api_key_${uid}`;
+}
+
+function getPersonalGeminiApiKey() {
+  try {
+    const inputEl = byId('extUserGeminiApiKey');
+    if (inputEl && inputEl.value && inputEl.value.trim()) {
+      return inputEl.value.trim();
+    }
+    return (localStorage.getItem(getUserGeminiStorageKey()) || '').trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+function syncGeminiApiKeyUi() {
+  try {
+    const saved = (localStorage.getItem(getUserGeminiStorageKey()) || '').trim();
+    const inputEl = byId('extUserGeminiApiKey');
+    if (inputEl && document.activeElement !== inputEl) {
+      inputEl.value = saved;
+    }
+    const badgeEl = byId('extGeminiKeyBadge');
+    if (badgeEl) {
+      if (saved) {
+        const masked = saved.length > 10 ? `${saved.slice(0, 6)}...${saved.slice(-4)}` : 'Tersimpan';
+        badgeEl.textContent = `✓ Key Aktif (${masked})`;
+        badgeEl.style.background = '#dcfce7';
+        badgeEl.style.color = '#15803d';
+      } else {
+        badgeEl.textContent = 'Belum Diisi';
+        badgeEl.style.background = '#f1f5f9';
+        badgeEl.style.color = '#475569';
+      }
+    }
+    const dotEl = byId('tabAiKeyDot');
+    if (dotEl) {
+      dotEl.style.background = saved ? '#22c55e' : '#94a3b8';
+      dotEl.title = saved ? 'API Key Gemini AI Aktif' : 'API Key belum diisi';
+    }
+  } catch (_) {}
+}
+
+function saveExtGeminiKey() {
+  const inputEl = byId('extUserGeminiApiKey');
+  const val = (inputEl?.value || '').trim();
+  if (!val) {
+    toast.err('Masukkan Gemini API Key pribadi Anda terlebih dahulu (dimulai dengan AIza...).', 'API Key Kosong');
+    inputEl?.focus();
+    return;
+  }
+  try {
+    localStorage.setItem(getUserGeminiStorageKey(), val);
+    syncGeminiApiKeyUi();
+    toast.ok('Gemini API Key pribadi Anda berhasil disimpan di browser khusus untuk akun Anda!', 'API Key Tersimpan');
+  } catch (e) {
+    toast.err('Gagal menyimpan API Key di penyimpanan lokal browser.', 'Error');
+  }
+}
+
+function clearExtGeminiKey() {
+  try {
+    localStorage.removeItem(getUserGeminiStorageKey());
+    const inputEl = byId('extUserGeminiApiKey');
+    if (inputEl) inputEl.value = '';
+    syncGeminiApiKeyUi();
+    toast.info('Gemini API Key pribadi dihapus. Deteksi tata letak akan menggunakan analisis piksel lokal.', 'API Key Dihapus');
+  } catch (_) {}
+}
+
+function toggleExtGeminiKeyVis() {
+  const inputEl = byId('extUserGeminiApiKey');
+  if (!inputEl) return;
+  inputEl.type = inputEl.type === 'password' ? 'text' : 'password';
+}
+
 function switchGenMenu(target) {
   const menu = (typeof target === 'string') ? target : (target?.dataset?.menu || 'penerbitan');
   currentGenMenu = menu;
   const tabPenerbitan = byId('tabGenMenuPenerbitan');
   const tabTemplate = byId('tabGenMenuTemplate');
+  const tabAiKey = byId('tabGenMenuAiKey');
   if (tabPenerbitan) tabPenerbitan.classList.toggle('active', menu === 'penerbitan');
   if (tabTemplate) tabTemplate.classList.toggle('active', menu === 'template');
+  if (tabAiKey) tabAiKey.classList.toggle('active', menu === 'aikey');
 
   const subGen = byId('subviewExtGenerate');
   const subTemplate = byId('subviewExtTemplate');
+  const subAiKey = byId('subviewExtAiKey');
   if (subGen) subGen.hidden = menu !== 'penerbitan';
   if (subTemplate) subTemplate.hidden = menu !== 'template';
+  if (subAiKey) subAiKey.hidden = menu !== 'aikey';
 
+  syncGeminiApiKeyUi();
   if (menu === 'penerbitan') {
     initGenerateFormDefaults();
     loadTemplateOptions();
@@ -233,6 +317,7 @@ export function initSertifikatEksternal() {
     loadExternalCertificates();
   });
   registerView('generateSertifikat', () => {
+    syncGeminiApiKeyUi();
     switchGenMenu(currentGenMenu || 'penerbitan');
     loadTemplateOptions();
   });
@@ -282,6 +367,9 @@ export function initSertifikatEksternal() {
     saveTemplateLayout,
     resetLayoutToBaseline,
     refreshAdjusterPreview,
+    saveExtGeminiKey,
+    clearExtGeminiKey,
+    toggleExtGeminiKeyVis,
   });
 }
 
@@ -412,8 +500,8 @@ async function openEditExtModal(el) {
           <select id="editExtTemplateId" style="width:100%;">
             <option value="">Gunakan Template Aktif / Default Sistem</option>
             ${(extState.templateOptions || []).map(t => {
-              const isSel = (item.id_template && String(item.id_template) === String(t.id_template)) || (!item.id_template && !t.id_template && t.is_active);
-              const val = t.id_template ? String(t.id_template) : '';
+              const isSel = (item.id_template !== null && item.id_template !== undefined && String(item.id_template) === String(t.id_template)) || ((item.id_template === null || item.id_template === undefined) && t.is_active);
+              const val = (t.id_template !== null && t.id_template !== undefined) ? String(t.id_template) : '';
               return `<option value="${val}" ${isSel ? 'selected' : ''}>${esc(t.nama_template)} ${t.is_active ? '★ (Aktif)' : ''} ${t.is_custom ? '[Kustom]' : '[Standar Bawaan]'}</option>`;
             }).join('')}
           </select>
@@ -452,7 +540,7 @@ async function submitEditExtCert() {
   const signerNama = (byId('editExtSignerNama')?.value || 'WILLY SISKA').trim();
   const signerJabatan = (byId('editExtSignerJabatan')?.value || 'Director Human Capital').trim();
   const tplIdVal = byId('editExtTemplateId')?.value;
-  const idTemplate = tplIdVal ? parseInt(tplIdVal, 10) : null;
+  const idTemplate = (tplIdVal !== undefined && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
 
   if (!nama) {
     toast.err('Nama lengkap peserta wajib diisi.', 'Form Belum Lengkap');
@@ -782,7 +870,7 @@ async function handleBulkGenerate() {
   }
 
   const bulkTplVal = byId('bulkDefaultTemplateId')?.value;
-  const bulkIdTpl = bulkTplVal ? parseInt(bulkTplVal, 10) : null;
+  const bulkIdTpl = (bulkTplVal !== undefined && bulkTplVal !== '') ? parseInt(bulkTplVal, 10) : null;
 
   const defaultMeta = {
     judul_pelatihan: (byId('bulkDefaultJudul')?.value || '').trim(),
@@ -1320,7 +1408,16 @@ async function submitUploadTemplate() {
   }
 
   try {
-    toast.info('Mengunggah dan mengoptimasi desain template...', 'Unggah Template');
+    const personalKey = getPersonalGeminiApiKey();
+    if (personalKey) {
+      try { localStorage.setItem(getUserGeminiStorageKey(), personalKey); syncGeminiApiKeyUi(); } catch (_) {}
+    }
+    toast.info(
+      personalKey && !pickedSampleFile
+        ? 'Mengunggah template & menganalisis tata letak otomatis dengan Gemini AI Vision (API Key Anda)...'
+        : 'Mengunggah dan mengoptimasi desain template...',
+      'Unggah Template'
+    );
     const formData = new FormData();
     formData.append('file', pickedTemplateFile);
     if (pickedSampleFile) {
@@ -1328,9 +1425,13 @@ async function submitUploadTemplate() {
     }
     formData.append('nama_template', nama);
     formData.append('catatan', catatan);
+    if (personalKey) {
+      formData.append('gemini_api_key', personalKey);
+    }
 
-    await api.upload('/api/sertifikat-eksternal/template-desain/upload', formData);
-    toast.ok('Template desain sertifikat berhasil diperbarui dan diterapkan!', 'Berhasil');
+    const res = await api.upload('/api/sertifikat-eksternal/template-desain/upload', formData);
+    const aiMsg = res?.data?.ai_message || res?.message || 'Template desain sertifikat berhasil diperbarui dan diterapkan!';
+    toast.ok(aiMsg, res?.data?.ai_used ? '🤖 Gemini AI Auto-Layout Berhasil' : 'Berhasil');
 
     clearPickedTemplate();
     clearPickedSample();
@@ -1629,12 +1730,14 @@ const DEFAULT_BASELINE_LAYOUT = {
   pelaksanaan: { y: 385.0, size: 13.5 },
   kota_tgl: { x: 710.0, y: 445.0, size: 11.0, align: 'right' },
   signer: { y_nama: 455.0, y_jabatan: 472.0, y_unit: 485.0, size_nama: 13.0, size_jabatan: 10.5, size_unit: 10.5, align: 'center' },
+  show_signer: true,
   cover_signer_box: false,
 };
 
 let currentAdjusterTemplateId = null;
 let currentAdjusterBlobUrl = null;
 let adjusterDebounceTimer = null;
+let currentAdjusterLoadedConfig = null;
 
 async function openActiveLayoutAdjuster() {
   const activeTpl = (extState.templateOptions || []).find(t => t.is_active);
@@ -1665,6 +1768,7 @@ async function openLayoutAdjusterModal(el) {
     toast.info('Memuat konfigurasi tata letak template...', 'Editor Tata Letak');
     const res = await api.get(`/api/sertifikat-eksternal/template-desain/${id}/layout`);
     const cfg = res.data || DEFAULT_BASELINE_LAYOUT;
+    currentAdjusterLoadedConfig = JSON.parse(JSON.stringify(cfg));
 
     const modalHtml = `
       <div style="padding:4px 0 10px 0;">
@@ -1681,7 +1785,7 @@ async function openLayoutAdjusterModal(el) {
           <!-- KOLOM KIRI: LIVE PREVIEW IFRAME -->
           <div style="position:sticky;top:0;">
             <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;height:500px;overflow:hidden;position:relative;box-shadow:0 2px 6px rgba(0,0,0,0.06);">
-              <iframe id="layoutAdjusterIframe" src="/api/sertifikat-eksternal/template-desain/${id}/preview-pdf" style="width:100%;height:100%;border:none;display:block;"></iframe>
+              <iframe id="layoutAdjusterIframe" src="/api/sertifikat-eksternal/template-desain/${id}/preview-pdf?t=${Date.now()}" style="width:100%;height:100%;border:none;display:block;"></iframe>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
               <span id="adjusterLiveStatus" style="font-size:11px;color:#64748b;">✓ Pratinjau langsung aktif</span>
@@ -1866,18 +1970,22 @@ async function openLayoutAdjusterModal(el) {
             <!-- 9. Penandatangan (Atasan) -->
             <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
               <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">9. Penandatangan (Atasan)</b>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;margin-bottom:8px;">
+                <input type="checkbox" id="adj_show_signer" class="adj-input" ${cfg.show_signer !== false ? 'checked' : ''}>
+                <span>Cetak teks nama &amp; jabatan penandatangan (Nonaktifkan bila sudah tercetak pada gambar template)</span>
+              </label>
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y Nama:</label>
-                  <input type="number" id="adj_signer_nama_y" value="${cfg.signer?.y_nama ?? 455.0}" step="1" min="380" max="520" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_signer_nama_y" value="${cfg.signer?.y_nama ?? 455.0}" step="1" min="380" max="580" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y Jabatan:</label>
-                  <input type="number" id="adj_signer_jabatan_y" value="${cfg.signer?.y_jabatan ?? 472.0}" step="1" min="390" max="530" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_signer_jabatan_y" value="${cfg.signer?.y_jabatan ?? 472.0}" step="1" min="390" max="585" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
                 <div>
                   <label style="font-size:11px;color:#64748b;display:block;">Y Unit:</label>
-                  <input type="number" id="adj_signer_unit_y" value="${cfg.signer?.y_unit ?? 485.0}" step="1" min="400" max="540" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                  <input type="number" id="adj_signer_unit_y" value="${cfg.signer?.y_unit ?? 485.0}" step="1" min="400" max="590" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
                 </div>
               </div>
               <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;margin-top:6px;">
@@ -1890,9 +1998,9 @@ async function openLayoutAdjusterModal(el) {
         </div>
 
         <!-- FOOTER MODAL: RESET & SIMPAN -->
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;">
-          <button type="button" class="btn btn-outline btn-sm" data-action="resetLayoutToBaseline" style="color:#64748b;">
-            ↺ Reset ke Nilai Default
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;flex-wrap:wrap;gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" id="btnAutoDetectLayoutAi" data-action="resetLayoutToBaseline" style="color:#0369a1;border-color:#7dd3fc;background:#f0f9ff;font-weight:600;">
+            🤖 Deteksi Otomatis Sesuai Desain Ini
           </button>
           <div style="display:flex;gap:8px;">
             <button type="button" class="btn btn-primary" id="btnSaveTemplateLayout" data-action="saveTemplateLayout">
@@ -1913,6 +2021,7 @@ async function openLayoutAdjusterModal(el) {
           currentAdjusterBlobUrl = null;
         }
         currentAdjusterTemplateId = null;
+        currentAdjusterLoadedConfig = null;
       }
     });
 
@@ -1934,6 +2043,7 @@ async function openLayoutAdjusterModal(el) {
 }
 
 function collectAdjusterLayoutFromForm() {
+  const base = currentAdjusterLoadedConfig ? JSON.parse(JSON.stringify(currentAdjusterLoadedConfig)) : JSON.parse(JSON.stringify(DEFAULT_BASELINE_LAYOUT));
   const getF = (id, def) => {
     const el = byId(id);
     if (!el) return def;
@@ -1946,66 +2056,80 @@ function collectAdjusterLayoutFromForm() {
   };
 
   return {
+    ...base,
     nomor: {
-      x: getF('adj_nomor_x', 420.96),
-      y: getF('adj_nomor_y', 155.0),
-      size: getF('adj_nomor_size', 11.5),
-      align: getS('adj_nomor_align', 'center'),
+      ...(base.nomor || {}),
+      x: getF('adj_nomor_x', base.nomor?.x ?? 420.96),
+      y: getF('adj_nomor_y', base.nomor?.y ?? 155.0),
+      size: getF('adj_nomor_size', base.nomor?.size ?? 11.5),
+      align: getS('adj_nomor_align', base.nomor?.align ?? 'center'),
     },
     cover_nomor_box: !!(byId('adj_cover_nomor')?.checked),
-    cover_nomor_rect: { x1: 330.0, y1: 144.0, x2: 512.0, y2: 159.0 },
+    cover_nomor_rect: base.cover_nomor_rect || { x1: 330.0, y1: 144.0, x2: 512.0, y2: 159.0 },
     show_subtitle: !!(byId('adj_show_subtitle')?.checked),
     subtitle: {
-      y: getF('adj_sub_y', 219.6),
-      size: getF('adj_sub_size', 15.0),
+      ...(base.subtitle || {}),
+      y: getF('adj_sub_y', base.subtitle?.y ?? 219.6),
+      size: getF('adj_sub_size', base.subtitle?.size ?? 15.0),
     },
     nama: {
-      y: getF('adj_nama_y', 252.0),
-      size: getF('adj_nama_size', 28.0),
+      ...(base.nama || {}),
+      y: getF('adj_nama_y', base.nama?.y ?? 252.0),
+      size: getF('adj_nama_size', base.nama?.size ?? 28.0),
     },
     nid: {
-      y: getF('adj_nid_y', 273.0),
-      size: getF('adj_nid_size', 13.5),
+      ...(base.nid || {}),
+      y: getF('adj_nid_y', base.nid?.y ?? 273.0),
+      size: getF('adj_nid_size', base.nid?.size ?? 13.5),
     },
     instansi: {
-      y: getF('adj_instansi_y', 285.0),
-      size: getF('adj_nid_size', 13.0),
+      ...(base.instansi || {}),
+      y: getF('adj_instansi_y', base.instansi?.y ?? 285.0),
+      size: getF('adj_nid_size', base.instansi?.size ?? 13.0),
     },
     recognition: {
-      y: getF('adj_rec_y', 300.0),
-      size: getF('adj_rec_size', 13.5),
+      ...(base.recognition || {}),
+      y: getF('adj_rec_y', base.recognition?.y ?? 300.0),
+      size: getF('adj_rec_size', base.recognition?.size ?? 13.5),
     },
     judul: {
-      y: getF('adj_judul_y', 330.0),
-      size: getF('adj_judul_size', 21.0),
+      ...(base.judul || {}),
+      y: getF('adj_judul_y', base.judul?.y ?? 330.0),
+      size: getF('adj_judul_size', base.judul?.size ?? 21.0),
     },
     penyelenggara_div: {
-      y: getF('adj_peny_div_y', 352.0),
-      size: 13.5,
+      ...(base.penyelenggara_div || {}),
+      y: getF('adj_peny_div_y', base.penyelenggara_div?.y ?? 352.0),
+      size: base.penyelenggara_div?.size ?? 13.5,
     },
     penyelenggara_corp: {
-      y: getF('adj_peny_corp_y', 368.0),
-      size: 13.5,
+      ...(base.penyelenggara_corp || {}),
+      y: getF('adj_peny_corp_y', base.penyelenggara_corp?.y ?? 368.0),
+      size: base.penyelenggara_corp?.size ?? 13.5,
     },
     pelaksanaan: {
-      y: getF('adj_pelaksanaan_y', 385.0),
-      size: 13.5,
+      ...(base.pelaksanaan || {}),
+      y: getF('adj_pelaksanaan_y', base.pelaksanaan?.y ?? 385.0),
+      size: base.pelaksanaan?.size ?? 13.5,
     },
     kota_tgl: {
-      x: getF('adj_kota_x', 710.0),
-      y: getF('adj_kota_y', 445.0),
-      size: getF('adj_kota_size', 11.0),
-      align: getS('adj_kota_align', 'right'),
+      ...(base.kota_tgl || {}),
+      x: getF('adj_kota_x', base.kota_tgl?.x ?? 710.0),
+      y: getF('adj_kota_y', base.kota_tgl?.y ?? 445.0),
+      size: getF('adj_kota_size', base.kota_tgl?.size ?? 11.0),
+      align: getS('adj_kota_align', base.kota_tgl?.align ?? 'right'),
     },
     signer: {
-      y_nama: getF('adj_signer_nama_y', 455.0),
-      y_jabatan: getF('adj_signer_jabatan_y', 472.0),
-      y_unit: getF('adj_signer_unit_y', 485.0),
-      size_nama: 13.0,
-      size_jabatan: 10.5,
-      size_unit: 10.5,
-      align: 'center',
+      ...(base.signer || {}),
+      y_nama: getF('adj_signer_nama_y', base.signer?.y_nama ?? 455.0),
+      y_jabatan: getF('adj_signer_jabatan_y', base.signer?.y_jabatan ?? 472.0),
+      y_unit: getF('adj_signer_unit_y', base.signer?.y_unit ?? 485.0),
+      size_nama: base.signer?.size_nama ?? 13.0,
+      size_jabatan: base.signer?.size_jabatan ?? 10.5,
+      size_unit: base.signer?.size_unit ?? 10.5,
+      align: base.signer?.align ?? 'center',
     },
+    show_signer: !!(byId('adj_show_signer')?.checked),
     cover_signer_box: !!(byId('adj_cover_box')?.checked),
   };
 }
@@ -2062,8 +2186,11 @@ async function saveTemplateLayout() {
 
   try {
     toast.info('Menyimpan konfigurasi tata letak template...', 'Simpan Tata Letak');
-    await api.put(`/api/sertifikat-eksternal/template-desain/${currentAdjusterTemplateId}/layout`, layout);
-    toast.ok('Tata letak teks berhasil disimpan dan diterapkan pada template ini!', 'Berhasil Disimpan');
+    const res = await api.put(`/api/sertifikat-eksternal/template-desain/${currentAdjusterTemplateId}/layout`, layout);
+    if (res?.data?.layout_config) {
+      currentAdjusterLoadedConfig = JSON.parse(JSON.stringify(res.data.layout_config));
+    }
+    toast.ok('Tata letak teks berhasil disimpan dan diterapkan khusus untuk template ini!', 'Berhasil Disimpan');
     await loadTemplateOptions();
   } catch (err) {
     toast.err(err.message, 'Gagal Menyimpan Tata Letak');
@@ -2075,8 +2202,46 @@ async function saveTemplateLayout() {
   }
 }
 
-function resetLayoutToBaseline() {
-  const cfg = DEFAULT_BASELINE_LAYOUT;
+async function resetLayoutToBaseline() {
+  let cfg = DEFAULT_BASELINE_LAYOUT;
+  let aiMsg = 'Tata letak berhasil dideteksi dan disesuaikan secara otomatis untuk template ini!';
+  let aiUsed = false;
+  const btn = byId('btnAutoDetectLayoutAi');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="il-spinner" style="width:12px;height:12px;vertical-align:middle;margin-right:4px;"></span> Menganalisis dengan AI...';
+  }
+
+  if (currentAdjusterTemplateId) {
+    try {
+      const keyVal = getPersonalGeminiApiKey();
+      toast.info(
+        keyVal
+          ? 'Menganalisis gambar template dengan Gemini AI Vision (API Key Anda) + verifikasi piksel...'
+          : 'Menganalisis gambar template dengan deteksi visual piksel...',
+        'Deteksi Otomatis'
+      );
+      const fd = new FormData();
+      if (keyVal) {
+        fd.append('gemini_api_key', keyVal);
+      }
+      const res = await api.post(`/api/sertifikat-eksternal/template-desain/${currentAdjusterTemplateId}/auto-layout`, fd);
+      if (res?.data?.layout_config) {
+        cfg = res.data.layout_config;
+        currentAdjusterLoadedConfig = JSON.parse(JSON.stringify(cfg));
+      }
+      if (res?.data?.ai_message) {
+        aiMsg = res.data.ai_message;
+      }
+      aiUsed = Boolean(res?.data?.ai_used);
+    } catch (_) {}
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+  }
+
   const setV = (id, v) => { const el = byId(id); if (el) el.value = v; };
 
   setV('adj_nomor_x', cfg.nomor.x);
@@ -2119,9 +2284,13 @@ function resetLayoutToBaseline() {
   const chkShowSub = byId('adj_show_subtitle');
   if (chkShowSub) chkShowSub.checked = !!cfg.show_subtitle;
 
+  const chkShowSigner = byId('adj_show_signer');
+  if (chkShowSigner) chkShowSigner.checked = cfg.show_signer !== false;
+
   const chk = byId('adj_cover_box');
-  if (chk) chk.checked = false;
+  if (chk) chk.checked = Boolean(cfg.cover_signer_box);
 
   triggerAdjusterDebounce(true);
-  toast.info('Nilai dikembalikan ke standar awal.', 'Reset');
+  await loadTemplateOptions();
+  toast.ok(aiMsg, aiUsed ? '🤖 Gemini AI Vision Selesai' : 'Deteksi Selesai');
 }
