@@ -22,9 +22,10 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from sqlalchemy.orm import Session
 
-from config.database import test_db_connection
+from config.database import get_db, test_db_connection
 from controllers.auth_controller import router as auth_router
 from controllers.sertifikasi_controller import router as sertifikasi_router
 from controllers.email_controller import router as email_router
@@ -196,3 +197,93 @@ def serve_frontend():
         return HTMLResponse(content=_render_index())
     except FileNotFoundError:
         return HTMLResponse("<h1>PLN NPS TDC Monitoring System</h1><p>views/index.html tidak ditemukan.</p>", status_code=500)
+
+
+# ==============================================================================
+# PORTAL PUBLIK VERIFIKASI QR CODE SERTIFIKAT PELATIHAN EKSTERNAL (TANPA LOGIN)
+# ==============================================================================
+@app.get("/verify/cert/{token}", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/sertifikat/verifikasi/{token}", response_class=HTMLResponse, include_in_schema=False)
+def serve_verify_certificate_page(token: str, request: Request, db: Session = Depends(get_db)):
+    """Halaman publik verifikasi keaslian sertifikat resmi PT PLN Nusantara Power Services."""
+    import jinja2
+    from services import sertifikat_eksternal_service as svc
+
+    data = svc.get_certificate_verification_data(db, token)
+    tpl_path = os.path.join(BASE_DIR, "views", "verify_certificate.html")
+    with open(tpl_path, "r", encoding="utf-8") as f:
+        tpl = jinja2.Template(f.read())
+
+    if data:
+        html = tpl.render(
+            is_valid=True,
+            cert=data,
+            page_title=f"Verifikasi Sertifikat - {data.get('nama_peserta', '')}",
+        )
+    else:
+        html = tpl.render(
+            is_valid=False,
+            cert={},
+            page_title="Sertifikat Tidak Ditemukan",
+        )
+    return HTMLResponse(content=html)
+
+
+@app.get("/verify/cert/{token}/download", include_in_schema=False)
+def serve_verify_certificate_download(token: str, db: Session = Depends(get_db)):
+    """Unduh PDF resmi dari hasil pindai QR Code tanpa perlu autentikasi login."""
+    import urllib.parse
+    from services import sertifikat_eksternal_service as svc
+
+    res = svc.get_certificate_pdf_by_token(db, token)
+    if not res:
+        raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
+    pdf_bytes, filename = res
+    quoted_fn = urllib.parse.quote(filename)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{quoted_fn}"; filename*=UTF-8\'\'{quoted_fn}',
+            "Cache-Control": "public, max-age=3600",
+        }
+    )
+
+
+@app.get("/verify/cert/{token}/pdf", include_in_schema=False)
+def serve_verify_certificate_inline_pdf(token: str, db: Session = Depends(get_db)):
+    """Tampilkan PDF secara inline di tab browser dari hasil pindai QR Code."""
+    import urllib.parse
+    from services import sertifikat_eksternal_service as svc
+
+    res = svc.get_certificate_pdf_by_token(db, token)
+    if not res:
+        raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
+    pdf_bytes, filename = res
+    quoted_fn = urllib.parse.quote(filename)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{quoted_fn}"',
+            "Cache-Control": "public, max-age=3600",
+        }
+    )
+
+
+@app.get("/verify/cert/{token}/preview.png", include_in_schema=False)
+def serve_verify_certificate_preview_png(token: str, db: Session = Depends(get_db)):
+    """Render pratinjau halaman sertifikat dalam format PNG tajam (DPI 150) untuk browser mobile/desktop."""
+    from services import sertifikat_eksternal_service as svc
+
+    png_bytes = svc.render_certificate_preview_image_by_token(db, token)
+    if not png_bytes:
+        raise HTTPException(status_code=404, detail="Pratinjau gambar sertifikat tidak ditemukan.")
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "public, max-age=3600",
+        }
+    )
+

@@ -38,6 +38,7 @@ class SertifikatEksternal(Base):
     include_competencies = Column(Boolean, default=True)
     id_template = Column(Integer, nullable=True, index=True)
     id_dokumen = Column(Integer, nullable=True, index=True)
+    qr_token = Column(String(100), unique=True, nullable=True, index=True)  # Token acak unik untuk link QR Code verifikasi
     file_pdf_path = Column(String(255), nullable=True)
     catatan = Column(Text, nullable=True)
     created_by = Column(Integer, nullable=True)
@@ -69,6 +70,8 @@ class SertifikatEksternal(Base):
             "include_competencies": bool(self.include_competencies),
             "id_template": self.id_template,
             "id_dokumen": self.id_dokumen,
+            "qr_token": self.qr_token,
+            "verify_url": f"/verify/cert/{self.qr_token}" if self.qr_token else None,
             "has_pdf": bool(self.id_dokumen or self.file_pdf_path),
             "file_pdf_path": (
                 f"/api/sertifikat-eksternal/{self.id_sertifikat_eksternal}/download-pdf"

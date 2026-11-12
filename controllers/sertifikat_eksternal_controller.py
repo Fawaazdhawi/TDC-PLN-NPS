@@ -40,6 +40,7 @@ class SingleGenerateRequest(BaseModel):
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
     layout_override: Optional[Dict[str, Any]] = Field(default=None, description="Override tata letak teks untuk uji coba")
+    base_url: Optional[str] = Field(default="", description="Base URL aplikasi untuk link QR Code")
 
 
 class TemplateLayoutPreviewRequest(BaseModel):
@@ -63,6 +64,7 @@ class UpdateCertificateRequest(BaseModel):
     jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
+    base_url: Optional[str] = Field(default="", description="Base URL aplikasi untuk link QR Code")
 
 
 class BulkGenerateRequest(BaseModel):
@@ -110,7 +112,10 @@ def preview_sample_certificate(
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
-    pdf_bytes = svc.generate_certificate_pdf(payload.model_dump(), db=db)
+    data = payload.model_dump()
+    if not data.get("qr_token"):
+        data["qr_token"] = "MOCK_SAMPLE_PREVIEW"
+    pdf_bytes = svc.generate_certificate_pdf(data, db=db)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -256,6 +261,7 @@ def download_external_certificate_pdf(
             "jabatan_penandatangan": cert.jabatan_penandatangan,
             "unit_penandatangan": cert.unit_penandatangan,
             "id_template": cert.id_template,
+            "qr_token": cert.qr_token,
         }, db=db)
     except Exception:
         if cert.id_dokumen:
@@ -526,6 +532,7 @@ def preview_external_certificate_pdf(
             "jabatan_penandatangan": cert.jabatan_penandatangan,
             "unit_penandatangan": cert.unit_penandatangan,
             "id_template": cert.id_template,
+            "qr_token": cert.qr_token,
         }, db=db)
     except Exception:
         if cert.id_dokumen:
@@ -555,4 +562,76 @@ def delete_external_certificate(
 ):
     svc.delete_certificate(db, id_sertifikat, current_user)
     return {"status": "ok", "message": "Sertifikat eksternal berhasil dihapus."}
+
+
+# ==============================================================================
+# ENDPOINT PUBLIK VERIFIKASI QR CODE SERTIFIKAT (TANPA BUTUH LOGIN)
+# ==============================================================================
+@router.get("/verify/{token}", summary="Data Publik Verifikasi Sertifikat Eksternal")
+def verify_certificate_api(
+    token: str,
+    db: Session = Depends(get_db),
+):
+    data = svc.get_certificate_verification_data(db, token)
+    if not data:
+        raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan atau kode verifikasi tidak valid.")
+    return {"status": "ok", "valid": True, "data": data}
+
+
+@router.get("/verify/{token}/download", summary="Unduh PDF Resmi dari QR Code Publik")
+def download_verified_certificate_pdf(
+    token: str,
+    db: Session = Depends(get_db),
+):
+    res = svc.get_certificate_pdf_by_token(db, token)
+    if not res:
+        raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
+    pdf_bytes, filename = res
+    quoted_fn = urllib.parse.quote(filename)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{quoted_fn}"; filename*=UTF-8\'\'{quoted_fn}',
+            "Cache-Control": "public, max-age=3600",
+        }
+    )
+
+
+@router.get("/verify/{token}/pdf", summary="Inline PDF dari QR Code Publik")
+def inline_verified_certificate_pdf(
+    token: str,
+    db: Session = Depends(get_db),
+):
+    res = svc.get_certificate_pdf_by_token(db, token)
+    if not res:
+        raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
+    pdf_bytes, filename = res
+    quoted_fn = urllib.parse.quote(filename)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{quoted_fn}"',
+            "Cache-Control": "public, max-age=3600",
+        }
+    )
+
+
+@router.get("/verify/{token}/preview.png", summary="Pratinjau Gambar PNG Tajam dari QR Code Publik")
+def preview_verified_certificate_png(
+    token: str,
+    db: Session = Depends(get_db),
+):
+    png_bytes = svc.render_certificate_preview_image_by_token(db, token)
+    if not png_bytes:
+        raise HTTPException(status_code=404, detail="Pratinjau gambar sertifikat tidak ditemukan.")
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "public, max-age=3600",
+        }
+    )
+
 

@@ -634,6 +634,71 @@ class TestSertifikatEksternal(unittest.TestCase):
         self.client.delete(f"/api/sertifikat-eksternal/template-desain/{id_tpl_b}", headers=self.headers)
         self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
 
+    def test_15_qr_code_verification_portal_and_pdf_generation(self):
+        """Memverifikasi penyisipan QR Code aman dengan token acak dan portal verifikasi publik."""
+        # 1. Generate sertifikat baru dengan data lengkap
+        res = self.client.post(
+            "/api/sertifikat-eksternal/generate",
+            json={
+                "nama_peserta": "PROF. DR. ENG. RAHMAT HIDAYAT",
+                "nid": "98765432",
+                "instansi": "PT PLN Nusantara Power Services",
+                "judul_pelatihan": "ADVANCED POWER PLANT CYBERSECURITY & OT AUDIT",
+                "tgl_pelaksanaan": "1–5 November 2026",
+                "tgl_terbit": "2026-11-05",
+                "kota_terbit": "Surabaya",
+                "masa_berlaku_tahun": 2,
+                "predikat": "Lulus Kompeten (Distinction)",
+                "nama_penandatangan": "WILLY SISKA",
+                "jabatan_penandatangan": "Director Human Capital",
+            },
+            headers=self.headers,
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        created = res.json()["data"]
+        id_cert = created["id_sertifikat_eksternal"]
+        token = created["qr_token"]
+
+        # Pastikan token acak dihasilkan dan unik
+        self.assertIsNotNone(token)
+        self.assertGreaterEqual(len(token), 24)
+        self.assertIn("verify_url", created)
+        self.assertEqual(created["verify_url"], f"/verify/cert/{token}")
+
+        # 2. Akses halaman publik verifikasi QR (tanpa header Authorization)
+        res_portal = self.client.get(f"/verify/cert/{token}")
+        self.assertEqual(res_portal.status_code, 200)
+        self.assertIn("PROF. DR. ENG. RAHMAT HIDAYAT", res_portal.text)
+        self.assertIn("ADVANCED POWER PLANT CYBERSECURITY", res_portal.text)
+        self.assertIn("Sertifikat Resmi &amp; Terverifikasi", res_portal.text)
+        self.assertIn(token, res_portal.text)
+
+        # 3. Akses alias URL verifikasi (/sertifikat/verifikasi/{token})
+        res_alias = self.client.get(f"/sertifikat/verifikasi/{token}")
+        self.assertEqual(res_alias.status_code, 200)
+        self.assertIn("PROF. DR. ENG. RAHMAT HIDAYAT", res_alias.text)
+
+        # 4. Akses endpoint download PDF resmi publik (/verify/cert/{token}/download)
+        res_dl = self.client.get(f"/verify/cert/{token}/download")
+        self.assertEqual(res_dl.status_code, 200)
+        self.assertEqual(res_dl.headers.get("content-type"), "application/pdf")
+        self.assertTrue(res_dl.content.startswith(b"%PDF-"))
+        self.assertIn("attachment", res_dl.headers.get("content-disposition", ""))
+
+        # 5. Akses endpoint pratinjau gambar PNG tajam (/verify/cert/{token}/preview.png)
+        res_png = self.client.get(f"/verify/cert/{token}/preview.png")
+        self.assertEqual(res_png.status_code, 200)
+        self.assertEqual(res_png.headers.get("content-type"), "image/png")
+        self.assertGreater(len(res_png.content), 20000)
+
+        # 6. Uji jika token tidak terdaftar / palsu
+        res_fake = self.client.get("/verify/cert/token_keamanan_palsu_9999")
+        self.assertEqual(res_fake.status_code, 200)
+        self.assertIn("Sertifikat Tidak Ditemukan", res_fake.text)
+
+        # 7. Bersihkan data pengujian
+        self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+
 
 if __name__ == "__main__":
     unittest.main()

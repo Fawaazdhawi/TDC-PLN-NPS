@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>{{ page_title }} - PT PLN Nusantara Power Services</title>
+  <link rel="icon" type="image/png" href="/public/img/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --pln-navy: #0a2540;
+      --pln-blue: #005B94;
+      --pln-blue-hover: #004570;
+      --pln-cyan: #00A2B9;
+      --pln-gold: #c59b27;
+      --success-green: #059669;
+      --success-bg: #ecfdf5;
+      --warning-amber: #d97706;
+      --warning-bg: #fffbeb;
+      --danger-red: #dc2626;
+      --danger-bg: #fef2f2;
+      --neutral-50: #f8fafc;
+      --neutral-100: #f1f5f9;
+      --neutral-200: #e2e8f0;
+      --neutral-300: #cbd5e1;
+      --neutral-600: #475569;
+      --neutral-700: #334155;
+      --neutral-900: #0f172a;
+      --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      --card-shadow-lg: 0 10px 25px -5px rgba(10, 37, 64, 0.08), 0 8px 10px -6px rgba(10, 37, 64, 0.04);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: linear-gradient(180deg, #f0f5fa 0%, #f8fafc 100%);
+      color: var(--neutral-900);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Brand Navigation */
+    .top-header {
+      background: #ffffff;
+      border-bottom: 1px solid var(--neutral-200);
+      padding: 14px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .header-container {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      text-decoration: none;
+      color: inherit;
+    }
+    .brand-logo {
+      height: 42px;
+      width: auto;
+      object-fit: contain;
+    }
+    .brand-text h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--pln-navy);
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+    .brand-text p {
+      font-size: 0.78rem;
+      color: var(--neutral-600);
+      font-weight: 500;
+    }
+    .header-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--neutral-100);
+      border: 1px solid var(--neutral-200);
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--pln-navy);
+    }
+    .header-badge .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success-green);
+    }
+
+    /* Main Container */
+    .main-wrapper {
+      max-width: 1040px;
+      margin: 28px auto 48px;
+      padding: 0 20px;
+      width: 100%;
+      flex: 1;
+    }
+
+    /* Status Verification Banner */
+    .hero-banner {
+      background: linear-gradient(135deg, #0a2540 0%, #005B94 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      box-shadow: var(--card-shadow-lg);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-banner::after {
+      content: '';
+      position: absolute;
+      top: -50px;
+      right: -50px;
+      width: 200px;
+      height: 200px;
+      background: radial-gradient(circle, rgba(0, 162, 185, 0.25) 0%, rgba(255,255,255,0) 70%);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: flex-start;
+      gap: 20px;
+    }
+    .shield-badge {
+      flex-shrink: 0;
+      width: 58px;
+      height: 58px;
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #34d399;
+    }
+    .hero-text h2 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .verified-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: #059669;
+      color: #ffffff;
+    }
+    .hero-text p {
+      font-size: 0.92rem;
+      color: rgba(255, 255, 255, 0.88);
+      max-width: 720px;
+      line-height: 1.45;
+    }
+    .token-chip-wrap {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .token-chip {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.78rem;
+      color: #bae6fd;
+    }
+
+    /* Indicator Cards Grid */
+    .indicator-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .indicator-card {
+      background: #ffffff;
+      border: 1px solid var(--neutral-200);
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .indicator-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--card-shadow-lg);
+    }
+    .ind-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .ind-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--neutral-600);
+    }
+    .ind-icon {
+      color: var(--pln-blue);
+    }
+    .ind-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--neutral-900);
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+    .ind-desc {
+      font-size: 0.8rem;
+      color: var(--neutral-600);
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .status-badge.active {
+      background: var(--success-bg);
+      color: var(--success-green);
+      border: 1px solid #a7f3d0;
+    }
+    .status-badge.warning {
+      background: var(--warning-bg);
+      color: var(--warning-amber);
+      border: 1px solid #fde68a;
+    }
+    .status-badge.expired {
+      background: var(--danger-bg);
+      color: var(--danger-red);
+      border: 1px solid #fecaca;
+    }
+
+    /* Content Layout (Details + Preview) */
+    .content-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      align-items: start;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 860px) {
+      .content-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Card Panels */
+    .info-card {
+      background: #ffffff;
+      border: 1px solid var(--neutral-200);
+      border-radius: 14px;
+      padding: 24px;
+      box-shadow: var(--card-shadow);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--neutral-200);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .card-head h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--pln-navy);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Data Table / List */
+    .data-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .data-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .data-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--neutral-600);
+    }
+    .data-val {
+      font-size: 0.95rem;
+      color: var(--neutral-900);
+      font-weight: 500;
+    }
+    .data-val.bold-navy {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--pln-navy);
+    }
+    .data-val.mono {
+      font-family: 'IBM Plex Mono', monospace;
+      font-weight: 600;
+      background: var(--neutral-100);
+      padding: 4px 8px;
+      border-radius: 6px;
+      display: inline-block;
+      width: fit-content;
+      color: #0369a1;
+      border: 1px solid var(--neutral-200);
+    }
+
+    /* Certificate Preview Container */
+    .preview-card {
+      background: #ffffff;
+      border: 1px solid var(--neutral-200);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+    }
+    .preview-img-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1.414 / 1;
+      background: #e2e8f0;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--neutral-300);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      cursor: zoom-in;
+      transition: transform 0.2s ease;
+    }
+    .preview-img-wrap img:hover {
+      transform: scale(1.01);
+    }
+
+    /* Actions Bar */
+    .action-bar {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s ease;
+      border: 1px solid transparent;
+      outline: none;
+    }
+    .btn-primary {
+      background: var(--pln-blue);
+      color: #ffffff;
+      border-color: var(--pln-blue);
+      box-shadow: 0 2px 4px rgba(0, 91, 148, 0.25);
+    }
+    .btn-primary:hover {
+      background: var(--pln-blue-hover);
+      border-color: var(--pln-blue-hover);
+      box-shadow: 0 4px 8px rgba(0, 91, 148, 0.35);
+    }
+    .btn-outline {
+      background: #ffffff;
+      color: var(--neutral-700);
+      border-color: var(--neutral-300);
+    }
+    .btn-outline:hover {
+      background: var(--neutral-100);
+      color: var(--pln-navy);
+      border-color: var(--neutral-400);
+    }
+    .btn-full {
+      width: 100%;
+    }
+
+    /* Security Notice Box */
+    .security-notice {
+      background: #f8fafc;
+      border: 1px solid var(--neutral-200);
+      border-left: 4px solid var(--pln-blue);
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin-top: 14px;
+      font-size: 0.82rem;
+      color: var(--neutral-600);
+      line-height: 1.45;
+    }
+    .security-notice b {
+      color: var(--pln-navy);
+    }
+
+    /* Invalid State Box */
+    .invalid-box {
+      background: #ffffff;
+      border: 1px solid #fecaca;
+      border-radius: 16px;
+      padding: 48px 24px;
+      text-align: center;
+      box-shadow: var(--card-shadow);
+      max-width: 600px;
+      margin: 40px auto;
+    }
+    .invalid-icon {
+      width: 68px;
+      height: 68px;
+      background: #fee2e2;
+      border-radius: 50%;
+      color: var(--danger-red);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 18px;
+    }
+    .invalid-box h2 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #991b1b;
+      margin-bottom: 8px;
+    }
+    .invalid-box p {
+      font-size: 0.92rem;
+      color: var(--neutral-600);
+      margin-bottom: 24px;
+      line-height: 1.5;
+    }
+
+    /* Toast Notification */
+    #toastMsg {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3);
+      display: none;
+      z-index: 100;
+      animation: fadeIn 0.2s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Modal Zoom */
+    .zoom-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.85);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: zoom-out;
+    }
+    .zoom-overlay img {
+      max-width: 95vw;
+      max-height: 95vh;
+      object-fit: contain;
+      border-radius: 8px;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+    }
+
+    /* Footer */
+    footer {
+      background: #ffffff;
+      border-top: 1px solid var(--neutral-200);
+      padding: 20px 24px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--neutral-600);
+      margin-top: auto;
+    }
+    footer b {
+      color: var(--pln-navy);
+    }
+
+    @media print {
+      .top-header, .action-bar, footer, #toastMsg {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+      }
+      .main-wrapper {
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+      .hero-banner {
+        box-shadow: none !important;
+        border: 1px solid #005B94 !important;
+        color: #000000 !important;
+        background: #f0f7fa !important;
+      }
+      .hero-banner * {
+        color: #000000 !important;
+      }
+      .shield-badge {
+        background: #e2e8f0 !important;
+        color: #059669 !important;
+      }
+      .info-card, .preview-card, .indicator-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Brand Navigation -->
+  <header class="top-header">
+    <div class="header-container">
+      <a href="/" class="brand-wrap">
+        <img src="/pln_logo.png" alt="Logo PT PLN Nusantara Power Services" class="brand-logo" onerror="this.src='/public/img/pln_logo.png'">
+        <div class="brand-text">
+          <h1>PT PLN Nusantara Power Services</h1>
+          <p>Training &amp; Development Center (TDC) · Portal Verifikasi</p>
+        </div>
+      </a>
+      <div class="header-badge">
+        <span class="dot"></span>
+        Sistem Terverifikasi
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="main-wrapper">
+
+    {% if is_valid %}
+    <!-- 1. Hero Status Banner -->
+    <section class="hero-banner">
+      <div class="hero-content">
+        <div class="shield-badge">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <polyline points="9 12 11 14 15 10"></polyline>
+          </svg>
+        </div>
+        <div class="hero-text">
+          <h2>
+            Sertifikat Resmi &amp; Terverifikasi
+            <span class="verified-pill">Sah &amp; Otentik</span>
+          </h2>
+          <p>
+            Sertifikat ini secara sah diterbitkan oleh <b>PT PLN Nusantara Power Services</b> melalui <b>Divisi Training &amp; Development Center (TDC)</b> dan telah tercatat dalam pangkalan data resmi korporat.
+          </p>
+          <div class="token-chip-wrap">
+            <span style="font-size:0.75rem;opacity:0.85;">Kode Validasi Digital:</span>
+            <span class="token-chip">{{ cert.qr_token }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Status Indicators Grid -->
+    <section class="indicator-grid">
+      <!-- Status Masa Berlaku -->
+      <div class="indicator-card">
+        <div class="ind-head">
+          <span class="ind-title">Status Masa Berlaku</span>
+          <span class="ind-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          </span>
+        </div>
+        <div>
+          <div class="ind-value">
+            <span class="status-badge {{ cert.masa_berlaku_class }}">{{ cert.masa_berlaku_label }}</span>
+          </div>
+          <div class="ind-desc">{{ cert.masa_berlaku_desc }}</div>
+        </div>
+      </div>
+
+      <!-- Tanggal Terbit -->
+      <div class="indicator-card">
+        <div class="ind-head">
+          <span class="ind-title">Tanggal Terbit</span>
+          <span class="ind-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </span>
+        </div>
+        <div>
+          <div class="ind-value" style="font-size:1.15rem;">{{ cert.tgl_terbit_str }}</div>
+          <div class="ind-desc">{{ cert.kota_terbit }}, Indonesia</div>
+        </div>
+      </div>
+
+      <!-- Tanggal Tenggat / Expired -->
+      <div class="indicator-card">
+        <div class="ind-head">
+          <span class="ind-title">Tenggat Masa Berlaku</span>
+          <span class="ind-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path></svg>
+          </span>
+        </div>
+        <div>
+          <div class="ind-value" style="font-size:1.15rem;">{{ cert.tgl_expired_str }}</div>
+          <div class="ind-desc">{{ cert.durasi_tahun_str }}</div>
+        </div>
+      </div>
+
+      <!-- Predikat Kelulusan -->
+      <div class="indicator-card">
+        <div class="ind-head">
+          <span class="ind-title">Predikat Hasil</span>
+          <span class="ind-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+          </span>
+        </div>
+        <div>
+          <div class="ind-value" style="font-size:1.15rem;color:var(--pln-navy);">{{ cert.predikat }}</div>
+          <div class="ind-desc">Standar Pelatihan Korporat</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Details & Preview Grid -->
+    <div class="content-grid">
+      
+      <!-- Panel Kiri: Rincian Lengkap Sertifikat -->
+      <div class="info-card">
+        <div class="card-head">
+          <h3>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            Rincian Sertifikat Pelatihan
+          </h3>
+          <span style="font-size:0.75rem;color:var(--neutral-600);">No. Registrasi Sah</span>
+        </div>
+
+        <div class="data-list">
+          <div class="data-item">
+            <span class="data-label">Nomor Sertifikat</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="data-val mono">{{ cert.nomor_sertifikat }}</span>
+              <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:0.75rem;" onclick="copyText('{{ cert.nomor_sertifikat }}', 'Nomor Sertifikat berhasil disalin!')">
+                Salin
+              </button>
+            </div>
+          </div>
+
+          <div class="data-item">
+            <span class="data-label">Nama Lengkap Peserta</span>
+            <span class="data-val bold-navy">{{ cert.nama_peserta }}</span>
+          </div>
+
+          <div class="data-item">
+            <span class="data-label">NID / NIP Pegawai</span>
+            <span class="data-val">{{ cert.nid or '- (Peserta Non-NID / Mitra)' }}</span>
+          </div>
+
+          <div class="data-item">
+            <span class="data-label">Instansi / Perusahaan Asal</span>
+            <span class="data-val" style="font-weight:600;">{{ cert.instansi }}</span>
+          </div>
+
+          <div class="data-item">
+            <span class="data-label">Program / Judul Pelatihan</span>
+            <span class="data-val bold-navy" style="font-size:0.98rem;color:var(--pln-blue);">{{ cert.judul_pelatihan }}</span>
+          </div>
+
+          <div class="data-item">
+            <span class="data-label">Rentang Waktu Pelaksanaan</span>
+            <span class="data-val">{{ cert.tgl_pelaksanaan or '-' }}</span>
+          </div>
+
+          <div class="data-item">
+            <span class="data-label">Penyelenggara Pelatihan</span>
+            <span class="data-val">{{ cert.penyelenggara }} · {{ cert.divisi_penyelenggara }}</span>
+          </div>
+
+          <div class="data-item">
+            <span class="data-label">Pejabat Penandatangan Sertifikat</span>
+            <span class="data-val" style="font-weight:600;">{{ cert.nama_penandatangan }}</span>
+            <span style="font-size:0.8rem;color:var(--neutral-600);">{{ cert.jabatan_penandatangan }} ({{ cert.unit_penandatangan }})</span>
+          </div>
+        </div>
+
+        <div class="security-notice">
+          <b>Jaminan Keaslian Digital:</b> Informasi di atas diverifikasi langsung secara real-time dari basis data utama PT PLN Nusantara Power Services. Seluruh tanda tangan dan QR Code dilindungi oleh sistem kendali integritas dokumen TDC.
+        </div>
+      </div>
+
+      <!-- Panel Kanan: Pratinjau Visual & Aksi Unduh -->
+      <div class="preview-card">
+        <div class="card-head">
+          <h3>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            Pratinjau Sertifikat Resmi
+          </h3>
+          <span style="font-size:0.75rem;color:var(--neutral-600);">Klik untuk memperbesar</span>
+        </div>
+
+        <!-- Visual Image Preview -->
+        <div class="preview-img-wrap" onclick="openZoomModal()">
+          <img src="/verify/cert/{{ cert.qr_token }}/preview.png" alt="Pratinjau Sertifikat {{ cert.nama_peserta }}" id="certImgPreview" loading="lazy">
+        </div>
+
+        <!-- Tombol Aksi Utama -->
+        <div class="action-bar">
+          <a href="/verify/cert/{{ cert.qr_token }}/download" class="btn btn-primary btn-full">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Unduh Sertifikat PDF Resmi
+          </a>
+          <button type="button" class="btn btn-outline" style="flex:1;" onclick="copyVerifyUrl()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+            Salin Tautan
+          </button>
+          <button type="button" class="btn btn-outline" style="flex:1;" onclick="window.print()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+            Cetak
+          </button>
+        </div>
+
+        <div style="margin-top:14px;text-align:center;">
+          <a href="/verify/cert/{{ cert.qr_token }}/pdf" target="_blank" style="font-size:0.8rem;color:var(--pln-blue);text-decoration:none;font-weight:600;">
+            Buka Dokumen PDF di Tab Baru &rarr;
+          </a>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Modal Zoom Preview Image -->
+    <div id="zoomModal" class="zoom-overlay" onclick="closeZoomModal()">
+      <img src="/verify/cert/{{ cert.qr_token }}/preview.png" alt="Sertifikat Zoom">
+    </div>
+
+    {% else %}
+    <!-- State: Token Tidak Valid / Sertifikat Tidak Ditemukan -->
+    <div class="invalid-box">
+      <div class="invalid-icon">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+      <h2>Sertifikat Tidak Ditemukan</h2>
+      <p>
+        Kode verifikasi digital sertifikat tidak terdaftar atau tidak ditemukan dalam pangkalan data resmi PT PLN Nusantara Power Services.<br><br>
+        Pastikan Anda memindai kode QR asli dari sertifikat fisik/digital resmi yang diterbitkan oleh <b>Divisi Training &amp; Development Center (TDC)</b>.
+      </p>
+      <div style="display:flex;gap:12px;justify-content:center;">
+        <a href="/" class="btn btn-outline">Kembali ke Beranda</a>
+      </div>
+    </div>
+    {% endif %}
+
+  </main>
+
+  <!-- Toast Notification Feedback -->
+  <div id="toastMsg">Tautan berhasil disalin</div>
+
+  <!-- Footer -->
+  <footer>
+    <p>
+      Hak Cipta &copy; 2026 <b>PT PLN Nusantara Power Services</b> · Divisi Talent Development Center (TDC).<br>
+      Sistem Informasi Monitoring Pelatihan &amp; Sertifikasi Pegawai Korporat.
+    </p>
+  </footer>
+
+  <script>
+    function copyText(text, msg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(msg || 'Berhasil disalin!'));
+      } else {
+        const t = document.createElement('textarea');
+        t.value = text;
+        document.body.appendChild(t);
+        t.select();
+        document.execCommand('copy');
+        t.remove();
+        showToast(msg || 'Berhasil disalin!');
+      }
+    }
+
+    function copyVerifyUrl() {
+      copyText(window.location.href, 'Tautan verifikasi sertifikat berhasil disalin ke clipboard!');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastMsg');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => {
+        el.style.display = 'none';
+      }, 2500);
+    }
+
+    function openZoomModal() {
+      const m = document.getElementById('zoomModal');
+      if (m) m.style.display = 'flex';
+    }
+
+    function closeZoomModal() {
+      const m = document.getElementById('zoomModal');
+      if (m) m.style.display = 'none';
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeZoomModal();
+    });
+  </script>
+</body>
+</html>

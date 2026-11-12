@@ -275,6 +275,15 @@ DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
     },
     "cover_signer_box": False,
     "cover_rect": {"x1": 320.0, "y1": 435.0, "x2": 560.0, "y2": 495.0},
+    "show_qr": True,
+    "qr_code": {
+        "x": 75.0,
+        "y": 475.0,
+        "size": 62.0,
+        "show_caption": True,
+        "caption": "Scan Verifikasi",
+        "caption_size": 6.8,
+    },
 }
 
 
@@ -1595,6 +1604,8 @@ def _refresh_certificates_for_template(db: Session, id_template: int) -> None:
     certs = db.query(SertifikatEksternal).filter_by(id_template=id_template).all()
     for cert in certs:
         try:
+            if not cert.qr_token:
+                cert.qr_token = generate_qr_token()
             pdf_data = {
                 "nomor_sertifikat": cert.nomor_sertifikat,
                 "nama_peserta": cert.nama_peserta,
@@ -1608,6 +1619,7 @@ def _refresh_certificates_for_template(db: Session, id_template: int) -> None:
                 "jabatan_penandatangan": cert.jabatan_penandatangan,
                 "unit_penandatangan": cert.unit_penandatangan,
                 "id_template": cert.id_template,
+                "qr_token": cert.qr_token,
             }
             raw_pdf = generate_certificate_pdf(pdf_data, db=db)
             if cert.id_dokumen:
@@ -1796,6 +1808,38 @@ def auto_generate_nomor_sertifikat(db: Session, tgl: Optional[date] = None) -> s
         if not exists:
             return candidate
         next_num += 1
+
+
+def generate_qr_token() -> str:
+    """Menghasilkan token acak kriptografis 192-bit (32 karakter urlsafe) untuk verifikasi QR."""
+    import secrets
+    return secrets.token_urlsafe(24)
+
+
+def generate_qr_code_image_bytes(url: str) -> bytes:
+    """Menghasilkan biner gambar PNG QR Code dengan kontras tinggi."""
+    import qrcode
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=8,
+        border=1,
+    )
+    qr.add_data(url)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def get_verification_url(token: str, base_url: Optional[str] = None) -> str:
+    """Menghasilkan URL publik verifikasi sertifikat."""
+    if not base_url:
+        base_url = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
+    if not base_url:
+        base_url = "http://localhost:8000"
+    return f"{base_url.rstrip('/')}/verify/cert/{token}"
 
 
 def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None) -> bytes:
@@ -2084,6 +2128,48 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
                 color=(0.2, 0.2, 0.2),
             )
 
+    # 13. QR Code Verifikasi Keaslian Sertifikat Digital
+    show_qr = bool(cfg.get("show_qr", True))
+    if show_qr:
+        cfg_qr = cfg.get("qr_code", {})
+        pos_qr_x = float(cfg_qr.get("x", 75.0))
+        pos_qr_y = float(cfg_qr.get("y", 475.0))
+        pos_qr_size = float(cfg_qr.get("size", 62.0))
+        show_caption = bool(cfg_qr.get("show_caption", True))
+        caption_text = str(cfg_qr.get("caption") or "Scan Verifikasi").strip()
+
+        qr_token = str(data.get("qr_token") or "").strip()
+        display_token = qr_token or "PLN_NPS_SAMPLE_VERIFY"
+        verify_url = get_verification_url(display_token, base_url=data.get("base_url"))
+
+        try:
+            qr_bytes = generate_qr_code_image_bytes(verify_url)
+            pad = 3.0
+            qr_box = pymupdf.Rect(
+                pos_qr_x - pad,
+                pos_qr_y - pad,
+                pos_qr_x + pos_qr_size + pad,
+                pos_qr_y + pos_qr_size + pad,
+            )
+            page.draw_rect(qr_box, fill=(1, 1, 1), color=(0.88, 0.88, 0.88), width=0.6)
+            page.insert_image(
+                pymupdf.Rect(pos_qr_x, pos_qr_y, pos_qr_x + pos_qr_size, pos_qr_y + pos_qr_size),
+                stream=qr_bytes,
+            )
+
+            if show_caption and caption_text:
+                font_cap = pymupdf.Font(fontname="hebo")
+                cap_size = float(cfg_qr.get("caption_size", 6.8))
+                cap_w = font_cap.text_length(caption_text, fontsize=cap_size)
+                cap_x = pos_qr_x + (pos_qr_size - cap_w) / 2.0
+                cap_y = pos_qr_y + pos_qr_size + 9.5
+                page.insert_text((cap_x, cap_y), caption_text, fontsize=cap_size, fontname="hebo", color=(0.15, 0.15, 0.15))
+
+            # Hyperlink klik langsung dalam PDF
+            page.insert_link({"kind": pymupdf.LINK_URI, "from": qr_box, "uri": verify_url})
+        except Exception:
+            pass
+
     pdf_bytes = doc.tobytes(garbage=4, deflate=True, clean=True)
     doc.close()
     return pdf_bytes
@@ -2184,6 +2270,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         unit_penandatangan=(payload.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip(),
         include_competencies=False,
         id_template=id_template_val,
+        qr_token=generate_qr_token(),
         created_by=current_user.get("id_user") if current_user else None,
     )
     db.add(cert_record)
@@ -2203,6 +2290,8 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         "jabatan_penandatangan": cert_record.jabatan_penandatangan,
         "unit_penandatangan": cert_record.unit_penandatangan,
         "id_template": cert_record.id_template,
+        "qr_token": cert_record.qr_token,
+        "base_url": payload.get("base_url"),
     }
     raw_pdf = generate_certificate_pdf(pdf_data, db=db)
 
@@ -2316,6 +2405,9 @@ def update_certificate(
         id_tpl = data.get("id_template")
         cert.id_template = _resolve_template_id(db, id_tpl)
 
+    if not cert.qr_token:
+        cert.qr_token = generate_qr_token()
+
     # Regenerate PDF dengan data terbaru & nama atasan yang baru
     pdf_data = {
         "nomor_sertifikat": cert.nomor_sertifikat,
@@ -2330,6 +2422,8 @@ def update_certificate(
         "jabatan_penandatangan": cert.jabatan_penandatangan,
         "unit_penandatangan": cert.unit_penandatangan,
         "id_template": cert.id_template,
+        "qr_token": cert.qr_token,
+        "base_url": data.get("base_url"),
     }
     raw_pdf = generate_certificate_pdf(pdf_data, db=db)
 
@@ -2662,4 +2756,218 @@ def generate_csv_template() -> str:
         "Sertifikasi Pengoperasian Generator & Turbin", "10–14 Mei 2026", "2026-05-14", "3", "Lulus Kompeten"
     ])
     return output.getvalue()
+
+
+def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] = None) -> int:
+    """
+    Memastikan seluruh sertifikat eksternal yang sudah tersimpan di database
+    memiliki qr_token acak dan PDF telah diregenerasi dengan menyertakan QR Code verifikasi.
+    """
+    import hashlib
+    from models import Dokumen
+
+    certs = db.query(SertifikatEksternal).all()
+    count = 0
+    for cert in certs:
+        needs_update = False
+        if not cert.qr_token:
+            cert.qr_token = generate_qr_token()
+            needs_update = True
+
+        if needs_update or not cert.id_dokumen:
+            try:
+                pdf_data = {
+                    "nomor_sertifikat": cert.nomor_sertifikat,
+                    "nama_peserta": cert.nama_peserta,
+                    "nid": cert.nid,
+                    "instansi": cert.instansi,
+                    "judul_pelatihan": cert.judul_pelatihan,
+                    "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+                    "tgl_terbit": cert.tgl_terbit,
+                    "kota_terbit": cert.kota_terbit,
+                    "nama_penandatangan": cert.nama_penandatangan,
+                    "jabatan_penandatangan": cert.jabatan_penandatangan,
+                    "unit_penandatangan": cert.unit_penandatangan,
+                    "id_template": cert.id_template,
+                    "qr_token": cert.qr_token,
+                    "base_url": base_url,
+                }
+                raw_pdf = generate_certificate_pdf(pdf_data, db=db)
+                if cert.id_dokumen:
+                    doc_row = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
+                    if doc_row:
+                        doc_row.isi = raw_pdf
+                        doc_row.ukuran = len(raw_pdf)
+                        doc_row.ukuran_asli = len(raw_pdf)
+                        doc_row.sha256 = hashlib.sha256(raw_pdf).hexdigest()
+                else:
+                    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
+                    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
+                    file_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
+                    doc_row, _ = create_dokumen(
+                        db=db,
+                        kategori="sertifikat_eksternal",
+                        ref_id=cert.id_sertifikat_eksternal,
+                        id_pegawai=None,
+                        file_name=file_name,
+                        raw=raw_pdf,
+                        uploaded_by=None,
+                        optimize=False
+                    )
+                    cert.id_dokumen = doc_row.id_dokumen
+                    cert.file_pdf_path = f"/api/sertifikat-eksternal/{cert.id_sertifikat_eksternal}/download-pdf"
+                count += 1
+            except Exception:
+                pass
+    db.commit()
+    return count
+
+
+def get_certificate_verification_data(db: Session, token: str) -> Optional[Dict[str, Any]]:
+    """Mengambil data sertifikat berdasarkan token verifikasi QR untuk halaman publik."""
+    if not token or not str(token).strip():
+        return None
+    cert = db.query(SertifikatEksternal).filter_by(qr_token=str(token).strip()).first()
+    if not cert:
+        return None
+
+    today = today_wib()
+    masa_thn = int(cert.masa_berlaku_tahun or 0)
+    if masa_thn == 0 or cert.status_masa_berlaku == "ALWAYS_ACTIVE":
+        masa_label = "BERLAKU SELAMANYA"
+        masa_class = "active"
+        masa_desc = "Sertifikat berlaku seumur hidup"
+        durasi_str = "Berlaku Seumur Hidup"
+        tgl_exp_str = "Berlaku Selamanya"
+    else:
+        if cert.tgl_expired:
+            delta = (cert.tgl_expired - today).days
+            tgl_exp_str = _format_date_indonesia(cert.tgl_expired)
+            durasi_str = f"Masa Berlaku: {masa_thn} Tahun"
+            if delta < 0:
+                masa_label = "KEDALUWARSA"
+                masa_class = "expired"
+                masa_desc = f"Kedaluwarsa sejak {abs(delta)} hari yang lalu"
+            elif delta <= 30:
+                masa_label = "SEGERA BERAKHIR"
+                masa_class = "warning"
+                masa_desc = f"Masa berlaku tersisa {delta} hari"
+            else:
+                masa_label = "MASIH BERLAKU"
+                masa_class = "active"
+                masa_desc = f"Tersisa {delta} hari ({tgl_exp_str})"
+        else:
+            masa_label = "AKTIF"
+            masa_class = "active"
+            masa_desc = "Status sertifikat aktif"
+            durasi_str = f"{masa_thn} Tahun"
+            tgl_exp_str = "-"
+
+    tgl_terbit_str = _format_date_indonesia(cert.tgl_terbit) if cert.tgl_terbit else "-"
+
+    return {
+        "id_sertifikat_eksternal": cert.id_sertifikat_eksternal,
+        "nomor_sertifikat": cert.nomor_sertifikat,
+        "nama_peserta": cert.nama_peserta,
+        "nid": cert.nid or "",
+        "instansi": cert.instansi,
+        "judul_pelatihan": cert.judul_pelatihan,
+        "penyelenggara": cert.penyelenggara or "PT PLN Nusantara Power Services",
+        "divisi_penyelenggara": cert.divisi_penyelenggara or "Training Development Centre (TDC)",
+        "tgl_pelaksanaan": cert.tgl_pelaksanaan or "",
+        "tgl_terbit_str": tgl_terbit_str,
+        "tgl_expired_str": tgl_exp_str,
+        "kota_terbit": cert.kota_terbit or "Surabaya",
+        "durasi_tahun_str": durasi_str,
+        "masa_berlaku_label": masa_label,
+        "masa_berlaku_class": masa_class,
+        "masa_berlaku_desc": masa_desc,
+        "predikat": cert.predikat or "Lulus Kompeten",
+        "nama_penandatangan": cert.nama_penandatangan or "WILLY SISKA",
+        "jabatan_penandatangan": cert.jabatan_penandatangan or "Director Human Capital",
+        "unit_penandatangan": cert.unit_penandatangan or "PT PLN Nusantara Power Services",
+        "qr_token": cert.qr_token,
+        "has_pdf": bool(cert.id_dokumen or cert.file_pdf_path),
+    }
+
+
+def render_certificate_preview_image_by_token(db: Session, token: str) -> Optional[bytes]:
+    """Menghasilkan gambar PNG halaman 1 sertifikat pada resolusi tajam (DPI 150) untuk pratinjau mobile/web."""
+    if not token:
+        return None
+    cert = db.query(SertifikatEksternal).filter_by(qr_token=str(token).strip()).first()
+    if not cert:
+        return None
+
+    raw_pdf = None
+    if cert.id_dokumen:
+        doc = read_dokumen(db, cert.id_dokumen)
+        if doc and doc.get("bytes"):
+            raw_pdf = doc["bytes"]
+
+    if not raw_pdf:
+        pdf_data = {
+            "nomor_sertifikat": cert.nomor_sertifikat,
+            "nama_peserta": cert.nama_peserta,
+            "nid": cert.nid,
+            "instansi": cert.instansi,
+            "judul_pelatihan": cert.judul_pelatihan,
+            "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+            "tgl_terbit": cert.tgl_terbit,
+            "kota_terbit": cert.kota_terbit,
+            "nama_penandatangan": cert.nama_penandatangan,
+            "jabatan_penandatangan": cert.jabatan_penandatangan,
+            "unit_penandatangan": cert.unit_penandatangan,
+            "id_template": cert.id_template,
+            "qr_token": cert.qr_token,
+        }
+        raw_pdf = generate_certificate_pdf(pdf_data, db=db)
+
+    try:
+        doc = pymupdf.open(stream=raw_pdf, filetype="pdf")
+        if len(doc) > 0:
+            pix = doc[0].get_pixmap(dpi=150)
+            png_bytes = pix.tobytes(output="png")
+            doc.close()
+            return png_bytes
+    except Exception:
+        pass
+    return None
+
+
+def get_certificate_pdf_by_token(db: Session, token: str) -> Optional[Tuple[bytes, str]]:
+    """Mengambil biner PDF sertifikat asli dan nama berkasnya berdasarkan token verifikasi QR."""
+    if not token:
+        return None
+    cert = db.query(SertifikatEksternal).filter_by(qr_token=str(token).strip()).first()
+    if not cert:
+        return None
+
+    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
+    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
+    filename = f"Sertifikat_PLN_NPS_{clean_nama}_{clean_nomor}.pdf"
+
+    if cert.id_dokumen:
+        doc = read_dokumen(db, cert.id_dokumen)
+        if doc and doc.get("bytes"):
+            return doc["bytes"], filename
+
+    pdf_data = {
+        "nomor_sertifikat": cert.nomor_sertifikat,
+        "nama_peserta": cert.nama_peserta,
+        "nid": cert.nid,
+        "instansi": cert.instansi,
+        "judul_pelatihan": cert.judul_pelatihan,
+        "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+        "tgl_terbit": cert.tgl_terbit,
+        "kota_terbit": cert.kota_terbit,
+        "nama_penandatangan": cert.nama_penandatangan,
+        "jabatan_penandatangan": cert.jabatan_penandatangan,
+        "unit_penandatangan": cert.unit_penandatangan,
+        "id_template": cert.id_template,
+        "qr_token": cert.qr_token,
+    }
+    raw_pdf = generate_certificate_pdf(pdf_data, db=db)
+    return raw_pdf, filename
+
 

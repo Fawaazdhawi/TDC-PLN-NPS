@@ -370,7 +370,17 @@ export function initSertifikatEksternal() {
     saveExtGeminiKey,
     clearExtGeminiKey,
     toggleExtGeminiKeyVis,
+    openVerifyPage,
   });
+}
+
+function openVerifyPage(el) {
+  const token = el?.dataset?.token;
+  if (!token) {
+    toast.err('Token verifikasi tidak ditemukan pada sertifikat ini.', 'Peringatan');
+    return;
+  }
+  window.open(`/verify/cert/${encodeURIComponent(token)}`, '_blank');
 }
 
 let editTargetCertId = null;
@@ -675,6 +685,7 @@ async function handleSingleGenerate() {
     nama_penandatangan: signerNama,
     jabatan_penandatangan: signerJabatan,
     id_template: idTemplate,
+    base_url: window.location.origin,
   };
 
   const btn = byId('btnSubmitSingleGen');
@@ -699,10 +710,11 @@ async function handleSingleGenerate() {
           <div><span>Judul Pelatihan</span>${esc(created.judul_pelatihan)}</div>
           <div><span>Masa Berlaku</span>${created.masa_berlaku_tahun > 0 ? created.masa_berlaku_tahun + ' Tahun' : 'Berlaku Selamanya'}</div>
         </div>
-        <div class="modal-actions" style="justify-content:center;gap:10px;">
+        <div class="modal-actions" style="justify-content:center;gap:10px;flex-wrap:wrap;">
           <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
           <button type="button" class="btn btn-outline" data-action="previewExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}">👁️ Pratinjau PDF</button>
           <button type="button" class="btn btn-primary" data-action="downloadExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}">📥 Unduh PDF</button>
+          ${created.qr_token ? `<button type="button" class="btn btn-outline" data-action="openVerifyPage" data-token="${esc(created.qr_token)}">🔍 Buka Verifikasi QR</button>` : ''}
           <button type="button" class="btn btn-outline" data-action="openExtDataSubMenu">Buka Data Sertifikat →</button>
         </div>
       </div>
@@ -880,6 +892,7 @@ async function handleBulkGenerate() {
     masa_berlaku_tahun: parseInt(byId('bulkDefaultMasa')?.value || '0', 10),
     kota_terbit: 'Surabaya',
     id_template: bulkIdTpl,
+    base_url: window.location.origin,
   };
 
   const btn = byId('btnSubmitBulkGen');
@@ -1066,6 +1079,9 @@ function renderExtTable() {
             <td class="nowrap row-actions" style="text-align:center;">
               <button type="button" class="icon-btn edit manage-only" title="Edit Data & Atasan" aria-label="Edit Data" data-action="openEditExtModal" data-id="${esc(item.id_sertifikat_eksternal)}" ${canEdit ? '' : 'hidden'}>
                 ${ICON.edit}
+              </button>
+              <button type="button" class="icon-btn" title="Buka Halaman Verifikasi QR Resmi" aria-label="Verifikasi QR" data-action="openVerifyPage" data-token="${esc(item.qr_token || '')}" style="color:#0284c7;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="3" height="3"></rect><path d="M17 17h4v4h-4z"></path></svg>
               </button>
               <button type="button" class="icon-btn pdf" title="Pratinjau PDF" aria-label="Pratinjau PDF" data-action="previewExtPdf" data-id="${esc(item.id_sertifikat_eksternal)}">
                 ${ICON.pdf}
@@ -1732,6 +1748,8 @@ const DEFAULT_BASELINE_LAYOUT = {
   signer: { y_nama: 455.0, y_jabatan: 472.0, y_unit: 485.0, size_nama: 13.0, size_jabatan: 10.5, size_unit: 10.5, align: 'center' },
   show_signer: true,
   cover_signer_box: false,
+  show_qr: true,
+  qr_code: { x: 75.0, y: 475.0, size: 62.0, show_caption: true, caption: 'Scan Verifikasi' },
 };
 
 let currentAdjusterTemplateId = null;
@@ -1994,6 +2012,35 @@ async function openLayoutAdjusterModal(el) {
               </label>
             </div>
 
+            <!-- 10. QR Code Verifikasi Keaslian -->
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:12px;margin-bottom:10px;">
+              <b style="font-size:13px;color:#0f172a;display:block;margin-bottom:8px;">10. QR Code Verifikasi Keaslian Resmi</b>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;cursor:pointer;margin-bottom:8px;">
+                <input type="checkbox" id="adj_show_qr" class="adj-input" ${cfg.show_qr !== false ? 'checked' : ''}>
+                <span>Tampilkan QR Code Verifikasi pada Sertifikat</span>
+              </label>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi X (pt):</label>
+                  <input type="number" id="adj_qr_x" value="${cfg.qr_code?.x ?? 75.0}" step="1" min="10" max="800" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Posisi Y (pt):</label>
+                  <input type="number" id="adj_qr_y" value="${cfg.qr_code?.y ?? 475.0}" step="1" min="20" max="550" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Ukuran QR (pt):</label>
+                  <input type="number" id="adj_qr_size" value="${cfg.qr_code?.size ?? 62.0}" step="1" min="30" max="150" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+                <div>
+                  <label style="font-size:11px;color:#64748b;display:block;">Label Bawah QR:</label>
+                  <input type="text" id="adj_qr_caption" value="${esc(cfg.qr_code?.caption ?? 'Scan Verifikasi')}" class="adj-input" style="width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:12px;">
+                </div>
+              </div>
+            </div>
+
           </div>
         </div>
 
@@ -2131,6 +2178,15 @@ function collectAdjusterLayoutFromForm() {
     },
     show_signer: !!(byId('adj_show_signer')?.checked),
     cover_signer_box: !!(byId('adj_cover_box')?.checked),
+    show_qr: !!(byId('adj_show_qr')?.checked),
+    qr_code: {
+      ...(base.qr_code || {}),
+      x: getF('adj_qr_x', base.qr_code?.x ?? 75.0),
+      y: getF('adj_qr_y', base.qr_code?.y ?? 475.0),
+      size: getF('adj_qr_size', base.qr_code?.size ?? 62.0),
+      caption: getS('adj_qr_caption', base.qr_code?.caption ?? 'Scan Verifikasi'),
+      show_caption: true,
+    },
   };
 }
 
