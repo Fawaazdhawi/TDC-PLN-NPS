@@ -421,7 +421,7 @@ async function openEditExtModal(el) {
         </div>
         <div>
           <label for="editExtNid" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">NID Peserta (Opsional)</label>
-          <input type="text" id="editExtNid" value="${esc(item.nid || '')}" placeholder="Kosongkan jika non-NID" style="width:100%;" autocomplete="off">
+          <input type="text" id="editExtNid" value="${esc(item.nid || '')}" placeholder="NID Pegawai (opsional)" style="width:100%;" autocomplete="off">
         </div>
         <div>
           <label for="editExtInstansi" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan Asal <span style="color:var(--c-danger,#dc2626);">*</span></label>
@@ -457,7 +457,7 @@ async function openEditExtModal(el) {
         <div>
           <label for="editExtMasa" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Masa Berlaku</label>
           <select id="editExtMasa" style="width:100%;">
-            <option value="0" ${item.masa_berlaku_tahun === 0 ? 'selected' : ''}>Berlaku Selamanya (Always Active)</option>
+            <option value="0" ${item.masa_berlaku_tahun === 0 ? 'selected' : ''}>Berlaku Selamanya</option>
             <option value="1" ${item.masa_berlaku_tahun === 1 ? 'selected' : ''}>1 Tahun</option>
             <option value="2" ${item.masa_berlaku_tahun === 2 ? 'selected' : ''}>2 Tahun</option>
             <option value="3" ${item.masa_berlaku_tahun === 3 ? 'selected' : ''}>3 Tahun</option>
