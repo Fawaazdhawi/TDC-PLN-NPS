@@ -699,6 +699,62 @@ class TestSertifikatEksternal(unittest.TestCase):
         # 7. Bersihkan data pengujian
         self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
 
+    def test_16_pdf_optimization_under_250kb(self):
+        """Memverifikasi bahwa file PDF sertifikat yang dihasilkan (satuan, template kustom, unduhan publik)
+        selalu teroptimasi dengan batas maksimal 250 KB (<= 256.000 byte) sesuai standar korporat PLN NPS."""
+        from services.sertifikat_eksternal_service import generate_certificate_pdf, MAX_CERTIFICATE_PDF_BYTES
+
+        # 1. Uji generator fungsi inti langsung
+        pdf_data = {
+            "nomor_sertifikat": "PLN-NPS/TEST-OPT/2026/001",
+            "nama_peserta": "IR. KURNIAWAN ADI WIBOWO, M.SC.",
+            "nid": "1992010199",
+            "instansi": "PT PLN Nusantara Power Services",
+            "judul_pelatihan": "ADVANCED TURBINE GOVERNOR & PROTECTION SYSTEM",
+            "tgl_pelaksanaan": "15-18 Mei 2026",
+            "tgl_terbit": "2026-05-18",
+            "kota_terbit": "Surabaya",
+            "nama_penandatangan": "WILLY SISKA",
+            "jabatan_penandatangan": "Director Human Capital",
+            "unit_penandatangan": "PT PLN Nusantara Power Services",
+            "qr_token": "TEST_TOKEN_OPT_250KB",
+        }
+        raw_pdf = generate_certificate_pdf(pdf_data)
+        self.assertTrue(raw_pdf.startswith(b"%PDF-"))
+        self.assertLessEqual(len(raw_pdf), 250 * 1024, f"Ukuran PDF ({len(raw_pdf)/1024:.2f} KB) melebihi batas 250 KB!")
+
+        # 2. Uji pembuatan sertifikat via API
+        res = self.client.post(
+            "/api/sertifikat-eksternal/generate",
+            json={
+                "nama_peserta": "Drs. Hendro Waskito",
+                "instansi": "PT PJB Services",
+                "judul_pelatihan": "Boiler Overhaul & Life Assessment",
+                "tgl_pelaksanaan": "20-24 Mei 2026",
+                "tgl_terbit": "2026-05-24",
+                "masa_berlaku_tahun": 3,
+                "predikat": "Lulus Kompeten",
+            },
+            headers=self.headers,
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        created = res.json()["data"]
+        id_cert = created["id_sertifikat_eksternal"]
+        token = created["qr_token"]
+
+        # 3. Uji ukuran unduhan PDF internal
+        res_dl = self.client.get(f"/api/sertifikat-eksternal/{id_cert}/download-pdf", headers=self.headers)
+        self.assertEqual(res_dl.status_code, 200)
+        self.assertLessEqual(len(res_dl.content), 250 * 1024, f"Ukuran unduhan internal ({len(res_dl.content)/1024:.2f} KB) melebihi batas 250 KB!")
+
+        # 4. Uji ukuran unduhan PDF dari QR Code publik
+        res_pub_dl = self.client.get(f"/verify/cert/{token}/download")
+        self.assertEqual(res_pub_dl.status_code, 200)
+        self.assertLessEqual(len(res_pub_dl.content), 250 * 1024, f"Ukuran unduhan publik ({len(res_pub_dl.content)/1024:.2f} KB) melebihi batas 250 KB!")
+
+        # Bersihkan data uji
+        self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+
 
 if __name__ == "__main__":
     unittest.main()

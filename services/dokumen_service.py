@@ -19,7 +19,7 @@ from typing import Any, Dict, Optional, Tuple
 from fastapi import HTTPException, status
 
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024          # batas aman body request Vercel (maks 4,5 MB)
-TARGET_BYTES = int(os.getenv("PDF_TARGET_BYTES", str(500 * 1024)))  # target ukuran tersimpan
+TARGET_BYTES = int(os.getenv("PDF_TARGET_BYTES", str(250 * 1024)))  # target ukuran tersimpan (standar korporat PLN NPS: <= 250 KB)
 
 # Tahapan optimasi: (DPI target, DPI ambang, kualitas JPEG). Dimulai dari kualitas terbaik;
 # berhenti pada tahap pertama yang sudah ≤ target agar hasil tetap tajam & terbaca.
@@ -95,10 +95,12 @@ def _sha256(raw: bytes) -> str:
 
 
 def create_dokumen(db, kategori: str, ref_id: int, id_pegawai: Optional[int], file_name: str,
-                   raw: bytes, uploaded_by: Optional[int] = None, optimize: bool = True):
+                   raw: bytes, uploaded_by: Optional[int] = None, optimize: bool = True,
+                   target: Optional[int] = None):
     """Membuat baris dokumen baru (versi baru) di dalam sesi/transaksi pemanggil (belum di-commit)."""
     from models import Dokumen
-    data, info = optimize_pdf(raw) if optimize else (raw, {"ukuran_asli": len(raw), "ukuran": len(raw), "dioptimalkan": False})
+    target_bytes = target if target is not None else TARGET_BYTES
+    data, info = optimize_pdf(raw, target=target_bytes) if optimize else (raw, {"ukuran_asli": len(raw), "ukuran": len(raw), "dioptimalkan": False})
     doc = Dokumen(kategori=kategori, ref_id=int(ref_id), id_pegawai=id_pegawai, file_name=file_name or "dokumen.pdf",
                   mime_type="application/pdf", isi=data, ukuran=len(data), ukuran_asli=len(raw),
                   sha256=_sha256(data), uploaded_by=uploaded_by)

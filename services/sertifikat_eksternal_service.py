@@ -28,11 +28,47 @@ from config.database import ROOT_DIR
 from config.timeutil import iso_utc, today_wib
 from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
 from models.user import User
-from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan
+from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan, optimize_pdf
 
 BASE_DIR = ROOT_DIR
+MAX_CERTIFICATE_PDF_BYTES = 250 * 1024  # Standar korporat PLN NPS: Maksimal 250 KB per berkas sertifikat
 _CACHED_DEFAULT_TEMPLATE_BYTES: Optional[bytes] = None
 _CACHED_CUSTOM_TEMPLATE_BYTES: Optional[bytes] = None
+
+
+def _compress_template_background_image(raw_bytes: bytes, max_width: int = 1920, quality: int = 82) -> bytes:
+    """Mengompresi dan mengoptimalkan gambar latar belakang template ke rasio A4 Landscape (~150-180 DPI)
+    sehingga ukuran file sangat hemat (~90-160 KB) dengan teks dan elemen desain yang tetap jernih."""
+    if not raw_bytes:
+        return raw_bytes
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(raw_bytes))
+        # Tangani transparansi bila ada
+        if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+            rgba = img.convert("RGBA")
+            bg = Image.new("RGB", rgba.size, (255, 255, 255))
+            bg.paste(rgba, mask=rgba.split()[3])
+            img_rgb = bg
+        else:
+            img_rgb = img.convert("RGB")
+
+        w, h = img_rgb.size
+        # Jika gambar sudah hemat (<= 150 KB) dan dimensinya tidak berlebihan, pertahankan
+        if len(raw_bytes) <= 150 * 1024 and w <= max_width:
+            return raw_bytes
+
+        target_w = min(w, max_width)
+        target_h = int(target_w * 595.32 / 841.92)
+        resized = img_rgb.resize((target_w, target_h), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        resized.save(buf, format="JPEG", quality=quality, optimize=True)
+        compressed = buf.getvalue()
+        if len(compressed) < len(raw_bytes):
+            return compressed
+        return raw_bytes
+    except Exception:
+        return raw_bytes
 
 
 def clear_template_cache():
@@ -68,17 +104,18 @@ def _get_default_template_image_bytes() -> bytes:
                 if p.lower().endswith(".png"):
                     from PIL import Image
                     img = Image.open(p).convert("RGB")
-                    # Target 2400 x 1697 (~300 DPI A4 Landscape 841.92 x 595.32 pt)
-                    target_w = 2400
+                    # Target optimal A4 Landscape 1920x1358 (165 DPI, jernih dan hemat <= 160 KB)
+                    target_w = 1920
                     target_h = int(target_w * 595.32 / 841.92)
                     img_hq = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
                     buf = io.BytesIO()
-                    img_hq.save(buf, format="JPEG", quality=93, optimize=True)
+                    img_hq.save(buf, format="JPEG", quality=80, optimize=True)
                     _CACHED_DEFAULT_TEMPLATE_BYTES = buf.getvalue()
                     return _CACHED_DEFAULT_TEMPLATE_BYTES
                 else:
                     with open(p, "rb") as fh:
-                        _CACHED_DEFAULT_TEMPLATE_BYTES = fh.read()
+                        raw_b = fh.read()
+                        _CACHED_DEFAULT_TEMPLATE_BYTES = _compress_template_background_image(raw_b, max_width=1920, quality=80)
                         return _CACHED_DEFAULT_TEMPLATE_BYTES
             except Exception:
                 pass
@@ -1273,12 +1310,12 @@ def upload_custom_template(
     else:
         img_rgb = img.convert("RGB")
 
-    # Target 2400 x 1697 (~300 DPI A4 Landscape 841.92 x 595.32 pt)
-    target_w = 2400
-    target_h = int(target_w * 595.32 / 841.92)  # 1697 px
+    # Target optimal A4 Landscape (~165 DPI 1920x1358 pt, tajam dan sangat hemat <= 150 KB)
+    target_w = 1920
+    target_h = int(target_w * 595.32 / 841.92)  # 1358 px
     img_opt = img_rgb.resize((target_w, target_h), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
-    img_opt.save(buf, format="JPEG", quality=94, optimize=True)
+    img_opt.save(buf, format="JPEG", quality=82, optimize=True)
     processed_bytes = buf.getvalue()
 
     # Ekstrak tata letak dari berkas sampel berteks atau analisis otomatis (Gemini Vision AI + Pixel Analysis)
@@ -1855,6 +1892,8 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     # 1. Tentukan id_template yang digunakan dan muat Background Image
     resolved_id_tpl = _resolve_template_id(db, data.get("id_template"))
     bg_bytes = _get_template_image_bytes(db=db, id_template=resolved_id_tpl)
+    if len(bg_bytes) > 165 * 1024:
+        bg_bytes = _compress_template_background_image(bg_bytes, max_width=1920, quality=80)
 
     # 2. Muat konfigurasi tata letak dinamis yang spesifik milik template tersebut
     cfg = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT)
@@ -2170,8 +2209,18 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         except Exception:
             pass
 
-    pdf_bytes = doc.tobytes(garbage=4, deflate=True, clean=True)
+    pdf_bytes = doc.tobytes(garbage=4, deflate=True, clean=True, deflate_images=True, deflate_fonts=True)
     doc.close()
+
+    # Pastikan ukuran berkas PDF sertifikat selalu memenuhi standar korporat (maksimal 250 KB)
+    if len(pdf_bytes) > MAX_CERTIFICATE_PDF_BYTES:
+        try:
+            opt_bytes, _ = optimize_pdf(pdf_bytes, target=MAX_CERTIFICATE_PDF_BYTES)
+            if opt_bytes and len(opt_bytes) < len(pdf_bytes):
+                pdf_bytes = opt_bytes
+        except Exception:
+            pass
+
     return pdf_bytes
 
 
@@ -2774,7 +2823,13 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
             cert.qr_token = generate_qr_token()
             needs_update = True
 
-        if needs_update or not cert.id_dokumen:
+        doc_large = False
+        if cert.id_dokumen:
+            doc_check = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
+            if doc_check and doc_check.ukuran and doc_check.ukuran > MAX_CERTIFICATE_PDF_BYTES:
+                doc_large = True
+
+        if needs_update or not cert.id_dokumen or doc_large:
             try:
                 pdf_data = {
                     "nomor_sertifikat": cert.nomor_sertifikat,
@@ -2950,7 +3005,15 @@ def get_certificate_pdf_by_token(db: Session, token: str) -> Optional[Tuple[byte
     if cert.id_dokumen:
         doc = read_dokumen(db, cert.id_dokumen)
         if doc and doc.get("bytes"):
-            return doc["bytes"], filename
+            raw_b = doc["bytes"]
+            if len(raw_b) > MAX_CERTIFICATE_PDF_BYTES:
+                try:
+                    opt, _ = optimize_pdf(raw_b, target=MAX_CERTIFICATE_PDF_BYTES)
+                    if opt and len(opt) < len(raw_b):
+                        raw_b = opt
+                except Exception:
+                    pass
+            return raw_b, filename
 
     pdf_data = {
         "nomor_sertifikat": cert.nomor_sertifikat,
