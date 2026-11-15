@@ -166,12 +166,12 @@ def resolve_ai_config(
     """Menyusun konfigurasi AI aktif tanpa membocorkan plaintext key ke luar backend."""
     db_cfg = _load_db_ai_settings(db)
 
-    env_provider = (os.getenv("AI_PROVIDER") or "omniroute").strip().lower()
+    env_provider = (os.getenv("AI_PROVIDER") or "gemini").strip().lower()
     db_provider = (db_cfg.get("ai_provider") or "").strip().lower()
     req_provider = (header_provider or "").strip().lower()
     provider = req_provider or db_provider or env_provider
     if provider not in ("omniroute", "gemini"):
-        provider = "omniroute"
+        provider = "gemini"
 
     # Base URL Omniroute (hanya Admin atau host localhost yang boleh override via header)
     env_base = (os.getenv("OMNIROUTE_BASE_URL") or "http://127.0.0.1:20129/v1").strip()

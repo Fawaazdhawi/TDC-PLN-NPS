@@ -1,12 +1,16 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 - Terpadu (`/home/dapp/Projects/Program_1_Terpadu` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1 - Terpadu`)
-- **Last Updated:** 2026-11-15 17:50:00
+- **Last Updated:** 2026-11-15 18:10:19
 - **Current Status:** COMPLETED
-- **Current Objective:** Hardening Cyber Security menyeluruh dalam batas Free-Tier (Rp 0) + implementasi adapter plug-and-play siap Enterprise (`state_backend`, `storage_backend`, `task_queue_backend`, `crypto_service`) dan penyusunan `ENTERPRISE_ARCHITECTURE_ROADMAP.md`.
+- **Current Objective:** Push ke GitHub (`DapppMC/pln-nps-monitoring-tdc` branch `main`), sinkronisasi penuh Neon PostgreSQL (`CLOUD_POSTGRESQL`), serta deployment & verifikasi produksi di Vercel (`https://pln-nps-monitoring-tdc.vercel.app`) termasuk default `AI_PROVIDER=gemini` (`gemini-3.5-flash-lite`).
 
 ## 1. Completed Work & Changes Made
-- [x] **Hardening Cyber Security Free-Tier (Rp 0) & Arsitektur Pluggable Enterprise-Ready (`ENTERPRISE_ARCHITECTURE_ROADMAP.md`):**
+- [x] **Deployment GitHub + Neon Cloud PostgreSQL + Vercel Production (`https://pln-nps-monitoring-tdc.vercel.app`):**
+  - Membangun link repo Git pada workspace terpadu ke `https://github.com/DapppMC/pln-nps-monitoring-tdc.git` dengan riwayat utuh dari `02bd1e6` (author `Ahmad Dafa Salam <ahmaddafa1017@gmail.com>` agar tidak diblokir proteksi author Vercel), mengabaikan `.venv` symlink dan `writable/` di `.gitignore`/`.vercelignore`.
+  - GitHub Actions CI (`CI — Test Suite (SQLite + PostgreSQL)`) pada commit `98cc8cf` **LULUS (`✓` 3m40s)** untuk unit test frontend, SQLite, dan PostgreSQL 16; deployment produksi Vercel pertama (`7802468383`) berstatus `success`.
+  - Mengubah fallback default [`services/ai_copilot_service.py`](file:///home/dapp/Projects/Program_1_Terpadu/services/ai_copilot_service.py#L169) & [`.env.example`](file:///home/dapp/Projects/Program_1_Terpadu/.env.example) dari `"omniroute"` menjadi `"gemini"` (`gemini-3.5-flash-lite`) agar deployment cloud Vercel langsung mengarah ke Google Gemini tanpa menampilkan provider lokal developer.
+- [x] **Hardening Free-Tier (Rp 0) & Arsitektur Pluggable Enterprise-Ready (`ENTERPRISE_ARCHITECTURE_ROADMAP.md`):**
   - **Session `HttpOnly` Cookie + CSRF + Revokasi JWT Real-Time & `sessionStorage` BYOK:**
     - [`controllers/auth_controller.py`](file:///home/dapp/Projects/Program_1_Terpadu/controllers/auth_controller.py), [`public/js/core/api.js`](file:///home/dapp/Projects/Program_1_Terpadu/public/js/core/api.js), [`public/js/core/session.js`](file:///home/dapp/Projects/Program_1_Terpadu/public/js/core/session.js), [`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1_Terpadu/views/reservasi/index.html), [`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1_Terpadu/views/reservasi/dashboard.html): Memindahkan sesi browser portal ke cookie `HttpOnly` (`access_token`) + `pln_csrf_token` (header `X-CSRF-Token`), mengembalikan pemulihan sesi ke `/auth/session` dan `/api/auth/session`, menambahkan `set_cookie` opsional pada `/api/auth/login` (stateless Bearer tetap default untuk REST/integrasi; browser memakai `set_cookie: true`), serta mencabut `jti` JWT di PostgreSQL saat `POST /api/auth/logout` / `POST /auth/logout`.
     - [`frontend_tdc_public/assets/js/tdc_copilot.js`](file:///home/dapp/Projects/Program_1_Terpadu/frontend_tdc_public/assets/js/tdc_copilot.js): Menghapus seluruh persistensi JWT dari `localStorage`/`sessionStorage`, memindahkan API key BYOK (`tdc_ai_api_key`) dari `localStorage` ke `sessionStorage`, dan menghapusnya otomatis saat logout.
