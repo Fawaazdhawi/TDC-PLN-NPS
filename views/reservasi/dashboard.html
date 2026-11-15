@@ -2733,6 +2733,17 @@
                                             <v-btn height="34" small class="ctrl-btn-outline" @click="testAiConnection()" :loading="aiTestLoading">
                                                 <v-icon left x-small color="#005A9C">mdi-lan-connect</v-icon> Uji Koneksi Provider
                                             </v-btn>
+                                            <v-btn
+                                                v-if="aiSettingsForm.ai_provider !== 'omniroute'"
+                                                height="34"
+                                                small
+                                                class="ctrl-btn-outline"
+                                                href="https://aistudio.google.com/api-keys"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                <v-icon left x-small color="#005A9C">mdi-key-plus</v-icon> Dapatkan API Key
+                                            </v-btn>
                                         </div>
                                     </div>
                                 </div>

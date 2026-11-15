@@ -496,7 +496,18 @@
     fieldBase.appendChild(inpBase);
 
     const fieldKey = createEl('div', 'tdc-cop-field');
-    fieldKey.appendChild(createEl('label', 'tdc-cop-label', 'API Key Google Gemini BYOK (Opsional)'));
+    const fieldKeyHead = createEl('div', 'tdc-cop-label-row');
+    const lblKey = createEl('label', 'tdc-cop-label', 'API Key Google Gemini BYOK (Opsional)');
+    lblKey.htmlFor = 'tdc-cop-set-apikey';
+    const btnGetKey = createEl('a', 'tdc-cop-get-key-btn', 'Dapatkan API Key ↗');
+    btnGetKey.id = 'tdc-cop-btn-get-key';
+    btnGetKey.href = 'https://aistudio.google.com/api-keys';
+    btnGetKey.target = '_blank';
+    btnGetKey.rel = 'noopener noreferrer';
+    btnGetKey.title = 'Buka Google AI Studio untuk membuat atau menyalin API Key Gemini';
+    fieldKeyHead.appendChild(lblKey);
+    fieldKeyHead.appendChild(btnGetKey);
+    fieldKey.appendChild(fieldKeyHead);
     const inpKey = createEl('input', 'tdc-cop-control');
     inpKey.type = 'password';
     inpKey.id = 'tdc-cop-set-apikey';

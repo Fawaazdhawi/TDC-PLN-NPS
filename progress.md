@@ -1,11 +1,15 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 - Terpadu (`/home/dapp/Projects/Program_1_Terpadu` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1 - Terpadu`)
-- **Last Updated:** 2026-11-15 18:10:19
+- **Last Updated:** 2026-11-15 18:22:00
 - **Current Status:** COMPLETED
-- **Current Objective:** Push ke GitHub (`DapppMC/pln-nps-monitoring-tdc` branch `main`), sinkronisasi penuh Neon PostgreSQL (`CLOUD_POSTGRESQL`), serta deployment & verifikasi produksi di Vercel (`https://pln-nps-monitoring-tdc.vercel.app`) termasuk default `AI_PROVIDER=gemini` (`gemini-3.5-flash-lite`).
+- **Current Objective:** Penambahan tombol `Dapatkan API Key` (`https://aistudio.google.com/api-keys`) pada pengaturan provider & BYOK API Key di TDC Copilot AI maupun Control Room, verifikasi lokal + push ke GitHub & Vercel Production.
 
 ## 1. Completed Work & Changes Made
+- [x] **Tombol "Dapatkan API Key" Google AI Studio pada Pengaturan Provider & BYOK Copilot (`2026-11-15 18:22`):**
+  - [`frontend_tdc_public/assets/js/tdc_copilot.js`](file:///home/dapp/Projects/Program_1_Terpadu/frontend_tdc_public/assets/js/tdc_copilot.js#L498-L516) & [`frontend_tdc_public/assets/css/tdc_copilot.css`](file:///home/dapp/Projects/Program_1_Terpadu/frontend_tdc_public/assets/css/tdc_copilot.css#L942-L978): Menambahkan tautan tombol `#tdc-cop-btn-get-key` (`Dapatkan API Key ↗` -> `https://aistudio.google.com/api-keys`, `target="_blank"`, `rel="noopener noreferrer"`) tepat di header label kolom input BYOK API Key (`tdc-cop-label-row`) dengan gaya flat solid tonal corporate (nol gradasi CSS).
+  - [`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1_Terpadu/views/reservasi/dashboard.html#L2733-L2746): Menambahkan tombol sepadan pada bagian `Pengaturan -> Konfigurasi AI Copilot` Control Room (`/dashboard`) untuk akses cepat ke `https://aistudio.google.com/api-keys`.
+  - Verifikasi pasca-edit: `node --check tdc_copilot.js`, validasi 4 blok skrip inline `dashboard.html` (`DASHBOARD_INLINE_JS_OK`), zero-gradient check, `node --test tests/frontend/*.test.mjs` (`11/11` PASS), dan `.venv/bin/python run_all_tests.py` (`18/18` stage LULUS `100%`).
 - [x] **Deployment GitHub + Neon Cloud PostgreSQL + Vercel Production (`https://pln-nps-monitoring-tdc.vercel.app`):**
   - Membangun link repo Git pada workspace terpadu ke `https://github.com/DapppMC/pln-nps-monitoring-tdc.git` dengan riwayat utuh dari `02bd1e6` (author `Ahmad Dafa Salam <ahmaddafa1017@gmail.com>` agar tidak diblokir proteksi author Vercel), mengabaikan `.venv` symlink dan `writable/` di `.gitignore`/`.vercelignore`.
   - GitHub Actions CI (`CI — Test Suite (SQLite + PostgreSQL)`) pada commit `98cc8cf` **LULUS (`✓` 3m40s)** untuk unit test frontend, SQLite, dan PostgreSQL 16; deployment produksi Vercel pertama (`7802468383`) berstatus `success`.

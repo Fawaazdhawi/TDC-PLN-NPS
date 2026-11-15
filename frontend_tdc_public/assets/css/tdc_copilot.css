@@ -945,6 +945,38 @@ body.theme--dark #tdc-copilot-root {
     color: var(--cop-text);
 }
 
+.tdc-cop-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.tdc-cop-get-key-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--cop-blue);
+    background: var(--cop-bg-elevated);
+    color: var(--cop-blue);
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.tdc-cop-get-key-btn:hover,
+.tdc-cop-get-key-btn:focus-visible {
+    background: var(--cop-blue);
+    color: #FFFFFF;
+    outline: none;
+}
+
 .tdc-cop-control {
     width: 100%;
     height: 36px;
