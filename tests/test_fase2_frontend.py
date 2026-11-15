@@ -47,7 +47,11 @@ def _registered_actions():
 
 class TestFase2Frontend(unittest.TestCase):
     def test_01_halaman_tanpa_handler_inline_dan_versi_aset(self):
-        r = client.get("/")
+        r_tdc = client.get("/")
+        self.assertEqual(r_tdc.status_code, 200)
+        self.assertEqual(r_tdc.headers.get("cache-control"), "no-cache")
+
+        r = client.get("/monitoring")
         self.assertEqual(r.status_code, 200)
         html = r.text
         self.assertNotIn("__ASSET_VERSION__", html)

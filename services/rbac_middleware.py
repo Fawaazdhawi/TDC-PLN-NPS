@@ -4,15 +4,24 @@ PIC: Ahmad Dafa Salam (Dafa) — Day 1 (Sprint Selasa–Jumat)
 Referensi Diagram: diagram_aset/mvc_1_auth_login.png & Use Case Diagram 4 Aktor
 """
 
+import hmac
 import os
 import threading
 import time
 from typing import List, Dict, Any, Callable, Optional, Tuple
-from fastapi import Depends, HTTPException, status
+from urllib.parse import urlparse
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 
-from services.auth_service import decode_access_token, password_version, ROLE_ROUTING_AND_PERMISSIONS
+from services.auth_service import (
+    decode_access_token,
+    is_token_jti_revoked,
+    password_version,
+    ROLE_ROUTING_AND_PERMISSIONS,
+    RESERVASI_ROLE_LABELS,
+    resolve_reservasi_access,
+)
 
 security_scheme = HTTPBearer(auto_error=False)
 
@@ -33,24 +42,114 @@ def _unauthorized(message: str) -> HTTPException:
     )
 
 
+def _enrich_reservasi_claims(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Memastikan klaim dual-role Manajemen TDC selalu sinkron dengan database."""
+    try:
+        from config.database import SessionLocal
+        db = SessionLocal()
+        try:
+            id_u = int(payload.get("id_user") or payload.get("user_id") or 0)
+            nid = str(payload.get("nid") or payload.get("username") or payload.get("sub") or "")
+            mon_role = str(payload.get("role") or "viewer")
+            acc = resolve_reservasi_access(db, id_u, nid, mon_role)
+            payload.update(acc)
+            r_role = acc["reservasi_role"]
+            payload["is_admin"] = (r_role == "admin")
+            payload["user_type"] = 1 if r_role in ("admin", "staff") else 2
+            payload["group"] = acc["reservasi_label"]
+        finally:
+            db.close()
+    except Exception:
+        r_role = payload.get("reservasi_role") or payload.get("role") or "viewer"
+        payload.setdefault("reservasi_role", r_role)
+        payload.setdefault("reservasi_label", RESERVASI_ROLE_LABELS.get(r_role, "Pengguna / Pegawai"))
+        payload.setdefault("can_approve_reservasi", r_role in ("admin", "staff"))
+        payload.setdefault("can_manage_master", r_role == "admin")
+        payload.setdefault("can_access_dashboard", r_role in ("admin", "staff", "manajemen"))
+        payload["is_admin"] = (r_role == "admin")
+        payload["user_type"] = 1 if r_role in ("admin", "staff") else 2
+        payload["group"] = payload.get("reservasi_label", "Pengguna / Pegawai")
+    return payload
+
+
+_CSRF_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
+
+
+def _extract_auth_source(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = None,
+) -> Tuple[Optional[str], str]:
+    """Mengembalikan (token, auth_source) dimana auth_source adalah 'bearer', 'cookie', atau 'none'."""
+    if credentials and credentials.credentials:
+        return credentials.credentials, "bearer"
+    auth_hdr = request.headers.get("Authorization", "")
+    if auth_hdr.lower().startswith("bearer "):
+        tok = auth_hdr.split(" ", 1)[1].strip()
+        if tok:
+            return tok, "bearer"
+    cookie_tok = request.cookies.get("access_token")
+    if cookie_tok and cookie_tok.strip():
+        return cookie_tok.strip(), "cookie"
+    return None, "none"
+
+
+def _enforce_cookie_csrf(request: Request) -> None:
+    """
+    Mencegah Cross-Site Request Forgery saat request mutating menggunakan cookie HttpOnly `access_token`
+    tanpa header Bearer eksplisit. Wajib cocok X-CSRF-Token == cookie pln_csrf_token (plus cek Origin jika ada).
+    """
+    if request.method.upper() in _CSRF_SAFE_METHODS:
+        return
+    cookie_csrf = (request.cookies.get("pln_csrf_token") or "").strip()
+    header_csrf = (request.headers.get("X-CSRF-Token") or request.headers.get("X-XSRF-Token") or "").strip()
+    if not cookie_csrf or not header_csrf or not hmac.compare_digest(cookie_csrf, header_csrf):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "status": "error",
+                "error_code": "CSRF_VALIDATION_FAILED",
+                "message": "Validasi keamanan CSRF gagal. Muat ulang halaman lalu coba kembali.",
+            },
+        )
+    origin = (request.headers.get("Origin") or "").strip()
+    if origin and origin.lower() != "null":
+        req_host = (request.headers.get("Host") or request.url.netloc or "").split(":")[0].lower()
+        orig_host = (urlparse(origin).hostname or "").lower()
+        if req_host and orig_host and orig_host != req_host:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "status": "error",
+                    "error_code": "CSRF_ORIGIN_MISMATCH",
+                    "message": "Origin permintaan tidak diizinkan.",
+                },
+            )
+
+
 def get_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
 ) -> Dict[str, Any]:
     """
-    Memvalidasi header Authorization: Bearer <token>.
-    Request TANPA token kini DITOLAK (401). Dahulu request tanpa token otomatis dianggap
-    'admin' dan header X-User-Role bisa diisi bebas oleh siapa pun — celah itu sudah ditutup.
-    Role SELALU diambil dari isi token JWT yang ditandatangani server.
+    Memvalidasi header Authorization: Bearer <token> ATAU cookie HttpOnly `access_token`
+    (dengan validasi CSRF double-submit + Origin untuk request mutasi via cookie).
     """
-    if credentials is None or not credentials.credentials:
+    tok, auth_source = _extract_auth_source(request, credentials)
+    if not tok:
         raise _unauthorized("Silakan login terlebih dahulu untuk mengakses data ini.")
 
     try:
-        payload = decode_access_token(credentials.credentials)
+        payload = decode_access_token(tok)
     except jwt.ExpiredSignatureError:
         raise _unauthorized("Sesi login telah berakhir (token expired). Silakan login kembali.")
     except jwt.InvalidTokenError:
         raise _unauthorized("Token autentikasi tidak valid. Silakan login kembali.")
+
+    if is_token_jti_revoked(payload.get("jti")):
+        raise _unauthorized("Sesi login telah diakhiri (logout). Silakan login kembali.")
+
+    if auth_source == "cookie":
+        _enforce_cookie_csrf(request)
 
     # FASE 3: role & status akun dicek ulang ke database (di-cache singkat per instance).
     # Perubahan role / penonaktifan akun / reset password kini berlaku dalam hitungan detik,
@@ -63,13 +162,14 @@ def get_current_user(
         if payload.get("pv") and live_pv and payload.get("pv") != live_pv:
             raise _unauthorized("Password akun telah diganti. Silakan login kembali.")
         payload["role"] = live_role
+        payload["monitoring_role"] = live_role
         payload["target_view"] = ROLE_ROUTING_AND_PERMISSIONS.get(live_role, {}).get("target_view", payload.get("target_view"))
 
     role = payload.get("role", "viewer")
     if role not in ROLE_ROUTING_AND_PERMISSIONS:
         raise _unauthorized("Role pada token tidak dikenal. Silakan login kembali.")
     payload["permissions"] = ROLE_ROUTING_AND_PERMISSIONS[role]
-    return payload
+    return _enrich_reservasi_claims(payload)
 
 
 _LIVE_CACHE: Dict[int, Tuple[float, str, bool, str]] = {}
@@ -194,3 +294,105 @@ require_report_access = require_roles(
 
 def is_viewer(current_user: Dict[str, Any]) -> bool:
     return current_user.get("role") == "viewer"
+
+
+# ==============================================================================
+# DEPENDENCY SSO MANAJEMEN TDC (Cookie `access_token` atau Bearer Header)
+# ==============================================================================
+def _extract_tdc_token(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = None,
+) -> Optional[str]:
+    tok, _ = _extract_auth_source(request, credentials)
+    return tok
+
+
+def get_tdc_user_optional(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+) -> Optional[Dict[str, Any]]:
+    """Membaca sesi SSO dari header Bearer ATAU cookie HttpOnly `access_token` tanpa melempar 401."""
+    tok, auth_source = _extract_auth_source(request, credentials)
+    if not tok:
+        return None
+    try:
+        payload = decode_access_token(tok)
+        if is_token_jti_revoked(payload.get("jti")):
+            return None
+        if auth_source == "cookie":
+            _enforce_cookie_csrf(request)
+        live = _live_account(payload)
+        if live is not None:
+            live_role, live_active, live_pv = live
+            if not live_active:
+                return None
+            if payload.get("pv") and live_pv and payload.get("pv") != live_pv:
+                return None
+            payload["role"] = live_role
+            payload["monitoring_role"] = live_role
+        payload = _enrich_reservasi_claims(payload)
+        payload["user_id"] = int(payload.get("id_user") or payload.get("user_id") or 0)
+        payload["username"] = payload.get("nid") or payload.get("username") or payload.get("sub")
+        payload["fullname"] = payload.get("nama_lengkap") or payload.get("fullname") or payload["username"]
+        payload["email"] = payload.get("email_korporat") or payload.get("email") or ""
+        return payload
+    except HTTPException:
+        raise
+    except Exception:
+        return None
+
+
+def require_tdc_auth(
+    user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
+) -> Dict[str, Any]:
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"status": False, "message": "Silakan login SSO terlebih dahulu untuk mengakses fitur ini."},
+        )
+    return user
+
+
+def require_reservasi_operator(
+    user: Dict[str, Any] = Depends(require_tdc_auth),
+) -> Dict[str, Any]:
+    """Mengizinkan Admin TDC & Staff Operator TDC melakukan Approval/Reject & kelola Agenda."""
+    if user.get("reservasi_role") not in ("admin", "staff") and not user.get("can_approve_reservasi"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "status": False,
+                "message": "Akses ditolak: Hanya Admin TDC atau Staff Operator Reservasi yang dapat memproses aksi ini.",
+            },
+        )
+    return user
+
+
+def require_reservasi_admin(
+    user: Dict[str, Any] = Depends(require_tdc_auth),
+) -> Dict[str, Any]:
+    """Eksklusif Admin Manajemen TDC (Master Ruangan, Slideshow, Settings/SMTP, Users, Backup)."""
+    if user.get("reservasi_role") != "admin" and not user.get("can_manage_master"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "status": False,
+                "message": "Akses ditolak: Fitur pengaturan & master sistem hanya dapat diakses Administrator TDC.",
+            },
+        )
+    return user
+
+
+def require_reservasi_analytics(
+    user: Dict[str, Any] = Depends(require_tdc_auth),
+) -> Dict[str, Any]:
+    """Mengizinkan Admin, Staff, & Manajemen melihat Control Room / kalender analitik `/dashboard`."""
+    if user.get("reservasi_role") not in ("admin", "staff", "manajemen") and not user.get("can_access_dashboard"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "status": False,
+                "message": "Akses ditolak: Akun Viewer hanya dapat mengakses portal booking publik.",
+            },
+        )
+    return user

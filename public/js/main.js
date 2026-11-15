@@ -19,6 +19,7 @@ import { initJabatan } from './features/jabatan.js';
 import { initUsers, renderUsers } from './features/users.js';
 import { initPribadi } from './features/pribadi.js';
 import { initReset } from './features/reset.js';
+import { initBackup } from './features/backup.js';
 import { initSertifikatEksternal } from './features/sertifikat_eksternal.js';
 import { byId } from './utils/html.js';
 
@@ -40,6 +41,7 @@ function boot() {
   initUsers();
   initPribadi();
   initReset();
+  initBackup();
   initSertifikatEksternal();
   registerActions({
     gotoPage: (el) => {

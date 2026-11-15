@@ -10,6 +10,7 @@ vendor/
 __pycache__/
 *.pyc
 .venv/
+.venv
 venv/
 .env
 dist/
@@ -39,6 +40,8 @@ storage/
 ~$*
 .vercel
 .env*
+!.env.example
+writable/
 
 # Data uji hasil scripts/generate_data_uji.py (bisa dibuat ulang kapan saja)
 data_uji/

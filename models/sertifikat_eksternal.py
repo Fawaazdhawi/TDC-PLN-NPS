@@ -41,6 +41,9 @@ class SertifikatEksternal(Base):
     qr_token = Column(String(100), unique=True, nullable=True, index=True)  # Token acak unik untuk link QR Code verifikasi
     file_pdf_path = Column(String(255), nullable=True)
     catatan = Column(Text, nullable=True)
+    is_revoked = Column(Boolean, default=False, index=True)
+    revoked_at = Column(DateTime, nullable=True)
+    revoked_reason = Column(String(255), nullable=True)
     created_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -72,6 +75,9 @@ class SertifikatEksternal(Base):
             "id_dokumen": self.id_dokumen,
             "qr_token": self.qr_token,
             "verify_url": f"/verify/cert/{self.qr_token}" if self.qr_token else None,
+            "is_revoked": bool(self.is_revoked),
+            "revoked_at": iso_utc(self.revoked_at) if self.revoked_at else None,
+            "revoked_reason": self.revoked_reason or "",
             "has_pdf": bool(self.id_dokumen or self.file_pdf_path),
             "file_pdf_path": (
                 f"/api/sertifikat-eksternal/{self.id_sertifikat_eksternal}/download-pdf"

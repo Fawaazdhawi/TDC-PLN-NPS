@@ -13,7 +13,9 @@ FASE 3 (hardening):
 """
 
 import os
+import socket
 import threading
+import urllib.parse
 from datetime import date, timedelta
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -66,20 +68,34 @@ def _build_engine():
         _guard_test_database(url)
         if url.startswith("sqlite"):
             return create_engine(url, connect_args={"check_same_thread": False}), "LOCAL_SQLITE"
+        connect_args = {
+            "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "15")),
+            "application_name": "pln-tdc-monitoring",
+            "keepalives": 1,
+            "keepalives_idle": 30,
+        }
+        # Hindari hang IPv6 pada jaringan Linux/WSL lokal sambil mempertahankan SNI hostname untuk TLS Neon
+        if not os.getenv("VERCEL") and os.getenv("DB_FORCE_IPV4", "1") == "1" and "hostaddr" not in url:
+            try:
+                parsed = urllib.parse.urlparse(url)
+                if parsed.hostname:
+                    ipv4_infos = socket.getaddrinfo(
+                        parsed.hostname, parsed.port or 5432, socket.AF_INET, socket.SOCK_STREAM
+                    )
+                    if ipv4_infos:
+                        connect_args["hostaddr"] = ipv4_infos[0][4][0]
+            except Exception:
+                pass
+        _is_vercel = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
         engine_ = create_engine(
             url,
-            # Pool per instance serverless: koneksi dipakai ulang selama instance hangat,
-            # tetapi tidak menumpuk koneksi ke Neon. pre_ping menangani Neon yang tertidur (scale-to-zero).
-            pool_size=int(os.getenv("DB_POOL_SIZE", "3")),
-            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
+            # Pool disesuaikan runtime: lebih longgar untuk Uvicorn persistent agar query burst antre minimal,
+            # tetap hemat koneksi ketika berjalan di serverless Vercel.
+            pool_size=int(os.getenv("DB_POOL_SIZE", "3" if _is_vercel else "5")),
+            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5" if _is_vercel else "8")),
             pool_pre_ping=True,
             pool_recycle=240,
-            connect_args={
-                "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "15")),
-                "application_name": "pln-tdc-monitoring",
-                "keepalives": 1,
-                "keepalives_idle": 30,
-            },
+            connect_args=connect_args,
         )
         return engine_, "CLOUD_POSTGRESQL"
 
@@ -95,6 +111,8 @@ def _build_engine():
 
 
 engine, ACTIVE_DB_MODE = _build_engine()
+if engine.dialect.name == "sqlite":
+    engine = engine.execution_options(schema_translate_map={"reservasi": None})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, expire_on_commit=False)
 
 _SCHEMA_READY = False
@@ -261,7 +279,41 @@ def seed_demo_data(db) -> None:
     tidak "kedaluwarsa" seiring waktu.
     """
     from models import KodeJabatan, Pegawai, User, MasterJenisSertifikasi, Sertifikasi
+    from models.tdc_reservasi import Room, PortalUserAccess
     from config.timeutil import today_wib
+
+    if db.query(Room).count() == 0:
+        baseline_rooms = [
+            (9, "Workshop Instrument - Lantai 1", "15"),
+            (10, "Workshop Listrik - Lantai 1", "20"),
+            (11, "Workshop Mekanik - Lantai 2", "20"),
+            (12, "Ruang 202 - Lantai 2", "12"),
+            (13, "Ruang Auditorium - Lantai 2", "58"),
+            (14, "Simulator PLTU - Lantai 2", "15"),
+            (15, "Ruang 301 - Lantai 3", "40"),
+            (16, "Ruang 302 - Lantai 3", "35"),
+            (17, "Simulator PLTMG - Lantai 3", "16"),
+            (18, "Ruang 201 - Lantai 2", "10"),
+            (19, "Ruang 203 - Lantai 2", "15"),
+            (20, "Ruang Lab Bahasa - Lantai 2", "15"),
+        ]
+        for rid, rname, rcap in baseline_rooms:
+            db.add(Room(room_id=rid, room_nama=rname, room_kapasitas=rcap))
+
+    def _sync_portal_access_mirrors():
+        existing_uids = {x[0] for x in db.query(PortalUserAccess.id_user).all()}
+        for u_row in db.query(User).all():
+            if u_row.id_user in existing_uids:
+                continue
+            r_role = u_row.role or "viewer"
+            db.add(PortalUserAccess(
+                id_user=u_row.id_user,
+                username_nid=u_row.username_nid,
+                reservasi_role=r_role,
+                can_approve_reservasi=1 if r_role in ("admin", "staff") else 0,
+                can_manage_master=1 if r_role == "admin" else 0,
+                catatan_skenario=f"Default mirror ({r_role})",
+            ))
 
     if db.query(User).count() > 0:
         if not db.query(MasterJenisSertifikasi).filter_by(kode_sertifikasi="SKK-TETAP-00").first():
@@ -272,6 +324,7 @@ def seed_demo_data(db) -> None:
                 lembaga_penerbit="BNSP / LSP PLN",
                 kategori_bidang="Kompetensi Permanen",
             ))
+        _sync_portal_access_mirrors()
         return
 
     def _get_or_add_jabatan(kode, nama, divisi, level):
@@ -340,6 +393,99 @@ def seed_demo_data(db) -> None:
                     tgl_expired=date(2025, 5, 1), status_masa_berlaku="EXPIRED",
                     file_pdf_path="storage/sertifikat/9210002B_Sekar_Ayu_Ningrum_SKT-KIT-02_2022.pdf"),
     ])
+    db.flush()
+    _sync_portal_access_mirrors()
+
+
+def _ensure_extended_certificate_columns() -> None:
+    """Menambahkan kolom ekstensi sertifikat (revokasi & QR pelatihan internal) secara idempoten."""
+    from sqlalchemy import inspect as sa_inspect
+
+    dialect = engine.dialect.name
+    bool_type = "BOOLEAN DEFAULT FALSE" if dialect == "postgresql" else "BOOLEAN DEFAULT 0"
+    dt_type = "TIMESTAMP" if dialect == "postgresql" else "DATETIME"
+    add_prefix = "IF NOT EXISTS " if dialect == "postgresql" else ""
+
+    specs = {
+        "sertifikat_eksternal": [
+            ("is_revoked", bool_type),
+            ("revoked_at", dt_type),
+            ("revoked_reason", "VARCHAR(255)"),
+        ],
+        "pelatihan": [
+            ("qr_token", "VARCHAR(100)"),
+            ("nomor_sertifikat", "VARCHAR(100)"),
+            ("kota_terbit", "VARCHAR(100)"),
+            ("predikat", "VARCHAR(100)"),
+            ("nama_penandatangan", "VARCHAR(150)"),
+            ("jabatan_penandatangan", "VARCHAR(150)"),
+            ("unit_penandatangan", "VARCHAR(150)"),
+            ("id_template", "INTEGER"),
+            ("is_revoked", bool_type),
+        ],
+    }
+
+    try:
+        inspector = sa_inspect(engine)
+        existing_tables = set(inspector.get_table_names())
+        with engine.connect() as conn:
+            for table, cols in specs.items():
+                if table not in existing_tables:
+                    continue
+                existing_cols = {c["name"] for c in inspector.get_columns(table)}
+                for col_name, col_type in cols:
+                    if col_name in existing_cols:
+                        continue
+                    try:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {add_prefix}{col_name} {col_type}"))
+                    except Exception:
+                        pass
+            if "pelatihan" in existing_tables:
+                try:
+                    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_pelatihan_qr_token ON pelatihan (qr_token)"))
+                except Exception:
+                    pass
+            conn.commit()
+    except Exception:
+        pass
+
+
+def _ensure_reservasi_schema(models_mod) -> None:
+    """Menyiapkan namespace schema `reservasi` (PostgreSQL) & tabel Manajemen TDC secara idempoten."""
+    if engine.dialect.name == "postgresql":
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("CREATE SCHEMA IF NOT EXISTS reservasi"))
+                conn.commit()
+        except Exception:
+            pass
+    for mdl in (
+        models_mod.Room,
+        models_mod.Agenda,
+        models_mod.Slideshow,
+        models_mod.SlideshowMedia,
+        models_mod.Setting,
+        models_mod.Page,
+        models_mod.PortalUserAccess,
+    ):
+        try:
+            mdl.__table__.create(bind=engine, checkfirst=True)
+        except Exception:
+            pass
+    try:
+        with engine.connect() as col_conn:
+            if engine.dialect.name == "postgresql":
+                col_conn.execute(text(
+                    "ALTER TABLE reservasi.agenda ADD COLUMN IF NOT EXISTS id_jadwal_pelatihan INTEGER NULL"
+                ))
+            else:
+                from sqlalchemy import inspect as sa_inspect
+                cols = [c["name"] for c in sa_inspect(engine).get_columns("agenda")]
+                if cols and "id_jadwal_pelatihan" not in cols:
+                    col_conn.execute(text("ALTER TABLE agenda ADD COLUMN id_jadwal_pelatihan INTEGER NULL"))
+            col_conn.commit()
+    except Exception:
+        pass
 
 
 def init_database(force: bool = False) -> None:
@@ -355,6 +501,7 @@ def init_database(force: bool = False) -> None:
             return
         import models  # noqa: F401 — registrasi metadata
         run_migrations()
+        _ensure_extended_certificate_columns()
         if engine.dialect.name == "sqlite":
             try:
                 models.JadwalPelatihanMingguan.__table__.create(bind=engine, checkfirst=True)
@@ -377,6 +524,31 @@ def init_database(force: bool = False) -> None:
                 models.TemplateSertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
             except Exception:
                 pass
+        _ensure_reservasi_schema(models)
+        for sec_mdl in (models.SecurityState, models.SecurityRateLimit):
+            try:
+                sec_mdl.__table__.create(bind=engine, checkfirst=True)
+            except Exception:
+                pass
+        try:
+            from models.tdc_reservasi import Setting
+            from services.crypto_service import encrypt_secret, is_encrypted_secret
+            _sec_vars = ("smtp_password", "ai_api_key", "ai_omniroute_api_key", "ai_gemini_api_key")
+            _sec_db = SessionLocal()
+            try:
+                rows = _sec_db.query(Setting).filter(Setting.setting_variable.in_(_sec_vars)).all()
+                dirty = False
+                for _r in rows:
+                    _val = (_r.setting_value or "").strip()
+                    if _val and _val != "********" and not is_encrypted_secret(_val):
+                        _r.setting_value = encrypt_secret(_val)
+                        dirty = True
+                if dirty:
+                    _sec_db.commit()
+            finally:
+                _sec_db.close()
+        except Exception:
+            pass
         with engine.connect() as col_conn:
             try:
                 if engine.dialect.name == "sqlite":

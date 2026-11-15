@@ -10,8 +10,9 @@
       "config": {
         "includeFiles": [
           "services/assets/**",
-          "templates/**",
-          "public/img/**"
+          "views/**",
+          "public/img/**",
+          "frontend_tdc_public/**"
         ]
       }
     },

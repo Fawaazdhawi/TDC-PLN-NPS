@@ -6,7 +6,7 @@ Unique Constraint: (id_pegawai, judul_pelatihan, tahun_pelaksanaan)
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
-from sqlalchemy import Column, Integer, String, Date, DateTime, SmallInteger, ForeignKey, UniqueConstraint, func
+from sqlalchemy import Column, Integer, String, Date, DateTime, SmallInteger, Boolean, ForeignKey, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from config.database import Base
 from config.timeutil import iso_utc
@@ -29,6 +29,15 @@ class Pelatihan(Base):
     file_sertifikat_path = Column(String(255), nullable=True)
     id_dokumen = Column(Integer, nullable=True, index=True)  # FASE 3: PDF bukti di tabel `dokumen`
     is_non_expired = Column(SmallInteger, default=1, nullable=False)  # Selalu 1
+    qr_token = Column(String(100), unique=True, nullable=True, index=True)
+    nomor_sertifikat = Column(String(100), nullable=True, index=True)
+    kota_terbit = Column(String(100), nullable=True)
+    predikat = Column(String(100), nullable=True)
+    nama_penandatangan = Column(String(150), nullable=True)
+    jabatan_penandatangan = Column(String(150), nullable=True)
+    unit_penandatangan = Column(String(150), nullable=True)
+    id_template = Column(Integer, nullable=True)
+    is_revoked = Column(Boolean, default=False)
     created_at = Column(DateTime, server_default=func.now())
 
     pegawai = relationship("Pegawai", back_populates="pelatihan")
@@ -59,5 +68,15 @@ class Pelatihan(Base):
             "has_pdf": bool(self.id_dokumen),
             "is_non_expired": self.is_non_expired,
             "status_masa_berlaku": "NON-EXPIRED",
+            "qr_token": self.qr_token,
+            "verify_url": f"/verify/cert/{self.qr_token}" if self.qr_token else None,
+            "nomor_sertifikat": self.nomor_sertifikat,
+            "kota_terbit": self.kota_terbit or "Surabaya",
+            "predikat": self.predikat or "Lulus Kompeten",
+            "nama_penandatangan": self.nama_penandatangan or "WILLY SISKA",
+            "jabatan_penandatangan": self.jabatan_penandatangan or "Director Human Capital",
+            "unit_penandatangan": self.unit_penandatangan or "PT PLN Nusantara Power Services",
+            "id_template": self.id_template,
+            "is_revoked": bool(self.is_revoked),
             "created_at": iso_utc(self.created_at),
         }

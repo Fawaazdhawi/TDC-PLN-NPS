@@ -414,6 +414,67 @@ def get_pelatihan_list(
     return {"status": "success", "is_non_expired_rule": True, **res}
 
 
+@router.post("/pelatihan/{id_pelatihan}/generate-certificate", summary="Generate PDF + QR Resmi untuk Data Pelatihan")
+def generate_pelatihan_certificate_endpoint(
+    id_pelatihan: int,
+    request: Request,
+    payload: Optional[Dict[str, Any]] = None,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import sertifikat_eksternal_service as eksternal_svc
+    from config.database import get_db
+
+    data = dict(payload or {})
+    if not data.get("base_url"):
+        data["base_url"] = str(request.base_url).rstrip("/")
+
+    db_gen = get_db()
+    db = next(db_gen)
+    try:
+        updated = eksternal_svc.generate_certificate_for_pelatihan(db, id_pelatihan, data, current_user=current_user)
+        return {
+            "status": "success",
+            "message": "Sertifikat pelatihan internal + QR Verifikasi Resmi berhasil diterbitkan.",
+            "data": updated,
+        }
+    finally:
+        try:
+            next(db_gen)
+        except StopIteration:
+            pass
+
+
+@router.post("/pelatihan/{id_pelatihan}/revoke-certificate", summary="Cabut / Pulihkan Status QR Sertifikat Pelatihan Internal")
+def revoke_pelatihan_certificate_endpoint(
+    id_pelatihan: int,
+    payload: Optional[Dict[str, Any]] = None,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import sertifikat_eksternal_service as eksternal_svc
+    from config.database import get_db
+
+    body = payload or {}
+    revoked = bool(body.get("revoked", True))
+    reason = str(body.get("reason") or "")
+
+    db_gen = get_db()
+    db = next(db_gen)
+    try:
+        updated = eksternal_svc.set_certificate_revocation(
+            db, id_pelatihan, revoked=revoked, reason=reason, category="INTERNAL_PELATIHAN", current_user=current_user
+        )
+        return {
+            "status": "success",
+            "message": "Sertifikat pelatihan berhasil dicabut." if revoked else "Status sertifikat pelatihan dipulihkan.",
+            "data": updated,
+        }
+    finally:
+        try:
+            next(db_gen)
+        except StopIteration:
+            pass
+
+
 @router.post("/pelatihan", summary="Input Pelatihan Baru (Tanpa Masa Expired)")
 def create_pelatihan_endpoint(
     payload: CreatePelatihanRequest,

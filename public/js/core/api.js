@@ -11,16 +11,24 @@ const TOKEN_KEY = 'pln_tdc_token';
 let onUnauthorized = () => {};
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
-export function getToken() {
-  if (state.token) return state.token;
-  try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
-}
-export function setToken(token) {
-  state.token = token || null;
+export function getCsrfToken() {
   try {
-    if (token) { localStorage.setItem(TOKEN_KEY, token); } else { localStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem(TOKEN_KEY); }
+    const m = document.cookie.match(/(?:^|;\s*)pln_csrf_token=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  } catch { return ''; }
+}
+export function getToken() {
+  return '';
+}
+export function setToken(_token) {
+  state.token = null;
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem('access_token');
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem('access_token');
     localStorage.removeItem('token'); // kunci lama (Fase 0/1)
-  } catch { /* penyimpanan diblokir: token tetap di memori */ }
+  } catch { /* penyimpanan diblokir */ }
 }
 
 export class ApiError extends Error {
@@ -43,8 +51,13 @@ async function once(method, url, { body, form, timeout = 30000, headers = {} } =
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   const h = new Headers(headers);
-  const token = getToken();
-  if (token) h.set('Authorization', `Bearer ${token}`);
+  const upperMethod = String(method || 'GET').toUpperCase();
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(upperMethod)) {
+    const csrf = getCsrfToken();
+    if (csrf && !h.has('X-CSRF-Token')) {
+      h.set('X-CSRF-Token', csrf);
+    }
+  }
   let payload;
   if (form) payload = form;
   else if (body !== undefined) { h.set('Content-Type', 'application/json'); payload = JSON.stringify(body); }

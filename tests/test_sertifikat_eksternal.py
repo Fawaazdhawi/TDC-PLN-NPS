@@ -290,12 +290,18 @@ class TestSertifikatEksternal(unittest.TestCase):
         self.assertIn("Template Alpha TDC 2026", names)
         self.assertIn("Template Beta TDC 2026", names)
 
-        # 3. Pratinjau gambar spesifik per ID
-        res_img1 = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl1}/preview-image")
+        # 3. Pratinjau gambar spesifik per ID (wajib auth terautentikasi)
+        res_img1 = self.client.get(
+            f"/api/sertifikat-eksternal/template-desain/{id_tpl1}/preview-image",
+            headers=self.headers,
+        )
         self.assertEqual(res_img1.status_code, 200)
         self.assertTrue(res_img1.content.startswith(b"\x89PNG") or res_img1.content.startswith(b"\xff\xd8"))
 
-        res_img2 = self.client.get(f"/api/sertifikat-eksternal/template-desain/{id_tpl2}/preview-image")
+        res_img2 = self.client.get(
+            f"/api/sertifikat-eksternal/template-desain/{id_tpl2}/preview-image",
+            headers=self.headers,
+        )
         self.assertEqual(res_img2.status_code, 200)
         self.assertTrue(res_img2.content.startswith(b"\x89PNG") or res_img2.content.startswith(b"\xff\xd8"))
 
@@ -754,6 +760,253 @@ class TestSertifikatEksternal(unittest.TestCase):
 
         # Bersihkan data uji
         self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+
+    def test_17_security_auth_template_and_rbac_viewer(self):
+        # 1. Endpoint pratinjau template tidak boleh diakses anonim
+        res_unauth = self.client.get("/api/sertifikat-eksternal/template-desain/preview-image")
+        self.assertEqual(res_unauth.status_code, 401)
+
+        # 2. Viewer (9510004D) tidak boleh membaca daftar atau mengunduh sertifikat eksternal
+        res_login_v = self.client.post("/api/auth/login", json={"username_nid": "9510004D", "password": "pln12345"})
+        self.assertEqual(res_login_v.status_code, 200, res_login_v.text)
+        viewer_headers = {"Authorization": f"Bearer {res_login_v.json()['access_token']}"}
+
+        res_v_list = self.client.get("/api/sertifikat-eksternal", headers=viewer_headers)
+        self.assertEqual(res_v_list.status_code, 403)
+
+    def test_18_verify_portal_xss_escaping_and_nid_masking(self):
+        payload = {
+            "nama_peserta": 'BUDI <script>alert(1)</script>',
+            "nid": "1234567890",
+            "instansi": "PT MITRA <img src=x onerror=alert(2)>",
+            "judul_pelatihan": "SIMULASI <script>window.__xss=1</script> TDC",
+            "tgl_pelaksanaan": "1-3 Agustus 2026",
+            "tgl_terbit": "2026-08-03",
+            "kota_terbit": "Surabaya",
+            "masa_berlaku_tahun": 2,
+        }
+        res_gen = self.client.post("/api/sertifikat-eksternal/generate", json=payload, headers=self.headers)
+        self.assertEqual(res_gen.status_code, 200, res_gen.text)
+        created = res_gen.json()["data"]
+        id_cert = created["id_sertifikat_eksternal"]
+        token = created["qr_token"]
+
+        try:
+            res_html = self.client.get(f"/verify/cert/{token}")
+            self.assertEqual(res_html.status_code, 200)
+            self.assertIn("Content-Security-Policy", res_html.headers)
+            self.assertIn("no-store", res_html.headers.get("Cache-Control", ""))
+            self.assertNotIn("<script>alert(1)</script>", res_html.text)
+            self.assertNotIn("<script>window.__xss=1</script>", res_html.text)
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", res_html.text)
+            # NID harus disamarkan di halaman publik
+            self.assertNotIn("1234567890", res_html.text)
+            self.assertIn("12******90", res_html.text)
+        finally:
+            self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+
+    def test_19_revocation_restore_and_blocked_download(self):
+        payload = {
+            "nama_peserta": "PESERTA REVOKE TEST",
+            "instansi": "PT MITRA UJI",
+            "judul_pelatihan": "TEST REVOCATION FLOW",
+            "tgl_terbit": "2026-08-10",
+            "masa_berlaku_tahun": 1,
+        }
+        res_gen = self.client.post("/api/sertifikat-eksternal/generate", json=payload, headers=self.headers)
+        self.assertEqual(res_gen.status_code, 200, res_gen.text)
+        created = res_gen.json()["data"]
+        id_cert = created["id_sertifikat_eksternal"]
+        token = created["qr_token"]
+
+        try:
+            # 1. Cabut sertifikat
+            res_rev = self.client.post(
+                f"/api/sertifikat-eksternal/{id_cert}/revoke",
+                json={"reason": "Dibatalkan karena kesalahan data peserta TEST"},
+                headers=self.headers,
+            )
+            self.assertEqual(res_rev.status_code, 200, res_rev.text)
+            self.assertTrue(res_rev.json()["data"]["is_revoked"])
+
+            # 2. Portal publik menampilkan status DICABUT dan memblokir unduhan PDF (410)
+            res_page = self.client.get(f"/verify/cert/{token}")
+            self.assertEqual(res_page.status_code, 200)
+            self.assertIn("DICABUT", res_page.text)
+            self.assertIn("Dibatalkan karena kesalahan data peserta TEST", res_page.text)
+
+            res_dl_blocked = self.client.get(f"/verify/cert/{token}/download")
+            self.assertEqual(res_dl_blocked.status_code, 410)
+
+            res_api_blocked = self.client.get(f"/api/sertifikat-eksternal/verify/{token}/download")
+            self.assertEqual(res_api_blocked.status_code, 410)
+
+            res_png = self.client.get(f"/verify/cert/{token}/preview.png")
+            self.assertEqual(res_png.status_code, 200)
+            self.assertTrue(res_png.content.startswith(b"\x89PNG"))
+
+            # 3. Pulihkan kembali keaslian sertifikat
+            res_rest = self.client.post(
+                f"/api/sertifikat-eksternal/{id_cert}/restore",
+                json={},
+                headers=self.headers,
+            )
+            self.assertEqual(res_rest.status_code, 200, res_rest.text)
+            self.assertFalse(res_rest.json()["data"]["is_revoked"])
+
+            res_dl_ok = self.client.get(f"/verify/cert/{token}/download")
+            self.assertEqual(res_dl_ok.status_code, 200)
+        finally:
+            self.client.delete(f"/api/sertifikat-eksternal/{id_cert}", headers=self.headers)
+
+    def test_20_internal_pelatihan_single_bulk_and_unified_verify(self):
+        from config.database import SessionLocal
+        from models.pelatihan import Pelatihan
+
+        created_ids = []
+        try:
+            # 1. Generate tunggal pelatihan internal pegawai (8810001A)
+            res_single = self.client.post(
+                "/api/sertifikat-eksternal/generate-pelatihan",
+                json={
+                    "nid": "8810001A",
+                    "judul_pelatihan": "PELATIHAN TURBINE CONTROL TEST 2026",
+                    "penyelenggara": "PT PLN Nusantara Power Services (TDC)",
+                    "tgl_pelaksanaan": "5-8 September 2026",
+                    "tgl_terbit": "2026-09-08",
+                    "kota_terbit": "Surabaya",
+                    "predikat": "Lulus Kompeten",
+                },
+                headers=self.headers,
+            )
+            self.assertEqual(res_single.status_code, 200, res_single.text)
+            pel_single = res_single.json()["data"]
+            id_pel_single = pel_single["id_pelatihan"]
+            created_ids.append(id_pel_single)
+            token_single = pel_single["qr_token"]
+            self.assertTrue(token_single)
+            self.assertTrue(pel_single["has_pdf"])
+
+            # 2. Verifikasi PDF internal pelatihan terunduh & valid
+            res_pdf = self.client.get(f"/api/pelatihan/{id_pel_single}/download-pdf", headers=self.headers)
+            self.assertEqual(res_pdf.status_code, 200)
+            self.assertTrue(res_pdf.content.startswith(b"%PDF"))
+
+            # 3. Verifikasi QR publik terpadu (/verify/cert/{token}) langsung mengenali Pelatihan Internal
+            res_v_html = self.client.get(f"/verify/cert/{token_single}")
+            self.assertEqual(res_v_html.status_code, 200, res_v_html.text)
+            self.assertIn("PELATIHAN TURBINE CONTROL TEST 2026", res_v_html.text)
+            self.assertIn("Sertifikat Pelatihan Internal", res_v_html.text)
+            self.assertIn("88****1A", res_v_html.text)
+
+            res_v_png = self.client.get(f"/verify/cert/{token_single}/preview.png")
+            self.assertEqual(res_v_png.status_code, 200)
+            self.assertTrue(res_v_png.content.startswith(b"\x89PNG"))
+
+            res_v_dl = self.client.get(f"/verify/cert/{token_single}/download")
+            self.assertEqual(res_v_dl.status_code, 200)
+            self.assertTrue(res_v_dl.content.startswith(b"%PDF"))
+
+            # 4. Generate 1-klik langsung dari ID Pelatihan existing via endpoint pelatihan
+            res_regen = self.client.post(
+                f"/api/pelatihan/{id_pel_single}/generate-certificate",
+                json={"kota_terbit": "Gresik", "predikat": "Sangat Memuaskan"},
+                headers=self.headers,
+            )
+            self.assertEqual(res_regen.status_code, 200, res_regen.text)
+            self.assertEqual(res_regen.json()["data"]["qr_token"], token_single)
+
+            # 5. Generate massal pelatihan internal dari CSV rows (pegawai 9510004D)
+            res_bulk = self.client.post(
+                "/api/sertifikat-eksternal/bulk-generate-pelatihan",
+                json={
+                    "rows": [{"nid": "9510004D", "judul_pelatihan": "PELATIHAN BULK INTERNAL TEST"}],
+                    "default_meta": {"penyelenggara": "TDC PLN NPS", "tgl_terbit": "2026-09-15"},
+                },
+                headers=self.headers,
+            )
+            self.assertEqual(res_bulk.status_code, 200, res_bulk.text)
+            bulk_res = res_bulk.json()["result"]
+            self.assertEqual(bulk_res["total_berhasil"], 1)
+            created_ids.append(bulk_res["items"][0]["id_pelatihan"])
+        finally:
+            db = SessionLocal()
+            try:
+                if created_ids:
+                    for pid in created_ids:
+                        self.client.delete(f"/api/pelatihan/{pid}", headers=self.headers)
+                    db.query(Pelatihan).filter(Pelatihan.id_pelatihan.in_(created_ids)).delete(synchronize_session=False)
+                    db.commit()
+            finally:
+                db.close()
+
+    def test_21_gemini_flash_lite_latest_mock_and_cache(self):
+        import io
+        import json
+        from unittest.mock import patch, MagicMock
+        from PIL import Image
+        import services.sertifikat_eksternal_service as svc
+
+        buf = io.BytesIO()
+        Image.new("RGB", (400, 280), color=(248, 250, 252)).save(buf, format="PNG")
+        dummy_png = buf.getvalue()
+
+        mock_layout = {
+            "nomor": {"x": 0.5, "y": 0.25, "size": 14, "align": "center"},
+            "nama": {"x": 0.5, "y": 0.42, "size": 30, "align": "center"},
+            "qr_code": {"x": 0.88, "y": 0.84, "size": 0.08},
+        }
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            "modelVersion": "gemini-3.5-flash-lite",
+            "usageMetadata": {"totalTokenCount": 42},
+            "candidates": [
+                {"content": {"parts": [{"text": json.dumps(mock_layout)}]}}
+            ],
+        }
+        mock_client_instance = MagicMock()
+        mock_client_instance.__enter__.return_value = mock_client_instance
+        mock_client_instance.__exit__.return_value = False
+        mock_client_instance.post.return_value = mock_response
+
+        with svc._GEMINI_CACHE_LOCK:
+            svc._GEMINI_LAYOUT_CACHE.clear()
+
+        with patch("httpx.Client", return_value=mock_client_instance) as _:
+            conn_res = svc.test_gemini_api_key("AIzaMockFlashLiteTestKey")
+            self.assertTrue(conn_res["ok"])
+            self.assertEqual(conn_res["model"], "gemini-flash-lite-latest")
+            self.assertEqual(conn_res["model_version"], "gemini-3.5-flash-lite")
+
+            layout1, used1, _ = svc.analyze_layout_with_gemini_ai(
+                dummy_png,
+                gemini_api_key="AIzaMockFlashLiteTestKey",
+                sample_bytes=dummy_png,
+            )
+            self.assertTrue(used1)
+            self.assertIn("qr_code", layout1)
+
+            # Panggilan kedua untuk template + sample identik harus hit cache SHA-256 (hemat kuota)
+            layout2, used2, msg2 = svc.analyze_layout_with_gemini_ai(
+                dummy_png,
+                gemini_api_key="AIzaMockFlashLiteTestKey",
+                sample_bytes=dummy_png,
+            )
+            self.assertTrue(used2)
+            self.assertIn("cache", msg2.lower())
+            self.assertEqual(layout1, layout2)
+
+            # Total HTTP POST ke Gemini hanya 2x (1 test_gemini_api_key + 1 analyze pertama)
+            self.assertEqual(mock_client_instance.post.call_count, 2)
+            _, post_kwargs = mock_client_instance.post.call_args
+            post_args, _ = mock_client_instance.post.call_args
+            self.assertIn("gemini-flash-lite-latest:generateContent", post_args[0])
+            self.assertEqual(post_kwargs["headers"].get("x-goog-api-key"), "AIzaMockFlashLiteTestKey")
+            self.assertEqual(
+                post_kwargs["json"]["generationConfig"]["thinkingConfig"],
+                {"thinkingLevel": "minimal"},
+            )
 
 
 if __name__ == "__main__":

@@ -6,20 +6,38 @@ PIC: Ahmad Dafa Salam (Lead Backend) & Theo Kawalisa Pinem (Database Engineer)
 """
 
 import io
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from config.database import get_db
 from models.sertifikat_eksternal import SertifikatEksternal
 from services.dokumen_service import read_dokumen
-from services.rbac_middleware import require_admin_or_staff, require_any_authenticated
+from services.rbac_middleware import require_admin_or_staff, require_any_authenticated, require_manajemen_access
+from services.state_backend import get_state_backend
 from services import sertifikat_eksternal_service as svc
 
 router = APIRouter(prefix="/api/sertifikat-eksternal", tags=["Sertifikat Pelatihan Eksternal (Non-NID)"])
+
+
+def _check_api_verify_rate(request: Request, limit: int = 90, window_sec: int = 60) -> None:
+    client_host = (request.client.host if request.client else "unknown") or "unknown"
+    if client_host == "testclient":
+        return
+    try:
+        from services.audit_service import _client_ip
+        client_host = _client_ip(request) or client_host
+    except Exception:
+        pass
+    allowed, _, _ = get_state_backend().check_and_increment_rate_limit(
+        f"rl:ext_verify:{client_host}", limit=limit, window_seconds=window_sec
+    )
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan verifikasi. Coba lagi sebentar.")
 
 
 class SingleGenerateRequest(BaseModel):
@@ -82,7 +100,7 @@ def get_external_certificates(
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
     return svc.list_certificates(
         db=db,
@@ -99,11 +117,70 @@ def get_external_certificates(
 @router.post("/generate", summary="Generate Sertifikat Eksternal Satuan")
 def generate_single_certificate(
     payload: SingleGenerateRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
-    res = svc.create_single_certificate(db, payload.model_dump(), current_user)
+    data = payload.model_dump()
+    if not data.get("base_url"):
+        data["base_url"] = str(request.base_url).rstrip("/")
+    res = svc.create_single_certificate(db, data, current_user)
     return {"status": "ok", "message": "Sertifikat berhasil digenerate.", "data": res}
+
+
+@router.post("/generate-pelatihan", summary="Generate Sertifikat Pelatihan Internal Pegawai + PDF + QR")
+def generate_internal_pelatihan_certificate(
+    payload: Dict[str, Any],
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    data = dict(payload or {})
+    if not data.get("base_url"):
+        data["base_url"] = str(request.base_url).rstrip("/")
+    res = svc.create_internal_pelatihan_with_certificate(db, data, current_user)
+    return {"status": "ok", "message": "Sertifikat pelatihan internal pegawai berhasil diterbitkan.", "data": res}
+
+
+@router.post("/bulk-generate-pelatihan", summary="Generate Massal Sertifikat Pelatihan Internal dari CSV/Excel")
+def bulk_generate_internal_pelatihan_certificates(
+    payload: BulkGenerateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    meta = dict(payload.default_meta or {})
+    if not meta.get("base_url"):
+        meta["base_url"] = str(request.base_url).rstrip("/")
+    res = svc.bulk_create_internal_pelatihan_certificates(db, payload.rows, meta, current_user=current_user)
+    return {
+        "status": "ok",
+        "message": f"Berhasil menerbitkan {res['total_berhasil']} sertifikat pelatihan internal.",
+        "result": res,
+    }
+
+
+@router.post("/test-gemini-key", summary="Uji Konektivitas API Key Google Gemini (Flash-Lite Latest)")
+def test_gemini_connection(
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    key = str((payload or {}).get("gemini_api_key") or "").strip()
+    return svc.test_gemini_api_key(key)
+
+
+@router.post("/backfill-qr", summary="Generate Token QR untuk Seluruh Sertifikat yang Belum Punya / Masih Localhost")
+def trigger_qr_backfill(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    updated = svc.ensure_all_certificates_have_qr_tokens(db, base_url=str(request.base_url).rstrip("/"))
+    return {
+        "status": "ok",
+        "updated_count": updated,
+        "message": f"{updated} sertifikat berhasil diperbarui token & QR verifikasinya.",
+    }
 
 
 @router.post("/preview-sample", summary="Pratinjau Langsung PDF Sertifikat (Tanpa Simpan)")
@@ -138,13 +215,17 @@ async def parse_external_csv(
 @router.post("/bulk-generate", summary="Generate Massal Sertifikat Eksternal dari Data CSV/Excel")
 def bulk_generate_certificates(
     payload: BulkGenerateRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
+    meta = dict(payload.default_meta or {})
+    if not meta.get("base_url"):
+        meta["base_url"] = str(request.base_url).rstrip("/")
     res = svc.bulk_create_certificates(
         db=db,
         rows=payload.rows,
-        default_meta=payload.default_meta or {},
+        default_meta=meta,
         current_user=current_user,
     )
     return {"status": "ok", "message": f"Berhasil membuat {res['total_berhasil']} sertifikat.", "result": res}
@@ -172,7 +253,7 @@ def export_certificates_to_excel(
     status: str = Query("", description="Filter status"),
     tahun: str = Query("", description="Filter tahun"),
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
     import openpyxl
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -240,7 +321,7 @@ def export_certificates_to_excel(
 def download_external_certificate_pdf(
     id_sertifikat: int,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
     cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
     if not cert:
@@ -299,18 +380,16 @@ def get_template_design_info(
 @router.get("/template-desain/preview-image", summary="Pratinjau Gambar Template Desain Aktif")
 def preview_template_design_image(
     db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
-    """
-    Mengembalikan data biner gambar template aktif.
-    Dapat diakses langsung oleh tag <img> pada peramban web tanpa Bearer header.
-    """
+    """Mengembalikan data biner gambar template aktif (wajib login)."""
     img_bytes, mime_type = svc.get_active_template_image(db)
     return Response(
         content=img_bytes,
         media_type=mime_type,
         headers={
             "Content-Disposition": 'inline; filename="template_preview.jpg"',
-            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Cache-Control": "private, no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Expires": "0",
         }
@@ -323,6 +402,7 @@ async def upload_template_design(
     sample_file: Optional[UploadFile] = File(None),
     catatan: str = Form(""),
     nama_template: str = Form(""),
+    gemini_api_key: str = Form(""),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
@@ -346,6 +426,7 @@ async def upload_template_design(
         sample_bytes=sample_bytes,
         sample_filename=sample_fn,
         current_user=current_user,
+        gemini_api_key=gemini_api_key,
     )
     return {"status": "ok", "message": "Template desain sertifikat berhasil diperbarui dan diterapkan.", "data": res}
 
@@ -373,15 +454,16 @@ def list_template_designs(
 def preview_specific_template_image(
     id_template: int,
     db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
-    """Mengembalikan data biner gambar template kustom tertentu berdasarkan ID."""
+    """Mengembalikan data biner gambar template kustom tertentu berdasarkan ID (wajib login)."""
     img_bytes, mime_type = svc.get_template_bytes_by_id(db, id_template)
     return Response(
         content=img_bytes,
         media_type=mime_type,
         headers={
             "Content-Disposition": f'inline; filename="template_{id_template}.png"',
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "private, no-cache, no-store, must-revalidate",
         }
     )
 
@@ -433,6 +515,7 @@ def update_template_layout_config(
 async def auto_detect_template_layout_config(
     id_template: int,
     sample_file: Optional[UploadFile] = File(None),
+    gemini_api_key: str = Form(""),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
@@ -447,6 +530,7 @@ async def auto_detect_template_layout_config(
         sample_bytes=sample_bytes,
         sample_filename=sample_fn,
         current_user=current_user,
+        gemini_api_key=gemini_api_key,
     )
     return {"status": "ok", "message": "Tata letak teks berhasil dideteksi dan disesuaikan secara otomatis.", "data": res}
 
@@ -491,7 +575,7 @@ def post_template_layout_preview_pdf(
 def get_single_certificate(
     id_sertifikat: int,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
     return svc.get_certificate(db, id_sertifikat)
 
@@ -511,7 +595,7 @@ def update_certificate_endpoint(
 def preview_external_certificate_pdf(
     id_sertifikat: int,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
     cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
     if not cert:
@@ -554,6 +638,32 @@ def preview_external_certificate_pdf(
     )
 
 
+@router.post("/{id_sertifikat}/revoke", summary="Cabut Status Keaslian Sertifikat Eksternal")
+def revoke_external_certificate(
+    id_sertifikat: int,
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    reason = str((payload or {}).get("reason") or "Dicabut oleh administrator TDC").strip()
+    data = svc.set_certificate_revocation(
+        db, id_sertifikat, revoked=True, reason=reason, category="EKSTERNAL", current_user=current_user
+    )
+    return {"status": "ok", "message": "Sertifikat berhasil dicabut dan ditandai tidak berlaku.", "data": data}
+
+
+@router.post("/{id_sertifikat}/restore", summary="Pulihkan Status Sertifikat Eksternal")
+def restore_external_certificate(
+    id_sertifikat: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    data = svc.set_certificate_revocation(
+        db, id_sertifikat, revoked=False, reason="", category="EKSTERNAL", current_user=current_user
+    )
+    return {"status": "ok", "message": "Status keaslian sertifikat berhasil dipulihkan.", "data": data}
+
+
 @router.delete("/{id_sertifikat}", summary="Hapus Sertifikat Eksternal")
 def delete_external_certificate(
     id_sertifikat: int,
@@ -570,19 +680,23 @@ def delete_external_certificate(
 @router.get("/verify/{token}", summary="Data Publik Verifikasi Sertifikat Eksternal")
 def verify_certificate_api(
     token: str,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    _check_api_verify_rate(request)
     data = svc.get_certificate_verification_data(db, token)
     if not data:
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan atau kode verifikasi tidak valid.")
-    return {"status": "ok", "valid": True, "data": data}
+    return {"status": "ok", "valid": not bool(data.get("is_revoked")), "data": data}
 
 
 @router.get("/verify/{token}/download", summary="Unduh PDF Resmi dari QR Code Publik")
 def download_verified_certificate_pdf(
     token: str,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    _check_api_verify_rate(request)
     res = svc.get_certificate_pdf_by_token(db, token)
     if not res:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
@@ -593,7 +707,7 @@ def download_verified_certificate_pdf(
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'attachment; filename="{quoted_fn}"; filename*=UTF-8\'\'{quoted_fn}',
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
 
@@ -601,8 +715,10 @@ def download_verified_certificate_pdf(
 @router.get("/verify/{token}/pdf", summary="Inline PDF dari QR Code Publik")
 def inline_verified_certificate_pdf(
     token: str,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    _check_api_verify_rate(request)
     res = svc.get_certificate_pdf_by_token(db, token)
     if not res:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
@@ -613,7 +729,7 @@ def inline_verified_certificate_pdf(
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="{quoted_fn}"',
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
 
@@ -621,8 +737,10 @@ def inline_verified_certificate_pdf(
 @router.get("/verify/{token}/preview.png", summary="Pratinjau Gambar PNG Tajam dari QR Code Publik")
 def preview_verified_certificate_png(
     token: str,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    _check_api_verify_rate(request)
     png_bytes = svc.render_certificate_preview_image_by_token(db, token)
     if not png_bytes:
         raise HTTPException(status_code=404, detail="Pratinjau gambar sertifikat tidak ditemukan.")
@@ -630,7 +748,7 @@ def preview_verified_certificate_png(
         content=png_bytes,
         media_type="image/png",
         headers={
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
 

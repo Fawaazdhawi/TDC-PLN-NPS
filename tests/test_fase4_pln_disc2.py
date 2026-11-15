@@ -402,8 +402,8 @@ class TestFase4PlnDisc2(unittest.TestCase):
         self.assertEqual(r_search.status_code, 200)
         self.assertIn("results", r_search.json())
 
-        # Verifikasi elemen UI Fase 4 di views/index.html
-        html = self.client.get("/").text
+        # Verifikasi elemen UI Fase 4 di views/index.html (/monitoring)
+        html = self.client.get("/monitoring").text
         for required_id_or_action in (
             'id="nav-pelatihan"',
             'id="sertUnitFilter"',

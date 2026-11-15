@@ -12,10 +12,12 @@ Fokus:
 
 import csv
 import copy
+import hashlib
 import io
 import json
 import os
 import re
+import threading
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,13 +29,98 @@ from sqlalchemy.orm import Session
 from config.database import ROOT_DIR
 from config.timeutil import iso_utc, today_wib
 from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
+from models.pelatihan import Pelatihan
+from models.pegawai import Pegawai
 from models.user import User
-from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan, optimize_pdf
+from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan, optimize_pdf, attach_pdf_to_pelatihan
 
 BASE_DIR = ROOT_DIR
 MAX_CERTIFICATE_PDF_BYTES = 250 * 1024  # Standar korporat PLN NPS: Maksimal 250 KB per berkas sertifikat
+GEMINI_FLASH_LITE_MODEL = "gemini-flash-lite-latest"
 _CACHED_DEFAULT_TEMPLATE_BYTES: Optional[bytes] = None
 _CACHED_CUSTOM_TEMPLATE_BYTES: Optional[bytes] = None
+_GEMINI_LAYOUT_CACHE: Dict[str, Dict[str, Any]] = {}
+_GEMINI_CACHE_LOCK = threading.Lock()
+
+
+def _resolve_gemini_api_key(provided_key: Optional[str] = None) -> str:
+    """Memprioritaskan API key input pengguna lalu fallback ke server env GEMINI_API_KEY."""
+    cleaned = (provided_key or "").strip()
+    if cleaned:
+        return cleaned
+    return (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+
+
+def _post_gemini_flash_lite(api_key: str, payload: Dict[str, Any], timeout: float = 15.0) -> Dict[str, Any]:
+    """Mengirim request ke Gemini Latest Flash-Lite via header x-goog-api-key dengan fallback IPv4."""
+    import httpx
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_FLASH_LITE_MODEL}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": api_key,
+    }
+    resp = None
+    try:
+        transport = httpx.HTTPTransport(local_address="0.0.0.0")
+        with httpx.Client(transport=transport, timeout=timeout) as client:
+            resp = client.post(url, json=payload, headers=headers)
+    except OSError:
+        with httpx.Client(timeout=timeout) as client:
+            resp = client.post(url, json=payload, headers=headers)
+
+    if resp.status_code != 200:
+        err_msg = f"HTTP {resp.status_code}"
+        try:
+            err_body = resp.json()
+            err_msg = err_body.get("error", {}).get("message") or err_msg
+        except Exception:
+            pass
+        raise RuntimeError(err_msg)
+    return resp.json()
+
+
+def test_gemini_api_key(provided_key: Optional[str] = None) -> Dict[str, Any]:
+    """Uji konektivitas API Key Google Gemini ke alias model gemini-flash-lite-latest."""
+    resolved = _resolve_gemini_api_key(provided_key)
+    source = "user_input" if (provided_key or "").strip() else ("server_env" if resolved else "none")
+    if not resolved:
+        return {
+            "ok": False,
+            "source": "none",
+            "model": GEMINI_FLASH_LITE_MODEL,
+            "message": "API Key Gemini belum diisi pada browser maupun environment server (.env).",
+        }
+
+    payload = {
+        "contents": [{"parts": [{"text": "Balas tepat satu kata: OK"}]}],
+        "generationConfig": {
+            "temperature": 0.0,
+            "maxOutputTokens": 12,
+            "thinkingConfig": {"thinkingLevel": "minimal"},
+        },
+    }
+    try:
+        res_json = _post_gemini_flash_lite(resolved, payload, timeout=12.0)
+        model_version = res_json.get("modelVersion") or GEMINI_FLASH_LITE_MODEL
+        usage = res_json.get("usageMetadata", {})
+        masked = f"{resolved[:5]}...{resolved[-4:]}" if len(resolved) > 12 else "***"
+        return {
+            "ok": True,
+            "source": source,
+            "key_masked": masked,
+            "model": GEMINI_FLASH_LITE_MODEL,
+            "model_version": model_version,
+            "total_tokens": usage.get("totalTokenCount", 0),
+            "message": f"Koneksi berhasil! Model aktif: {GEMINI_FLASH_LITE_MODEL} ({model_version}).",
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "source": source,
+            "model": GEMINI_FLASH_LITE_MODEL,
+            "message": f"Gagal terhubung ke Gemini API ({GEMINI_FLASH_LITE_MODEL}): {str(exc)}",
+        }
 
 
 def _compress_template_background_image(raw_bytes: bytes, max_width: int = 1920, quality: int = 82) -> bytes:
@@ -660,92 +747,89 @@ def analyze_layout_with_gemini_ai(
     base_layout: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], bool, str]:
     """
-    Menganalisis tata letak sertifikat secara cerdas menggunakan Gemini Vision AI
-    dengan API Key pribadi milik pengguna (tidak disimpan di server) yang dikombinasikan
-    dengan verifikasi piksel otomatis.
+    Menganalisis tata letak sertifikat secara cerdas menggunakan Gemini Latest Flash-Lite
+    (alias gemini-flash-lite-latest) dengan API Key pengguna atau server env GEMINI_API_KEY,
+    dilengkapi caching SHA-256 hemat kuota dan verifikasi piksel anti-tabrakan lokal.
     Mengembalikan tuple: (layout_dict, ai_used_bool, ai_status_message).
     """
     smart_base = adapt_layout_to_design_image(
         copy.deepcopy(base_layout if isinstance(base_layout, dict) else DEFAULT_CERTIFICATE_LAYOUT),
         design_bytes=design_bytes,
     )
-    api_key = (gemini_api_key or "").strip()
+    api_key = _resolve_gemini_api_key(gemini_api_key)
     if not api_key:
         return smart_base, False, "Deteksi piksel lokal digunakan (API Key Gemini tidak diisi)."
 
+    cache_h = hashlib.sha256(design_bytes + (sample_bytes or b"")).hexdigest()
+    with _GEMINI_CACHE_LOCK:
+        cached = _GEMINI_LAYOUT_CACHE.get(cache_h)
+        if cached:
+            return copy.deepcopy(cached), True, f"Tata letak dimuat dari cache cerdas ({GEMINI_FLASH_LITE_MODEL}, 0 kuota tambahan)."
+
     try:
         import base64
-        import urllib.error
-        import urllib.request
 
         grid_bytes = _build_annotated_grid_image_bytes(design_bytes)
+        sample_img_bytes = None
+        if sample_bytes and not sample_bytes.startswith(b"%PDF-"):
+            try:
+                from PIL import Image
+                s_img = Image.open(io.BytesIO(sample_bytes)).convert("RGB")
+                s_w, s_h = s_img.size
+                if s_w > 842:
+                    s_img = s_img.resize((842, max(1, int(842 * s_h / max(s_w, 1)))), Image.Resampling.LANCZOS)
+                s_buf = io.BytesIO()
+                s_img.save(s_buf, format="JPEG", quality=75, optimize=True)
+                sample_img_bytes = s_buf.getvalue()
+            except Exception:
+                sample_img_bytes = None
+
+        sample_hint = (
+            " Gambar kedua adalah CONTOH sertifikat terisi untuk meniru posisi dan gaya tata letaknya secara tepat."
+            if sample_img_bytes
+            else ""
+        )
         prompt_text = (
-            "Anda adalah mesin tata letak sertifikat presisi tinggi untuk halaman A4 Landscape "
-            "(lebar = 841.92 pt, tinggi = 595.32 pt, titik (0,0) di pojok kiri-atas). "
-            "Gambar pertama adalah template desain latar sertifikat yang dilengkapi garis bantu koordinat X dan Y dalam satuan pt.\n"
-            "Tugas Anda adalah menentukan posisi baseline teks (Y dan X) yang paling presisi, simetris, dan tidak menabrak medali/logo/ornamen:\n"
-            "1. 'nomor': Perhatikan area tengah di bawah medali (X=350..490, Y=142..163). "
-            "Bila ada ruang kosong putih di antara pita medali dan tulisan 'CERTIFICATE OF TRAINING', letakkan nomor di tengah (align='center', x=420.96, y sekitar 155). "
-            "Namun bila medali emas besar langsung menempel ke tulisan 'CERTIFICATE OF TRAINING' tanpa celah, letakkan nomor di kiri atas tepat di bawah logo kiri 'Danantara Indonesia' (align='left', x=72.0, y=108.3).\n"
-            "2. 'show_subtitle': Bernilai false bila kalimat 'This certificate is proudly presented to' SUDAH tercetak pada gambar template latar (sekitar Y=210..225). "
-            "Bernilai true bila belum tercetak pada gambar latar.\n"
-            "3. 'show_signer': Bernilai false bila nama penandatangan (seperti 'WILLY SISKA' / 'Director Human Capital') SUDAH tercetak di bagian bawah gambar template. "
-            "Bernilai true bila bagian bawah tengah template masih kosong.\n"
-            "4. Tentukan koordinat Y yang proporsional untuk: subtitle (sekitar 219.6), nama (sekitar 252-257.5), nid (sekitar 273-275), instansi (sekitar 285-287), "
-            "recognition (sekitar 300-300.5), judul (sekitar 330-331), penyelenggara_div (sekitar 352-354.7), penyelenggara_corp (sekitar 368-371.7), pelaksanaan (sekitar 385-388.9), "
-            "kota_tgl (di kanan bawah, x sekitar 708-710, align='right', y sejajar area tanda tangan yaitu ~485 bila tanda tangan kosong atau ~541.7 bila tanda tangan di bawah), "
-            "serta signer (y_nama, y_jabatan, y_unit).\n"
-            "Kembalikan HANYA JSON valid dengan struktur: "
-            '{"nomor": {"x": float, "y": float, "size": float, "align": "left"|"center"|"right"}, '
-            '"show_subtitle": bool, "subtitle": {"y": float, "size": float}, '
-            '"nama": {"y": float, "size": float}, "nid": {"y": float, "size": float}, '
-            '"instansi": {"y": float, "size": float}, "recognition": {"y": float, "size": float}, '
-            '"judul": {"y": float, "size": float}, "penyelenggara_div": {"y": float, "size": float}, '
-            '"penyelenggara_corp": {"y": float, "size": float}, "pelaksanaan": {"y": float, "size": float}, '
-            '"kota_tgl": {"x": float, "y": float, "size": float, "align": "left"|"center"|"right"}, '
-            '"show_signer": bool, "signer": {"x": float, "y_nama": float, "y_jabatan": float, "y_unit": float, "align": "center"}}'
+            "Anda mesin tata letak sertifikat presisi A4 Landscape (841.92x595.32 pt, origin kiri-atas 0,0). "
+            "Gambar 1 memiliki grid koordinat X/Y (pt)." + sample_hint + "\n"
+            "Aturan: 1) 'nomor' di bawah medali tengah (X~421,Y~155) bila celah putih cukup; bila sempit pindah ke kiri atas di bawah logo (align='left',x=72,y=108). "
+            "2) 'show_subtitle': false jika kalimat pengantar sudah tercetak di gambar, true jika kosong. "
+            "3) 'show_signer': false jika nama/jabatan penandatangan sudah tercetak di gambar, true jika kosong. "
+            "4) Tentukan 'qr_code' (x,y pojok kiri-atas kotak QR & size 60..72 pt) di ruang kosong paling aman agar tidak menimpa logo/tanda tangan/border (default pojok kiri bawah x=62,y=476,size=68). "
+            'Kembalikan JSON valid saja: {"nomor":{"x":float,"y":float,"size":float,"align":"left"|"center"|"right"},'
+            '"show_subtitle":bool,"subtitle":{"y":float,"size":float},'
+            '"nama":{"y":float,"size":float},"nid":{"y":float,"size":float},'
+            '"instansi":{"y":float,"size":float},"recognition":{"y":float,"size":float},'
+            '"judul":{"y":float,"size":float},"penyelenggara_div":{"y":float,"size":float},'
+            '"penyelenggara_corp":{"y":float,"size":float},"pelaksanaan":{"y":float,"size":float},'
+            '"kota_tgl":{"x":float,"y":float,"size":float,"align":"left"|"center"|"right"},'
+            '"show_signer":bool,"signer":{"x":float,"y_nama":float,"y_jabatan":float,"y_unit":float,"align":"center"},'
+            '"qr_code":{"x":float,"y":float,"size":float}}'
         )
 
-        parts = [
+        parts: List[Dict[str, Any]] = [
             {"text": prompt_text},
-            {
-                "inline_data": {
-                    "mime_type": "image/jpeg",
-                    "data": base64.b64encode(grid_bytes).decode("ascii"),
-                }
-            },
+            {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(grid_bytes).decode("ascii")}},
         ]
+        if sample_img_bytes:
+            parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(sample_img_bytes).decode("ascii")}})
 
-        models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash"]
-        last_err = ""
-        resp_data = None
-
-        for model_name in models_to_try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-            payload = json.dumps(
-                {
-                    "contents": [{"parts": parts}],
-                    "generationConfig": {
-                        "temperature": 0.05,
-                        "responseMimeType": "application/json",
-                    },
-                }
-            ).encode("utf-8")
-            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-            try:
-                with urllib.request.urlopen(req, timeout=12) as resp:
-                    resp_data = json.loads(resp.read().decode("utf-8"))
-                    break
-            except urllib.error.HTTPError as he:
-                err_body = he.read().decode("utf-8", errors="ignore")
-                if he.code in (400, 401, 403) and ("API_KEY_INVALID" in err_body or "API key not valid" in err_body or he.code in (401, 403)):
-                    return smart_base, False, "API Key Gemini tidak valid atau ditolak. Menggunakan deteksi visual lokal."
-                last_err = f"HTTP {he.code}"
-            except Exception as exc:
-                last_err = str(exc)
-
-        if not resp_data:
-            return smart_base, False, f"Gagal menghubungi Gemini API ({last_err}). Menggunakan deteksi visual lokal."
+        payload = {
+            "contents": [{"parts": parts}],
+            "generationConfig": {
+                "temperature": 0.05,
+                "maxOutputTokens": 700,
+                "responseMimeType": "application/json",
+                "thinkingConfig": {"thinkingLevel": "minimal"},
+            },
+        }
+        try:
+            resp_data = _post_gemini_flash_lite(api_key, payload, timeout=15.0)
+        except Exception as api_exc:
+            msg_low = str(api_exc).lower()
+            if any(k in msg_low for k in ("401", "403", "api_key_invalid", "api key not valid", "permission")):
+                return smart_base, False, "API Key Gemini tidak valid atau ditolak. Menggunakan deteksi visual lokal."
+            return smart_base, False, f"Gagal menghubungi Gemini API ({GEMINI_FLASH_LITE_MODEL}: {api_exc}). Menggunakan deteksi visual lokal."
 
         text_out = (
             resp_data.get("candidates", [{}])[0]
@@ -762,6 +846,13 @@ def analyze_layout_with_gemini_ai(
 
         merged = copy.deepcopy(smart_base)
         _merge_layout_dicts(merged, ai_cfg)
+        if isinstance(ai_cfg.get("qr_code"), dict):
+            qc = ai_cfg["qr_code"]
+            merged["qr_code"] = {
+                "x": max(28.0, min(745.0, float(qc.get("x", 62.0)))),
+                "y": max(28.0, min(508.0, float(qc.get("y", 476.0)))),
+                "size": max(54.0, min(84.0, float(qc.get("size", 68.0)))),
+            }
 
         # Verifikasi keamanan anti-tabrakan menggunakan pemeriksaan piksel aktual gambar template
         try:
@@ -795,7 +886,12 @@ def analyze_layout_with_gemini_ai(
 
         merged["cover_nomor_box"] = False
         merged["cover_signer_box"] = False
-        return merged, True, "Tata letak berhasil dianalisis menggunakan Gemini Vision AI + Verifikasi Piksel."
+        model_ver = resp_data.get("modelVersion") or GEMINI_FLASH_LITE_MODEL
+        with _GEMINI_CACHE_LOCK:
+            if len(_GEMINI_LAYOUT_CACHE) > 64:
+                _GEMINI_LAYOUT_CACHE.clear()
+            _GEMINI_LAYOUT_CACHE[cache_h] = copy.deepcopy(merged)
+        return merged, True, f"Tata letak dianalisis dengan {model_ver} + Verifikasi Piksel."
     except Exception as exc:
         return smart_base, False, f"Fallback ke deteksi visual lokal ({str(exc)})."
 
@@ -1328,7 +1424,7 @@ def upload_custom_template(
             design_bytes=processed_bytes,
         )
         is_pdf_sample = (sample_filename or "").lower().endswith(".pdf") or sample_bytes.startswith(b"%PDF-")
-        if gemini_api_key and gemini_api_key.strip() and not is_pdf_sample:
+        if _resolve_gemini_api_key(gemini_api_key) and not is_pdf_sample:
             layout_dict, ai_used, ai_message = analyze_layout_with_gemini_ai(
                 processed_bytes,
                 gemini_api_key=gemini_api_key,
@@ -1747,7 +1843,7 @@ def recalculate_template_layout(
             design_bytes=tpl.isi_bytes,
         )
         is_pdf_sample = (sample_filename or "").lower().endswith(".pdf") or sample_bytes.startswith(b"%PDF-")
-        if gemini_api_key and gemini_api_key.strip() and not is_pdf_sample:
+        if _resolve_gemini_api_key(gemini_api_key) and not is_pdf_sample:
             new_layout, ai_used, ai_message = analyze_layout_with_gemini_ai(
                 tpl.isi_bytes,
                 gemini_api_key=gemini_api_key,
@@ -1871,12 +1967,18 @@ def generate_qr_code_image_bytes(url: str) -> bytes:
 
 
 def get_verification_url(token: str, base_url: Optional[str] = None) -> str:
-    """Menghasilkan URL publik verifikasi sertifikat."""
-    if not base_url:
-        base_url = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
-    if not base_url:
-        base_url = "http://localhost:8000"
-    return f"{base_url.rstrip('/')}/verify/cert/{token}"
+    """Menghasilkan URL publik verifikasi sertifikat, memprioritaskan APP_BASE_URL produksi."""
+    env_url = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
+    req_url = (base_url or "").strip().rstrip("/")
+    is_env_public = bool(env_url and "localhost" not in env_url.lower() and "127.0.0.1" not in env_url)
+    is_req_public = bool(req_url and "localhost" not in req_url.lower() and "127.0.0.1" not in req_url)
+    if is_env_public:
+        resolved = env_url
+    elif is_req_public:
+        resolved = req_url
+    else:
+        resolved = env_url or req_url or "https://pln-nps-monitoring-tdc.vercel.app"
+    return f"{resolved}/verify/cert/{token}"
 
 
 def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None) -> bytes:
@@ -2558,6 +2660,7 @@ def bulk_create_certificates(
             jabatan_signer = row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital"
             unit_signer = row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services"
             id_tpl = row.get("id_template") if row.get("id_template") not in (None, "") else default_meta.get("id_template")
+            base_url = default_meta.get("base_url")
 
             if not nama or not str(nama).strip():
                 errors.append(f"Baris #{idx}: Nama peserta kosong.")
@@ -2585,6 +2688,7 @@ def bulk_create_certificates(
                 "jabatan_penandatangan": str(jabatan_signer).strip(),
                 "unit_penandatangan": str(unit_signer).strip(),
                 "id_template": int(id_tpl) if id_tpl not in (None, "", "null") else None,
+                "base_url": base_url,
             }
             res = create_single_certificate(db, item_payload, current_user)
             created_items.append(res)
@@ -2709,6 +2813,326 @@ def delete_certificate(db: Session, id_sertifikat: int, current_user: Optional[D
     return True
 
 
+def _mask_nid(nid: Optional[str]) -> str:
+    """Menyamarkan sebagian NID pada portal verifikasi publik demi privasi data pegawai."""
+    val = str(nid or "").strip()
+    if not val:
+        return "—"
+    if len(val) <= 4:
+        return val[0] + ("*" * max(len(val) - 2, 1)) + (val[-1] if len(val) > 1 else "")
+    return f"{val[:2]}{'*' * (len(val) - 4)}{val[-2:]}"
+
+
+def _format_pelatihan_period(
+    tgl_mulai: Optional[date],
+    tgl_selesai: Optional[date],
+    fallback_tahun: Optional[int] = None,
+) -> str:
+    """Memformat rentang tanggal pelaksanaan pelatihan menjadi teks rapi untuk sertifikat."""
+    if tgl_mulai and tgl_selesai:
+        if tgl_mulai == tgl_selesai:
+            return _format_date_indonesia(tgl_mulai)
+        if tgl_mulai.year == tgl_selesai.year and tgl_mulai.month == tgl_selesai.month:
+            m_name = INDONESIA_MONTHS[tgl_mulai.month] if 1 <= tgl_mulai.month <= 12 else str(tgl_mulai.month)
+            return f"{tgl_mulai.day}–{tgl_selesai.day} {m_name} {tgl_mulai.year}"
+        return f"{_format_date_indonesia(tgl_mulai)} – {_format_date_indonesia(tgl_selesai)}"
+    if tgl_mulai:
+        return _format_date_indonesia(tgl_mulai)
+    if tgl_selesai:
+        return _format_date_indonesia(tgl_selesai)
+    return f"Tahun {fallback_tahun}" if fallback_tahun else ""
+
+
+def _ensure_unique_nomor_sertifikat(db: Session, candidate: str, exclude_pelatihan_id: Optional[int] = None) -> bool:
+    """Memastikan nomor sertifikat unik di tabel eksternal maupun pelatihan internal."""
+    if db.query(SertifikatEksternal.id_sertifikat_eksternal).filter_by(nomor_sertifikat=candidate).first():
+        return False
+    q_pel = db.query(Pelatihan.id_pelatihan).filter(Pelatihan.nomor_sertifikat == candidate)
+    if exclude_pelatihan_id is not None:
+        q_pel = q_pel.filter(Pelatihan.id_pelatihan != exclude_pelatihan_id)
+    return q_pel.first() is None
+
+
+def auto_generate_nomor_pelatihan(db: Session, tgl: Optional[date] = None) -> str:
+    """Format nomor sertifikat pelatihan internal: {counter}/TDC-LAT/PLN-NPS/{ROMAN_MONTH}/{YEAR}."""
+    tgl = tgl or today_wib()
+    year = tgl.year
+    month_roman = ROMAN_MONTHS[tgl.month] if 1 <= tgl.month <= 12 else "I"
+    count = db.query(func.count(Pelatihan.id_pelatihan)).filter(Pelatihan.nomor_sertifikat.isnot(None)).scalar() or 0
+    next_num = count + 1
+    while True:
+        candidate = f"{next_num}/TDC-LAT/PLN-NPS/{month_roman}/{year}"
+        if _ensure_unique_nomor_sertifikat(db, candidate):
+            return candidate
+        next_num += 1
+
+
+def generate_certificate_for_pelatihan(
+    db: Session,
+    id_pelatihan: int,
+    payload: Optional[Dict[str, Any]] = None,
+    current_user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Menghasilkan PDF + QR Verifikasi Resmi untuk record Pelatihan Internal (Non-Expired)."""
+    from models import Dokumen
+
+    data = payload or {}
+    pel = db.query(Pelatihan).filter_by(id_pelatihan=int(id_pelatihan)).first()
+    if not pel:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Data pelatihan tidak ditemukan.")
+    peg = pel.pegawai or db.query(Pegawai).filter_by(id_pegawai=pel.id_pegawai).first()
+    if not peg:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pegawai pemilik pelatihan tidak ditemukan.")
+
+    tgl_terbit = _parse_date(data.get("tgl_terbit")) or pel.tgl_selesai or pel.tgl_mulai or today_wib()
+    nomor = (data.get("nomor_sertifikat") or pel.nomor_sertifikat or "").strip()
+    if not nomor:
+        nomor = auto_generate_nomor_pelatihan(db, tgl_terbit)
+    elif not _ensure_unique_nomor_sertifikat(db, nomor, exclude_pelatihan_id=pel.id_pelatihan):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Nomor sertifikat '{nomor}' sudah dipakai pada data sertifikat lain.",
+        )
+
+    qr_token = pel.qr_token or generate_qr_token()
+    id_template_val = _resolve_template_id(db, data.get("id_template") if "id_template" in data else pel.id_template)
+    kota_terbit = (data.get("kota_terbit") or pel.kota_terbit or "Surabaya").strip()
+    predikat = (data.get("predikat") or pel.predikat or "Lulus Kompeten").strip()
+    nama_signer = (data.get("nama_penandatangan") or pel.nama_penandatangan or "WILLY SISKA").strip()
+    jabatan_signer = (data.get("jabatan_penandatangan") or pel.jabatan_penandatangan or "Director Human Capital").strip()
+    unit_signer = (data.get("unit_penandatangan") or pel.unit_penandatangan or "PT PLN Nusantara Power Services").strip()
+    tgl_pelaksanaan = (
+        (data.get("tgl_pelaksanaan") or "").strip()
+        or _format_pelatihan_period(pel.tgl_mulai, pel.tgl_selesai, pel.tahun_pelaksanaan)
+    )
+    instansi_label = f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if peg.unit_kerja else "PT PLN Nusantara Power Services"
+
+    pdf_data = {
+        "nomor_sertifikat": nomor,
+        "nama_peserta": peg.nama_lengkap,
+        "nid": peg.nid,
+        "instansi": instansi_label,
+        "judul_pelatihan": pel.judul_pelatihan,
+        "divisi_penyelenggara": "Training & Development Centre (TDC)",
+        "penyelenggara": pel.penyelenggara or "PT PLN Nusantara Power Services",
+        "tgl_pelaksanaan": tgl_pelaksanaan,
+        "tgl_terbit": tgl_terbit,
+        "kota_terbit": kota_terbit,
+        "nama_penandatangan": nama_signer,
+        "jabatan_penandatangan": jabatan_signer,
+        "unit_penandatangan": unit_signer,
+        "id_template": id_template_val,
+        "qr_token": qr_token,
+        "base_url": data.get("base_url"),
+        "include_competencies": bool(data.get("include_competencies", True)),
+    }
+    raw_pdf = generate_certificate_pdf(pdf_data, db=db)
+
+    from services.pdf_storage_service import build_download_filename
+    file_name = build_download_filename(peg.nid, peg.nama_lengkap, pel.judul_pelatihan)
+    uploader_id = current_user.get("id_user") if current_user else None
+
+    if pel.id_dokumen:
+        doc_row = db.query(Dokumen).filter_by(id_dokumen=pel.id_dokumen).first()
+        if doc_row:
+            doc_row.file_name = file_name
+            doc_row.isi = raw_pdf
+            doc_row.ukuran = len(raw_pdf)
+            doc_row.ukuran_asli = len(raw_pdf)
+            doc_row.sha256 = hashlib.sha256(raw_pdf).hexdigest()
+            doc_row.uploaded_by = uploader_id
+        else:
+            doc_row, _ = create_dokumen(
+                db=db, kategori="pelatihan", ref_id=pel.id_pelatihan, id_pegawai=peg.id_pegawai,
+                file_name=file_name, raw=raw_pdf, uploaded_by=uploader_id, optimize=False,
+            )
+            pel.id_dokumen = doc_row.id_dokumen
+    else:
+        doc_row, _ = create_dokumen(
+            db=db, kategori="pelatihan", ref_id=pel.id_pelatihan, id_pegawai=peg.id_pegawai,
+            file_name=file_name, raw=raw_pdf, uploaded_by=uploader_id, optimize=False,
+        )
+        pel.id_dokumen = doc_row.id_dokumen
+
+    pel.qr_token = qr_token
+    pel.nomor_sertifikat = nomor
+    pel.kota_terbit = kota_terbit
+    pel.predikat = predikat
+    pel.nama_penandatangan = nama_signer
+    pel.jabatan_penandatangan = jabatan_signer
+    pel.unit_penandatangan = unit_signer
+    pel.id_template = id_template_val
+    pel.is_non_expired = 1
+    pel.file_sertifikat_path = f"/api/pelatihan/{pel.id_pelatihan}/download-pdf"
+
+    db.commit()
+    db.refresh(pel)
+
+    try:
+        from services.audit_service import log_audit
+        log_audit(
+            db, current_user, "GENERATE_CERT_PELATIHAN", "pelatihan", str(pel.id_pelatihan),
+            f"Generate sertifikat pelatihan internal {nomor} ({peg.nid} - {peg.nama_lengkap})",
+        )
+    except Exception:
+        pass
+
+    return pel.to_dict()
+
+
+def create_internal_pelatihan_with_certificate(
+    db: Session,
+    payload: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Membuat atau memperbarui record Pelatihan Pegawai PLN NPS + Generate PDF & QR sekaligus."""
+    peg = None
+    if payload.get("id_pegawai"):
+        peg = db.query(Pegawai).filter_by(id_pegawai=int(payload["id_pegawai"])).first()
+    if not peg and payload.get("nid"):
+        peg = db.query(Pegawai).filter(func.lower(Pegawai.nid) == str(payload["nid"]).strip().lower()).first()
+    if not peg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pegawai tidak ditemukan. Pilih pegawai berdasarkan NID atau Nama yang terdaftar.",
+        )
+
+    judul = (payload.get("judul_pelatihan") or "").strip()
+    if not judul:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Judul pelatihan wajib diisi.")
+
+    tgl_mulai = _parse_date(payload.get("tgl_mulai"))
+    tgl_selesai = _parse_date(payload.get("tgl_selesai"))
+    tgl_terbit = _parse_date(payload.get("tgl_terbit")) or tgl_selesai or tgl_mulai or today_wib()
+    tahun_val = payload.get("tahun_pelaksanaan")
+    tahun = int(tahun_val) if tahun_val and str(tahun_val).isdigit() else (tgl_selesai or tgl_mulai or tgl_terbit).year
+    penyelenggara = (payload.get("penyelenggara") or "PT PLN Nusantara Power Services (TDC)").strip()
+
+    existing = (
+        db.query(Pelatihan)
+        .filter_by(id_pegawai=peg.id_pegawai, judul_pelatihan=judul, tahun_pelaksanaan=tahun)
+        .first()
+    )
+    if existing:
+        if tgl_mulai:
+            existing.tgl_mulai = tgl_mulai
+        if tgl_selesai:
+            existing.tgl_selesai = tgl_selesai
+        if penyelenggara:
+            existing.penyelenggara = penyelenggara
+        db.flush()
+        pel = existing
+    else:
+        pel = Pelatihan(
+            id_pegawai=peg.id_pegawai,
+            judul_pelatihan=judul,
+            penyelenggara=penyelenggara,
+            tahun_pelaksanaan=tahun,
+            tgl_mulai=tgl_mulai or tgl_terbit,
+            tgl_selesai=tgl_selesai or tgl_terbit,
+            is_non_expired=1,
+        )
+        db.add(pel)
+        db.flush()
+
+    return generate_certificate_for_pelatihan(db, pel.id_pelatihan, payload, current_user=current_user)
+
+
+def bulk_create_internal_pelatihan_certificates(
+    db: Session,
+    rows: List[Dict[str, Any]],
+    default_meta: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Memproses pembuatan sertifikat pelatihan internal massal berbasis NID pegawai."""
+    if not rows:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tidak ada baris data peserta pelatihan.")
+
+    created_items = []
+    errors = []
+    for idx, row in enumerate(rows, start=1):
+        try:
+            nid = (row.get("nid") or "").strip()
+            id_peg = row.get("id_pegawai")
+            if not nid and not id_peg:
+                errors.append(f"Baris #{idx}: NID pegawai wajib diisi untuk mode Pelatihan Internal.")
+                continue
+            judul = (row.get("judul_pelatihan") or default_meta.get("judul_pelatihan") or "").strip()
+            if not judul:
+                errors.append(f"Baris #{idx}: Judul pelatihan kosong.")
+                continue
+
+            item_payload = {
+                "id_pegawai": id_peg,
+                "nid": nid,
+                "judul_pelatihan": judul,
+                "penyelenggara": row.get("penyelenggara") or default_meta.get("penyelenggara") or "PT PLN Nusantara Power Services (TDC)",
+                "tgl_mulai": row.get("tgl_mulai") or default_meta.get("tgl_mulai"),
+                "tgl_selesai": row.get("tgl_selesai") or default_meta.get("tgl_selesai"),
+                "tgl_pelaksanaan": row.get("tgl_pelaksanaan") or default_meta.get("tgl_pelaksanaan") or "",
+                "tgl_terbit": row.get("tgl_terbit") or default_meta.get("tgl_terbit"),
+                "tahun_pelaksanaan": row.get("tahun_pelaksanaan") or default_meta.get("tahun_pelaksanaan"),
+                "kota_terbit": row.get("kota_terbit") or default_meta.get("kota_terbit") or "Surabaya",
+                "predikat": row.get("predikat") or default_meta.get("predikat") or "Lulus Kompeten",
+                "nomor_sertifikat": row.get("nomor_sertifikat") or "",
+                "nama_penandatangan": row.get("nama_penandatangan") or default_meta.get("nama_penandatangan") or "WILLY SISKA",
+                "jabatan_penandatangan": row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital",
+                "unit_penandatangan": row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services",
+                "id_template": row.get("id_template") if row.get("id_template") not in (None, "") else default_meta.get("id_template"),
+                "base_url": default_meta.get("base_url"),
+            }
+            created_items.append(create_internal_pelatihan_with_certificate(db, item_payload, current_user=current_user))
+        except HTTPException as he:
+            errors.append(f"Baris #{idx}: {he.detail}")
+        except Exception as exc:
+            errors.append(f"Baris #{idx}: {str(exc)}")
+
+    return {
+        "total_diproses": len(rows),
+        "total_berhasil": len(created_items),
+        "total_gagal": len(errors),
+        "items": created_items,
+        "errors": errors,
+    }
+
+
+def set_certificate_revocation(
+    db: Session,
+    item_id: int,
+    revoked: bool,
+    reason: str = "",
+    category: str = "EKSTERNAL",
+    current_user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Mencabut atau memulihkan status keaslian sertifikat pada portal QR (soft-revocation)."""
+    cat = (category or "EKSTERNAL").upper()
+    if cat == "INTERNAL_PELATIHAN":
+        row = db.query(Pelatihan).filter_by(id_pelatihan=int(item_id)).first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Sertifikat pelatihan internal tidak ditemukan.")
+        row.is_revoked = bool(revoked)
+        db.commit()
+        db.refresh(row)
+        return row.to_dict()
+
+    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=int(item_id)).first()
+    if not cert:
+        raise HTTPException(status_code=404, detail="Sertifikat eksternal tidak ditemukan.")
+    cert.is_revoked = bool(revoked)
+    cert.revoked_at = datetime.utcnow() if revoked else None
+    cert.revoked_reason = (reason or "").strip() if revoked else None
+    db.commit()
+    db.refresh(cert)
+    try:
+        from services.audit_service import log_audit
+        action = "REVOKE" if revoked else "RESTORE"
+        log_audit(db, current_user, action, "sertifikat_eksternal", str(item_id),
+                  f"{'Cabut' if revoked else 'Pulihkan'} sertifikat {cert.nomor_sertifikat}: {reason or '-'}")
+    except Exception:
+        pass
+    return cert.to_dict()
+
+
 def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, Any]]:
     """Parse CSV atau Excel (tanpa NID) menjadi daftar baris objek."""
     fn_lower = filename.lower()
@@ -2824,12 +3248,27 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
             needs_update = True
 
         doc_large = False
+        doc_has_local_qr = False
+        canon_is_public = "localhost" not in get_verification_url("check", base_url=base_url).lower()
         if cert.id_dokumen:
             doc_check = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
-            if doc_check and doc_check.ukuran and doc_check.ukuran > MAX_CERTIFICATE_PDF_BYTES:
-                doc_large = True
+            if doc_check:
+                if doc_check.ukuran and doc_check.ukuran > MAX_CERTIFICATE_PDF_BYTES:
+                    doc_large = True
+                if canon_is_public and doc_check.isi:
+                    try:
+                        d_tmp = pymupdf.open(stream=doc_check.isi, filetype="pdf")
+                        if len(d_tmp) > 0:
+                            for lnk in d_tmp[0].get_links():
+                                uri = str(lnk.get("uri") or "")
+                                if "localhost" in uri.lower() or "127.0.0.1" in uri:
+                                    doc_has_local_qr = True
+                                    break
+                        d_tmp.close()
+                    except Exception:
+                        pass
 
-        if needs_update or not cert.id_dokumen or doc_large:
+        if needs_update or not cert.id_dokumen or doc_large or doc_has_local_qr:
             try:
                 pdf_data = {
                     "nomor_sertifikat": cert.nomor_sertifikat,
@@ -2878,17 +3317,85 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
     return count
 
 
+def _find_cert_or_pelatihan_by_token(db: Session, token: str) -> Tuple[Optional[str], Optional[Any]]:
+    """Mencari sertifikat publik berdasarkan qr_token pada SertifikatEksternal maupun Pelatihan internal."""
+    clean_tok = str(token or "").strip()
+    if not clean_tok:
+        return None, None
+    cert = db.query(SertifikatEksternal).filter_by(qr_token=clean_tok).first()
+    if cert:
+        return "EKSTERNAL", cert
+    pel = db.query(Pelatihan).filter_by(qr_token=clean_tok).first()
+    if pel:
+        return "INTERNAL_PELATIHAN", pel
+    return None, None
+
+
 def get_certificate_verification_data(db: Session, token: str) -> Optional[Dict[str, Any]]:
-    """Mengambil data sertifikat berdasarkan token verifikasi QR untuk halaman publik."""
-    if not token or not str(token).strip():
-        return None
-    cert = db.query(SertifikatEksternal).filter_by(qr_token=str(token).strip()).first()
-    if not cert:
+    """Mengambil data sertifikat (Eksternal atau Pelatihan Internal) berdasarkan token QR untuk portal publik."""
+    kind, obj = _find_cert_or_pelatihan_by_token(db, token)
+    if not obj:
         return None
 
     today = today_wib()
+
+    if kind == "INTERNAL_PELATIHAN":
+        pel: Pelatihan = obj
+        peg = pel.pegawai or db.query(Pegawai).filter_by(id_pegawai=pel.id_pegawai).first()
+        is_rev = bool(pel.is_revoked)
+        tgl_terbit_dt = pel.tgl_selesai or pel.tgl_mulai or (pel.created_at.date() if pel.created_at else today)
+        tgl_terbit_str = _format_date_indonesia(tgl_terbit_dt) if tgl_terbit_dt else "-"
+        tgl_pelaksanaan = _format_pelatihan_period(pel.tgl_mulai, pel.tgl_selesai, pel.tahun_pelaksanaan)
+        unit_kerja = peg.unit_kerja if peg and peg.unit_kerja else ""
+        instansi_lbl = f"PT PLN Nusantara Power Services · {unit_kerja}" if unit_kerja else "PT PLN Nusantara Power Services"
+
+        if is_rev:
+            masa_label, masa_class, masa_desc = "DICABUT / TIDAK BERLAKU", "expired", "Sertifikat ini telah dicabut oleh otoritas TDC."
+        else:
+            masa_label, masa_class, masa_desc = "NON-EXPIRED (INTERNAL)", "active", "Sertifikat pelatihan internal berlaku seumur hidup"
+
+        return {
+            "category": "INTERNAL_PELATIHAN",
+            "category_label": "Sertifikat Pelatihan Internal · PLN NPS",
+            "id_sertifikat_eksternal": None,
+            "id_pelatihan": pel.id_pelatihan,
+            "nomor_sertifikat": pel.nomor_sertifikat or f"PEL-{pel.id_pelatihan}",
+            "nama_peserta": peg.nama_lengkap if peg else "Pegawai PLN NPS",
+            "nid": "",
+            "nid_masked": _mask_nid(peg.nid if peg else ""),
+            "instansi": instansi_lbl,
+            "judul_pelatihan": pel.judul_pelatihan,
+            "penyelenggara": pel.penyelenggara or "PT PLN Nusantara Power Services",
+            "divisi_penyelenggara": "Training & Development Centre (TDC)",
+            "tgl_pelaksanaan": tgl_pelaksanaan,
+            "tgl_terbit_str": tgl_terbit_str,
+            "tgl_expired_str": "Berlaku Selamanya (Non-Expired)",
+            "kota_terbit": pel.kota_terbit or "Surabaya",
+            "durasi_tahun_str": "Pelatihan Internal (Non-Expired)",
+            "masa_berlaku_label": masa_label,
+            "masa_berlaku_class": masa_class,
+            "masa_berlaku_desc": masa_desc,
+            "predikat": pel.predikat or "Lulus Kompeten",
+            "nama_penandatangan": pel.nama_penandatangan or "WILLY SISKA",
+            "jabatan_penandatangan": pel.jabatan_penandatangan or "Director Human Capital",
+            "unit_penandatangan": pel.unit_penandatangan or "PT PLN Nusantara Power Services",
+            "qr_token": pel.qr_token,
+            "has_pdf": bool(pel.id_dokumen or pel.file_sertifikat_path),
+            "is_revoked": is_rev,
+            "revoked_at": None,
+            "revoked_reason": "Dicabut oleh administrator TDC." if is_rev else "",
+        }
+
+    cert: SertifikatEksternal = obj
+    is_rev = bool(cert.is_revoked)
     masa_thn = int(cert.masa_berlaku_tahun or 0)
-    if masa_thn == 0 or cert.status_masa_berlaku == "ALWAYS_ACTIVE":
+    if is_rev:
+        masa_label = "DICABUT / TIDAK BERLAKU"
+        masa_class = "expired"
+        masa_desc = f"Sertifikat dicabut: {cert.revoked_reason}" if cert.revoked_reason else "Sertifikat ini telah dicabut oleh otoritas TDC."
+        durasi_str = "Dicabut"
+        tgl_exp_str = "Tidak Berlaku"
+    elif masa_thn == 0 or cert.status_masa_berlaku == "ALWAYS_ACTIVE":
         masa_label = "BERLAKU SELAMANYA"
         masa_class = "active"
         masa_desc = "Sertifikat berlaku seumur hidup"
@@ -2921,10 +3428,14 @@ def get_certificate_verification_data(db: Session, token: str) -> Optional[Dict[
     tgl_terbit_str = _format_date_indonesia(cert.tgl_terbit) if cert.tgl_terbit else "-"
 
     return {
+        "category": "EKSTERNAL",
+        "category_label": "Sertifikat Eksternal & Mitra · PLN NPS",
         "id_sertifikat_eksternal": cert.id_sertifikat_eksternal,
+        "id_pelatihan": None,
         "nomor_sertifikat": cert.nomor_sertifikat,
         "nama_peserta": cert.nama_peserta,
-        "nid": cert.nid or "",
+        "nid": "",
+        "nid_masked": _mask_nid(cert.nid),
         "instansi": cert.instansi,
         "judul_pelatihan": cert.judul_pelatihan,
         "penyelenggara": cert.penyelenggara or "PT PLN Nusantara Power Services",
@@ -2943,25 +3454,62 @@ def get_certificate_verification_data(db: Session, token: str) -> Optional[Dict[
         "unit_penandatangan": cert.unit_penandatangan or "PT PLN Nusantara Power Services",
         "qr_token": cert.qr_token,
         "has_pdf": bool(cert.id_dokumen or cert.file_pdf_path),
+        "is_revoked": is_rev,
+        "revoked_at": iso_utc(cert.revoked_at) if cert.revoked_at else None,
+        "revoked_reason": cert.revoked_reason or "",
     }
 
 
-def render_certificate_preview_image_by_token(db: Session, token: str) -> Optional[bytes]:
-    """Menghasilkan gambar PNG halaman 1 sertifikat pada resolusi tajam (DPI 150) untuk pratinjau mobile/web."""
-    if not token:
-        return None
-    cert = db.query(SertifikatEksternal).filter_by(qr_token=str(token).strip()).first()
-    if not cert:
+def _resolve_raw_pdf_for_token(db: Session, token: str) -> Optional[Tuple[str, Any, bytes, str]]:
+    """Mengambil bytes PDF & filename untuk token Eksternal atau Pelatihan Internal."""
+    kind, obj = _find_cert_or_pelatihan_by_token(db, token)
+    if not obj:
         return None
 
+    if kind == "INTERNAL_PELATIHAN":
+        pel: Pelatihan = obj
+        peg = pel.pegawai or db.query(Pegawai).filter_by(id_pegawai=pel.id_pegawai).first()
+        nama_p = peg.nama_lengkap if peg else "Pegawai"
+        clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', nama_p)
+        clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', pel.nomor_sertifikat or f"PEL_{pel.id_pelatihan}")
+        filename = f"Sertifikat_Pelatihan_PLN_NPS_{clean_nama}_{clean_nomor}.pdf"
+        raw_pdf = None
+        if pel.id_dokumen:
+            doc = read_dokumen(db, pel.id_dokumen)
+            if doc and doc.get("bytes"):
+                raw_pdf = doc["bytes"]
+        if not raw_pdf:
+            tgl_t = pel.tgl_selesai or pel.tgl_mulai or today_wib()
+            raw_pdf = generate_certificate_pdf({
+                "nomor_sertifikat": pel.nomor_sertifikat or f"PEL-{pel.id_pelatihan}",
+                "nama_peserta": nama_p,
+                "nid": peg.nid if peg else "",
+                "instansi": f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if (peg and peg.unit_kerja) else "PT PLN Nusantara Power Services",
+                "judul_pelatihan": pel.judul_pelatihan,
+                "divisi_penyelenggara": "Training & Development Centre (TDC)",
+                "penyelenggara": pel.penyelenggara or "PT PLN Nusantara Power Services",
+                "tgl_pelaksanaan": _format_pelatihan_period(pel.tgl_mulai, pel.tgl_selesai, pel.tahun_pelaksanaan),
+                "tgl_terbit": tgl_t,
+                "kota_terbit": pel.kota_terbit or "Surabaya",
+                "nama_penandatangan": pel.nama_penandatangan or "WILLY SISKA",
+                "jabatan_penandatangan": pel.jabatan_penandatangan or "Director Human Capital",
+                "unit_penandatangan": pel.unit_penandatangan or "PT PLN Nusantara Power Services",
+                "id_template": pel.id_template,
+                "qr_token": pel.qr_token,
+            }, db=db)
+        return kind, pel, raw_pdf, filename
+
+    cert: SertifikatEksternal = obj
+    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
+    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
+    filename = f"Sertifikat_PLN_NPS_{clean_nama}_{clean_nomor}.pdf"
     raw_pdf = None
     if cert.id_dokumen:
         doc = read_dokumen(db, cert.id_dokumen)
         if doc and doc.get("bytes"):
             raw_pdf = doc["bytes"]
-
     if not raw_pdf:
-        pdf_data = {
+        raw_pdf = generate_certificate_pdf({
             "nomor_sertifikat": cert.nomor_sertifikat,
             "nama_peserta": cert.nama_peserta,
             "nid": cert.nid,
@@ -2975,62 +3523,67 @@ def render_certificate_preview_image_by_token(db: Session, token: str) -> Option
             "unit_penandatangan": cert.unit_penandatangan,
             "id_template": cert.id_template,
             "qr_token": cert.qr_token,
-        }
-        raw_pdf = generate_certificate_pdf(pdf_data, db=db)
+        }, db=db)
+    return kind, cert, raw_pdf, filename
+
+
+def render_certificate_preview_image_by_token(db: Session, token: str) -> Optional[bytes]:
+    """Menghasilkan gambar PNG halaman 1 berwatermark verifikasi digital untuk pratinjau publik."""
+    resolved = _resolve_raw_pdf_for_token(db, token)
+    if not resolved:
+        return None
+    _, obj, raw_pdf, _ = resolved
+    is_rev = bool(getattr(obj, "is_revoked", False))
 
     try:
         doc = pymupdf.open(stream=raw_pdf, filetype="pdf")
         if len(doc) > 0:
-            pix = doc[0].get_pixmap(dpi=150)
-            png_bytes = pix.tobytes(output="png")
-            doc.close()
-            return png_bytes
+            page = doc[0]
+            try:
+                from PIL import Image, ImageDraw
+                pix = page.get_pixmap(dpi=150)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples).convert("RGBA")
+                overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+                draw = ImageDraw.Draw(overlay)
+                wm_text = "DICABUT / TIDAK BERLAKU" if is_rev else "VERIFIKASI DIGITAL · PLN NPS"
+                wm_color = (220, 38, 38, 95) if is_rev else (15, 42, 74, 34)
+                for y_off in (int(img.height * 0.25), int(img.height * 0.52), int(img.height * 0.78)):
+                    draw.text((int(img.width * 0.14), y_off), f"{wm_text}   ·   {wm_text}", fill=wm_color)
+                watermarked = Image.alpha_composite(img, overlay).convert("RGB")
+                buf = io.BytesIO()
+                watermarked.save(buf, format="PNG")
+                doc.close()
+                return buf.getvalue()
+            except Exception:
+                pix = page.get_pixmap(dpi=150)
+                png_bytes = pix.tobytes(output="png")
+                doc.close()
+                return png_bytes
+        doc.close()
     except Exception:
         pass
     return None
 
 
 def get_certificate_pdf_by_token(db: Session, token: str) -> Optional[Tuple[bytes, str]]:
-    """Mengambil biner PDF sertifikat asli dan nama berkasnya berdasarkan token verifikasi QR."""
-    if not token:
+    """Mengambil biner PDF sertifikat asli berdasarkan token QR (ditolak bila dicabut)."""
+    resolved = _resolve_raw_pdf_for_token(db, token)
+    if not resolved:
         return None
-    cert = db.query(SertifikatEksternal).filter_by(qr_token=str(token).strip()).first()
-    if not cert:
-        return None
+    _, obj, raw_b, filename = resolved
+    if bool(getattr(obj, "is_revoked", False)):
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Sertifikat ini telah dicabut dan berkas aslinya tidak dapat diunduh.",
+        )
 
-    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
-    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
-    filename = f"Sertifikat_PLN_NPS_{clean_nama}_{clean_nomor}.pdf"
-
-    if cert.id_dokumen:
-        doc = read_dokumen(db, cert.id_dokumen)
-        if doc and doc.get("bytes"):
-            raw_b = doc["bytes"]
-            if len(raw_b) > MAX_CERTIFICATE_PDF_BYTES:
-                try:
-                    opt, _ = optimize_pdf(raw_b, target=MAX_CERTIFICATE_PDF_BYTES)
-                    if opt and len(opt) < len(raw_b):
-                        raw_b = opt
-                except Exception:
-                    pass
-            return raw_b, filename
-
-    pdf_data = {
-        "nomor_sertifikat": cert.nomor_sertifikat,
-        "nama_peserta": cert.nama_peserta,
-        "nid": cert.nid,
-        "instansi": cert.instansi,
-        "judul_pelatihan": cert.judul_pelatihan,
-        "tgl_pelaksanaan": cert.tgl_pelaksanaan,
-        "tgl_terbit": cert.tgl_terbit,
-        "kota_terbit": cert.kota_terbit,
-        "nama_penandatangan": cert.nama_penandatangan,
-        "jabatan_penandatangan": cert.jabatan_penandatangan,
-        "unit_penandatangan": cert.unit_penandatangan,
-        "id_template": cert.id_template,
-        "qr_token": cert.qr_token,
-    }
-    raw_pdf = generate_certificate_pdf(pdf_data, db=db)
-    return raw_pdf, filename
+    if len(raw_b) > MAX_CERTIFICATE_PDF_BYTES:
+        try:
+            opt, _ = optimize_pdf(raw_b, target=MAX_CERTIFICATE_PDF_BYTES)
+            if opt and len(opt) < len(raw_b):
+                raw_b = opt
+        except Exception:
+            pass
+    return raw_b, filename
 
 
