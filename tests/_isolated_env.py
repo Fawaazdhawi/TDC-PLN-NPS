@@ -40,6 +40,6 @@ os.environ["VERCEL_ENV"] = ""
 os.environ["JWT_SECRET_KEY"] = "test-only-jwt-secret-key-tidak-dipakai-di-produksi-0123456789"
 os.environ["CRON_SECRET"] = "test-only-cron-secret"
 for _key in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "GITHUB_STORAGE_PAT",
-             "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"):
+             "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "EMAIL_RECIPIENT_ALLOWLIST"):
     os.environ[_key] = ""
 os.environ["PDF_STORAGE_PROVIDER"] = "local"

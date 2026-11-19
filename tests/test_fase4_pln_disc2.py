@@ -186,10 +186,15 @@ class TestFase4PlnDisc2(unittest.TestCase):
     def test_03_jadwal_email_tdc_2x_h30_h20_dan_pisah_scan_kirim(self):
         today = today_wib()
         # Buat 2 sertifikat yang jatuh tempo di H-60 (sisa 45 hari) dan H-30 (sisa 20 hari)
-        exp_h60 = (today + timedelta(days=45)).isoformat()
-        terbit_h60 = exp_h60.replace(str(today.year), str(today.year - 3), 1)
-        exp_h30 = (today + timedelta(days=20)).isoformat()
-        terbit_h30 = exp_h30.replace(str(today.year), str(today.year - 3), 1)
+        d_exp_h60 = today + timedelta(days=45)
+        d_terbit_h60 = d_exp_h60.replace(year=d_exp_h60.year - 3)
+        exp_h60 = d_exp_h60.isoformat()
+        terbit_h60 = d_terbit_h60.isoformat()
+
+        d_exp_h30 = today + timedelta(days=20)
+        d_terbit_h30 = d_exp_h30.replace(year=d_exp_h30.year - 3)
+        exp_h30 = d_exp_h30.isoformat()
+        terbit_h30 = d_terbit_h30.isoformat()
 
         h17 = [
             "NO", "NID", "NAMA LENGKAP", "JABATAN", "UNIT KERJA",
