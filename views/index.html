@@ -99,7 +99,7 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg><span>Pengingat Email</span></button>
       <button type="button" data-view="import" data-action="navigate" id="nav-import" title="Bulk Import">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span>Bulk Import Excel &amp; PDF</span></button>
-      <button type="button" data-view="auditLog" data-action="navigate" id="nav-auditLog" title="Log Aktivitas Pengguna">
+      <button type="button" data-view="auditLogSertifikasi" data-action="navigate" id="nav-auditLogSertifikasi" title="Log Aktivitas Sertifikasi &amp; Pelatihan">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Log Aktivitas</span></button>
 
       <div class="section-label" id="sec-admin">02 · Sistem &amp; Master</div>
@@ -285,7 +285,7 @@
               </select>
               <input type="search" id="dashAuditSearch" placeholder="Cari rincian / NID..." data-enter="filterDashAudit" aria-label="Cari aktivitas" style="min-width: 160px;">
               <button type="button" class="btn btn-outline btn-sm" data-action="filterDashAudit">Filter</button>
-              <button type="button" class="btn btn-primary btn-sm" data-action="navigate" data-view="auditLog">Lihat Semua Log →</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="navigate" data-view="auditLogSertifikasi">Buka Log Lengkap →</button>
             </div>
           </div>
           <div class="table-scroll-container flush">
@@ -1225,15 +1225,15 @@
         </div>
       </section>
 
-      <!-- ===================== LOG AKTIVITAS PENGGUNA ===================== -->
-      <section class="view" id="view-auditLog" aria-label="Log Aktivitas Pengguna">
+      <!-- ===================== LOG AKTIVITAS SERTIFIKAT & PELATIHAN ===================== -->
+      <section class="view" id="view-auditLogSertifikasi" aria-label="Log Aktivitas Sertifikat &amp; Pelatihan">
         <div class="context-toolbar">
           <div class="context-toolbar-left">
-            <span class="context-tag">AUDIT TRAIL &amp; JEJAK OPERASIONAL</span>
-            <p class="context-desc">Rekaman transparan seluruh aktivitas pengguna: input data sertifikasi, perpanjangan, edit, hapus, upload file PDF, dan sinkronisasi sistem.</p>
+            <span class="context-tag">AUDIT TRAIL // SERTIFIKAT &amp; PELATIHAN</span>
+            <p class="context-desc">Rekaman lengkap dan transparan seluruh aktivitas data sertifikasi: input sertifikat baru, perpanjangan, edit, hapus, unggah scan PDF, riwayat pegawai, dan import massal Excel.</p>
           </div>
           <div class="toolbar flush" style="gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-outline btn-sm" data-action="reloadFullAudit">
+            <button type="button" class="btn btn-primary btn-sm" data-action="reloadSertAudit">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
               Segarkan Data
             </button>
@@ -1241,23 +1241,23 @@
         </div>
 
         <div class="email-telemetry-ribbon" style="margin-bottom: 14px;">
-          <div class="etr-cell"><span class="etr-label">Total Aktivitas</span><b class="num" id="auditTelTotal">–</b></div>
-          <div class="etr-cell"><span class="etr-label">Input / Update Sertifikasi</span><b class="num" id="auditTelSert">–</b></div>
-          <div class="etr-cell"><span class="etr-label">Pelatihan &amp; Dokumen</span><b class="num" id="auditTelDoc">–</b></div>
-          <div class="etr-cell"><span class="etr-label">Operator Paling Aktif</span><b class="num" id="auditTelTop" style="font-size: 15px;">–</b></div>
+          <div class="etr-cell"><span class="etr-label">Total Aktivitas Sertifikat</span><b class="num" id="sertAuditTelTotal">–</b></div>
+          <div class="etr-cell"><span class="etr-label">Input / Update Sertifikasi</span><b class="num" id="sertAuditTelSert">–</b></div>
+          <div class="etr-cell"><span class="etr-label">Pelatihan &amp; Dokumen PDF</span><b class="num" id="sertAuditTelDoc">–</b></div>
+          <div class="etr-cell"><span class="etr-label">Operator Paling Aktif</span><b class="num" id="sertAuditTelTop" style="font-size: 15px;">–</b></div>
         </div>
 
         <div class="workbench-sheet">
           <div class="workbench-head" style="align-items: flex-start; gap: 12px; flex-wrap: wrap;">
             <div>
-              <h3 style="margin: 0;">Log Aktivitas per User</h3>
-              <span class="muted">Gunakan filter untuk meninjau riwayat input spesifik per nama atau NID operator</span>
+              <h3 style="margin: 0;">Log Aktivitas Sertifikasi &amp; Pelatihan</h3>
+              <span class="muted">Riwayat penambahan, perpanjangan, edit status sertifikat, pelatihan, dan pegawai per operator</span>
             </div>
             <div class="toolbar flush" style="gap: 8px; flex-wrap: wrap;">
-              <select id="fullAuditUserFilter" data-change="reloadFullAudit" aria-label="Filter User" style="min-width: 180px;">
+              <select id="sertAuditUserFilter" data-change="reloadSertAudit" aria-label="Filter User" style="min-width: 180px;">
                 <option value="">Semua Operator</option>
               </select>
-              <select id="fullAuditActionFilter" data-change="reloadFullAudit" aria-label="Filter Aksi" style="min-width: 170px;">
+              <select id="sertAuditActionFilter" data-change="reloadSertAudit" aria-label="Filter Aksi" style="min-width: 170px;">
                 <option value="">Semua Aksi</option>
                 <option value="TAMBAH_SERTIFIKASI">Tambah Sertifikasi</option>
                 <option value="PERPANJANGAN">Perpanjangan</option>
@@ -1275,14 +1275,14 @@
                 <option value="BUAT_AKUN">Buat Akun</option>
                 <option value="PINDAI_PENGINGAT">Pemindaian Email</option>
               </select>
-              <input type="search" id="fullAuditSearch" placeholder="Cari rincian / NID..." data-enter="reloadFullAudit" aria-label="Cari audit" style="min-width: 180px;">
-              <button type="button" class="btn btn-primary btn-sm" data-action="reloadFullAudit">Terapkan Filter</button>
+              <input type="search" id="sertAuditSearch" placeholder="Cari rincian / NID..." data-enter="reloadSertAudit" aria-label="Cari audit" style="min-width: 180px;">
+              <button type="button" class="btn btn-primary btn-sm" data-action="reloadSertAudit">Terapkan Filter</button>
             </div>
           </div>
           <div class="table-scroll-container flush">
-            <table id="fullAuditTable"></table>
+            <table id="sertAuditTable"></table>
           </div>
-          <div id="fullAuditPager" style="padding: 10px 14px;"></div>
+          <div id="sertAuditPager" style="padding: 10px 14px;"></div>
         </div>
       </section>
 

@@ -727,6 +727,14 @@ def save_agenda(
 
     rooms = {str(r.room_id): r.room_nama for r in db.query(Room).all()}
     room_name = rooms.get(str(new_agenda.agenda_tempat), str(new_agenda.agenda_tempat))
+    record_audit(
+        "BUAT_RESERVASI",
+        "Agenda",
+        new_agenda.agenda_kode,
+        f"Pengajuan reservasi '{new_agenda.agenda_nama}' di {room_name} ({new_agenda.tgl_agenda} s/d {new_agenda.tgl_selesai})",
+        current_user or {"nama": pic_nama_val, "nid": pic_nid_val, "role": "pemohon"},
+        db=db,
+    )
     agenda_dict = {
         "agenda_id": new_agenda.agenda_id,
         "agenda_kode": new_agenda.agenda_kode,
@@ -820,6 +828,14 @@ def update_agenda(id: int, payload: AgendaUpdateRequest, db: Session = Depends(g
     if is_op and payload.jenis_agenda is not None:
         agenda.jenis_agenda = payload.jenis_agenda
 
+    record_audit(
+        "UPDATE_RESERVASI",
+        "Agenda",
+        agenda.agenda_kode or str(agenda.agenda_id),
+        f"Memperbarui agenda '{agenda.agenda_nama}'",
+        current_user,
+        db=db,
+    )
     db.commit()
     broadcast_event("agenda_updated", {"agenda_id": agenda.agenda_id, "agenda_nama": agenda.agenda_nama, "agenda_tempat": str(agenda.agenda_tempat)})
     return {"status": True, "message": "Agenda berhasil diperbarui"}
@@ -836,6 +852,14 @@ def delete_agenda(id: int, db: Session = Depends(get_db), current_user: Dict[str
         if agenda.jenis_agenda != 0:
             raise HTTPException(status_code=403, detail="Hanya reservasi berstatus Menunggu yang dapat dibatalkan sendiri")
     room_id = str(agenda.agenda_tempat)
+    record_audit(
+        "BATAL_RESERVASI",
+        "Agenda",
+        agenda.agenda_kode or str(agenda.agenda_id),
+        f"Membatalkan reservasi '{agenda.agenda_nama}' di ruang ID {room_id}",
+        current_user,
+        db=db,
+    )
     db.delete(agenda)
     db.commit()
     broadcast_event("agenda_updated", {"agenda_id": id, "room_id": room_id, "deleted": True})

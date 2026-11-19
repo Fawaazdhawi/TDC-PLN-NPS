@@ -38,10 +38,10 @@ export const VIEW_TITLES = {
 
 /** Akses tampilan per peran (selaras dengan RBAC backend). */
 const VIEW_ACCESS = {
-  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
-  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'dataPribadi'],
-  manajemen: ['dashboardManajemen', 'sertifikatEksternal', 'dataPribadi'],
-  viewer: ['dataPribadi'],
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
+  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'dataPribadi'],
+  manajemen: ['dashboardManajemen', 'sertifikatEksternal', 'auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'dataPribadi'],
+  viewer: ['auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'dataPribadi'],
 };
 const HOME = { admin: 'dashboard', staff: 'dashboard', manajemen: 'dashboardManajemen', viewer: 'dataPribadi' };
 

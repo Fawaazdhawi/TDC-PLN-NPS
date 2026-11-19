@@ -1268,6 +1268,15 @@
                         </v-list-item-content>
                     </v-list-item>
 
+                    <v-list-item link @click="setView('log_reservasi')" class="ctrl-nav-item" :class="currentView === 'log_reservasi' ? 'v-item--active v-list-item--active' : ''" title="Log Aktivitas Reservasi Ruangan">
+                        <v-list-item-icon>
+                            <v-icon :color="currentView === 'log_reservasi' ? '#FFD200' : ''">mdi-calendar-clock</v-icon>
+                        </v-list-item-icon>
+                        <v-list-item-content>
+                            <v-list-item-title>Log Aktivitas Reservasi</v-list-item-title>
+                        </v-list-item-content>
+                    </v-list-item>
+
                     <template v-if="canManageMaster">
                     <div class="ctrl-nav-section" v-if="!toggleMini">02 &middot; FASILITAS &amp; KONTEN</div>
 
@@ -2845,6 +2854,147 @@
                         </div>
                     </div>
 
+                    <!-- ======================================================== -->
+                    <!-- TAB 10: LOG AKTIVITAS RESERVASI RUANGAN                  -->
+                    <!-- ======================================================== -->
+                    <div v-show="currentView === 'log_reservasi'">
+                        <!-- Metric Cards -->
+                        <v-row class="mb-4">
+                            <v-col cols="12" sm="6" md="3">
+                                <div class="ctrl-kpi accent-cyan">
+                                    <div class="ctrl-kpi-sub">TOTAL LOG RESERVASI</div>
+                                    <div class="ctrl-kpi-num">{{ auditResTelemetry.total_aktivitas || auditResTotal }}</div>
+                                    <div class="ctrl-kpi-sub mt-1">Aktivitas Tercatat</div>
+                                </div>
+                            </v-col>
+                            <v-col cols="12" sm="6" md="3">
+                                <div class="ctrl-kpi accent-green">
+                                    <div class="ctrl-kpi-sub">DISETUJUI</div>
+                                    <div class="ctrl-kpi-num">{{ auditResTelemetry.total_disetujui || 0 }}</div>
+                                    <div class="ctrl-kpi-sub mt-1" style="color: #10B981;">Disetujui Operator</div>
+                                </div>
+                            </v-col>
+                            <v-col cols="12" sm="6" md="3">
+                                <div class="ctrl-kpi accent-warn">
+                                    <div class="ctrl-kpi-sub">PENGAJUAN BARU</div>
+                                    <div class="ctrl-kpi-num">{{ auditResTelemetry.total_pengajuan || 0 }}</div>
+                                    <div class="ctrl-kpi-sub mt-1" style="color: #0284C7;">Permohonan Ruangan</div>
+                                </div>
+                            </v-col>
+                            <v-col cols="12" sm="6" md="3">
+                                <div class="ctrl-kpi">
+                                    <div class="ctrl-kpi-sub">OPERATOR TERAKTIF</div>
+                                    <div class="ctrl-kpi-num" style="font-size: 18px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
+                                        {{ (auditResTelemetry.top_actor && auditResTelemetry.top_actor.nama) || '-' }}
+                                    </div>
+                                    <div class="ctrl-kpi-sub mt-1">
+                                        {{ (auditResTelemetry.top_actor && auditResTelemetry.top_actor.total) ? auditResTelemetry.top_actor.total + ' Aksi' : 'Belum Ada' }}
+                                    </div>
+                                </div>
+                            </v-col>
+                        </v-row>
+
+                        <!-- Filter & Table Sheet -->
+                        <div class="workbench-sheet">
+                            <div class="workbench-head flex-wrap">
+                                <div>
+                                    <div class="workbench-head-title">
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-calendar-clock</v-icon>
+                                        Jejak Audit Aktivitas Reservasi Ruangan
+                                    </div>
+                                    <div class="workbench-head-sub">Riwayat permohonan reservasi ruangan, approval operator, penolakan, pembatalan, perubahan jam, dan alokasi bridge jadwal diklat.</div>
+                                </div>
+                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                    <v-select
+                                        v-model="auditResFilterUser"
+                                        :items="[{ text: 'Semua Operator / Pemohon', value: '' }].concat(auditResActors.map(a => ({ text: a.nama + ' (' + a.nid + ') [' + a.total_aksi + ' aksi]', value: a.nid })))"
+                                        dense outlined hide-details
+                                        style="max-width: 220px; font-size: 12px;"
+                                        @change="loadAuditReservasi(1)"
+                                    ></v-select>
+                                    <v-select
+                                        v-model="auditResFilterAksi"
+                                        :items="[
+                                            { text: 'Semua Status / Aksi', value: '' },
+                                            { text: 'Pengajuan Baru', value: 'BUAT_RESERVASI' },
+                                            { text: 'Disetujui', value: 'APPROVE_RESERVASI' },
+                                            { text: 'Ditolak', value: 'REJECT_RESERVASI' },
+                                            { text: 'Dibatalkan', value: 'BATAL_RESERVASI' },
+                                            { text: 'Ubah Jadwal', value: 'UPDATE_RESERVASI' },
+                                            { text: 'Reschedule', value: 'RESCHEDULE_RESERVASI' },
+                                            { text: 'Bridge Ruang TDC', value: 'BRIDGE_JADWAL_RUANGAN' }
+                                        ]"
+                                        dense outlined hide-details
+                                        style="max-width: 190px; font-size: 12px;"
+                                        @change="loadAuditReservasi(1)"
+                                    ></v-select>
+                                    <v-text-field
+                                        v-model="auditResSearch"
+                                        placeholder="Cari kode agenda / rincian..."
+                                        dense outlined hide-details
+                                        prepend-inner-icon="mdi-magnify"
+                                        style="max-width: 220px; font-size: 12px;"
+                                        @keyup.enter="loadAuditReservasi(1)"
+                                    ></v-text-field>
+                                    <v-btn small height="36" class="ctrl-btn-primary" @click="loadAuditReservasi(1)">Filter</v-btn>
+                                </div>
+                            </div>
+
+                            <v-data-table
+                                :headers="[
+                                    { text: 'Waktu', value: 'waktu', width: '160px' },
+                                    { text: 'Pelaksana / Pemohon', value: 'pelaksana', width: '220px' },
+                                    { text: 'Aksi / Status', value: 'aksi', width: '160px' },
+                                    { text: 'Kode Reservasi', value: 'entitas_id', width: '150px' },
+                                    { text: 'Rincian Aktivitas Reservasi', value: 'rincian' }
+                                ]"
+                                :items="auditResList"
+                                :loading="auditResLoading"
+                                :server-items-length="auditResTotal"
+                                :page="auditResPage"
+                                :items-per-page="25"
+                                hide-default-footer
+                                class="elevation-0"
+                                no-data-text="Belum ada riwayat aktivitas reservasi ruangan"
+                            >
+                                <template v-slot:item.waktu="{ item }">
+                                    <span class="ctrl-mono" style="font-size: 12px;">{{ item.waktu ? item.waktu.replace('T', ' ').substring(0, 19) : '-' }}</span>
+                                </template>
+                                <template v-slot:item.pelaksana="{ item }">
+                                    <div style="line-height: 1.2;">
+                                        <div class="font-weight-bold" style="font-size: 12px;">{{ item.nama || item.nid || 'Sistem' }}</div>
+                                        <small class="ctrl-mono" style="color: var(--text-muted); font-size: 10px;">{{ item.nid || '-' }} &middot; {{ item.role || 'user' }}</small>
+                                    </div>
+                                </template>
+                                <template v-slot:item.aksi="{ item }">
+                                    <v-chip x-small dark :color="getAuditBadgeColor(item.aksi)" class="font-weight-bold">
+                                        {{ getAuditBadgeLabel(item.aksi) }}
+                                    </v-chip>
+                                </template>
+                                <template v-slot:item.entitas_id="{ item }">
+                                    <span class="ctrl-mono font-weight-bold" style="color: var(--text-heading); font-size: 11px;">
+                                        {{ item.entitas_id || item.entitas || '-' }}
+                                    </span>
+                                </template>
+                                <template v-slot:item.rincian="{ item }">
+                                    <div style="font-size: 12.5px; line-height: 1.4;">{{ item.rincian }}</div>
+                                </template>
+                            </v-data-table>
+
+                            <!-- Pagination -->
+                            <div class="d-flex align-center justify-space-between pa-3" v-if="auditResPages > 1">
+                                <span class="caption ctrl-mono">Total {{ auditResTotal }} data (Halaman {{ auditResPage }} dari {{ auditResPages }})</span>
+                                <v-pagination
+                                    v-model="auditResPage"
+                                    :length="auditResPages"
+                                    :total-visible="7"
+                                    dense
+                                    @input="loadAuditReservasi"
+                                ></v-pagination>
+                            </div>
+                        </div>
+                    </div>
+
                 </v-container>
             </v-main>
 
@@ -3354,6 +3504,29 @@
                 showConfirmPwd: false,
                 changePwdLoading: false,
 
+                // Log Aktivitas Terpisah (Reservasi Ruangan vs Monitoring Sertifikat)
+                auditResList: [],
+                auditResLoading: false,
+                auditResTotal: 0,
+                auditResPage: 1,
+                auditResPages: 1,
+                auditResFilterUser: '',
+                auditResFilterAksi: '',
+                auditResSearch: '',
+                auditResActors: [],
+                auditResTelemetry: { total_aktivitas: 0, total_disetujui: 0, total_ditolak: 0, total_pengajuan: 0, top_actor: null },
+
+                auditSertList: [],
+                auditSertLoading: false,
+                auditSertTotal: 0,
+                auditSertPage: 1,
+                auditSertPages: 1,
+                auditSertFilterUser: '',
+                auditSertFilterAksi: '',
+                auditSertSearch: '',
+                auditSertActors: [],
+                auditSertTelemetry: { total_aktivitas: 0, total_sertifikasi: 0, total_pelatihan: 0, total_dokumen: 0, top_actor: null },
+
                 sidebarMenu: (typeof window !== 'undefined' ? window.innerWidth >= 1264 : true),
                 toggleMini: false,
                 currentView: 'overview',
@@ -3594,7 +3767,9 @@
                         'pages': { tag: 'KONTEN STATIS', title: 'Manajemen Konten Halaman Web', subtitle: 'Kelola artikel, informasi profil, dan halaman informasi publik.', icon: 'mdi-file-document-outline' },
                         'users': { tag: 'HAK AKSES DUAL-PORTAL', title: 'Manajemen Pengguna SSO & Dual-Role', subtitle: 'Kelola akun SSO NID, hak akses Portal Monitoring Sertifikat dan Manajemen TDC secara terpisah.', icon: 'mdi-account-multiple' },
                         'settings': { tag: 'INTEGRASI & SMTP', title: 'Pengaturan Sistem & Konfigurasi', subtitle: 'Kelola konfigurasi aplikasi, kontak instansi, dan integrasi notifikasi.', icon: 'mdi-cog' },
-                        'backup': { tag: 'PEMULIHAN DATA', title: 'Backup & Pemulihan Basis Data', subtitle: 'Cadangkan dan unduh snapshot basis data TDC secara aman.', icon: 'mdi-database' }
+                        'backup': { tag: 'PEMULIHAN DATA', title: 'Backup & Pemulihan Basis Data', subtitle: 'Cadangkan dan unduh snapshot basis data TDC secara aman.', icon: 'mdi-database' },
+                        'log_reservasi': { tag: 'AUDIT TRAIL // RESERVASI', title: 'Log Aktivitas Reservasi Ruangan', subtitle: 'Rekaman transparan seluruh permohonan peminjaman ruangan, approval operator, penolakan, dan pembatalan.', icon: 'mdi-calendar-clock' },
+                        'log_sertifikasi': { tag: 'AUDIT TRAIL // MONITORING', title: 'Log Aktivitas Monitoring Sertifikat', subtitle: 'Rekaman riwayat penambahan, perpanjangan, edit status sertifikasi, dan data pegawai.', icon: 'mdi-certificate' }
                     };
                     return metaMap[this.currentView] || metaMap['overview'];
                 },
@@ -4057,7 +4232,7 @@
                     const qpView = (qp.get('view') || qp.get('tab') || '').trim().toLowerCase();
                     const qpSearch = qp.get('search');
                     const rawHash = (window.location.hash || '').replace('#', '').trim().toLowerCase();
-                    const validViews = ['overview', 'approvals', 'agenda', 'bridge', 'rooms', 'ruangan', 'slideshow', 'pages', 'users', 'user', 'settings', 'backup'];
+                    const validViews = ['overview', 'approvals', 'agenda', 'bridge', 'rooms', 'ruangan', 'slideshow', 'pages', 'users', 'user', 'settings', 'backup', 'log_reservasi'];
                     let targetView = 'overview';
                     const requested = validViews.includes(qpView) ? qpView : rawHash;
                     if (validViews.includes(requested)) {
@@ -4098,7 +4273,7 @@
                         return;
                     }
                     this.currentView = viewName;
-                    const viewMap = ['overview', 'approvals', 'agenda', 'bridge', 'rooms', 'slideshow', 'pages', 'users', 'settings', 'backup'];
+                    const viewMap = ['overview', 'approvals', 'agenda', 'bridge', 'rooms', 'slideshow', 'pages', 'users', 'settings', 'backup', 'log_reservasi'];
                     this.dashboardTab = Math.max(0, viewMap.indexOf(viewName));
 
                     if (viewName !== 'overview') {
@@ -4135,7 +4310,113 @@
                         this.loadAiSettings();
                     } else if (viewName === 'backup') {
                         this.loadBackups();
+                    } else if (viewName === 'log_reservasi') {
+                        this.loadAuditReservasi(1);
                     }
+                },
+                async loadAuditReservasi(page = 1) {
+                    this.auditResPage = page;
+                    this.auditResLoading = true;
+                    try {
+                        const params = new URLSearchParams({
+                            page: String(page),
+                            page_size: '25',
+                            modul: 'reservasi'
+                        });
+                        if (this.auditResFilterUser) params.append('nid', this.auditResFilterUser);
+                        if (this.auditResFilterAksi) params.append('aksi', this.auditResFilterAksi);
+                        if (this.auditResSearch) params.append('q', this.auditResSearch.trim());
+
+                        const res = await axios.get('/api/audit-log/aktivitas-pengguna?' + params.toString());
+                        if (res.data && res.data.status === 'success') {
+                            this.auditResList = res.data.data || [];
+                            this.auditResTotal = res.data.total || 0;
+                            this.auditResPages = res.data.pages || 1;
+                        }
+
+                        const [tRes, aRes] = await Promise.all([
+                            axios.get('/api/audit-log/telemetry?modul=reservasi').catch(() => null),
+                            axios.get('/api/audit-log/actors?modul=reservasi').catch(() => null)
+                        ]);
+                        if (tRes && tRes.data && tRes.data.data) {
+                            this.auditResTelemetry = tRes.data.data;
+                        }
+                        if (aRes && aRes.data && aRes.data.data) {
+                            this.auditResActors = aRes.data.data;
+                        }
+                    } catch (err) {
+                        this.showNotification('Gagal memuat log aktivitas reservasi: ' + (err.response?.data?.detail?.message || err.message), '#EF4444', 'mdi-alert-circle');
+                    } finally {
+                        this.auditResLoading = false;
+                    }
+                },
+                async loadAuditSertifikasi(page = 1) {
+                    this.auditSertPage = page;
+                    this.auditSertLoading = true;
+                    try {
+                        const params = new URLSearchParams({
+                            page: String(page),
+                            page_size: '25',
+                            modul: 'sertifikasi'
+                        });
+                        if (this.auditSertFilterUser) params.append('nid', this.auditSertFilterUser);
+                        if (this.auditSertFilterAksi) params.append('aksi', this.auditSertFilterAksi);
+                        if (this.auditSertSearch) params.append('q', this.auditSertSearch.trim());
+
+                        const res = await axios.get('/api/audit-log/aktivitas-pengguna?' + params.toString());
+                        if (res.data && res.data.status === 'success') {
+                            this.auditSertList = res.data.data || [];
+                            this.auditSertTotal = res.data.total || 0;
+                            this.auditSertPages = res.data.pages || 1;
+                        }
+
+                        const [tRes, aRes] = await Promise.all([
+                            axios.get('/api/audit-log/telemetry?modul=sertifikasi').catch(() => null),
+                            axios.get('/api/audit-log/actors?modul=sertifikasi').catch(() => null)
+                        ]);
+                        if (tRes && tRes.data && tRes.data.data) {
+                            this.auditSertTelemetry = tRes.data.data;
+                        }
+                        if (aRes && aRes.data && aRes.data.data) {
+                            this.auditSertActors = aRes.data.data;
+                        }
+                    } catch (err) {
+                        this.showNotification('Gagal memuat log aktivitas sertifikasi: ' + (err.response?.data?.detail?.message || err.message), '#EF4444', 'mdi-alert-circle');
+                    } finally {
+                        this.auditSertLoading = false;
+                    }
+                },
+                getAuditBadgeColor(aksi) {
+                    if (['APPROVE_RESERVASI', 'COPILOT_APPROVE', 'TAMBAH_SERTIFIKASI', 'TAMBAH_PEGAWAI', 'BUAT_AKUN'].includes(aksi)) return '#10B981';
+                    if (['REJECT_RESERVASI', 'COPILOT_REJECT', 'HAPUS_SERTIFIKASI', 'HAPUS_PELATIHAN', 'HAPUS_PEGAWAI', 'RESET_DATA'].includes(aksi)) return '#EF4444';
+                    if (['PERPANJANGAN', 'UPDATE_RESERVASI', 'RESET_PASSWORD'].includes(aksi)) return '#F59E0B';
+                    if (['BUAT_RESERVASI', 'CREATE_RESERVASI', 'UBAH_SERTIFIKASI', 'UBAH_PELATIHAN', 'UBAH_PEGAWAI'].includes(aksi)) return '#0284C7';
+                    if (['UNGGAH_PDF', 'RESCHEDULE_RESERVASI'].includes(aksi)) return '#8B5CF6';
+                    if (['IMPORT_EXCEL', 'BRIDGE_JADWAL_RUANGAN', 'ALOKASI_RUANG'].includes(aksi)) return '#0D9488';
+                    return '#64748B';
+                },
+                getAuditBadgeLabel(aksi) {
+                    const map = {
+                        'BUAT_RESERVASI': 'Pengajuan Baru',
+                        'CREATE_RESERVASI': 'Pengajuan Baru',
+                        'APPROVE_RESERVASI': 'Disetujui',
+                        'COPILOT_APPROVE': 'Disetujui (Copilot)',
+                        'REJECT_RESERVASI': 'Ditolak',
+                        'COPILOT_REJECT': 'Ditolak (Copilot)',
+                        'BATAL_RESERVASI': 'Dibatalkan',
+                        'UPDATE_RESERVASI': 'Ubah Jadwal',
+                        'RESCHEDULE_RESERVASI': 'Reschedule',
+                        'BRIDGE_JADWAL_RUANGAN': 'Bridge Ruang TDC',
+                        'TAMBAH_SERTIFIKASI': 'Tambah Sertifikasi',
+                        'PERPANJANGAN': 'Perpanjangan',
+                        'UBAH_SERTIFIKASI': 'Ubah Sertifikasi',
+                        'HAPUS_SERTIFIKASI': 'Hapus Sertifikasi',
+                        'TAMBAH_PELATIHAN': 'Tambah Pelatihan',
+                        'UNGGAH_PDF': 'Unggah PDF',
+                        'IMPORT_EXCEL': 'Bulk Import',
+                        'TAMBAH_PEGAWAI': 'Tambah Pegawai',
+                    };
+                    return map[aksi] || aksi || 'Aktivitas';
                 },
                 goToPublicPortal() {
                     if (typeof window.showPreloader === 'function') {

@@ -23,10 +23,11 @@ def get_audit_log(
     aksi: Optional[str] = None,
     nid: Optional[str] = None,
     q: Optional[str] = None,
+    modul: Optional[str] = None,
     db: Session = Depends(get_db),
     _: Dict[str, Any] = Depends(require_admin),
 ) -> Dict[str, Any]:
-    return {"status": "success", **list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q)}
+    return {"status": "success", **list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q, modul=modul)}
 
 
 @router.get("/aktivitas-pengguna", summary="Log aktivitas per user untuk operasional (Admin, Staff, Manajemen)")
@@ -36,24 +37,27 @@ def get_user_activity_log(
     aksi: Optional[str] = None,
     nid: Optional[str] = None,
     q: Optional[str] = None,
+    modul: Optional[str] = None,
     db: Session = Depends(get_db),
     _: Dict[str, Any] = Depends(require_audit_reader),
 ) -> Dict[str, Any]:
-    return {"status": "success", **list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q)}
+    return {"status": "success", **list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q, modul=modul)}
 
 
 @router.get("/actors", summary="Daftar user/operator yang tercatat melakukan aktivitas")
 def get_activity_actors(
+    modul: Optional[str] = None,
     db: Session = Depends(get_db),
     _: Dict[str, Any] = Depends(require_audit_reader),
 ) -> Dict[str, Any]:
-    return {"status": "success", "data": get_audit_actors(db)}
+    return {"status": "success", "data": get_audit_actors(db, modul=modul)}
 
 
 @router.get("/telemetry", summary="Statistik telemetri aktivitas sistem")
 def get_activity_telemetry(
+    modul: Optional[str] = None,
     db: Session = Depends(get_db),
     _: Dict[str, Any] = Depends(require_audit_reader),
 ) -> Dict[str, Any]:
-    return {"status": "success", "data": get_audit_telemetry(db)}
+    return {"status": "success", "data": get_audit_telemetry(db, modul=modul)}
 

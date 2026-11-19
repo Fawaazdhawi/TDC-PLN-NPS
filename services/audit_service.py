@@ -61,13 +61,43 @@ def record_audit(aksi: str, entitas: str, entitas_id: Any = None, rincian: str =
         print(f"[AUDIT] Gagal mencatat audit {aksi}: {exc!r}")
 
 
+RESERVASI_ENTITAS = ("Agenda", "Reservasi", "Ruangan", "Room", "JadwalPelatihan")
+RESERVASI_AKSI = (
+    "BUAT_RESERVASI", "CREATE_RESERVASI", "APPROVE_RESERVASI", "REJECT_RESERVASI",
+    "BATAL_RESERVASI", "UPDATE_RESERVASI", "HAPUS_RESERVASI", "RESCHEDULE_RESERVASI",
+    "BRIDGE_JADWAL_RUANGAN", "COPILOT_APPROVE", "COPILOT_REJECT", "COPILOT_BATAL_RESERVASI",
+    "ALOKASI_RUANG", "SIMPAN_RUANG", "UBAH_RUANG"
+)
+
+
+def _apply_modul_filter(query, AuditLog, modul: Optional[str] = None):
+    from sqlalchemy import or_, not_
+    if not modul:
+        return query
+    m = str(modul).strip().lower()
+    res_cond = or_(
+        AuditLog.entitas.in_(RESERVASI_ENTITAS),
+        AuditLog.aksi.in_(RESERVASI_AKSI),
+        AuditLog.aksi.ilike("%RESERVASI%"),
+        AuditLog.aksi.ilike("%AGENDA%"),
+        AuditLog.aksi.ilike("%RUANG%")
+    )
+    if m in ("reservasi", "ruangan", "ruang", "agenda"):
+        return query.filter(res_cond)
+    elif m in ("sertifikasi", "sertifikat", "pelatihan", "monitoring"):
+        return query.filter(not_(res_cond))
+    return query
+
+
 def list_audit(db, page: int = 1, page_size: int = 50, aksi: Optional[str] = None,
-               nid: Optional[str] = None, q: Optional[str] = None) -> Dict[str, Any]:
+               nid: Optional[str] = None, q: Optional[str] = None,
+               modul: Optional[str] = None) -> Dict[str, Any]:
     from sqlalchemy import or_
     from models import AuditLog
     page = max(1, int(page or 1))
     page_size = min(200, max(1, int(page_size or 50)))
     query = db.query(AuditLog)
+    query = _apply_modul_filter(query, AuditLog, modul)
     if aksi:
         query = query.filter(AuditLog.aksi == aksi)
     if nid:
@@ -82,42 +112,84 @@ def list_audit(db, page: int = 1, page_size: int = 50, aksi: Optional[str] = Non
             "pages": (total + page_size - 1) // page_size, "data": [r.to_dict() for r in rows]}
 
 
-def get_audit_actors(db) -> list:
+def get_audit_actors(db, modul: Optional[str] = None) -> list:
     """Mengembalikan daftar unik operator/user yang memiliki catatan aktivitas di sistem."""
     from sqlalchemy import func
     from models import AuditLog
-    rows = (
+    query = (
         db.query(AuditLog.nid, AuditLog.nama, AuditLog.role, func.count(AuditLog.id_audit).label("total_aksi"))
         .filter(AuditLog.nid.isnot(None))
-        .group_by(AuditLog.nid, AuditLog.nama, AuditLog.role)
+    )
+    query = _apply_modul_filter(query, AuditLog, modul)
+    rows = (
+        query.group_by(AuditLog.nid, AuditLog.nama, AuditLog.role)
         .order_by(func.count(AuditLog.id_audit).desc())
         .all()
     )
     return [{"nid": r.nid, "nama": r.nama or r.nid, "role": r.role, "total_aksi": r.total_aksi} for r in rows]
 
 
-def get_audit_telemetry(db) -> Dict[str, Any]:
+def get_audit_telemetry(db, modul: Optional[str] = None) -> Dict[str, Any]:
     """Ringkasan statistik telemetri aktivitas sistem untuk ribbon dan dashboard."""
     from sqlalchemy import func
     from models import AuditLog
-    total = db.query(func.count(AuditLog.id_audit)).scalar() or 0
-    sert_count = db.query(func.count(AuditLog.id_audit)).filter(
+
+    m = str(modul or "").strip().lower()
+    if m in ("reservasi", "ruangan", "ruang", "agenda"):
+        base_q = _apply_modul_filter(db.query(AuditLog), AuditLog, "reservasi")
+        total = base_q.count()
+        approve_count = _apply_modul_filter(
+            db.query(func.count(AuditLog.id_audit)), AuditLog, "reservasi"
+        ).filter(AuditLog.aksi.in_(["APPROVE_RESERVASI", "COPILOT_APPROVE"])).scalar() or 0
+        reject_count = _apply_modul_filter(
+            db.query(func.count(AuditLog.id_audit)), AuditLog, "reservasi"
+        ).filter(AuditLog.aksi.in_(["REJECT_RESERVASI", "COPILOT_REJECT"])).scalar() or 0
+        create_count = _apply_modul_filter(
+            db.query(func.count(AuditLog.id_audit)), AuditLog, "reservasi"
+        ).filter(AuditLog.aksi.in_(["BUAT_RESERVASI", "CREATE_RESERVASI", "BRIDGE_JADWAL_RUANGAN"])).scalar() or 0
+
+        top_row = (
+            _apply_modul_filter(db.query(AuditLog.nama, AuditLog.nid, AuditLog.role, func.count(AuditLog.id_audit).label("cnt")), AuditLog, "reservasi")
+            .filter(AuditLog.nid.isnot(None))
+            .group_by(AuditLog.nama, AuditLog.nid, AuditLog.role)
+            .order_by(func.count(AuditLog.id_audit).desc())
+            .first()
+        )
+        return {
+            "modul": "reservasi",
+            "total_aktivitas": total,
+            "total_disetujui": approve_count,
+            "total_ditolak": reject_count,
+            "total_pengajuan": create_count,
+            "top_actor": {
+                "nama": top_row.nama or top_row.nid if top_row else "-",
+                "nid": top_row.nid if top_row else "-",
+                "role": top_row.role if top_row else "-",
+                "total": top_row.cnt if top_row else 0
+            } if top_row else None
+        }
+
+    # Modul sertifikasi / default
+    base_q = _apply_modul_filter(db.query(AuditLog), AuditLog, "sertifikasi")
+    total = base_q.count()
+    sert_count = _apply_modul_filter(db.query(func.count(AuditLog.id_audit)), AuditLog, "sertifikasi").filter(
         AuditLog.aksi.in_(["TAMBAH_SERTIFIKASI", "PERPANJANGAN", "UBAH_SERTIFIKASI", "HAPUS_SERTIFIKASI"])
     ).scalar() or 0
-    pel_count = db.query(func.count(AuditLog.id_audit)).filter(
+    pel_count = _apply_modul_filter(db.query(func.count(AuditLog.id_audit)), AuditLog, "sertifikasi").filter(
         AuditLog.aksi.in_(["TAMBAH_PELATIHAN", "UBAH_PELATIHAN", "HAPUS_PELATIHAN"])
     ).scalar() or 0
-    doc_count = db.query(func.count(AuditLog.id_audit)).filter(
+    doc_count = _apply_modul_filter(db.query(func.count(AuditLog.id_audit)), AuditLog, "sertifikasi").filter(
         AuditLog.aksi.in_(["UNGGAH_PDF", "IMPORT_EXCEL"])
     ).scalar() or 0
     top_row = (
-        db.query(AuditLog.nama, AuditLog.nid, AuditLog.role, func.count(AuditLog.id_audit).label("cnt"))
+        _apply_modul_filter(db.query(AuditLog.nama, AuditLog.nid, AuditLog.role, func.count(AuditLog.id_audit).label("cnt")), AuditLog, "sertifikasi")
         .filter(AuditLog.nid.isnot(None))
         .group_by(AuditLog.nama, AuditLog.nid, AuditLog.role)
         .order_by(func.count(AuditLog.id_audit).desc())
         .first()
     )
     return {
+        "modul": "sertifikasi",
         "total_aktivitas": total,
         "total_sertifikasi": sert_count,
         "total_pelatihan": pel_count,
