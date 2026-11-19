@@ -75,38 +75,49 @@ body.theme--dark #tdc-copilot-root {
     z-index: 1200;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    height: 46px;
-    padding: 0 16px 0 13px;
-    border-radius: 12px;
-    background: var(--cop-navy);
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #072440 0%, #005A9C 100%);
     color: #FFFFFF;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 2px solid rgba(255, 255, 255, 0.22);
     border-bottom: 3px solid var(--cop-gold);
-    box-shadow: var(--cop-shadow);
+    box-shadow: 0 8px 24px rgba(7, 36, 64, 0.32), 0 2px 6px rgba(0, 0, 0, 0.16);
     cursor: pointer;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-    transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .tdc-cop-fab:hover {
-    background: var(--cop-blue-hover);
-    transform: translateY(-2px);
+    background: linear-gradient(135deg, #005A9C 0%, #0284C7 100%);
+    transform: translateY(-3px) scale(1.06);
+    box-shadow: 0 12px 30px rgba(0, 90, 156, 0.4), 0 3px 8px rgba(0, 0, 0, 0.2);
 }
 
 .tdc-cop-fab:focus-visible {
     outline: 3px solid var(--cop-gold);
-    outline-offset: 2px;
+    outline-offset: 3px;
+}
+
+.tdc-cop-fab-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
 }
 
 .tdc-cop-fab-dot {
-    width: 9px;
-    height: 9px;
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 11px;
+    height: 11px;
     border-radius: 50%;
     background: #22C55E;
-    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+    border: 2px solid #072440;
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35);
     flex-shrink: 0;
 }
 

@@ -82,5 +82,54 @@ def list_audit(db, page: int = 1, page_size: int = 50, aksi: Optional[str] = Non
             "pages": (total + page_size - 1) // page_size, "data": [r.to_dict() for r in rows]}
 
 
+def get_audit_actors(db) -> list:
+    """Mengembalikan daftar unik operator/user yang memiliki catatan aktivitas di sistem."""
+    from sqlalchemy import func
+    from models import AuditLog
+    rows = (
+        db.query(AuditLog.nid, AuditLog.nama, AuditLog.role, func.count(AuditLog.id_audit).label("total_aksi"))
+        .filter(AuditLog.nid.isnot(None))
+        .group_by(AuditLog.nid, AuditLog.nama, AuditLog.role)
+        .order_by(func.count(AuditLog.id_audit).desc())
+        .all()
+    )
+    return [{"nid": r.nid, "nama": r.nama or r.nid, "role": r.role, "total_aksi": r.total_aksi} for r in rows]
+
+
+def get_audit_telemetry(db) -> Dict[str, Any]:
+    """Ringkasan statistik telemetri aktivitas sistem untuk ribbon dan dashboard."""
+    from sqlalchemy import func
+    from models import AuditLog
+    total = db.query(func.count(AuditLog.id_audit)).scalar() or 0
+    sert_count = db.query(func.count(AuditLog.id_audit)).filter(
+        AuditLog.aksi.in_(["TAMBAH_SERTIFIKASI", "PERPANJANGAN", "UBAH_SERTIFIKASI", "HAPUS_SERTIFIKASI"])
+    ).scalar() or 0
+    pel_count = db.query(func.count(AuditLog.id_audit)).filter(
+        AuditLog.aksi.in_(["TAMBAH_PELATIHAN", "UBAH_PELATIHAN", "HAPUS_PELATIHAN"])
+    ).scalar() or 0
+    doc_count = db.query(func.count(AuditLog.id_audit)).filter(
+        AuditLog.aksi.in_(["UNGGAH_PDF", "IMPORT_EXCEL"])
+    ).scalar() or 0
+    top_row = (
+        db.query(AuditLog.nama, AuditLog.nid, AuditLog.role, func.count(AuditLog.id_audit).label("cnt"))
+        .filter(AuditLog.nid.isnot(None))
+        .group_by(AuditLog.nama, AuditLog.nid, AuditLog.role)
+        .order_by(func.count(AuditLog.id_audit).desc())
+        .first()
+    )
+    return {
+        "total_aktivitas": total,
+        "total_sertifikasi": sert_count,
+        "total_pelatihan": pel_count,
+        "total_dokumen": doc_count,
+        "top_actor": {
+            "nama": top_row.nama or top_row.nid if top_row else "-",
+            "nid": top_row.nid if top_row else "-",
+            "role": top_row.role if top_row else "-",
+            "total": top_row.cnt if top_row else 0
+        } if top_row else None
+    }
+
+
 def _escape_like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

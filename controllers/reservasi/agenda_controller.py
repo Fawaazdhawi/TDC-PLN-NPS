@@ -99,6 +99,22 @@ COLOR_PALETTE = [
     "#0D7A52", "#2563EB",
 ]
 
+# Pemetaan warna tematik unik per ruangan (Kontras tinggi, elegan & terbaca di kalender)
+ROOM_COLOR_MAP = {
+    "9":  "#005A9C",  # Workshop Instrument - Lantai 1 (Biru PLN)
+    "10": "#0D7A52",  # Workshop Listrik - Lantai 1 (Emerald Hijau)
+    "11": "#C05621",  # Workshop Mekanik - Lantai 2 (Amber / Oranye Pekat)
+    "12": "#4C51BF",  # Ruang 202 - Lantai 2 (Indigo)
+    "13": "#B83280",  # Ruang Auditorium - Lantai 2 (Magenta / Rose)
+    "14": "#0E7490",  # Simulator PLTU - Lantai 2 (Teal)
+    "15": "#1D4ED8",  # Ruang 301 - Lantai 3 (Royal Blue)
+    "16": "#7C3AED",  # Ruang 302 - Lantai 3 (Violet / Ungu)
+    "17": "#B91C1C",  # Simulator PLTMG - Lantai 3 (Crimson)
+    "18": "#475569",  # Ruang 201 - Lantai 2 (Slate Steel)
+    "19": "#2563EB",  # Ruang 203 - Lantai 2 (Azure Blue)
+    "20": "#047857",  # Ruang Lab Bahasa - Lantai 2 (Forest Green)
+}
+
 
 def _can_operate(user: Optional[Dict[str, Any]]) -> bool:
     if not user:
@@ -237,12 +253,16 @@ def display_agenda(db: Session = Depends(get_db)):
         start_time = str(item.waktu or "08:00").strip()
         end_time = str(item.waktu_selesai or "17:00").strip()
 
-        color = COLOR_PALETTE[idx % len(COLOR_PALETTE)]
+        # Warna berbasis ruangan (jika disetujui), atau warna status untuk pending/rejected
+        room_key = str(item.agenda_tempat)
+        room_color = ROOM_COLOR_MAP.get(room_key, COLOR_PALETTE[idx % len(COLOR_PALETTE)])
+
         if item.jenis_agenda == 0:
             status_text = "Menunggu Persetujuan"
             color = "#D97706"
         elif item.jenis_agenda == 1:
             status_text = "Disetujui"
+            color = room_color
         elif item.jenis_agenda == 2:
             status_text = "Ditolak"
             color = "#C81E1E"

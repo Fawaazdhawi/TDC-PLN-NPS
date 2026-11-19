@@ -314,19 +314,19 @@
     root.id = 'tdc-copilot-root';
     root.setAttribute('data-cop-theme', detectIsDark() ? 'dark' : 'light');
 
-    // Trigger FAB
-    const fab = createEl('button', 'tdc-cop-fab');
+    // Trigger FAB (Simbol Avatar AI tunggal tanpa label teks)
+    const fab = createEl('button', 'tdc-cop-fab tdc-cop-fab--symbol');
     fab.type = 'button';
     fab.id = 'tdc-copilot-fab';
-    fab.setAttribute('aria-label', 'Buka Asisten AI TDC Copilot');
+    fab.setAttribute('aria-label', 'Buka Asisten AI');
+    fab.setAttribute('title', 'TDC Copilot AI');
     fab.setAttribute('aria-expanded', 'false');
     const fabDot = createEl('span', 'tdc-cop-fab-dot');
-    const fabText = createEl('span', '', 'TDC Copilot');
-    const fabBadge = createEl('span', 'tdc-cop-fab-badge', 'AI');
+    const fabAvatar = createEl('span', 'tdc-cop-fab-avatar');
+    // AI Robot/Person Avatar SVG Icon
+    fabAvatar.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><rect x="4" y="8" width="16" height="12" rx="3.5"></rect><circle cx="9" cy="13" r="1.5" fill="currentColor"></circle><circle cx="15" cy="13" r="1.5" fill="currentColor"></circle><path d="M10 17h4"></path><path d="M12 4v4"></path><circle cx="12" cy="3" r="1.2" fill="currentColor"></circle><path d="M2 14h2"></path><path d="M20 14h2"></path></svg>`;
     fab.appendChild(fabDot);
-    fab.appendChild(svgIcon(['M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z'], 15));
-    fab.appendChild(fabText);
-    fab.appendChild(fabBadge);
+    fab.appendChild(fabAvatar);
 
     // Main Panel (Draggable, Multi-Edge Resizable, Expandable, Minimize-to-FAB)
     const panel = createEl('section', 'tdc-cop-panel');
@@ -353,7 +353,7 @@
     dragDots.setAttribute('aria-hidden', 'true');
     dragDots.appendChild(svgIcon(['M9 5h.01', 'M9 12h.01', 'M9 19h.01', 'M15 5h.01', 'M15 12h.01', 'M15 19h.01'], 14));
     const logoBox = createEl('div', 'tdc-cop-logo');
-    logoBox.appendChild(svgIcon(['M13 2L3 14h9l-1 8 10-12h-9l1-8z'], 16));
+    logoBox.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><rect x="4" y="8" width="16" height="12" rx="3"></rect><circle cx="9" cy="13" r="1.5" fill="currentColor"></circle><circle cx="15" cy="13" r="1.5" fill="currentColor"></circle><path d="M10 17h4"></path><path d="M12 4v4"></path><circle cx="12" cy="3" r="1" fill="currentColor"></circle><path d="M2 14h2"></path><path d="M20 14h2"></path></svg>`;
     const titleWrap = createEl('div', 'tdc-cop-title-wrap');
     const titleEl = createEl('div', 'tdc-cop-title', 'TDC Copilot AI');
     const tierRow = createEl('div', 'tdc-cop-tier-pill');

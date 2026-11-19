@@ -229,6 +229,69 @@ button.sync-pill {
   border-color: var(--pln-blue);
 }
 
+/* Compact Modern Pill Filter for Period / Range */
+.dash-filter-pill-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--input-bg, #FFFFFF);
+  border: 1px solid var(--border-color, rgba(0, 90, 156, 0.22));
+  border-radius: 8px;
+  padding: 3px 6px;
+  gap: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  flex-wrap: nowrap;
+}
+.dash-filter-pill-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pln-blue, #005A9C);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 2px 8px 2px 4px;
+  border-right: 1px solid var(--border-color, rgba(0, 90, 156, 0.18));
+}
+.dash-filter-mode-select,
+.dash-filter-year-select {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 5px;
+  border: 1px solid var(--border-color, rgba(0, 90, 156, 0.15));
+  background: var(--input-bg, #FFFFFF);
+  color: var(--text-heading, #0F172A);
+  cursor: pointer;
+  outline: none;
+  transition: all 0.15s ease;
+}
+.dash-filter-mode-select:hover,
+.dash-filter-year-select:hover {
+  border-color: var(--pln-blue, #005A9C);
+}
+.dash-filter-mode-select:focus,
+.dash-filter-year-select:focus {
+  border-color: var(--pln-blue, #005A9C);
+  box-shadow: 0 0 0 2px rgba(0, 90, 156, 0.15);
+}
+.dash-filter-year-select {
+  font-family: var(--font-mono, monospace);
+  font-weight: 700;
+}
+.dash-filter-range-wrap,
+.dash-filter-single-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dash-filter-range-sep {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted, #64748B);
+  padding: 0 2px;
+}
+
 /* ---------- 2-Column Proportional Compliance Charts (Progress Bars & Large Donut) ---------- */
 .chart-row {
   display: grid;

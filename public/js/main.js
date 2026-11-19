@@ -15,6 +15,7 @@ import { initRiwayat, renderHistory } from './features/riwayat.js';
 import { initPegawai, renderPegTable } from './features/pegawai.js';
 import { initImporter } from './features/importer.js';
 import { initEmail, gotoAuditPage } from './features/email.js';
+import { initAudit, gotoFullAuditPage } from './features/audit.js';
 import { initJabatan } from './features/jabatan.js';
 import { initUsers, renderUsers } from './features/users.js';
 import { initPribadi } from './features/pribadi.js';
@@ -37,6 +38,7 @@ function boot() {
   initPegawai();
   initImporter();
   initEmail();
+  initAudit();
   initJabatan();
   initUsers();
   initPribadi();
@@ -47,6 +49,7 @@ function boot() {
     gotoPage: (el) => {
       const key = el.dataset.pager; const page = Number(el.dataset.page) || 1;
       if (key === 'audit') { gotoAuditPage(page); return; }
+      if (key === 'fullAudit') { gotoFullAuditPage(page); return; }
       if (!PAGERS[key]) return;
       state.page[key] = page;
       PAGERS[key]();

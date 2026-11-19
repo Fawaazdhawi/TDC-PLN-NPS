@@ -7,14 +7,9 @@ import { fmtDate, fmtDateTime } from '../utils/date.js';
 import { kpiCards, barChart, donutChart, sparkline, statusPill, sisaBar, pct } from '../ui/charts.js';
 import { emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
+import { loadDashboardActivityFeed } from './audit.js';
 
 function activeCerts() { return state.sertifikasi.filter((s) => !s.is_history); }
-
-function filterYear(certs, year) {
-  if (!year || year === 'all') return certs;
-  const y = Number(year);
-  return certs.filter((s) => (s.tanggal_berlaku && s.tanggal_berlaku.getFullYear() === y) || (s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear() === y));
-}
 
 function countStatus(certs) {
   const c = { AKTIF: 0, WARNING: 0, EXPIRED: 0 };
@@ -25,16 +20,103 @@ function countStatus(certs) {
   return c;
 }
 
-function fillYearSelect(id) {
-  const sel = byId(id);
-  if (!sel) return;
+/** Mengambil data sertifikasi dan label berdasarkan mode filter (range, single, all). */
+function getPeriodFilter(prefix) {
+  const allCerts = activeCerts();
+  const modeSel = byId(`${prefix}YearMode`);
+  const mode = modeSel ? modeSel.value : 'range';
+
+  if (mode === 'all') {
+    return { certs: allCerts, label: 'Semua Tahun' };
+  }
+
+  if (mode === 'single') {
+    const yearVal = byId(`${prefix}YearFilter`)?.value || 'all';
+    if (!yearVal || yearVal === 'all') {
+      return { certs: allCerts, label: 'Semua Tahun' };
+    }
+    const y = Number(yearVal);
+    const filtered = allCerts.filter((s) => {
+      const yB = s.tanggal_berlaku ? s.tanggal_berlaku.getFullYear() : null;
+      const yK = s.tanggal_kegiatan ? s.tanggal_kegiatan.getFullYear() : null;
+      return yB === y || yK === y;
+    });
+    return { certs: filtered, label: `Tahun ${y}` };
+  }
+
+  // Mode 'range'
+  const nowY = new Date().getFullYear();
+  const fromVal = byId(`${prefix}YearFrom`)?.value;
+  const toVal = byId(`${prefix}YearTo`)?.value;
+  const yFrom = fromVal ? Number(fromVal) : (nowY - 1);
+  const yTo = toVal ? Number(toVal) : nowY;
+
+  const minY = Math.min(yFrom, yTo);
+  const maxY = Math.max(yFrom, yTo);
+
+  const filtered = allCerts.filter((s) => {
+    const yB = s.tanggal_berlaku ? s.tanggal_berlaku.getFullYear() : null;
+    const yK = s.tanggal_kegiatan ? s.tanggal_kegiatan.getFullYear() : null;
+    return (yB !== null && yB >= minY && yB <= maxY) || (yK !== null && yK >= minY && yK <= maxY);
+  });
+
+  const label = minY === maxY ? `Tahun ${minY}` : `Periode ${minY} – ${maxY} (${maxY - minY + 1} Tahun)`;
+  return { certs: filtered, label, minY, maxY };
+}
+
+function fillYearControls(prefix) {
   const years = new Set();
-  activeCerts().forEach((s) => { if (s.tanggal_berlaku) years.add(s.tanggal_berlaku.getFullYear()); if (s.tanggal_kegiatan) years.add(s.tanggal_kegiatan.getFullYear()); });
-  const now = new Date().getFullYear(); years.add(now);
-  const prev = sel.value || String(now);
-  const list = [...years].sort((a, b) => b - a);
-  sel.innerHTML = list.map((y) => `<option value="${y}">Tahun ${y}</option>`).join('') + '<option value="all">Semua Tahun</option>';
-  sel.value = list.includes(Number(prev)) || prev === 'all' ? prev : String(now);
+  activeCerts().forEach((s) => {
+    if (s.tanggal_berlaku) years.add(s.tanggal_berlaku.getFullYear());
+    if (s.tanggal_kegiatan) years.add(s.tanggal_kegiatan.getFullYear());
+  });
+  const now = new Date().getFullYear();
+  years.add(now);
+  years.add(now - 1);
+  years.add(now + 1);
+
+  const listDesc = [...years].sort((a, b) => b - a);
+  const listAsc = [...years].sort((a, b) => a - b);
+
+  // Single year select
+  const singleSel = byId(`${prefix}YearFilter`);
+  if (singleSel && (!singleSel.options.length || singleSel.options.length <= 1)) {
+    const prev = singleSel.value || String(now);
+    singleSel.innerHTML = listDesc.map((y) => `<option value="${y}">Tahun ${y}</option>`).join('') + '<option value="all">Semua Tahun</option>';
+    singleSel.value = listDesc.includes(Number(prev)) || prev === 'all' ? prev : String(now);
+  }
+
+  // Range from & to selects
+  const fromSel = byId(`${prefix}YearFrom`);
+  const toSel = byId(`${prefix}YearTo`);
+  if (fromSel && (!fromSel.options.length || fromSel.options.length <= 1)) {
+    const prevFrom = fromSel.value || String(now - 1);
+    fromSel.innerHTML = listAsc.map((y) => `<option value="${y}">${y}</option>`).join('');
+    fromSel.value = listAsc.includes(Number(prevFrom)) ? prevFrom : String(now - 1);
+  }
+  if (toSel && (!toSel.options.length || toSel.options.length <= 1)) {
+    const prevTo = toSel.value || String(now);
+    toSel.innerHTML = listAsc.map((y) => `<option value="${y}">${y}</option>`).join('');
+    toSel.value = listAsc.includes(Number(prevTo)) ? prevTo : String(now);
+  }
+}
+
+export function onDashYearModeChange() {
+  const mode = byId('mainDashYearMode')?.value || 'range';
+  const rangeWrap = byId('mainDashRangeWrap');
+  const singleWrap = byId('mainDashSingleWrap');
+  if (rangeWrap) rangeWrap.style.display = mode === 'range' ? 'flex' : 'none';
+  if (singleWrap) singleWrap.style.display = mode === 'single' ? 'flex' : 'none';
+  renderDashboard();
+}
+
+export function onManajemenYearModeChange() {
+  const mode = byId('manajemenDashYearMode')?.value || 'range';
+  const rangeWrap = byId('manajemenDashRangeWrap');
+  const singleWrap = byId('manajemenDashSingleWrap');
+  if (rangeWrap) rangeWrap.style.display = mode === 'range' ? 'flex' : 'none';
+  if (singleWrap) singleWrap.style.display = mode === 'single' ? 'flex' : 'none';
+  renderManajemen();
 }
 
 function renderActionQueue() {
@@ -75,11 +157,9 @@ function renderKpiTrend() {
     <div class="kpi"><div class="label">Pelatihan tahun ${year}</div><div class="num">${latYear}</div><div class="kpi-foot">${state.pegawai.length} pegawai terdaftar</div></div>`;
 }
 
-function renderStatusCharts(prefix, yearSel) {
-  const year = byId(yearSel) ? byId(yearSel).value : 'all';
-  const certs = filterYear(activeCerts(), year);
+function renderStatusCharts(prefix) {
+  const { certs, label } = getPeriodFilter(prefix);
   const c = countStatus(certs);
-  const label = year === 'all' ? 'Semua' : year;
   byId(`${prefix}KpiGrid`).innerHTML = kpiCards(c, label);
   byId(`${prefix}BarChartWrap`).innerHTML = barChart(c);
   byId(`${prefix}DonutChartWrap`).innerHTML = donutChart(c);
@@ -162,19 +242,20 @@ function renderRecentUploads() {
 
 export function renderDashboard() {
   if (!byId('view-dashboard')) return;
-  fillYearSelect('mainDashYearFilter');
+  fillYearControls('mainDash');
   renderActionQueue();
   renderKpiTrend();
-  const certs = renderStatusCharts('mainDash', 'mainDashYearFilter');
+  const certs = renderStatusCharts('mainDash');
   renderUnitTable('unitTableMain', certs);
   detailTable('mainDetailTable', certs, 'mainTableSearch', 'mainTableStatusFilter', true);
   renderReminderTable();
   renderRecentUploads();
+  loadDashboardActivityFeed();
 }
 
 export function renderManajemen() {
-  fillYearSelect('manajemenYearFilter');
-  const certs = renderStatusCharts('manajemen', 'manajemenYearFilter');
+  fillYearControls('manajemen');
+  const certs = renderStatusCharts('manajemen');
   renderUnitTable('unitTableManajemen', certs);
   detailTable('manajemenDetailTable', certs, 'manajemenTableSearch', 'manajemenTableStatusFilter', false);
 }
@@ -204,6 +285,8 @@ export function initDashboard() {
     renderReminderTable,
     toggleDetail,
     goToHistory: () => activateView('history'),
+    onDashYearModeChange,
+    onManajemenYearModeChange,
   });
 }
 export { emitDataChanged };

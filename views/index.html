@@ -99,6 +99,8 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg><span>Pengingat Email</span></button>
       <button type="button" data-view="import" data-action="navigate" id="nav-import" title="Bulk Import">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span>Bulk Import Excel &amp; PDF</span></button>
+      <button type="button" data-view="auditLog" data-action="navigate" id="nav-auditLog" title="Log Aktivitas Pengguna">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>Log Aktivitas</span></button>
 
       <div class="section-label" id="sec-admin">02 · Sistem &amp; Master</div>
       <button type="button" data-view="kode" data-action="navigate" id="nav-kode" title="Kelola Jabatan">
@@ -164,9 +166,24 @@
             <span class="context-tag">KONSOL OPERASIONAL</span>
             <p class="context-desc">Pemantauan masa berlaku sertifikasi kompetensi, antrean perpanjangan prioritas, dan kepatuhan unit pembangkit.</p>
           </div>
-          <div class="context-filter">
-            <label for="mainDashYearFilter">Periode</label>
-            <select id="mainDashYearFilter" data-change="renderDashboard"></select>
+          <div class="dash-filter-pill-group">
+            <span class="dash-filter-pill-label">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              Periode
+            </span>
+            <select id="mainDashYearMode" data-change="onDashYearModeChange" class="dash-filter-mode-select" aria-label="Mode Filter Periode">
+              <option value="range" selected>Rentang Tahun</option>
+              <option value="single">Per Tahun</option>
+              <option value="all">Semua Tahun</option>
+            </select>
+            <div id="mainDashRangeWrap" class="dash-filter-range-wrap">
+              <select id="mainDashYearFrom" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Dari Tahun"></select>
+              <span class="dash-filter-range-sep">s/d</span>
+              <select id="mainDashYearTo" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Sampai Tahun"></select>
+            </div>
+            <div id="mainDashSingleWrap" class="dash-filter-single-wrap" style="display:none;">
+              <select id="mainDashYearFilter" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Tahun"></select>
+            </div>
           </div>
         </div>
 
@@ -241,11 +258,46 @@
           </div>
         </div>
 
-        <details class="panel activity-panel">
+        <!-- ================= LOG AKTIVITAS PENGGUNA (AUDIT TRAIL) ================= -->
+        <div class="workbench-sheet" id="dashActivitySheet" style="margin-top: 18px;">
+          <div class="workbench-head" style="align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+            <div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <h3 style="margin: 0;">Log Aktivitas Pengguna</h3>
+                <span class="badge" style="background: rgba(0, 90, 156, 0.12); color: var(--color-pln-blue); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px;">Audit Trail Live</span>
+              </div>
+              <span class="muted">Rekaman langsung aktivitas input data, perpanjangan, edit, dan unggah dokumen per operator</span>
+            </div>
+            <div class="toolbar flush" style="gap: 8px; flex-wrap: wrap;">
+              <select id="dashAuditUserFilter" data-change="filterDashAudit" aria-label="Filter User" style="min-width: 170px;">
+                <option value="">Semua Operator</option>
+              </select>
+              <select id="dashAuditActionFilter" data-change="filterDashAudit" aria-label="Filter Aksi" style="min-width: 160px;">
+                <option value="">Semua Aksi</option>
+                <option value="TAMBAH_SERTIFIKASI">Tambah Sertifikasi</option>
+                <option value="PERPANJANGAN">Perpanjangan</option>
+                <option value="UBAH_SERTIFIKASI">Ubah Sertifikasi</option>
+                <option value="HAPUS_SERTIFIKASI">Hapus Sertifikasi</option>
+                <option value="TAMBAH_PELATIHAN">Tambah Pelatihan</option>
+                <option value="UNGGAH_PDF">Unggah PDF</option>
+                <option value="IMPORT_EXCEL">Bulk Import</option>
+                <option value="TAMBAH_PEGAWAI">Tambah Pegawai</option>
+              </select>
+              <input type="search" id="dashAuditSearch" placeholder="Cari rincian / NID..." data-enter="filterDashAudit" aria-label="Cari aktivitas" style="min-width: 160px;">
+              <button type="button" class="btn btn-outline btn-sm" data-action="filterDashAudit">Filter</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="navigate" data-view="auditLog">Lihat Semua Log →</button>
+            </div>
+          </div>
+          <div class="table-scroll-container flush">
+            <table id="dashActivityTable"></table>
+          </div>
+        </div>
+
+        <details class="panel activity-panel" style="margin-top: 14px;">
           <summary class="activity-summary">
             <div>
-              <span class="summary-title">Log Pencatatan Terkini</span>
-              <span class="muted">Input sertifikasi dan pelatihan terbaru ke dalam database</span>
+              <span class="summary-title">Pencatatan Masuk Terbaru (Data Raw)</span>
+              <span class="muted">Pratinjau record sertifikasi dan pelatihan teratas di database</span>
             </div>
             <span class="link-highlight">Buka / Tutup ▾</span>
           </summary>
@@ -269,9 +321,24 @@
             <span class="context-tag">LAPORAN EKSEKUTIF</span>
             <p class="context-desc">Evaluasi tingkat kepatuhan sertifikasi kompetensi pegawai di seluruh unit kerja PT PLN Nusantara Power Services.</p>
           </div>
-          <div class="context-filter">
-            <label for="manajemenYearFilter">Periode</label>
-            <select id="manajemenYearFilter" data-change="renderManajemen"></select>
+          <div class="dash-filter-pill-group">
+            <span class="dash-filter-pill-label">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+              Periode
+            </span>
+            <select id="manajemenDashYearMode" data-change="onManajemenYearModeChange" class="dash-filter-mode-select" aria-label="Mode Filter Periode">
+              <option value="range" selected>Rentang Tahun</option>
+              <option value="single">Per Tahun</option>
+              <option value="all">Semua Tahun</option>
+            </select>
+            <div id="manajemenDashRangeWrap" class="dash-filter-range-wrap">
+              <select id="manajemenDashYearFrom" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Dari Tahun"></select>
+              <span class="dash-filter-range-sep">s/d</span>
+              <select id="manajemenDashYearTo" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Sampai Tahun"></select>
+            </div>
+            <div id="manajemenDashSingleWrap" class="dash-filter-single-wrap" style="display:none;">
+              <select id="manajemenYearFilter" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Tahun"></select>
+            </div>
           </div>
         </div>
 
@@ -1155,6 +1222,67 @@
           </div>
           <div class="table-scroll-container flush"><table id="auditTrailTable"></table></div>
           <div id="auditPager"></div>
+        </div>
+      </section>
+
+      <!-- ===================== LOG AKTIVITAS PENGGUNA ===================== -->
+      <section class="view" id="view-auditLog" aria-label="Log Aktivitas Pengguna">
+        <div class="context-toolbar">
+          <div class="context-toolbar-left">
+            <span class="context-tag">AUDIT TRAIL &amp; JEJAK OPERASIONAL</span>
+            <p class="context-desc">Rekaman transparan seluruh aktivitas pengguna: input data sertifikasi, perpanjangan, edit, hapus, upload file PDF, dan sinkronisasi sistem.</p>
+          </div>
+          <div class="toolbar flush" style="gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-outline btn-sm" data-action="reloadFullAudit">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+              Segarkan Data
+            </button>
+          </div>
+        </div>
+
+        <div class="email-telemetry-ribbon" style="margin-bottom: 14px;">
+          <div class="etr-cell"><span class="etr-label">Total Aktivitas</span><b class="num" id="auditTelTotal">–</b></div>
+          <div class="etr-cell"><span class="etr-label">Input / Update Sertifikasi</span><b class="num" id="auditTelSert">–</b></div>
+          <div class="etr-cell"><span class="etr-label">Pelatihan &amp; Dokumen</span><b class="num" id="auditTelDoc">–</b></div>
+          <div class="etr-cell"><span class="etr-label">Operator Paling Aktif</span><b class="num" id="auditTelTop" style="font-size: 15px;">–</b></div>
+        </div>
+
+        <div class="workbench-sheet">
+          <div class="workbench-head" style="align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+            <div>
+              <h3 style="margin: 0;">Log Aktivitas per User</h3>
+              <span class="muted">Gunakan filter untuk meninjau riwayat input spesifik per nama atau NID operator</span>
+            </div>
+            <div class="toolbar flush" style="gap: 8px; flex-wrap: wrap;">
+              <select id="fullAuditUserFilter" data-change="reloadFullAudit" aria-label="Filter User" style="min-width: 180px;">
+                <option value="">Semua Operator</option>
+              </select>
+              <select id="fullAuditActionFilter" data-change="reloadFullAudit" aria-label="Filter Aksi" style="min-width: 170px;">
+                <option value="">Semua Aksi</option>
+                <option value="TAMBAH_SERTIFIKASI">Tambah Sertifikasi</option>
+                <option value="PERPANJANGAN">Perpanjangan</option>
+                <option value="UBAH_SERTIFIKASI">Ubah Sertifikasi</option>
+                <option value="HAPUS_SERTIFIKASI">Hapus Sertifikasi</option>
+                <option value="TAMBAH_PELATIHAN">Tambah Pelatihan</option>
+                <option value="UBAH_PELATIHAN">Ubah Pelatihan</option>
+                <option value="HAPUS_PELATIHAN">Hapus Pelatihan</option>
+                <option value="UNGGAH_PDF">Unggah PDF</option>
+                <option value="IMPORT_EXCEL">Bulk Import</option>
+                <option value="TAMBAH_PEGAWAI">Tambah Pegawai</option>
+                <option value="UBAH_PEGAWAI">Ubah Pegawai</option>
+                <option value="HAPUS_PEGAWAI">Hapus Pegawai</option>
+                <option value="TAMBAH_JABATAN">Tambah Jabatan</option>
+                <option value="BUAT_AKUN">Buat Akun</option>
+                <option value="PINDAI_PENGINGAT">Pemindaian Email</option>
+              </select>
+              <input type="search" id="fullAuditSearch" placeholder="Cari rincian / NID..." data-enter="reloadFullAudit" aria-label="Cari audit" style="min-width: 180px;">
+              <button type="button" class="btn btn-primary btn-sm" data-action="reloadFullAudit">Terapkan Filter</button>
+            </div>
+          </div>
+          <div class="table-scroll-container flush">
+            <table id="fullAuditTable"></table>
+          </div>
+          <div id="fullAuditPager" style="padding: 10px 14px;"></div>
         </div>
       </section>
 
