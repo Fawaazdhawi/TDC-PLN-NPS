@@ -19,6 +19,9 @@ def _clean_filename_part(value: str) -> str:
     return re.sub(r"_+", "_", text).strip("_")
 
 
+clean_part = _clean_filename_part
+
+
 def build_download_filename(nid: str, nama: str, judul: str) -> str:
     """
     FORMAT BAKU NAMA FILE UNDUHAN (keputusan pemilik proyek, 16 Okt 2026):
