@@ -11,12 +11,13 @@ Menyediakan:
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
+import os
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy import text
-from config.database import engine, ACTIVE_DB_MODE, ensure_tables_and_seed
+from config.database import engine, ACTIVE_DB_MODE, ensure_tables_and_seed, _is_production_env
 from services.rbac_middleware import require_admin
 
 # Kolom rahasia yang tidak pernah ditampilkan Database Explorer
@@ -141,6 +142,8 @@ def execute_readonly_query(payload: QueryRequest, current_user: Dict[str, Any] =
 @router.get("/db-viewer", response_class=HTMLResponse)
 def serve_db_viewer_html():
     """Tampilan Web GUI Database Explorer & ERD Presentasi Theo berpalet warna resmi PLN (#035B71)."""
+    if _is_production_env() and os.getenv("ENABLE_DB_VIEWER", "0") != "1":
+        raise HTTPException(status_code=404, detail="Not Found")
     return """<!DOCTYPE html>
 <html lang="id">
 <head>

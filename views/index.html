@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#072440">
 <link rel="icon" type="image/png" href="/public/img/favicon.png?v=__ASSET_VERSION__">
 <script>
-  (function () { try { var t = localStorage.getItem('pln_theme'); if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {} })();
+  (function () { try { var t = localStorage.getItem('pln_theme'); if (!t && localStorage.getItem('dark_theme') !== null) t = localStorage.getItem('dark_theme') === 'true' ? 'dark' : 'light'; if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {} })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,8 +18,10 @@
 <link rel="stylesheet" href="/public/css/theme-control-room.css?v=__ASSET_VERSION__">
 <link rel="stylesheet" href="/public/css/app.css?v=__ASSET_VERSION__">
 <link rel="stylesheet" href="/public/css/responsive.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="/assets/css/tdc_copilot.css?v=__ASSET_VERSION__">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="module" src="/public/js/main.js?v=__ASSET_VERSION__"></script>
+<script defer src="/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
 </head>
 <body>
 <noscript><div class="callout danger noscript">Aplikasi ini membutuhkan JavaScript. Aktifkan JavaScript di browser Anda.</div></noscript>
@@ -103,6 +105,8 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg><span>Kelola Jabatan</span></button>
       <button type="button" data-view="user" data-action="navigate" id="nav-user" title="Kelola User &amp; Role">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 12 0v1"></path><path d="M19 8v6M16 11h6"></path></svg><span>Kelola User &amp; Role</span></button>
+      <button type="button" data-view="backupDb" data-action="navigate" id="nav-backupDb" class="admin-only" title="Backup Database Monitoring">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg><span>Backup Database</span></button>
       <button type="button" data-view="zonaUji" data-action="navigate" id="nav-reset" class="admin-only" title="Zona Uji — Reset Data">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg><span>Zona Uji (Reset Data)</span></button>
 
@@ -115,6 +119,9 @@
       <div class="p-role-row">
         <span class="p-role" id="sbUserRole">-</span>
       </div>
+      <a href="/" style="display:flex;align-items:center;justify-content:center;gap:7px;width:100%;padding:7px 10px;margin-bottom:6px;border-radius:7px;background:rgba(255,210,0,.14);color:#FFD200;font-size:11.5px;font-weight:700;text-decoration:none;border:1px solid rgba(255,210,0,.28);" title="Buka Portal Manajemen TDC &amp; Reservasi Ruangan">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path><path d="M14 9h3"></path><path d="M14 13h3"></path></svg>
+        <span class="p-text">Manajemen TDC</span></a>
       <button type="button" data-action="doLogout" title="Keluar dari akun">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
         <span class="p-text">Keluar Sesi</span></button>
@@ -1196,6 +1203,21 @@
           </div>
           <div class="table-scroll-container flush"><table id="userMgmtTable"></table></div>
           <div id="userPager"></div>
+        </div>
+      </section>
+
+      <!-- ===================== BACKUP DATABASE MONITORING ===================== -->
+      <section class="view" id="view-backupDb" aria-label="Backup database monitoring">
+        <div class="workbench-sheet" id="backupDbZone">
+          <div class="workbench-head">
+            <div>
+              <h3>Cadangan Basis Data Monitoring Sertifikat (.json.gz)</h3>
+              <span class="muted">Snapshot portabel seluruh data master, pegawai, sertifikasi, pelatihan, sertifikat eksternal, audit, dan jadwal sebelum import massal atau reset.</span>
+            </div>
+            <span class="status aktif">Khusus Admin TDC</span>
+          </div>
+          <div class="workbench-body" id="backupDbBody"><div class="skeleton-line"></div></div>
+          <div class="table-scroll-container flush"><table id="backupDbTable"></table></div>
         </div>
       </section>
 

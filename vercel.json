@@ -11,7 +11,8 @@
         "includeFiles": [
           "services/assets/**",
           "views/**",
-          "public/img/**"
+          "public/img/**",
+          "frontend_tdc_public/**"
         ]
       }
     },

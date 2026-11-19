@@ -18,24 +18,26 @@ from config.database import get_db
 from models.sertifikat_eksternal import SertifikatEksternal
 from services.dokumen_service import read_dokumen
 from services.rbac_middleware import require_admin_or_staff, require_any_authenticated, require_manajemen_access
+from services.state_backend import get_state_backend
 from services import sertifikat_eksternal_service as svc
 
 router = APIRouter(prefix="/api/sertifikat-eksternal", tags=["Sertifikat Pelatihan Eksternal (Non-NID)"])
-_API_VERIFY_RATE_BUCKET: Dict[str, List[float]] = {}
 
 
 def _check_api_verify_rate(request: Request, limit: int = 90, window_sec: int = 60) -> None:
     client_host = (request.client.host if request.client else "unknown") or "unknown"
     if client_host == "testclient":
         return
-    now = time.time()
-    hits = [ts for ts in _API_VERIFY_RATE_BUCKET.get(client_host, []) if now - ts < window_sec]
-    if len(hits) >= limit:
+    try:
+        from services.audit_service import _client_ip
+        client_host = _client_ip(request) or client_host
+    except Exception:
+        pass
+    allowed, _, _ = get_state_backend().check_and_increment_rate_limit(
+        f"rl:ext_verify:{client_host}", limit=limit, window_seconds=window_sec
+    )
+    if not allowed:
         raise HTTPException(status_code=429, detail="Terlalu banyak permintaan verifikasi. Coba lagi sebentar.")
-    hits.append(now)
-    if len(_API_VERIFY_RATE_BUCKET) > 2048:
-        _API_VERIFY_RATE_BUCKET.clear()
-    _API_VERIFY_RATE_BUCKET[client_host] = hits
 
 
 class SingleGenerateRequest(BaseModel):

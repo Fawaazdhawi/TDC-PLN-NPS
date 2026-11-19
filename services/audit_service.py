@@ -15,9 +15,12 @@ def _client_ip(request) -> Optional[str]:
     if request is None:
         return None
     try:
-        fwd = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
-        if fwd:
-            return fwd.split(",")[0].strip()[:64]
+        import os as _os
+        trust_proxy = bool(_os.getenv("VERCEL") or _os.getenv("TRUST_PROXY_HEADERS") == "1")
+        if trust_proxy:
+            fwd = request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")
+            if fwd:
+                return fwd.split(",")[0].strip()[:64]
         return (request.client.host if request.client else None)
     except Exception:
         return None

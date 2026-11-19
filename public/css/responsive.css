@@ -41,6 +41,42 @@
     margin: 0 0 2px;
     min-height: 38px;
   }
+  .sidebar.collapsed .nav-dropdown {
+    width: 100%;
+    margin: 0 0 2px;
+  }
+  .sidebar.collapsed .nav-dropdown-toggle {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 9px 12px;
+    gap: 10px;
+  }
+  .sidebar.collapsed .nav-dropdown-toggle .chevron-ico {
+    display: inline-flex !important;
+    margin-left: auto;
+  }
+  .sidebar.collapsed .nav-dropdown.open .nav-sub-menu {
+    display: flex !important;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 4px 12px;
+    padding-left: 10px;
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .sidebar.collapsed .nav-dropdown .nav-sub-menu button {
+    width: 100%;
+    padding: 7px 10px;
+  }
+  .sidebar.collapsed .nav-dropdown .nav-sub-menu button span {
+    display: inline-block !important;
+  }
+  .workbench-sheet,
+  .table-panel,
+  .panel,
+  section.view {
+    min-width: 0;
+    max-width: 100%;
+  }
   .sidebar.collapsed .brand { flex-direction: row; justify-content: space-between; padding: 12px 14px; }
   .sb-backdrop.show { display: block; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 55; backdrop-filter: blur(2px); }
   .topbar {
@@ -76,6 +112,10 @@
   }
   .content {
     padding: 10px 10px 36px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
   }
 
   /* Context toolbar & segmented navigation on phone */
@@ -184,8 +224,25 @@
   }
 
   /* Workbench & Toolbars */
+  section.view,
+  section.view > div,
+  .workbench-sheet,
+  .workbench-head,
+  .toolbar,
+  .toolbar-main,
+  .toolbar-sub {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .workbench-sheet {
+    overflow: hidden;
+  }
   .workbench-head {
     padding: 10px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
   .workbench-body {
     padding: 12px;
@@ -204,13 +261,19 @@
   .toolbar-main > input[type="search"] {
     flex: 1 1 100% !important;
     min-width: 0 !important;
+    max-width: 100% !important;
     width: 100%;
   }
   .toolbar > select,
   .toolbar-main > select,
   .toolbar-sub > select {
-    flex: 1 1 calc(50% - 4px);
-    min-width: 120px;
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .toolbar > .btn,
   .toolbar-main > .btn {
@@ -230,8 +293,21 @@
   /* Tables & Horizontal Touch Scroll */
   .table-scroll-container,
   .table-scroll-container-sm {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto !important;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    max-height: 62vh;
+    overscroll-behavior-x: contain;
+    max-height: none;
+  }
+  .table-scroll-container table {
+    min-width: 680px;
+    width: 100%;
+  }
+  #dataPribadiPanel .mini-table {
+    table-layout: auto;
+    min-width: 540px;
   }
   thead th, th,
   tbody td, td,
@@ -240,8 +316,16 @@
     font-size: 12px;
   }
   #sertTable td:nth-child(3),
-  #latTable td:nth-child(3) {
-    min-width: 175px;
+  #latTable td:nth-child(3),
+  #extCertTable td:nth-child(4),
+  #extCertTable td:nth-child(5) {
+    min-width: 165px;
+    white-space: normal;
+  }
+  #sertTable td:last-child,
+  #extCertTable td:last-child,
+  #latTable td:last-child {
+    min-width: 112px;
   }
   .icon-btn {
     width: 30px;

@@ -79,6 +79,18 @@ def main():
     # 14. Modul Fawwaz: Sertifikat Pelatihan Eksternal (Non-NID Satuan/Massal, Template CSV, Edit Atasan, & Regenerasi PDF)
     run_command("SERTIFIKAT EKSTERNAL: Penerbitan Sertifikat Non-NID Satuan/Massal, Template CSV & Regenerasi PDF (Fawwaz)", f'"{py}" tests/test_sertifikat_eksternal.py')
 
+    # 15. Integrasi Terpadu: Dual-Role SSO, RBAC Lintas Portal, Autofill, Bridge Jadwal <-> Ruangan TDC
+    run_command("TERPADU: Dual-Role SSO, RBAC Lintas Portal, Autofill Pegawai & Bridge Jadwal-Ruangan TDC", f'"{py}" -m unittest tests/test_unified_bridge_rbac.py')
+
+    # 16. Backup Database Monitoring & Konsistensi API Kalender/Matriks Terpadu
+    run_command("TERPADU: Backup Database Monitoring & Konsistensi Warna Kalender/Matriks", f'"{py}" -m unittest tests/test_monitoring_backup.py')
+
+    # 17. TDC Copilot: Multi-Provider Adapter, Hard 4-Tier RBAC, HitL & Kuota Optimizer
+    run_command("COPILOT AI: Multi-Provider Adapter, RBAC 4-Tier, HitL Confirmation & Quota Optimizer", f'"{py}" -m unittest tests/test_ai_copilot_rbac.py')
+
+    # 18. Security Hardening & Pluggable Enterprise Adapters
+    run_command("SECURITY HARDENING: HttpOnly Cookie + CSRF, JTI Revoke, Fernet Encryption, SSRF, PII Masking & WS Tiering", f'"{py}" -m unittest tests/test_security_hardening.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

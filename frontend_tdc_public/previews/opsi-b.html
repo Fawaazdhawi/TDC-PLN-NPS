@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="platform">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opsi B · Wayfind Live Board — Manajemen TDC PT PLN NPS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@400;500;700;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* hallmark: wayfind · shape: split-studio + departure-board · concept preview B */
+    :root {
+      --color-paper: oklch(95.2% 0.008 250);
+      --color-paper-2: oklch(91.5% 0.011 250);
+      --color-paper-3: oklch(87.5% 0.014 250);
+      --color-ink: oklch(18% 0.032 258);
+      --color-ink-2: oklch(26% 0.030 258);
+      --color-ink-rule: oklch(34% 0.028 258);
+      --color-muted: oklch(44% 0.020 255);
+      --color-rule: oklch(78% 0.015 252);
+      --color-accent: oklch(48% 0.195 262);
+      --color-accent-ink: oklch(99% 0.002 250);
+      --color-amber: oklch(83% 0.175 88);
+      --color-amber-ink: oklch(18% 0.032 258);
+      --color-live: oklch(64% 0.165 154);
+      --color-busy: oklch(66% 0.19 25);
+
+      --font-mono: "Chivo Mono", ui-monospace, monospace;
+      --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+
+      --container: 1360px;
+      --gutter: clamp(20px, 4vw, 56px);
+      --rule-bar: 2px;
+      --rule-hair: 1px;
+      --dur-micro: 110ms;
+    }
+
+    :root[data-theme="night"] {
+      --color-paper: oklch(16% 0.018 260);
+      --color-paper-2: oklch(20% 0.020 260);
+      --color-paper-3: oklch(25% 0.022 260);
+      --color-ink: oklch(95% 0.006 250);
+      --color-ink-2: oklch(82% 0.014 252);
+      --color-ink-rule: oklch(34% 0.024 258);
+      --color-muted: oklch(68% 0.016 254);
+      --color-rule: oklch(34% 0.020 258);
+      --color-accent: oklch(62% 0.185 250);
+      --color-accent-ink: oklch(14% 0.020 260);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow-x: clip;
+      background: var(--color-paper);
+      color: var(--color-ink);
+      font-family: var(--font-body);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.5;
+    }
+    :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+    .container {
+      width: min(var(--container), 100% - 2 * var(--gutter));
+      margin-inline: auto;
+    }
+
+    h1, h2, h3 {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.02;
+    }
+
+    /* Top Signage Bar */
+    .sign-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--color-paper);
+      border-bottom: var(--rule-bar) solid var(--color-ink);
+    }
+    .sign-nav__inner {
+      min-height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .plate-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--color-ink);
+    }
+    .plate-brand__badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      background: #fff;
+      border: var(--rule-bar) solid var(--color-ink);
+      width: 36px;
+      height: 36px;
+    }
+    .plate-brand__badge img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .plate-brand__title {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 16px;
+      line-height: 1.1;
+    }
+    .plate-brand__sub {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--color-muted);
+    }
+    .sign-links {
+      display: flex;
+      gap: 4px;
+    }
+    .sign-links a {
+      padding: 8px 12px;
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--color-ink);
+      border: 1px solid transparent;
+    }
+    .sign-links a:hover, .sign-links a.active {
+      border-color: var(--color-ink);
+      background: var(--color-paper-2);
+    }
+    .sign-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .clock-plate {
+      padding: 7px 12px;
+      background: oklch(18% 0.032 258);
+      color: var(--color-amber);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      border: var(--rule-bar) solid var(--color-ink);
+    }
+
+    /* Square Buttons */
+    .wbtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 18px;
+      border: var(--rule-bar) solid var(--color-ink);
+      border-radius: 0;
+      background: transparent;
+      color: var(--color-ink);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13.5px;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) steps(1), color var(--dur-micro) steps(1);
+    }
+    .wbtn:hover {
+      background: var(--color-ink);
+      color: var(--color-paper);
+    }
+    .wbtn--cobalt {
+      background: var(--color-accent);
+      border-color: var(--color-accent);
+      color: var(--color-accent-ink);
+    }
+    .wbtn--cobalt:hover {
+      background: var(--color-ink);
+      border-color: var(--color-ink);
+      color: var(--color-amber);
+    }
+    .wbtn--sm {
+      min-height: 36px;
+      padding: 0 12px;
+      font-size: 12.5px;
+    }
+
+    /* Split Hero */
+    .hero {
+      padding: clamp(32px, 5vw, 56px) 0;
+      border-bottom: var(--rule-bar) solid var(--color-ink);
+    }
+    .hero__grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: clamp(28px, 4vw, 48px);
+      align-items: stretch;
+    }
+    .hero__left {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .hero__title {
+      font-size: clamp(2.1rem, 3.8vw, 3.6rem);
+      max-width: 15ch;
+    }
+    .hero__desc {
+      margin: 18px 0 26px;
+      font-size: 17px;
+      color: var(--color-ink-2);
+      max-width: 48ch;
+    }
+    .hero__btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 26px;
+    }
+
+    /* Edge-to-Edge Signage Floor Picker */
+    .floor-picker {
+      display: inline-grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: var(--rule-bar) solid var(--color-ink);
+      max-width: 420px;
+    }
+    .floor-picker button {
+      padding: 12px 14px;
+      border: 0;
+      border-right: var(--rule-bar) solid var(--color-ink);
+      background: var(--color-paper-2);
+      color: var(--color-ink);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .floor-picker button:last-child { border-right: 0; }
+    .floor-picker button span {
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--color-muted);
+      margin-top: 2px;
+    }
+    .floor-picker button[aria-pressed="true"] {
+      background: var(--color-ink);
+      color: var(--color-amber);
+    }
+    .floor-picker button[aria-pressed="true"] span {
+      color: oklch(86% 0.01 250);
+    }
+    :root[data-theme="night"] .floor-picker button[aria-pressed="true"] {
+      background: var(--color-amber);
+      color: var(--color-amber-ink);
+    }
+    :root[data-theme="night"] .floor-picker button[aria-pressed="true"] span {
+      color: oklch(26% 0.03 258);
+    }
+
+    /* Right Hero Plate + Photo */
+    .sign-plate {
+      border: var(--rule-bar) solid var(--color-ink);
+      background: oklch(18% 0.032 258);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+    }
+    .sign-plate__media {
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      border-bottom: var(--rule-bar) solid var(--color-ink);
+    }
+    .sign-plate__media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .sign-plate__foot {
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: center;
+    }
+    .sign-plate__zone {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 20px;
+      color: #fff;
+    }
+    .sign-plate__list {
+      margin-top: 4px;
+      font-size: 13.5px;
+      color: #cbd5e1;
+    }
+    .sign-plate__num {
+      padding: 10px 16px;
+      background: var(--color-amber);
+      color: var(--color-amber-ink);
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 26px;
+      line-height: 1;
+      text-align: center;
+    }
+    .sign-plate__num small {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+
+    /* Departure Board Band */
+    .board-band {
+      background: oklch(16% 0.028 258);
+      color: #f8fafc;
+      padding: clamp(48px, 6vw, 80px) 0;
+      border-bottom: var(--rule-bar) solid var(--color-ink);
+    }
+    .board-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+    .board-head h2 {
+      color: #fff;
+      font-size: clamp(1.8rem, 3vw, 2.8rem);
+    }
+    .board-head p {
+      color: #cbd5e1;
+      margin: 8px 0 0;
+      font-size: 15.5px;
+    }
+    .board-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .board-filter {
+      display: inline-flex;
+      border: var(--rule-bar) solid oklch(40% 0.028 258);
+    }
+    .board-filter button {
+      padding: 8px 14px;
+      border: 0;
+      border-right: 1px solid oklch(40% 0.028 258);
+      background: oklch(21% 0.028 258);
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .board-filter button:last-child { border-right: 0; }
+    .board-filter button[aria-pressed="true"] {
+      background: var(--color-amber);
+      color: var(--color-amber-ink);
+    }
+    .board-search {
+      height: 38px;
+      padding: 0 12px;
+      min-width: 240px;
+      border: var(--rule-bar) solid oklch(40% 0.028 258);
+      background: oklch(13% 0.022 258);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+    .board-search::placeholder { color: #94a3b8; }
+
+    .board-table-wrap {
+      border: var(--rule-bar) solid oklch(40% 0.028 258);
+      overflow-x: auto;
+    }
+    .board-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 760px;
+    }
+    .board-table th {
+      text-align: left;
+      padding: 12px 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+      border-bottom: 2px solid #f8fafc;
+      background: oklch(13% 0.022 258);
+    }
+    .board-table td {
+      padding: 13px 16px;
+      border-bottom: 1px solid oklch(28% 0.024 258);
+      vertical-align: middle;
+    }
+    .board-table tbody tr:hover {
+      background: oklch(22% 0.032 258);
+    }
+    .line-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 26px;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 12px;
+      color: #072440;
+      background: var(--color-amber);
+    }
+    .line-tag--l1 { background: #38bdf8; }
+    .line-tag--l3 { background: #a7f3d0; }
+    .cap-val {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 20px;
+      color: var(--color-amber);
+    }
+    .status-text {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      background: #22c55e;
+      display: inline-block;
+    }
+    .dot-busy {
+      width: 8px;
+      height: 8px;
+      background: #ef4444;
+      display: inline-block;
+    }
+    .board-btn {
+      padding: 7px 14px;
+      border: 1px solid var(--color-amber);
+      background: transparent;
+      color: var(--color-amber);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .board-btn:hover {
+      background: var(--color-amber);
+      color: #072440;
+    }
+
+    /* Wayfinding Corridor Steps */
+    .section {
+      padding: clamp(52px, 6vw, 84px) 0;
+      border-bottom: var(--rule-bar) solid var(--color-ink);
+    }
+    .corridor {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0;
+      margin-top: 32px;
+      border: var(--rule-bar) solid var(--color-ink);
+    }
+    .corridor__step {
+      padding: 24px;
+      background: var(--color-paper-2);
+      border-right: var(--rule-bar) solid var(--color-ink);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .corridor__step:last-child { border-right: 0; }
+    .corridor__num {
+      display: inline-block;
+      padding: 5px 10px;
+      background: var(--color-ink);
+      color: var(--color-amber);
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 16px;
+      width: fit-content;
+    }
+    .corridor__step h3 { font-size: 18px; }
+    .corridor__step p { margin: 0; font-size: 14px; color: var(--color-ink-2); }
+
+    /* Split Studio Section */
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: 36px;
+      align-items: center;
+    }
+    .split__img {
+      border: var(--rule-bar) solid var(--color-ink);
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+    }
+    .split__img img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .footer {
+      padding: 30px 0 88px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--color-muted);
+    }
+    .footer__inner {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    dialog.way-dialog {
+      max-width: 480px;
+      width: calc(100% - 32px);
+      padding: 24px;
+      border: var(--rule-bar) solid var(--color-ink);
+      border-radius: 0;
+      background: var(--color-paper);
+      color: var(--color-ink);
+    }
+    dialog::backdrop { background: rgba(7, 18, 36, 0.65); }
+
+    /* Concept Dock */
+    .concept-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      background: oklch(15% 0.022 258 / 0.94);
+      color: #f1f5f9;
+      border: 1px solid oklch(35% 0.025 258);
+      border-radius: 999px;
+      box-shadow: 0 12px 32px -6px oklch(10% 0.02 258 / 0.55);
+      backdrop-filter: blur(10px);
+    }
+    .concept-dock a {
+      text-decoration: none;
+      color: #cbd5e1;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 13px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .concept-dock a:hover { color: #fff; background: oklch(26% 0.028 258); }
+    .concept-dock a.active { background: #ffcc00; color: #072440; font-weight: 700; }
+
+    @media (max-width: 960px) {
+      .hero__grid, .split { grid-template-columns: 1fr; }
+      .corridor { grid-template-columns: 1fr 1fr; }
+      .corridor__step { border-bottom: var(--rule-bar) solid var(--color-ink); }
+      .sign-links { display: none; }
+    }
+    @media (max-width: 560px) {
+      .corridor { grid-template-columns: 1fr; }
+      .corridor__step { border-right: 0; }
+      .clock-plate { display: none; }
+      .concept-dock { max-width: calc(100% - 20px); overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="sign-nav">
+    <div class="container sign-nav__inner">
+      <a class="plate-brand" href="#top">
+        <span class="plate-brand__badge"><img src="/pln_logo.png" alt="Logo PLN" /></span>
+        <div>
+          <span class="plate-brand__title">TDC FACILITY BOARD</span>
+          <span class="plate-brand__sub">PT PLN Nusantara Power Services</span>
+        </div>
+      </a>
+      <nav class="sign-links" aria-label="Navigasi Wayfind">
+        <a href="#top" class="active">Beranda</a>
+        <a href="#papan">Papan Jadwal</a>
+        <a href="#koridor">Alur Reservasi</a>
+        <a href="/public/previews/opsi-a.html">Opsi A</a>
+        <a href="/public/previews/opsi-c.html">Opsi C</a>
+      </nav>
+      <div class="sign-actions">
+        <span class="clock-plate" id="liveClock">18:25 WIB</span>
+        <button type="button" class="wbtn wbtn--sm" id="nightToggle">Mode Malam</button>
+        <button type="button" class="wbtn wbtn--cobalt wbtn--sm" onclick="openWayModal('Pengajuan Baru', 'Pilih ruangan dari papan jadwal untuk mengisi slot.')">Pesan</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero__grid">
+        <div class="hero__left">
+          <h1 class="hero__title">Dua belas ruangan TDC, terbaca dalam satu papan jadwal.</h1>
+          <p class="hero__desc">Pilih lantai gedung, periksa jendela jam kosong secara real-time, lalu kunci jadwal pelatihan atau simulator tanpa tumpang tindih.</p>
+          <div class="hero__btns">
+            <a href="#papan" class="wbtn wbtn--cobalt">Lihat Papan Ketersediaan</a>
+            <button type="button" class="wbtn" onclick="openWayModal('Lacak Booking TDC', 'Masukkan kode booking untuk memantau persetujuan admin.')">Lacak Status</button>
+          </div>
+          <div class="floor-picker" id="floorPicker" role="group" aria-label="Pilih Lantai Gedung">
+            <button type="button" data-fl="1" aria-pressed="true">LT. 01<span>Workshop (2)</span></button>
+            <button type="button" data-fl="2" aria-pressed="false">LT. 02<span>Kelas &amp; Aud (7)</span></button>
+            <button type="button" data-fl="3" aria-pressed="false">LT. 03<span>PLTMG &amp; 301 (3)</span></button>
+          </div>
+        </div>
+
+        <aside class="sign-plate">
+          <div class="sign-plate__media">
+            <img id="plateImg" src="/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg" alt="Fasilitas Training Development Center" />
+          </div>
+          <div class="sign-plate__foot">
+            <div>
+              <div class="sign-plate__zone" id="plateZone">Lantai 1 · Zona Workshop Teknis</div>
+              <div class="sign-plate__list" id="plateList">Workshop Listrik (20 org) · Workshop Instrument (15 org)</div>
+            </div>
+            <div class="sign-plate__num">
+              <span id="plateCap">35</span>
+              <small>KURSI ZONA</small>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="board-band" id="papan">
+      <div class="container">
+        <div class="board-head">
+          <div>
+            <h2>Papan status 12 ruangan hari ini</h2>
+            <p>Terinspirasi papan keberangkatan gedung pintar: status aktif, kapasitas, dan tombol pemesanan langsung dalam satu tampilan tegas.</p>
+          </div>
+        </div>
+
+        <div class="board-controls">
+          <div class="board-filter" id="boardFilters">
+            <button type="button" data-f="all" aria-pressed="true">Semua (12)</button>
+            <button type="button" data-f="free" aria-pressed="false">Kosong Sekarang</button>
+            <button type="button" data-f="1" aria-pressed="false">Lantai 1</button>
+            <button type="button" data-f="2" aria-pressed="false">Lantai 2</button>
+            <button type="button" data-f="3" aria-pressed="false">Lantai 3</button>
+          </div>
+          <input type="search" class="board-search" id="boardSearch" placeholder="Cari ruangan, simulator, workshop..." />
+        </div>
+
+        <div class="board-table-wrap">
+          <table class="board-table">
+            <thead>
+              <tr>
+                <th>Lantai</th>
+                <th>Nama Fasilitas / Ruangan</th>
+                <th>Kapasitas</th>
+                <th>Status Jadwal Hari Ini</th>
+                <th>Sesi Berikutnya</th>
+                <th style="text-align:right;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="boardBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="koridor">
+      <div class="container">
+        <h2 style="font-size:clamp(1.7rem,3vw,2.6rem);">Prosedur penjadwalan standar koridor TDC</h2>
+        <div class="corridor">
+          <div class="corridor__step">
+            <span class="corridor__num">01</span>
+            <h3>Identifikasi Zona</h3>
+            <p>Pilih unit ruangan Lantai 1–3 sesuai jumlah peserta dan kebutuhan praktik.</p>
+          </div>
+          <div class="corridor__step">
+            <span class="corridor__num">02</span>
+            <h3>Validasi Slot :30</h3>
+            <p>Cek irisan waktu per 30 menit agar tidak menabrak agenda resmi lain.</p>
+          </div>
+          <div class="corridor__step">
+            <span class="corridor__num">03</span>
+            <h3>Ajukan Reservasi</h3>
+            <p>Isi data PIC, NID, dan nama kegiatan untuk memperoleh kode REV unik.</p>
+          </div>
+          <div class="corridor__step">
+            <span class="corridor__num">04</span>
+            <h3>Konfirmasi Admin</h3>
+            <p>Status disetujui tampil langsung pada papan jadwal &amp; daftar Reservasi Saya.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="border-bottom:0;">
+      <div class="container split">
+        <div>
+          <h2 style="font-size:clamp(1.7rem,3vw,2.5rem);margin-bottom:14px;">Simulator &amp; ruang kelas terintegrasi dalam satu gedung</h2>
+          <p style="font-size:16px;color:var(--color-ink-2);margin:0 0 20px;">Dari simulasi operasi PLTU dan PLTMG hingga Auditorium 58 peserta, seluruh jadwal pelatihan teknis dapat dipantau tanpa perlu menelepon sekretariat terlebih dahulu.</p>
+          <button type="button" class="wbtn wbtn--cobalt" onclick="openWayModal('Ruang Auditorium - Lantai 2', 'Kapasitas 58 peserta · Siap diajukan')">Ajukan Penggunaan Fasilitas</button>
+        </div>
+        <div class="split__img">
+          <img src="/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg" alt="Fasilitas Ruang Pelatihan PT PLN NPS" />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div><strong>OPSI B · WAYFIND FACILITY BOARD</strong> — Preview Front-End Manajemen TDC</div>
+      <div>Radius 0px · Border 2px · Tabular Signage</div>
+    </div>
+  </footer>
+
+  <dialog class="way-dialog" id="wayModal">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--color-ink);padding-bottom:12px;margin-bottom:14px;">
+      <h3 id="wayTitle" style="font-size:18px;">Detail Fasilitas</h3>
+      <button type="button" class="wbtn wbtn--sm" onclick="document.getElementById('wayModal').close()">Tutup</button>
+    </div>
+    <p id="wayDesc" style="margin:0 0 18px;font-size:14.5px;color:var(--color-ink-2);"></p>
+    <button type="button" class="wbtn wbtn--cobalt" style="width:100%;" onclick="document.getElementById('wayModal').close()">Tutup Preview</button>
+  </dialog>
+
+  <nav class="concept-dock" aria-label="Pilih Konsep Preview">
+    <a href="/public/previews/opsi-a.html">Opsi A · Cobalt Bento</a>
+    <a href="/public/previews/opsi-b.html" class="active">Opsi B · Wayfind Board</a>
+    <a href="/public/previews/opsi-c.html">Opsi C · Blueprint Film</a>
+    <a href="/">Portal Saat Ini</a>
+  </nav>
+
+  <script>
+    const floorInfo = {
+      "1": {
+        zone: "Lantai 1 · Zona Workshop Teknis",
+        list: "Workshop Listrik (20 org) · Workshop Instrument (15 org)",
+        cap: "35",
+        img: "/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
+      },
+      "2": {
+        zone: "Lantai 2 · Auditorium, Simulator PLTU & Kelas",
+        list: "Auditorium (58) · Workshop Mekanik (20) · Simulator PLTU (15) · 201/202/203 · Lab Bahasa",
+        cap: "145",
+        img: "/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg"
+      },
+      "3": {
+        zone: "Lantai 3 · Simulator PLTMG & Kelas Besar",
+        list: "Ruang 301 (40 org) · Ruang 302 (35 org) · Simulator PLTMG (16 org)",
+        cap: "91",
+        img: "/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg"
+      }
+    };
+
+    const boardRooms = [
+      { floor: "2", name: "Ruang Auditorium - Lantai 2", cap: 58, liveFree: true, status: "Tersedia hingga 16:00 WIB", next: "08:00–16:00" },
+      { floor: "3", name: "Ruang 301 - Lantai 3", cap: 40, liveFree: false, status: "Terpakai Rapat Evaluasi (s/d 11:30)", next: "13:00–16:00" },
+      { floor: "3", name: "Ruang 302 - Lantai 3", cap: 35, liveFree: true, status: "Tersedia sepanjang hari", next: "08:00–16:00" },
+      { floor: "1", name: "Workshop Listrik - Lantai 1", cap: 20, liveFree: false, status: "Praktik Proteksi (s/d 12:00)", next: "13:00–16:00" },
+      { floor: "2", name: "Workshop Mekanik - Lantai 2", cap: 20, liveFree: true, status: "Tersedia hingga 14:00 WIB", next: "08:00–13:30" },
+      { floor: "3", name: "Simulator PLTMG - Lantai 3", cap: 16, liveFree: true, status: "Tersedia untuk simulasi", next: "08:00–16:00" },
+      { floor: "2", name: "Simulator PLTU - Lantai 2", cap: 15, liveFree: false, status: "Sertifikasi Operator (s/d 15:00)", next: "15:00–16:00" },
+      { floor: "1", name: "Workshop Instrument - Lantai 1", cap: 15, liveFree: true, status: "Tersedia hingga 16:00 WIB", next: "08:00–16:00" },
+      { floor: "2", name: "Ruang 203 - Lantai 2", cap: 15, liveFree: true, status: "Tersedia hingga 16:00 WIB", next: "08:00–16:00" },
+      { floor: "2", name: "Ruang Lab Bahasa - Lantai 2", cap: 15, liveFree: false, status: "Sesi Pelatihan Bahasa (s/d 11:00)", next: "11:30–16:00" },
+      { floor: "2", name: "Ruang 202 - Lantai 2", cap: 12, liveFree: true, status: "Tersedia hingga 16:00 WIB", next: "08:00–16:00" },
+      { floor: "2", name: "Ruang 201 - Lantai 2", cap: 10, liveFree: true, status: "Tersedia hingga 16:00 WIB", next: "08:00–16:00" },
+    ];
+
+    document.getElementById("floorPicker").addEventListener("click", e => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const d = floorInfo[btn.dataset.fl];
+      document.querySelectorAll("#floorPicker button").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      document.getElementById("plateZone").textContent = d.zone;
+      document.getElementById("plateList").textContent = d.list;
+      document.getElementById("plateCap").textContent = d.cap;
+      document.getElementById("plateImg").src = d.img;
+    });
+
+    let currentFilter = "all";
+    function renderBoard() {
+      const q = document.getElementById("boardSearch").value.trim().toLowerCase();
+      const filtered = boardRooms.filter(r => {
+        if (currentFilter === "free" && !r.liveFree) return false;
+        if (["1", "2", "3"].includes(currentFilter) && r.floor !== currentFilter) return false;
+        if (q && !r.name.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById("boardBody").innerHTML = filtered.map(r => {
+        const tagClass = r.floor === "1" ? "line-tag--l1" : (r.floor === "3" ? "line-tag--l3" : "");
+        return `
+          <tr>
+            <td><span class="line-tag ${tagClass}">L${r.floor}</span></td>
+            <td><strong>${r.name}</strong></td>
+            <td><span class="cap-val">${r.cap}</span> <span style="font-size:11px;color:#94a3b8;">ORG</span></td>
+            <td>
+              <span class="status-text">
+                <span class="${r.liveFree ? "dot-live" : "dot-busy"}"></span>
+                ${r.status}
+              </span>
+            </td>
+            <td style="font-family:var(--font-mono);font-size:13px;color:#cbd5e1;">${r.next} WIB</td>
+            <td style="text-align:right;">
+              <button type="button" class="board-btn" onclick="openWayModal('${r.name}', '${r.status} · Sesi berikutnya tersedia: ${r.next} WIB (Kapasitas ${r.cap} peserta)')">Pesan Slot</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("boardFilters").addEventListener("click", e => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      currentFilter = btn.dataset.f;
+      document.querySelectorAll("#boardFilters button").forEach(b => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      renderBoard();
+    });
+    document.getElementById("boardSearch").addEventListener("input", renderBoard);
+    renderBoard();
+
+    function tickClock() {
+      const d = new Date();
+      document.getElementById("liveClock").textContent = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).replace(/\./g, ":") + " WIB";
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    document.getElementById("nightToggle").addEventListener("click", function () {
+      const root = document.documentElement;
+      const isNight = root.getAttribute("data-theme") === "night";
+      root.setAttribute("data-theme", isNight ? "platform" : "night");
+      this.textContent = isNight ? "Mode Malam" : "Mode Siang";
+    });
+
+    function openWayModal(t, d) {
+      document.getElementById("wayTitle").textContent = t;
+      document.getElementById("wayDesc").textContent = d;
+      document.getElementById("wayModal").showModal();
+    }
+  </script>
+</body>
+</html>

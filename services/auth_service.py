@@ -52,6 +52,59 @@ def get_jwt_secret() -> str:
 # Hash bcrypt riil untuk password default 'pln12345'
 DEFAULT_BCRYPT_HASH = "$2b$12$gDPbjRc5CzPThL1s4zourOM9jrkqM1pTkpfI/o8nmd8PAl.VKY5DO"
 
+RESERVASI_ROLE_LABELS: Dict[str, str] = {
+    "admin": "Administrator TDC",
+    "staff": "Staff Operator TDC",
+    "manajemen": "Manajemen (Read-Only)",
+    "viewer": "Pengguna / Pegawai",
+}
+
+
+def resolve_reservasi_access(
+    db,
+    id_user: int,
+    username_nid: str,
+    monitoring_role: str,
+) -> Dict[str, Any]:
+    """
+    Memetakan hak akses Portal Manajemen TDC dari `reservasi.portal_user_access`.
+    Jika belum ada entri eksplisit, fallback aman mengikuti role Monitoring (`monitoring_role`).
+    """
+    r_role = monitoring_role if monitoring_role in RESERVASI_ROLE_LABELS else "viewer"
+    catatan = "Default sinkron dari role Monitoring"
+    try:
+        from sqlalchemy import func
+        from models.tdc_reservasi import PortalUserAccess
+
+        acc = (
+            db.query(PortalUserAccess)
+            .filter(
+                (PortalUserAccess.id_user == int(id_user))
+                | (func.upper(PortalUserAccess.username_nid) == (username_nid or "").strip().upper())
+            )
+            .first()
+        )
+        if acc and acc.reservasi_role in RESERVASI_ROLE_LABELS:
+            r_role = acc.reservasi_role
+            can_approve = bool(acc.can_approve_reservasi) or (r_role in ("admin", "staff"))
+            can_master = bool(acc.can_manage_master) or (r_role == "admin")
+            catatan = acc.catatan_skenario or catatan
+        else:
+            can_approve = r_role in ("admin", "staff")
+            can_master = r_role == "admin"
+    except Exception:
+        can_approve = r_role in ("admin", "staff")
+        can_master = r_role == "admin"
+
+    return {
+        "reservasi_role": r_role,
+        "reservasi_label": RESERVASI_ROLE_LABELS.get(r_role, "Pengguna / Pegawai"),
+        "can_approve_reservasi": can_approve,
+        "can_manage_master": can_master,
+        "can_access_dashboard": r_role in ("admin", "staff", "manajemen"),
+        "catatan_skenario": catatan,
+    }
+
 # ==============================================================================
 # MATRIKS HAK AKSES & ROUTING VIEW UNTUK 4 ROLE AKTOR (SESUAI ARAHAN MAS RISANTO)
 # ==============================================================================
@@ -149,19 +202,31 @@ def fetch_user_by_nid(username_nid: str) -> Optional[Dict[str, Any]]:
             user = (
                 db.query(User)
                 .join(Pegawai, User.id_pegawai == Pegawai.id_pegawai)
-                .filter(func.upper(User.username_nid) == normalized_nid)
+                .filter(
+                    (func.upper(User.username_nid) == normalized_nid)
+                    | (func.upper(Pegawai.email_korporat) == normalized_nid)
+                )
                 .first()
             )
             if not user:
                 return None
             peg = user.pegawai
             jab = peg.jabatan if peg else None
+            r_access = resolve_reservasi_access(db, user.id_user, user.username_nid, user.role)
             record = {
                 "id_user": user.id_user,
+                "user_id": user.id_user,
                 "id_pegawai": user.id_pegawai,
                 "username_nid": user.username_nid,
                 "password_hash": user.password_hash,
                 "role": user.role,
+                "monitoring_role": user.role,
+                "reservasi_role": r_access["reservasi_role"],
+                "reservasi_label": r_access["reservasi_label"],
+                "can_approve_reservasi": r_access["can_approve_reservasi"],
+                "can_manage_master": r_access["can_manage_master"],
+                "can_access_dashboard": r_access["can_access_dashboard"],
+                "catatan_skenario": r_access["catatan_skenario"],
                 "is_active": user.is_active,
                 "nama_lengkap": peg.nama_lengkap if peg else user.username_nid,
                 "email_korporat": peg.email_korporat if peg else None,
@@ -212,28 +277,73 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
+def verify_dummy_password(plain_password: str) -> None:
+    """Menyamakan waktu respons saat NID tidak ditemukan (mencegah timing side-channel)."""
+    try:
+        bcrypt.checkpw((plain_password or "x").encode("utf-8"), DEFAULT_BCRYPT_HASH.encode("utf-8"))
+    except Exception:
+        pass
+
+
+WEAK_COMMON_PASSWORDS = frozenset({
+    "pln12345",
+    "pln123456",
+    "123456",
+    "12345678",
+    "123456789",
+    "password",
+    "password123",
+    "qwerty123",
+    "admin123",
+    "admin1234",
+})
+
+
+def is_weak_password(plain_password: str) -> bool:
+    return (plain_password or "").strip().lower() in WEAK_COMMON_PASSWORDS
+
+
 def hash_password(plain_password: str) -> str:
     """Meng-hash password baru menggunakan Bcrypt (cost factor 12)."""
     return bcrypt.hashpw(plain_password.encode("utf-8"), bcrypt.gensalt(12)).decode("utf-8")
 
 
 def create_access_token(user_record: Dict[str, Any]) -> str:
-    """Membuat JWT Token yang memuat identitas pegawai, role (4 aktor), dan kode jabatan."""
+    """Membuat JWT Token yang memuat identitas pegawai, role (4 aktor), jti pencabutan, dan kode jabatan."""
     now = datetime.now(timezone.utc)
     role = user_record["role"]
     role_meta = ROLE_ROUTING_AND_PERMISSIONS.get(role, ROLE_ROUTING_AND_PERMISSIONS["viewer"])
 
+    r_role = user_record.get("reservasi_role") or role
+    can_approve = bool(user_record.get("can_approve_reservasi", r_role in ("admin", "staff")))
+    can_master = bool(user_record.get("can_manage_master", r_role == "admin"))
+    can_dash = bool(user_record.get("can_access_dashboard", r_role in ("admin", "staff", "manajemen")))
+
     payload = {
+        "jti": secrets.token_urlsafe(16),
         "sub": str(user_record["username_nid"]),
         "id_user": user_record["id_user"],
+        "user_id": user_record["id_user"],
         "id_pegawai": user_record["id_pegawai"],
         "nid": user_record["username_nid"],
+        "username": user_record["username_nid"],
         "nama_lengkap": user_record["nama_lengkap"],
+        "fullname": user_record["nama_lengkap"],
         "email_korporat": user_record["email_korporat"],
+        "email": user_record["email_korporat"],
         "unit_kerja": user_record["unit_kerja"],
         "kode_jabatan": user_record["kode_jabatan"],
         "nama_jabatan": user_record["nama_jabatan"],
         "role": role,
+        "monitoring_role": role,
+        "reservasi_role": r_role,
+        "reservasi_label": user_record.get("reservasi_label") or RESERVASI_ROLE_LABELS.get(r_role, "Pengguna / Pegawai"),
+        "can_approve_reservasi": can_approve,
+        "can_manage_master": can_master,
+        "can_access_dashboard": can_dash,
+        "is_admin": (r_role == "admin"),
+        "user_type": 1 if r_role in ("admin", "staff") else 2,
+        "group": RESERVASI_ROLE_LABELS.get(r_role, "Pengguna / Pegawai"),
         "target_view": role_meta["target_view"],
         # Versi password: token otomatis tidak berlaku lagi setelah password diganti/direset.
         "pv": password_version(user_record.get("password_hash", "")),
@@ -311,3 +421,34 @@ def record_login_attempt(nid: str, ip: Optional[str], sukses: bool) -> None:
 def decode_access_token(token: str) -> Dict[str, Any]:
     """Mendekode dan memvalidasi masa berlaku JWT Token."""
     return jwt.decode(token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+
+
+def revoke_token_jti(jti: Optional[str], exp_ts: Optional[int] = None) -> None:
+    """Mencabut JWT secara instan lintas worker / instance serverless pada saat Logout."""
+    clean_jti = (jti or "").strip()
+    if not clean_jti:
+        return
+    try:
+        from services.state_backend import get_state_backend
+
+        now_ts = int(datetime.now(timezone.utc).timestamp())
+        ttl = max(60, int(exp_ts) - now_ts) if exp_ts else (JWT_EXPIRE_HOURS * 3600)
+        get_state_backend().set_json(
+            f"revoked_jti:{clean_jti}",
+            {"revoked_at": now_ts},
+            ttl_seconds=ttl,
+        )
+    except Exception:
+        pass
+
+
+def is_token_jti_revoked(jti: Optional[str]) -> bool:
+    clean_jti = (jti or "").strip()
+    if not clean_jti:
+        return False
+    try:
+        from services.state_backend import get_state_backend
+
+        return get_state_backend().get_json(f"revoked_jti:{clean_jti}") is not None
+    except Exception:
+        return False

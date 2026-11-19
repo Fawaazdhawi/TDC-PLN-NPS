@@ -936,16 +936,16 @@ button.sync-pill {
 .pager-page { font-size: 12px; font-weight: 600; padding: 0 6px; }
 .pager-btn { min-width: 30px; padding: 4px 8px !important; justify-content: center; }
 
-/* Skeleton & spinner */
+/* Skeleton & spinner (flat tonal pulse) */
 .skeleton-line {
   height: 14px;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--gray-l) 25%, var(--bg-subtle) 37%, var(--gray-l) 63%);
-  background-size: 400% 100%;
-  animation: sk 1.3s ease infinite;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  animation: sk 1.3s ease-in-out infinite;
 }
 .skeleton-line.tall { height: 360px; }
-@keyframes sk { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@keyframes sk { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 .btn-spinner {
   display: inline-block;
   width: 12px;

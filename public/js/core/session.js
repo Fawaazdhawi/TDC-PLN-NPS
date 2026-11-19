@@ -2,7 +2,7 @@
  * Sesi & navigasi: login (wajib lolos server), pemulihan sesi, logout, batas waktu idle,
  * ganti password, menu per peran, tema, sidebar & laci navigasi ponsel.
  */
-import { api, getToken, setToken, setUnauthorizedHandler } from './api.js';
+import { api, getCsrfToken, setToken, setUnauthorizedHandler } from './api.js';
 import { state, resetData, isAdmin, isStaff, isManajemen, isViewer } from './store.js';
 import { syncData } from './data.js';
 import { registerActions } from './actions.js';
@@ -32,12 +32,13 @@ export const VIEW_TITLES = {
   email: 'Pengingat Email & Audit',
   kode: 'Kelola Kode Jabatan (Khusus Admin)',
   user: 'Kelola User & Hak Akses',
+  backupDb: 'Backup Database Monitoring (Khusus Admin)',
   zonaUji: 'Zona Uji — Reset Data (Khusus Admin)',
 };
 
 /** Akses tampilan per peran (selaras dengan RBAC backend). */
 const VIEW_ACCESS = {
-  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'zonaUji', 'dataPribadi'],
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
   staff: ['dashboard', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'dataPribadi'],
   manajemen: ['dashboardManajemen', 'sertifikatEksternal', 'dataPribadi'],
   viewer: ['dataPribadi'],
@@ -96,6 +97,7 @@ function applyRoleToNav() {
   $$('.nav button[data-view]').forEach((b) => { b.style.display = allowed.has(b.dataset.view) ? '' : 'none'; });
   const show = (id, on) => { const el = byId(id); if (el) el.style.display = on ? '' : 'none'; };
   show('sec-admin', isAdmin());
+  show('nav-backupDb', isAdmin());
   show('nav-reset', isAdmin());
   show('sec-pribadi', true);
 
@@ -134,22 +136,56 @@ async function enterApp(user) {
   byId('appRoot').style.display = 'flex';
   document.body.classList.add('ready');
   applyRoleToNav();
+  const qp = new URLSearchParams(location.search);
+  const fromParam = (qp.get('view') || '').trim();
   const fromHash = (location.hash || '').replace('#', '');
-  activateView(fromHash || HOME[state.role]);
+  const initialView = fromParam || fromHash || HOME[state.role];
+  activateView(initialView);
+  window.dispatchEvent(new CustomEvent('tdc-auth-changed', { detail: { action: 'login' } }));
   startIdleTimer();
-  syncData().catch((err) => {
-    toast.err(err.message || 'Gagal memuat data dari server.', 'Sinkronisasi', { aksi: { label: 'Coba lagi', onClick: () => syncData().catch(() => {}) } });
-  });
+  syncData()
+    .then(() => {
+      const qSearch = qp.get('search');
+      const qStatus = qp.get('status');
+      if (qSearch !== null || qStatus !== null) {
+        applyMonitoringSearchFilter(initialView, qSearch, qStatus);
+      }
+    })
+    .catch((err) => {
+      toast.err(err.message || 'Gagal memuat data dari server.', 'Sinkronisasi', { aksi: { label: 'Coba lagi', onClick: () => syncData().catch(() => {}) } });
+    });
 }
 
-export async function restoreSession() {
-  if (!getToken()) {
-    document.body.classList.add('ready');
-    return false;
+function applyMonitoringSearchFilter(view, searchVal, statusVal) {
+  if (view === 'sertifikatEksternal') {
+    const inp = byId('extSearch');
+    const sel = byId('extStatusFilter');
+    if (inp && searchVal !== null && searchVal !== undefined) inp.value = searchVal;
+    if (sel && statusVal) sel.value = statusVal;
+  } else if (view === 'sertifikasi') {
+    const inp = byId('sertSearch');
+    const sel = byId('sertStatusFilter');
+    if (inp && searchVal !== null && searchVal !== undefined) inp.value = searchVal;
+    if (sel && statusVal) sel.value = statusVal;
   }
+  renderCurrent();
+}
+
+window.tdcMonitoringNav = function (action) {
+  if (!action || !state.currentUser) return;
+  const view = action.view || HOME[state.role] || 'dataPribadi';
+  activateView(view);
+  const p = action.params || {};
+  if (p.search !== undefined || p.status !== undefined) {
+    applyMonitoringSearchFilter(view, p.search, p.status);
+  }
+};
+
+export async function restoreSession() {
+  setToken(null);
   try {
-    const data = await api.get('/api/auth/me');
-    if (data && data.user && data.user.role) {
+    const data = await api.get('/api/auth/session');
+    if (data && data.authenticated && data.user && data.user.role) {
       await enterApp(data.user);
       return true;
     }
@@ -246,8 +282,8 @@ async function doLogin(el) {
   const btn = byId('btnLogin');
   setBusy(btn, true, 'Memeriksa...');
   try {
-    const data = await api.post('/api/auth/login', { username_nid: nid, password: pass });
-    setToken(data.access_token);
+    const data = await api.post('/api/auth/login', { username_nid: nid, password: pass, set_cookie: true });
+    setToken(null);
     byId('loginPass').value = '';
     await enterApp(data.user);
   } catch (e) {
@@ -259,8 +295,24 @@ async function doLogin(el) {
 
 export function doLogout(reason) {
   setToken(null);
+  try {
+    sessionStorage.removeItem('tdc_ai_api_key');
+    localStorage.removeItem('tdc_ai_api_key');
+    Object.keys(localStorage).forEach((k) => {
+      if (k && k.startsWith('tdc_ai_chat_v1:') && k !== 'tdc_ai_chat_v1:guest') {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch {}
+  const csrf = getCsrfToken();
+  fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+  }).catch(() => {});
   state.currentUser = null;
   state.role = null;
+  window.dispatchEvent(new CustomEvent('tdc-auth-changed', { detail: { action: 'logout' } }));
   resetData();
   stopIdleTimer();
   closeModal();
@@ -327,7 +379,10 @@ function updateThemeButton(mode) {
 function toggleDarkMode() {
   const target = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', target);
-  try { localStorage.setItem('pln_theme', target); } catch { /* abaikan */ }
+  try {
+    localStorage.setItem('pln_theme', target);
+    localStorage.setItem('dark_theme', target === 'dark' ? 'true' : 'false');
+  } catch { /* abaikan */ }
   updateThemeButton(target);
   renderCurrent();
 }
