@@ -1366,21 +1366,73 @@ def get_riwayat_pdf(id_riwayat: int) -> Optional[Dict[str, Any]]:
 # UNGGAH PDF MASSAL BERDASARKAN NAMA BERKAS {NID}_{Nama}_{Judul}.pdf
 # (format yang sama dengan hasil aplikasi "sertifikat manager")
 # ==============================================================================
-def match_pdf_filename(filename: str) -> Dict[str, Any]:
-    """Mencari sertifikat aktif / pelatihan yang nama berkas bakunya identik dengan `filename`."""
+def match_pdf_filename(filename: str, mode: str = "auto") -> Dict[str, Any]:
+    """Mencari sertifikat aktif / pelatihan / sertifikat eksternal yang nama berkasnya cocok dengan `filename`."""
     from models import Pegawai, Sertifikasi, Pelatihan
-    from services.pdf_storage_service import build_download_filename, parse_download_filename
-    parsed = parse_download_filename(filename or "")
-    if not parsed:
-        return {"cocok": False, "pesan": "Nama berkas harus berformat {NID}_{Nama}_{Judul}.pdf"}
-    target = (filename or "").strip().lower()
+    from models.sertifikat_eksternal import SertifikatEksternal
+    from services.pdf_storage_service import build_download_filename, parse_download_filename, clean_part
+
+    mode_norm = (mode or "auto").strip().lower()
+    raw_name = (filename or "").strip()
+    target = raw_name.lower()
+    target_stem = re.sub(r"(?i)\.pdf$", "", raw_name).strip()
+    target_stem = re.sub(r"(?i)^\[(?:review|ext|eksternal)\]_", "", target_stem).strip()
+    target_norm = re.sub(r"[^a-z0-9]", "", target_stem.lower())
+
     db = _session()
     try:
+        def _match_external() -> Optional[Dict[str, Any]]:
+            ext_rows = db.query(SertifikatEksternal).filter(SertifikatEksternal.is_revoked.is_(False)).all()
+            ext_kands: List[str] = []
+            for ext in ext_rows:
+                expected_name = f"{clean_part(ext.nama_peserta)}_{clean_part(ext.judul_pelatihan)}.pdf"
+                expected_norm = re.sub(r"[^a-z0-9]", "", expected_name[:-4].lower())
+                nama_only_norm = re.sub(r"[^a-z0-9]", "", (ext.nama_peserta or "").lower())
+                judul_only_norm = re.sub(r"[^a-z0-9]", "", (ext.judul_pelatihan or "").lower())
+                path_norm = re.sub(r"[^a-z0-9]", "", (ext.file_pdf_path or "").lower())
+                if (
+                    expected_name.lower() == target
+                    or target_norm == expected_norm
+                    or (nama_only_norm and judul_only_norm and nama_only_norm in target_norm and judul_only_norm[:12] in target_norm)
+                    or (path_norm and target_norm and target_norm in path_norm)
+                ):
+                    return {
+                        "cocok": True,
+                        "jenis": "sertifikat_eksternal",
+                        "id": ext.id_sertifikat_eksternal,
+                        "file_name": expected_name,
+                        "sudah_ada_pdf": bool(ext.id_dokumen),
+                        "pegawai": f"{ext.nama_peserta} ({ext.instansi})",
+                    }
+                ext_kands.append(expected_name)
+            if mode_norm in ("external", "eksternal"):
+                return {
+                    "cocok": False,
+                    "pesan": "Tidak ditemukan data Sertifikat Eksternal dengan pola {Nama_Peserta}_{Judul_Pelatihan}.pdf yang cocok.",
+                    "kandidat": ext_kands[:10],
+                }
+            return None
+
+        if mode_norm in ("external", "eksternal"):
+            res_ext = _match_external()
+            if res_ext:
+                return res_ext
+
+        parsed = parse_download_filename(filename or "")
+        if not parsed:
+            res_ext = _match_external()
+            if res_ext:
+                return res_ext
+            return {"cocok": False, "pesan": "Nama berkas harus berformat {NID}_{Nama}_{Judul}.pdf (Internal) atau {Nama}_{Judul}.pdf (Eksternal)"}
+
         peg = db.query(Pegawai).filter(func_upper(Pegawai.nid) == parsed["nid"], Pegawai.deleted_at.is_(None)).first()
         if not peg:
+            res_ext = _match_external()
+            if res_ext and res_ext.get("cocok"):
+                return res_ext
             return {"cocok": False, "pesan": f"NID {parsed['nid']} tidak ditemukan di data pegawai."}
         kandidat = []
-        target_norm = re.sub(r"[^a-z0-9]", "", target)
+        target_full_norm = re.sub(r"[^a-z0-9]", "", target)
         for s in db.query(Sertifikasi).filter(Sertifikasi.id_pegawai == peg.id_pegawai).all():
             nama = build_download_filename(peg.nid, peg.nama_lengkap, s.judul_sertifikasi)
             nama_norm = re.sub(r"[^a-z0-9]", "", nama.lower())
@@ -1391,10 +1443,10 @@ def match_pdf_filename(filename: str) -> Dict[str, Any]:
             if (
                 nama.lower() == target
                 or nama_no_lvl.lower() == target
-                or target_norm == nama_norm
-                or target_norm == nama_no_lvl_norm
-                or (path_norm and target_norm in path_norm)
-                or (path_norm and path_norm in target_norm)
+                or target_full_norm == nama_norm
+                or target_full_norm == nama_no_lvl_norm
+                or (path_norm and target_full_norm in path_norm)
+                or (path_norm and path_norm in target_full_norm)
             ):
                 return {"cocok": True, "jenis": "sertifikasi", "id": s.id_sertifikasi, "file_name": nama,
                         "sudah_ada_pdf": bool(s.id_dokumen), "pegawai": peg.nama_lengkap}
@@ -1403,7 +1455,7 @@ def match_pdf_filename(filename: str) -> Dict[str, Any]:
             nama = build_download_filename(peg.nid, peg.nama_lengkap, p.judul_pelatihan)
             nama_norm = re.sub(r"[^a-z0-9]", "", nama.lower())
             path_norm = re.sub(r"[^a-z0-9]", "", p.file_sertifikat_path.lower()) if p.file_sertifikat_path else ""
-            if nama.lower() == target or target_norm == nama_norm or (path_norm and target_norm in path_norm) or (path_norm and path_norm in target_norm):
+            if nama.lower() == target or target_full_norm == nama_norm or (path_norm and target_full_norm in path_norm) or (path_norm and path_norm in target_full_norm):
                 return {"cocok": True, "jenis": "pelatihan", "id": p.id_pelatihan, "file_name": nama,
                         "sudah_ada_pdf": bool(p.id_dokumen), "pegawai": peg.nama_lengkap}
             kandidat.append(nama)
@@ -1411,6 +1463,49 @@ def match_pdf_filename(filename: str) -> Dict[str, Any]:
                 "kandidat": kandidat[:10]}
     finally:
         db.close()
+
+
+def upload_sertifikat_eksternal_pdf(id_sertifikat_eksternal: int, raw: bytes, user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Unggah / perbarui berkas PDF untuk Sertifikat Eksternal."""
+    from models.sertifikat_eksternal import SertifikatEksternal
+    from services.dokumen_service import create_dokumen, validate_pdf_upload
+    from services.pdf_storage_service import clean_part
+
+    validate_pdf_upload(raw)
+    try:
+        db = _session()
+        try:
+            ext = db.query(SertifikatEksternal).filter(
+                SertifikatEksternal.id_sertifikat_eksternal == int(id_sertifikat_eksternal)
+            ).first()
+            if not ext:
+                raise HTTPException(status_code=404, detail="Data sertifikat eksternal tidak ditemukan.")
+            fname = f"{clean_part(ext.nama_peserta)}_{clean_part(ext.judul_pelatihan)}.pdf"
+            doc, info = create_dokumen(
+                db, "sertifikat_eksternal", ext.id_sertifikat_eksternal, None, fname, raw, (user or {}).get("id_user")
+            )
+            ext.id_dokumen = doc.id_dokumen
+            ext.file_pdf_path = f"/api/sertifikat-eksternal/{ext.id_sertifikat_eksternal}/download-pdf"
+            meta = {**doc.meta(), **info}
+            record_audit(
+                "UNGGAH_PDF_EKSTERNAL",
+                "Sertifikat Eksternal",
+                ext.id_sertifikat_eksternal,
+                f"{fname} ({meta['ukuran_asli'] // 1024} KB -> {meta['ukuran'] // 1024} KB)",
+                user,
+                db=db,
+            )
+            db.commit()
+            return {"file_name": fname, "download_url": ext.file_pdf_path, "dokumen": meta}
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _db_error(exc, "SertifikatEksternalView")
 
 
 def func_upper(col):

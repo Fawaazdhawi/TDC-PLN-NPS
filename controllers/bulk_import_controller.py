@@ -40,18 +40,66 @@ REGULAR_FONT = Font(name="Segoe UI", size=10)
 
 @router.get("/api/import/template")
 def download_template(
-    format: Optional[str] = Query(None, description="Kosong/standard = 10 kolom baku TDC; cert_manager = 17 kolom Certificate Manager v3.0"),
+    format: Optional[str] = Query(None, description="Kosong/standard = 10 kolom baku TDC; cert_manager = 17 kolom Certificate Manager v3.0; external = Template Sertifikat Eksternal (Non-NID)"),
 ):
     """
     Mengunduh Template Excel Baku (.xlsx) untuk Ingestion Masal TDC.
     - Default (tanpa parameter `format`): Header 10 Kolom Wajib Standar TDC.
     - `format=cert_manager` (atau `v3`): Header 17 Kolom Certificate Manager v3.0 (`data.xlsx` / `manifest_slice.xlsx`).
+    - `format=external` (atau `eksternal`): Header 10 Kolom Sertifikat Eksternal (Tanpa Wajib NID / Unit).
     """
-    from services.import_service import CERT_MANAGER_17_HEADERS
+    from services.import_service import CERT_MANAGER_17_HEADERS, EXTERNAL_TEMPLATE_HEADERS
     wb = Workbook()
     ws = wb.active
+    fmt = (format or "").strip().lower()
 
-    if (format or "").strip().lower() in ("cert_manager", "v3", "cert-slicer"):
+    if fmt in ("external", "eksternal", "ext"):
+        ws.title = "Template_Import_Eksternal"
+        headers = list(EXTERNAL_TEMPLATE_HEADERS)
+        ws.append(headers)
+        for col_idx, _ in enumerate(headers, start=1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = PLN_BLUE_FILL
+            cell.font = HEADER_FONT
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws.row_dimensions[1].height = 26
+        ws.append([
+            "Bambang Hermanto",
+            "PT Pertamina Power Indonesia",
+            "bambang.hermanto@pertamina.com",
+            "081234567801",
+            "EXT/2026/USC-001",
+            "Ultra-Supercritical (USC) Boiler Simulator Training",
+            "4–7 Mei 2026",
+            "2026-05-07",
+            0,
+            "Lulus Kompeten",
+        ])
+        ws.append([
+            "Dewi Kurniawati",
+            "PT Petrokimia Gresik",
+            "dewi.kurnia@petrokimia.co.id",
+            "081234567802",
+            "EXT/2026/DCS-002",
+            "Advanced DCS Simulator & Power Plant Controls",
+            "11–15 Mei 2026",
+            "2026-05-15",
+            3,
+            "Sangat Baik (Distinction)",
+        ])
+        for idx, width in enumerate([28, 34, 34, 18, 24, 46, 22, 18, 20, 26], start=1):
+            col_letter = ws.cell(row=1, column=idx).column_letter
+            ws.column_dimensions[col_letter].width = width
+        output = io.BytesIO()
+        wb.save(output)
+        output.seek(0)
+        return Response(
+            content=output.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="Template_Import_Sertifikat_Eksternal_TDC.xlsx"'},
+        )
+
+    if fmt in ("cert_manager", "v3", "cert-slicer"):
         ws.title = "Manifest_Cert_Manager_v3"
         headers = list(CERT_MANAGER_17_HEADERS)
         ws.append(headers)
@@ -203,10 +251,12 @@ def download_template(
 async def import_excel(
     file: UploadFile = File(...),
     dry_run: bool = Query(False, description="true = pratinjau saja (tidak menyimpan apa pun)"),
+    mode: str = Query("auto", description="internal | external | auto"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """
-    Import massal dengan aturan Anti-Duplikat 4 Parameter [Nama + NID + Judul + Tahun].
+    Import massal dengan dukungan Mode Internal ([Nama + NID + Judul + Tahun]) maupun
+    Mode Eksternal ([Nama_Peserta + Judul_Pelatihan + Tahun] tanpa wajib NID/Unit).
     - dry_run=true  -> pratinjau hasil per baris (BARU / DUPLIKAT / PERPANJANGAN / ARSIP / ERROR), tidak ada yang disimpan.
     - dry_run=false -> menyimpan dalam satu transaksi; baris error dilaporkan dan dilewati.
     """
@@ -214,18 +264,19 @@ async def import_excel(
     content = await file.read()
     if len(content) > 4 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Ukuran berkas maksimal 4 MB.")
-    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=dry_run)
+    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=dry_run, mode=mode)
 
 
 @router.post("/api/import/excel/preview")
 async def import_excel_preview(
     file: UploadFile = File(...),
+    mode: str = Query("auto", description="internal | external | auto"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """Alias pratinjau (dry-run) agar mudah dipanggil dari UI."""
     from services.import_service import run_import
     content = await file.read()
-    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=True)
+    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=True, mode=mode)
 
 
 # ==============================================================================

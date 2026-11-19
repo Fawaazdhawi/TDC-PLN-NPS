@@ -15,6 +15,7 @@ Mendukung penuh:
 import csv
 import io
 import re
+import secrets
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -26,11 +27,22 @@ TEMPLATE_HEADERS = [
     "NID", "Nama_Pegawai", "Email_Korporat", "Kode_Jabatan", "Kategori_Data", "Kode_Sertifikasi",
     "Nomor_Sertifikat", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun", "Tanggal_Terbit_Atau_Mulai",
 ]
+EXTERNAL_TEMPLATE_HEADERS = [
+    "Nama_Peserta", "Instansi", "Email", "No_Telepon", "Nomor_Sertifikat",
+    "Judul_Pelatihan", "Tanggal_Pelaksanaan", "Tanggal_Terbit",
+    "Masa_Berlaku_Tahun", "Predikat",
+]
 CERT_MANAGER_17_HEADERS = [
     "No", "File Asal", "Nama File Baru", "NID", "Nama Pegawai", "Jabatan", "Unit Kerja",
     "Tipe Dokumen", "Judul Sertifikat / Pelatihan", "Level (Khusus SKP)", "Peran Kompetensi (Khusus SKP)",
     "Resource Code", "Nomor Sertifikat", "Tanggal Terbit", "Tanggal Expired",
     "Status Validasi", "Keterangan / Alasan Review",
+]
+CERT_MANAGER_EXTERNAL_HEADERS = [
+    "No", "File Asal", "Nama File Baru", "Nama Peserta", "Instansi / Perusahaan",
+    "Email", "No Telepon", "Tipe Dokumen", "Judul Sertifikat / Pelatihan",
+    "Penyelenggara", "Nomor Sertifikat", "Tanggal Terbit", "Tanggal Expired",
+    "Masa Berlaku (Tahun)", "Predikat", "Status Validasi", "Keterangan / Alasan Review",
 ]
 OPTIONAL_HEADERS = [
     "Masa_Berlaku_Tahun", "Unit_Kerja", "Tanggal_Selesai", "Penyelenggara",
@@ -93,6 +105,12 @@ RESOURCE_CODE_TITLES.update({
 _HEADER_ALIASES = {
     "nid": "NID", "nip": "NID", "nomorindukpegawai": "NID", "employeeid": "NID", "empid": "NID",
     "namapegawai": "Nama_Pegawai", "nama": "Nama_Pegawai", "namalengkap": "Nama_Pegawai", "employeename": "Nama_Pegawai",
+    "namapeserta": "Nama_Pegawai", "peserta": "Nama_Pegawai", "namapenerima": "Nama_Pegawai",
+    "instansi": "Instansi", "instansiperusahaan": "Instansi", "perusahaan": "Instansi",
+    "asalinstansi": "Instansi", "lembagaasal": "Instansi", "organisasi": "Instansi", "asal": "Instansi",
+    "notelepon": "No_Telepon", "telepon": "No_Telepon", "nohp": "No_Telepon", "hp": "No_Telepon", "nomorhp": "No_Telepon",
+    "tglpelaksanaan": "Tanggal_Pelaksanaan", "tanggalpelaksanaan": "Tanggal_Pelaksanaan",
+    "predikat": "Predikat", "kotaterbit": "Kota_Terbit",
     "emailkorporat": "Email_Korporat", "email": "Email_Korporat",
     "kodejabatan": "Kode_Jabatan", "jabatan": "Kode_Jabatan",
     "kategoridata": "Kategori_Data", "kategori": "Kategori_Data", "tipedokumen": "Kategori_Data",
@@ -287,11 +305,12 @@ def _parse_date_cell(v: Any) -> Tuple[Optional[date], Optional[str]]:
     return None, f"Tanggal '{s}' tidak dikenali (gunakan YYYY-MM-DD)"
 
 
-def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
+def read_rows(content: bytes, filename: str, mode: str = "auto") -> List[Dict[str, Any]]:
     """Membaca .xlsx/.xlsm/.xls/.csv menjadi list dict {kolom_baku: nilai, '_row': nomor_baris}."""
     name = (filename or "").lower()
     if not name.endswith((".xlsx", ".xlsm", ".xls", ".csv")):
         raise HTTPException(status_code=400, detail="Berkas tidak valid. Unggah Excel (.xlsx/.xls) atau CSV (.csv) sesuai template baku.")
+    mode_norm = (mode or "auto").strip().lower()
     if name.endswith(".csv"):
         text = content.decode("utf-8-sig", errors="replace")
         sample = text[:2048]
@@ -303,12 +322,14 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
             wb = load_workbook(filename=io.BytesIO(content), data_only=True, read_only=True)
             ws = wb.active
             matrix = [list(r) for r in ws.iter_rows(values_only=True)]
-            # Jika sheet pertama adalah Ringkasan_Unit (tidak punya kolom NID), cari sheet lain yang punya kolom NID
-            if matrix and "NID" not in {_HEADER_ALIASES.get(_norm_header(h)) for h in matrix[0]} and len(wb.sheetnames) > 1:
+            # Jika sheet pertama adalah Ringkasan_Unit (tidak punya kolom NID/Nama_Pegawai), cari sheet lain yang punya kolom NID atau Nama_Pegawai
+            first_mapped = {_HEADER_ALIASES.get(_norm_header(h)) for h in matrix[0]} if matrix else set()
+            if matrix and "NID" not in first_mapped and "Nama_Pegawai" not in first_mapped and len(wb.sheetnames) > 1:
                 for sname in wb.sheetnames:
                     ws_cand = wb[sname]
                     cand_rows = [list(r) for r in ws_cand.iter_rows(values_only=True)]
-                    if cand_rows and "NID" in {_HEADER_ALIASES.get(_norm_header(h)) for h in cand_rows[0]}:
+                    cand_mapped = {_HEADER_ALIASES.get(_norm_header(h)) for h in cand_rows[0]} if cand_rows else set()
+                    if cand_rows and ("NID" in cand_mapped or "Nama_Pegawai" in cand_mapped):
                         matrix = cand_rows
                         break
             wb.close()
@@ -329,7 +350,7 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
     header = [_HEADER_ALIASES.get(nh) for nh in raw_first_headers]
     header_set = {h for h in header if h}
 
-    # Deteksi apakah file berasal dari MSO765 (`For NPS 0726.xlsx`), Certificate Manager v3.0, atau Export Website Monitoring
+    # Deteksi apakah file berasal dari MSO765 (`For NPS 0726.xlsx`), Certificate Manager v3.0, Export Website Monitoring, atau Sertifikat Eksternal
     is_mso765 = "NID" in header_set and "Resource_Code" in header_set and (
         "Resource_Class" in header_set or "Institute_Code" in header_set or "Tanggal_Gained" in header_set or "Document_Saved" in header_set
     )
@@ -339,12 +360,32 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
     inferred_default_kategori = "PELATIHAN" if "judulpelatihan" in raw_first_headers else ("SERTIFIKASI" if is_web_export else None)
     is_cert_manager_sheet = is_mso765 or is_web_export or bool(header_set & _CERT_MANAGER_SIGNATURE_COLS)
 
+    is_external_sheet = (
+        mode_norm in ("external", "eksternal")
+        or (
+            mode_norm == "auto"
+            and "NID" not in header_set
+            and ("Instansi" in header_set or "namapeserta" in raw_first_headers or "Tanggal_Pelaksanaan" in header_set)
+        )
+    )
+
     has_date = (
         "Tanggal_Terbit_Atau_Mulai" in header_set
         or "Tanggal_Selesai" in header_set
         or "Tanggal_Gained" in header_set
+        or "Tanggal_Pelaksanaan" in header_set
     )
-    if not is_mso765:
+    if is_external_sheet:
+        required_ext = ["Nama_Pegawai", "Judul_Sertifikasi_Atau_Pelatihan"]
+        missing = [
+            h for h in required_ext
+            if h not in header_set and not (h == "Judul_Sertifikasi_Atau_Pelatihan" and "File_Asal" in header_set)
+        ]
+        if missing:
+            raise HTTPException(status_code=400, detail=(
+                "Format header kolom sertifikat eksternal tidak sesuai (kolom tidak ditemukan: " + ", ".join(missing) +
+                "). Minimal wajib memuat Nama_Peserta dan Judul_Pelatihan."))
+    elif not is_mso765:
         required = (
             ["NID", "Nama_Pegawai", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun"]
             if is_cert_manager_sheet
@@ -364,6 +405,7 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
             "_row": idx,
             "_is_cert_manager": is_cert_manager_sheet,
             "_is_mso765": is_mso765,
+            "_is_external": is_external_sheet,
         }
         for col, key in enumerate(header):
             if key and col < len(raw) and key not in rec:
@@ -383,7 +425,7 @@ def read_rows(content: bytes, filename: str) -> List[Dict[str, Any]]:
             if t_val:
                 rec["Tahun"] = t_val.year
         # Kompatibilitas: kolom ke-11 tanpa header dulu dibaca sebagai masa berlaku (3/5)
-        if "Masa_Berlaku_Tahun" not in rec and len(raw) > 10 and len(matrix[0]) <= 10 and not is_mso765 and _cell_str(raw[10]):
+        if "Masa_Berlaku_Tahun" not in rec and len(raw) > 10 and len(matrix[0]) <= 10 and not is_mso765 and not is_external_sheet and _cell_str(raw[10]):
             rec["Masa_Berlaku_Tahun"] = raw[10]
         rows.append(rec)
     if len(rows) > MAX_ROWS:
@@ -979,11 +1021,330 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     return {"aksi": "BARU", "pesan": pesan_baru, "pegawai_baru": created_peg}
 
 
-def run_import(content: bytes, filename: str, user: Optional[Dict[str, Any]] = None, dry_run: bool = False) -> Dict[str, Any]:
+def run_external_import(
+    content: bytes,
+    filename: str,
+    user: Optional[Dict[str, Any]] = None,
+    dry_run: bool = False,
+    rows: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Bulk Import khusus Sertifikat Eksternal (Non-NID / Mitra / Umum):
+    - TIDAK mewajibkan NID, Unit Kerja, atau Kode Jabatan.
+    - Parameter utama: Nama_Peserta, Instansi (opsional, default 'Umum / Eksternal'), Judul_Pelatihan,
+      Nomor_Sertifikat (opsional, otomatis digenerate bila kosong), Tanggal_Terbit / Tahun,
+      Tanggal_Expired / Masa_Berlaku_Tahun, Email, No_Telepon, Predikat.
+    """
+    from config.database import SessionLocal, init_database
+    from models.sertifikat_eksternal import SertifikatEksternal
+    from services.audit_service import record_audit
+    from services.sertifikasi_service import add_years_safely
+
+    if rows is None:
+        rows = read_rows(content, filename, mode="external")
+    init_database()
+    db = SessionLocal()
+    details: List[Dict[str, Any]] = []
+    errors: List[Dict[str, Any]] = []
+    counts = {"BARU": 0, "DUPLIKAT": 0, "PERPANJANGAN": 0, "ARSIP": 0}
+    today = today_wib()
+
+    try:
+        existing_all = db.query(SertifikatEksternal).filter(SertifikatEksternal.is_revoked.is_(False)).all()
+        by_nomor: Dict[str, SertifikatEksternal] = {
+            (e.nomor_sertifikat or "").strip().upper(): e for e in existing_all if (e.nomor_sertifikat or "").strip()
+        }
+        by_holder_title: Dict[Tuple[str, str], List[SertifikatEksternal]] = {}
+        for e in existing_all:
+            key = ((e.nama_peserta or "").strip().lower(), (e.judul_pelatihan or "").strip().lower())
+            by_holder_title.setdefault(key, []).append(e)
+
+        batch_keys = set()
+        validated: List[Dict[str, Any]] = []
+
+        for row in rows:
+            errs: List[Dict[str, str]] = []
+
+            def err(kolom: str, pesan: str) -> None:
+                errs.append({"kolom": kolom, "pesan": pesan})
+
+            nama = re.sub(r"\s+", " ", _cell_str(row.get("Nama_Pegawai")))
+            nid = _cell_str(row.get("NID")).upper()
+            if nid in ("-", "NONE", "NULL", "N/A"):
+                nid = ""
+            instansi = re.sub(r"\s+", " ", _cell_str(row.get("Instansi")) or _cell_str(row.get("Unit_Kerja")))
+            if not instansi or instansi.upper() in ("-", "NONE", "NULL", "N/A"):
+                instansi = "Umum / Eksternal"
+            email = _cell_str(row.get("Email_Korporat")).lower()
+            if email in ("-", "none", "null", "n/a"):
+                email = ""
+            no_telepon = _cell_str(row.get("No_Telepon"))
+            if no_telepon.upper() in ("-", "NONE", "NULL", "N/A"):
+                no_telepon = ""
+            nomor = _cell_str(row.get("Nomor_Sertifikat"))
+            if nomor.upper() in ("-", "NONE", "NULL", "N/A"):
+                nomor = ""
+            judul = re.sub(r"\s+", " ", _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")))
+            file_asal = _cell_str(row.get("File_Asal"))
+            if (not judul or judul.upper() in ("CERTIFICATE", "SERTIFIKAT", "-", "NONE")) and file_asal:
+                clean_asal = re.sub(r"(?i)\.pdf$", "", file_asal).strip()
+                if clean_asal:
+                    judul = clean_asal
+
+            penyelenggara = _cell_str(row.get("Penyelenggara")) or "PT PLN Nusantara Power Services"
+            tgl_pelaksanaan = _cell_str(row.get("Tanggal_Pelaksanaan"))
+            predikat = _cell_str(row.get("Predikat")) or "Lulus Kompeten"
+            kota_terbit = _cell_str(row.get("Kota_Terbit")) or "Surabaya"
+            nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
+
+            if not nama or nama == "-":
+                err("Nama_Peserta", "Nama peserta eksternal wajib diisi")
+            if not judul or judul == "-":
+                err("Judul_Pelatihan", "Judul sertifikat / pelatihan wajib diisi")
+            if email and not EMAIL_RE.match(email):
+                err("Email", f"Format email '{email}' tidak valid")
+
+            tgl, tgl_err = _parse_date_cell(row.get("Tanggal_Terbit_Atau_Mulai"))
+            if tgl_err:
+                err("Tanggal_Terbit", tgl_err)
+            tgl_selesai, tgl_s_err = _parse_date_cell(row.get("Tanggal_Selesai"))
+            if tgl_s_err:
+                err("Tanggal_Expired", tgl_s_err)
+
+            tahun_raw = _cell_str(row.get("Tahun"))
+            tahun: Optional[int] = None
+            if tahun_raw and tahun_raw not in ("-", "NONE"):
+                try:
+                    tahun = int(float(tahun_raw))
+                except ValueError:
+                    err("Tahun", f"Tahun '{tahun_raw}' bukan angka")
+            elif tgl:
+                tahun = tgl.year
+            else:
+                tahun = today.year
+
+            if tgl is None and tahun:
+                tgl = date(min(max(tahun, MIN_FTP_CATALOG_YEAR), today.year), 1, 1)
+
+            masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
+            masa = 0
+            if masa_raw and not _is_permanent_token(masa_raw):
+                try:
+                    mv = int(float(masa_raw))
+                    if mv in (0, 1, 2, 3, 4, 5):
+                        masa = mv
+                    else:
+                        err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' harus 0 (Selamanya) atau 1–5 tahun")
+                except ValueError:
+                    err("Masa_Berlaku_Tahun", f"Masa berlaku '{masa_raw}' tidak valid")
+            elif tgl and tgl_selesai and tgl_selesai > tgl:
+                diff_years = round((tgl_selesai - tgl).days / 365.25)
+                masa = min(5, max(1, diff_years))
+
+            if errs:
+                for e in errs:
+                    errors.append({"baris": row["_row"], "nid": nid or "-", "instansi": instansi, "judul": judul, **e})
+                details.append({
+                    "baris": row["_row"], "nid": nid or "-", "instansi": instansi, "nama": nama,
+                    "judul": judul, "tahun": tahun, "kategori": "EKSTERNAL", "aksi": "ERROR",
+                    "pesan": "; ".join(e["pesan"] for e in errs),
+                })
+            else:
+                validated.append({
+                    "row": row["_row"],
+                    "nid": nid,
+                    "nama": nama,
+                    "instansi": instansi,
+                    "email": email,
+                    "no_telepon": no_telepon,
+                    "nomor": nomor,
+                    "explicit_nomor": bool(nomor),
+                    "judul": judul,
+                    "tahun": tahun or today.year,
+                    "tgl": tgl or today,
+                    "tgl_selesai": tgl_selesai,
+                    "tgl_pelaksanaan": tgl_pelaksanaan,
+                    "masa": masa,
+                    "predikat": predikat,
+                    "kota_terbit": kota_terbit,
+                    "penyelenggara": penyelenggara,
+                    "nama_file_pdf": nama_file_pdf,
+                })
+
+        for v in validated:
+            nama_l = v["nama"].lower()
+            judul_l = v["judul"].lower()
+            dedup_key = (nama_l, judul_l, v["tahun"])
+            nomor_val = v["nomor"]
+            if not nomor_val:
+                slug_n = re.sub(r"[^A-Z0-9]", "", v["nama"].upper())[:6] or "EXT"
+                slug_j = re.sub(r"[^A-Z0-9]", "", v["judul"].upper())[:4] or "SRT"
+                base_no = f"EXT/{v['tahun']}/{slug_n}-{slug_j}-{v['row']:03d}"
+                nomor_val = base_no
+                seq = 2
+                while nomor_val.upper() in by_nomor:
+                    nomor_val = f"{base_no}-{seq}"
+                    seq += 1
+
+            if dedup_key in batch_keys or (v["explicit_nomor"] and nomor_val.upper() in by_nomor):
+                counts["DUPLIKAT"] += 1
+                details.append({
+                    "baris": v["row"], "nid": v["nid"] or "-", "instansi": v["instansi"],
+                    "nama": v["nama"], "nomor_sertifikat": nomor_val, "judul": v["judul"],
+                    "tahun": v["tahun"], "kategori": "EKSTERNAL", "aksi": "DUPLIKAT",
+                    "pesan": f"Duplikat sertifikat eksternal [{v['nama']} · {v['judul']} · {v['tahun']}]",
+                })
+                continue
+
+            existing_list = by_holder_title.get((nama_l, judul_l), [])
+            same_year = next((e for e in existing_list if e.tgl_terbit and e.tgl_terbit.year == v["tahun"]), None)
+            if same_year is not None:
+                counts["DUPLIKAT"] += 1
+                details.append({
+                    "baris": v["row"], "nid": v["nid"] or "-", "instansi": v["instansi"],
+                    "nama": v["nama"], "nomor_sertifikat": same_year.nomor_sertifikat, "judul": v["judul"],
+                    "tahun": v["tahun"], "kategori": "EKSTERNAL", "aksi": "DUPLIKAT",
+                    "pesan": f"Duplikat [Nama + Judul + Tahun] ({ v['instansi'] }) — data sudah ada",
+                })
+                continue
+
+            if v["masa"] == 0 and not v["tgl_selesai"]:
+                tgl_exp = None
+                status_mb = "ALWAYS_ACTIVE"
+            else:
+                tgl_exp = v["tgl_selesai"] if (v["tgl_selesai"] and v["tgl_selesai"] > v["tgl"]) else add_years_safely(v["tgl"], max(1, v["masa"]))
+                status_mb = "EXPIRED" if tgl_exp < today else "AKTIF"
+
+            latest_existing = max(existing_list, key=lambda x: x.tgl_terbit or date.min) if existing_list else None
+            if latest_existing is not None and latest_existing.tgl_terbit and v["tgl"] > latest_existing.tgl_terbit:
+                old_no = latest_existing.nomor_sertifikat
+                latest_existing.nomor_sertifikat = nomor_val
+                latest_existing.instansi = v["instansi"]
+                latest_existing.tgl_terbit = v["tgl"]
+                latest_existing.masa_berlaku_tahun = v["masa"]
+                latest_existing.tgl_expired = tgl_exp
+                latest_existing.status_masa_berlaku = status_mb
+                if v["email"]:
+                    latest_existing.email = v["email"]
+                if v["no_telepon"]:
+                    latest_existing.no_telepon = v["no_telepon"]
+                if v["nama_file_pdf"]:
+                    latest_existing.file_pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}"
+                by_nomor[nomor_val.upper()] = latest_existing
+                batch_keys.add(dedup_key)
+                counts["PERPANJANGAN"] += 1
+                details.append({
+                    "baris": v["row"], "nid": v["nid"] or "-", "instansi": v["instansi"],
+                    "nama": v["nama"], "nomor_sertifikat": nomor_val, "judul": v["judul"],
+                    "tahun": v["tahun"], "kategori": "EKSTERNAL", "aksi": "PERPANJANGAN",
+                    "pesan": f"Perpanjangan sertifikat eksternal ({old_no} -> {nomor_val}) · Instansi: {v['instansi']}",
+                })
+                continue
+
+            qr_tok = secrets.token_urlsafe(24)
+            pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v["nama_file_pdf"] else None
+            new_ext = SertifikatEksternal(
+                nomor_sertifikat=nomor_val,
+                nama_peserta=v["nama"],
+                nid=v["nid"] or None,
+                instansi=v["instansi"],
+                email=v["email"] or None,
+                no_telepon=v["no_telepon"] or None,
+                judul_pelatihan=v["judul"],
+                penyelenggara=v["penyelenggara"],
+                tgl_pelaksanaan=v["tgl_pelaksanaan"] or None,
+                tgl_terbit=v["tgl"],
+                kota_terbit=v["kota_terbit"],
+                masa_berlaku_tahun=v["masa"],
+                tgl_expired=tgl_exp,
+                status_masa_berlaku=status_mb,
+                predikat=v["predikat"],
+                qr_token=qr_tok,
+                file_pdf_path=pdf_path,
+                created_by=(user or {}).get("id_user"),
+            )
+            db.add(new_ext)
+            by_nomor[nomor_val.upper()] = new_ext
+            by_holder_title.setdefault((nama_l, judul_l), []).append(new_ext)
+            batch_keys.add(dedup_key)
+            counts["BARU"] += 1
+            masa_desc = "Selamanya (Always Active)" if status_mb == "ALWAYS_ACTIVE" else f"{v['masa']} thn (s/d {tgl_exp.isoformat() if tgl_exp else '-'})"
+            details.append({
+                "baris": v["row"], "nid": v["nid"] or "-", "instansi": v["instansi"],
+                "nama": v["nama"], "nomor_sertifikat": nomor_val, "judul": v["judul"],
+                "tahun": v["tahun"], "kategori": "EKSTERNAL", "aksi": "BARU",
+                "pesan": f"Sertifikat Eksternal baru · Instansi: {v['instansi']} · {masa_desc}",
+            })
+
+        details.sort(key=lambda d: d["baris"])
+        if dry_run:
+            db.rollback()
+        else:
+            db.flush()
+            record_audit(
+                "IMPORT_EXCEL_EXTERNAL",
+                "Bulk Import Eksternal",
+                filename,
+                f"[EKSTERNAL] {filename}: {counts['BARU']} baru, {counts['PERPANJANGAN']} perpanjangan, "
+                f"{counts['DUPLIKAT']} duplikat di-skip, {len({e['baris'] for e in errors})} baris error",
+                user,
+                db=db,
+            )
+            db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception as exc:
+        db.rollback()
+        from services.sertifikasi_service import _db_error
+        raise _db_error(exc, "BulkImportExternalView")
+    finally:
+        db.close()
+
+    skipped = [
+        {"baris": d["baris"], "row": d["baris"], "nid": d.get("nid") or "-", "instansi": d.get("instansi") or "-",
+         "nama": d["nama"], "judul": d["judul"], "tahun": d["tahun"], "reason": d["pesan"]}
+        for d in details if d["aksi"] == "DUPLIKAT"
+    ]
+    error_rows = sorted({e["baris"] for e in errors})
+    return {
+        "status": "success",
+        "import_mode": "external",
+        "dry_run": dry_run,
+        "file_name": filename,
+        "total_rows_read": len(rows),
+        "inserted_count": counts["BARU"],
+        "renewed_count": counts["PERPANJANGAN"],
+        "archived_count": counts["ARSIP"],
+        "skipped_duplicates_count": counts["DUPLIKAT"],
+        "skipped_details": skipped,
+        "error_count": len(error_rows),
+        "errors": errors,
+        "pegawai_baru_count": 0,
+        "rows": details,
+        "message": ("PRATINJAU EKSTERNAL (belum disimpan): " if dry_run else "IMPORT EKSTERNAL: ") +
+                   f"{counts['BARU']} sertifikat eksternal baru, {counts['PERPANJANGAN']} perpanjangan, "
+                   f"{counts['DUPLIKAT']} duplikat di-skip, {len(error_rows)} baris error.",
+    }
+
+
+def run_import(
+    content: bytes,
+    filename: str,
+    user: Optional[Dict[str, Any]] = None,
+    dry_run: bool = False,
+    mode: str = "auto",
+) -> Dict[str, Any]:
     from config.database import SessionLocal, init_database
     from services.audit_service import record_audit
 
-    rows = read_rows(content, filename)
+    mode_norm = (mode or "auto").strip().lower()
+    if mode_norm in ("external", "eksternal"):
+        return run_external_import(content, filename, user=user, dry_run=dry_run)
+
+    rows = read_rows(content, filename, mode=mode_norm)
+    if rows and rows[0].get("_is_external"):
+        return run_external_import(content, filename, user=user, dry_run=dry_run, rows=rows)
     init_database()
     db = SessionLocal()
     details: List[Dict[str, Any]] = []
@@ -1072,6 +1433,7 @@ def run_import(content: bytes, filename: str, user: Optional[Dict[str, Any]] = N
     error_rows = sorted({e["baris"] for e in errors})
     return {
         "status": "success",
+        "import_mode": "internal",
         "dry_run": dry_run,
         "file_name": filename,
         "total_rows_read": len(rows),

@@ -24,6 +24,30 @@ const AKSI = {
   DUPLIKAT: ['warn', 'Duplikat (di-skip)'], ERROR: ['expired', 'Error'],
 };
 
+function getImportMode() {
+  return byId('importTargetMode')?.value || 'auto';
+}
+
+function updateModeHints() {
+  const mode = getImportMode();
+  const s1 = byId('importStep1Sub');
+  const s2 = byId('importStep2Sub');
+  const ds = byId('importDropSub');
+  if (mode === 'external') {
+    if (s1) s1.textContent = 'Mode Sertifikat Eksternal: cukup Nama Peserta & Judul (tanpa wajib NID, Unit Kerja, atau Kode Jabatan)';
+    if (s2) s2.innerHTML = 'Pola berkas Eksternal: <code>{Nama_Peserta}_{Judul}.pdf</code> (tanpa NID)';
+    if (ds) ds.textContent = 'Unggah Excel/CSV peserta eksternal atau hasil data.xlsx dari Certificate Manager (Mode Eksternal).';
+  } else if (mode === 'internal') {
+    if (s1) s1.textContent = '10 kolom baku TDC & 4 format Certificate Manager (Pegawai Internal ber-NID)';
+    if (s2) s2.innerHTML = 'Pola berkas Internal: <code>{NID}_{Nama}_{Judul}.pdf</code>';
+    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv multi-sheet pegawai internal.';
+  } else {
+    if (s1) s1.textContent = 'Deteksi otomatis: mendukung sertifikat Internal (ber-NID) maupun Eksternal (tanpa NID)';
+    if (s2) s2.innerHTML = 'Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> · Eksternal: <code>{Nama}_{Judul}.pdf</code>';
+    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv (Internal maupun Eksternal).';
+  }
+}
+
 function summaryCards(r) {
   const c = (cls, num, label) => `<div class="kpi ${cls}"><div class="num">${num}</div><div class="label">${label}</div></div>`;
   return `<div class="kpi-grid import-kpi">${c('', r.total_rows_read, 'Baris dibaca')}${c('', r.inserted_count, 'Baru')}${c('', r.renewed_count, 'Perpanjangan')}
@@ -34,9 +58,15 @@ function rowsTable(r) {
   const rows = r.rows || [];
   const filt = byId('importRowFilter')?.value || '';
   const shown = rows.filter((x) => !filt || x.aksi === filt).slice(0, 500);
-  return `<div class="table-scroll-container-sm"><table class="mini-table import-table"><thead><tr><th>Baris</th><th>Hasil</th><th>NID</th><th>Nama</th><th>Judul</th><th>Tahun</th><th>Keterangan</th></tr></thead><tbody>${
-    shown.map((x) => { const [cls, label] = AKSI[x.aksi] || ['history', x.aksi]; return `<tr class="aksi-${esc(x.aksi.toLowerCase())}"><td class="num-col">${x.baris}</td><td><span class="status ${cls}">${label}</span></td>
-      <td><code>${esc(x.nid || '-')}</code></td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`; }).join('')
+  const isExt = r.import_mode === 'external' || getImportMode() === 'external';
+  const idColHeader = isExt ? 'Instansi / Asal' : 'NID';
+  return `<div class="table-scroll-container-sm"><table class="mini-table import-table"><thead><tr><th>Baris</th><th>Hasil</th><th>${idColHeader}</th><th>Nama</th><th>Judul</th><th>Tahun</th><th>Keterangan</th></tr></thead><tbody>${
+    shown.map((x) => {
+      const [cls, label] = AKSI[x.aksi] || ['history', x.aksi];
+      const idVal = isExt ? (x.instansi || (x.nid && x.nid !== '-' ? x.nid : 'Umum / Eksternal')) : (x.nid || '-');
+      return `<tr class="aksi-${esc(x.aksi.toLowerCase())}"><td class="num-col">${x.baris}</td><td><span class="status ${cls}">${label}</span></td>
+      <td><code>${esc(idVal)}</code></td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`;
+    }).join('')
     || '<tr><td colspan="7"><div class="empty-state">Tidak ada baris untuk filter ini.</div></td></tr>'}</tbody></table></div>
     ${rows.length > 500 ? `<p class="table-note">Menampilkan 500 dari ${rows.length} baris.</p>` : ''}`;
 }
@@ -47,7 +77,8 @@ function renderQueue() {
   if (!queue.length) { wrap.innerHTML = ''; byId('importActions').hidden = true; return; }
   wrap.innerHTML = queue.map((q, i) => {
     const r = q.result || q.preview;
-    const head = `<div class="import-file-head"><div><b>${esc(q.file.name)}</b> <small>${kb(q.file.size)}</small></div>
+    const modeTag = r && r.import_mode === 'external' ? ' · Eksternal (Non-NID)' : (r && r.import_mode === 'internal' ? ' · Internal' : '');
+    const head = `<div class="import-file-head"><div><b>${esc(q.file.name)}</b> <small>${kb(q.file.size)}${esc(modeTag)}</small></div>
       <span class="status ${q.committed ? 'aktif' : q.error ? 'expired' : 'history'}">${q.committed ? 'Tersimpan' : q.error ? 'Ditolak' : q.preview ? 'Pratinjau (belum disimpan)' : 'Memeriksa...'}</span></div>`;
     if (q.error) return `<div class="import-file">${head}<div class="callout danger">${esc(q.error)}</div></div>`;
     if (!r) return `<div class="import-file">${head}<div class="skeleton-line"></div></div>`;
@@ -62,15 +93,16 @@ function renderQueue() {
 
 async function handleFiles(files) {
   if (!canManage()) return toast.warn('Hanya Admin & Staff TDC yang dapat melakukan Bulk Import.');
-  const valid = Array.from(files).filter((f) => /\.(xlsx|xlsm|csv)$/i.test(f.name));
-  if (!valid.length) return toast.warn('Pilih berkas Excel (.xlsx) atau CSV (.csv) sesuai template.');
+  const valid = Array.from(files).filter((f) => /\.(xlsx|xlsm|xls|csv)$/i.test(f.name));
+  if (!valid.length) return toast.warn('Pilih berkas Excel (.xlsx/.xls) atau CSV (.csv) sesuai template.');
   if (valid.length < files.length) toast.info(`${files.length - valid.length} berkas dilewati karena bukan .xlsx/.csv.`);
-  queue = valid.map((file) => ({ file, preview: null, result: null, committed: false, error: null }));
+  const mode = getImportMode();
+  queue = valid.map((file) => ({ file, preview: null, result: null, committed: false, error: null, mode }));
   renderQueue();
   for (const q of queue) {
     try {
       const fd = new FormData(); fd.append('file', q.file, q.file.name);
-      q.preview = await api.upload('/api/import/excel?dry_run=true', fd);
+      q.preview = await api.upload(`/api/import/excel?dry_run=true&mode=${encodeURIComponent(q.mode || mode)}`, fd);
     } catch (e) { q.error = e.message; }
     renderQueue();
   }
@@ -84,10 +116,12 @@ async function commitImport(btn) {
   if (!(await confirmDialog(`Simpan ${changes} perubahan dari ${pending.length} berkas ke database? Baris error & duplikat dilewati.`, { title: 'Simpan Import', confirmText: 'Simpan', danger: false }))) return;
   setBusy(btn, true, 'Menyimpan...');
   let ok = 0;
+  const fallbackMode = getImportMode();
   for (const q of pending) {
     try {
       const fd = new FormData(); fd.append('file', q.file, q.file.name);
-      q.result = await api.upload('/api/import/excel', fd, { timeout: 120000 });
+      const targetMode = q.preview?.import_mode || q.mode || fallbackMode;
+      q.result = await api.upload(`/api/import/excel?mode=${encodeURIComponent(targetMode)}`, fd, { timeout: 120000 });
       q.committed = true; ok += 1;
     } catch (e) { q.error = `Gagal disimpan: ${e.message}`; }
     renderQueue();
@@ -124,6 +158,17 @@ async function downloadCertManagerTemplate(btn) {
   } catch (e) { toast.err(e.message, 'Template Gagal Diunduh'); } finally { setBusy(btn, false); }
 }
 
+async function downloadExternalTemplate(btn) {
+  setBusy(btn, true, 'Mengunduh...');
+  try {
+    const res = await api.get('/api/import/template?format=external', { raw: true });
+    const blob = await res.blob();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = filenameFromDisposition(res.headers.get('content-disposition'), 'Template_Import_Sertifikat_Eksternal_TDC.xlsx');
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { toast.err(e.message, 'Template Eksternal Gagal Diunduh'); } finally { setBusy(btn, false); }
+}
+
 // ------------------------------------------------------------------ PDF massal berdasarkan nama berkas
 function renderPdfQueue() {
   const tbl = byId('pdfQueueTable');
@@ -145,6 +190,7 @@ function pickPdfs(el) {
 
 async function uploadPdfs(btn) {
   const timpa = byId('pdfTimpa')?.checked;
+  const mode = getImportMode();
   setBusy(btn, true, 'Mengunggah...');
   for (const q of pdfQueue) {
     if (q.status === 'ok') continue;
@@ -152,14 +198,15 @@ async function uploadPdfs(btn) {
     try {
       const prepared = await prepareUpload(q.file, q.file.name);
       const fd = new FormData(); fd.append('file', prepared.file, q.file.name);
-      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama${timpa ? '?timpa=true' : ''}`, fd);
+      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama?mode=${encodeURIComponent(mode)}${timpa ? '&timpa=true' : ''}`, fd);
       q.status = 'ok';
       const d = r.dokumen || {};
-      q.pesan = `${r.jenis === 'pelatihan' ? 'Pelatihan' : 'Sertifikat'} ${r.pegawai} · ${kb(d.ukuran_asli)} → ${kb(d.ukuran)}`;
+      const jenisLabel = r.jenis === 'sertifikat_eksternal' ? 'Eksternal' : (r.jenis === 'pelatihan' ? 'Pelatihan' : 'Sertifikat');
+      q.pesan = `${jenisLabel} ${r.pegawai} · ${kb(d.ukuran_asli)} → ${kb(d.ukuran)}`;
     } catch (e) {
       q.status = 'gagal';
       const kand = e.body && e.body.detail && e.body.detail.kandidat;
-      q.pesan = e.message + (kand && kand.length ? ` Nama yang dikenali untuk NID ini: ${kand.slice(0, 3).join(', ')}` : '');
+      q.pesan = e.message + (kand && kand.length ? ` Kandidat terdekat: ${kand.slice(0, 3).join(', ')}` : '');
     }
     renderPdfQueue();
   }
@@ -181,13 +228,15 @@ function installDropzones() {
 }
 
 export function initImporter() {
-  registerView('import', () => { installDropzones(); renderQueue(); renderPdfQueue(); renderResetZone(); });
+  registerView('import', () => { installDropzones(); updateModeHints(); renderQueue(); renderPdfQueue(); renderResetZone(); });
   registerActions({
     pickImportFiles: (el) => handleFiles(el.files || []),
     commitImport,
     cancelImport,
     downloadTemplate,
     downloadCertManagerTemplate,
+    downloadExternalTemplate,
+    changeImportMode: () => { updateModeHints(); renderQueue(); },
     rerenderImport: () => renderQueue(),
     pickPdfs,
     uploadPdfs,

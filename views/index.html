@@ -480,6 +480,10 @@
                   <option value="2025">2025</option>
                 </select>
                 <button type="button" class="btn btn-outline btn-sm" data-action="resetExtFilter">Reset Filter</button>
+                <button type="button" class="btn btn-outline btn-sm requires-edit inline-svg-gap" data-action="triggerQrBackfill" title="Sinkronisasi Token QR &amp; URL Produksi untuk Sertifikat Lama">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                  Sync QR
+                </button>
               </div>
             </div>
             <div class="table-scroll-container flush">
@@ -511,9 +515,9 @@
               Template Desain
             </button>
             <button type="button" class="tab-pill-btn" id="tabGenMenuAiKey" data-action="switchGenMenu" data-menu="aikey">
-              <span style="margin-right:4px;">🤖</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:middle;margin-right:4px;"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path><path d="M19 17v4"></path><path d="M17 19h4"></path></svg>
               API Key AI
-              <span id="tabAiKeyDot" title="Status API Key" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#94a3b8;margin-left:5px;vertical-align:middle;"></span>
+              <span id="tabAiKeyDot" title="Status API Key" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--text-muted,#94a3b8);margin-left:5px;vertical-align:middle;"></span>
             </button>
           </div>
         </div>
@@ -532,6 +536,7 @@
             <div class="workbench-head">
               <div>
                 <h3>Formulir Sertifikat</h3>
+                <span class="muted" id="genSingleModeSubtitle">Penerbitan Sertifikat Pelatihan Eksternal / Mitra maupun Pegawai Internal PLN NPS</span>
               </div>
               <div class="toolbar flush">
                 <button type="button" class="btn btn-outline btn-sm" data-action="autoGenNomor">Auto Nomor</button>
@@ -539,6 +544,25 @@
               </div>
             </div>
             <div class="workbench-body" style="padding:20px;">
+              <!-- PILIHAN KATEGORI TARGET SERTIFIKAT -->
+              <div class="cert-panel-box" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                <div>
+                  <label for="genSingleKategori" class="cert-panel-title">Kategori Penerbitan Sertifikat</label>
+                  <small class="muted" id="genSingleKategoriHint">Eksternal masuk ke Arsip Sertifikat Eksternal. Internal langsung masuk ke Data Pelatihan Pegawai (Non-Expired).</small>
+                </div>
+                <select id="genSingleKategori" data-change="onGenSingleKategoriChange" style="min-width:290px;font-weight:600;">
+                  <option value="EKSTERNAL">Sertifikat Eksternal / Mitra (Non-NID)</option>
+                  <option value="INTERNAL_PELATIHAN">Sertifikat Pelatihan Pegawai Internal (PLN NPS · Non-Expired)</option>
+                </select>
+              </div>
+
+              <!-- PICKER PEGAWAI INTERNAL (MUNCUL SAAT INTERNAL_PELATIHAN) -->
+              <div id="genSingleInternalPickerBox" hidden class="cert-picker-box">
+                <label for="genSinglePegawaiSearch" class="cert-picker-label">Pilih Pegawai PLN NPS (Ketik NID atau Nama Lengkap) <span style="color:var(--c-danger,#dc2626);">*</span></label>
+                <input type="text" id="genSinglePegawaiSearch" list="genPegawaiDatalist" data-input="onPickInternalPegawai" placeholder="Ketik NID atau Nama Pegawai terdaftar..." style="width:100%;" autocomplete="off">
+                <datalist id="genPegawaiDatalist"></datalist>
+              </div>
+
               <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:16px;margin-bottom:16px;">
                 <div>
                   <label for="genSingleNama" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nama Lengkap Peserta <span style="color:var(--c-danger,#dc2626);">*</span></label>
@@ -611,14 +635,14 @@
               </div>
 
               <!-- TEMPLATE & PENANDATANGAN -->
-              <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border,#e2e8f0);padding:14px;border-radius:8px;margin-bottom:20px;">
+              <div class="cert-panel-box" style="padding:14px;margin-bottom:20px;">
                 <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:14px;align-items:start;">
                   <div>
                     <label for="genSingleTemplateId" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Template Desain</label>
                     <select id="genSingleTemplateId" style="width:100%;">
                       <option value="">Template Aktif (Default)</option>
                     </select>
-                    <div id="genSingleTemplateMeta" style="font-size:0.75rem;color:var(--text-muted,#64748b);margin-top:4px;"></div>
+                    <div id="genSingleTemplateMeta" style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;"></div>
                   </div>
                   <div>
                     <label for="genSingleSignerNama" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nama Penandatangan</label>
@@ -655,6 +679,18 @@
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                   Unduh Template CSV
                 </button>
+              </div>
+            </div>
+            <div class="cert-panel-box" style="margin:16px 20px 0;padding:10px 12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;">
+              <div style="min-width:220px;flex:1;">
+                <label for="genBulkKategori" style="display:block;font-weight:600;font-size:12.5px;margin-bottom:4px;">Kategori Target Generate Massal</label>
+                <select id="genBulkKategori" style="width:100%;max-width:360px;font-weight:600;">
+                  <option value="EKSTERNAL">Sertifikat Eksternal (Non-Pegawai / Mitra / Umum)</option>
+                  <option value="INTERNAL_PELATIHAN">Pelatihan Internal Pegawai PLN NPS (Data Pelatihan + QR)</option>
+                </select>
+              </div>
+              <div id="genBulkHintText" class="cert-panel-hint" style="flex:2;min-width:240px;">
+                Untuk <b>Pelatihan Internal</b>, sertakan kolom <code>nid</code> (atau <code>nama_peserta</code> yang cocok dengan master pegawai), <code>judul_pelatihan</code>, <code>tanggal_pelatihan</code>, dan opsional <code>masa_berlaku_tahun</code>. Data otomatis tersimpan ke <b>Data Pelatihan</b> beserta PDF &amp; QR verifikasi.
               </div>
             </div>
             <div class="workbench-body" style="padding:20px;">
@@ -697,13 +733,13 @@
               <label class="upload-box full" for="bulkCertFileInput" style="margin-bottom:16px;cursor:pointer;">
                 <span class="upload-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></span>
                 <b>Pilih Berkas CSV atau Excel</b>
-                <small>Format .csv atau .xlsx (kolom: nama_peserta, instansi, judul_pelatihan, dll.)</small>
+                <small>Format .csv atau .xlsx (kolom: nid [opsional internal], nama_peserta, instansi, judul_pelatihan, tanggal_pelatihan, dll.)</small>
                 <input type="file" id="bulkCertFileInput" accept=".csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" data-change="onBulkFileChange" class="visually-hidden">
               </label>
               <div class="file-info" id="bulkFileInfo" hidden style="margin-bottom:16px;"></div>
 
               <!-- Preview Box -->
-              <div id="bulkPreviewBox" hidden style="border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:16px;margin-bottom:16px;background:var(--bg-card,#ffffff);">
+              <div id="bulkPreviewBox" hidden style="border:1px solid var(--border-color,#e2e8f0);border-radius:8px;padding:16px;margin-bottom:16px;background:var(--bg-card,#ffffff);">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
                   <h4 style="margin:0;">Pratinjau Data Peserta</h4>
                   <span class="badge-subtle" id="bulkPreviewCount">0 Data Peserta</span>
@@ -734,63 +770,63 @@
                   <span class="muted">Desain sertifikat yang saat ini digunakan saat menerbitkan sertifikat</span>
                 </div>
                 <div>
-                  <span id="tplStatusBadge" class="badge" style="background:#e0f2fe;color:#0284c7;font-weight:600;padding:4px 10px;border-radius:12px;font-size:12px;">Memuat...</span>
+                  <span id="tplStatusBadge" class="tpl-pill tpl-pill-lg tpl-pill-info">Memuat...</span>
                 </div>
               </div>
               <div class="workbench-body">
                 <!-- Preview Gambar Template -->
-                <div style="position:relative;width:100%;aspect-ratio:1.414/1;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f8fafc;display:flex;align-items:center;justify-content:center;margin-bottom:16px;">
-                  <img id="tplActivePreviewImg" src="/api/sertifikat-eksternal/template-desain/preview-image" alt="Preview Template Sertifikat" style="width:100%;height:100%;object-fit:contain;display:block;">
-                  <div id="tplImgFallback" style="display:none;color:#64748b;text-align:center;padding:20px;">
+                <div class="tpl-preview-frame">
+                  <img id="tplActivePreviewImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Preview Template Sertifikat" style="width:100%;height:100%;object-fit:contain;display:block;">
+                  <div id="tplImgFallback" style="display:none;color:var(--text-muted);text-align:center;padding:20px;">
                     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-bottom:8px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
                     <div>Gagal memuat gambar preview</div>
                   </div>
                 </div>
 
                 <!-- Informasi Detail Template -->
-                <div style="background:#f8fafc;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;line-height:1.6;border:1px solid #e2e8f0;">
-                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-                    <span style="color:#64748b;">Nama Versi:</span>
-                    <strong id="tplNamaVal" style="color:#0f172a;">-</strong>
+                <div class="tpl-meta-card">
+                  <div class="tpl-meta-row">
+                    <span class="tpl-meta-k">Nama Versi:</span>
+                    <strong id="tplNamaVal" class="tpl-meta-v">-</strong>
                   </div>
-                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-                    <span style="color:#64748b;">Nama Berkas:</span>
-                    <span id="tplFilenameVal" style="font-family:monospace;color:#0f172a;">-</span>
+                  <div class="tpl-meta-row">
+                    <span class="tpl-meta-k">Nama Berkas:</span>
+                    <span id="tplFilenameVal" class="tpl-meta-v mono">-</span>
                   </div>
-                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-                    <span style="color:#64748b;">Dimensi &amp; Ukuran:</span>
-                    <span id="tplDimenSizeVal">-</span>
+                  <div class="tpl-meta-row">
+                    <span class="tpl-meta-k">Dimensi &amp; Ukuran:</span>
+                    <span id="tplDimenSizeVal" class="tpl-meta-v">-</span>
                   </div>
-                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-                    <span style="color:#64748b;">Diunggah Oleh:</span>
-                    <span id="tplUploaderVal">-</span>
+                  <div class="tpl-meta-row">
+                    <span class="tpl-meta-k">Diunggah Oleh:</span>
+                    <span id="tplUploaderVal" class="tpl-meta-v">-</span>
                   </div>
-                  <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-                    <span style="color:#64748b;">Tanggal Update:</span>
-                    <span id="tplUpdatedVal">-</span>
+                  <div class="tpl-meta-row">
+                    <span class="tpl-meta-k">Tanggal Update:</span>
+                    <span id="tplUpdatedVal" class="tpl-meta-v">-</span>
                   </div>
-                  <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;">
-                    <span style="color:#64748b;display:block;margin-bottom:2px;">Keterangan / Catatan:</span>
-                    <span id="tplCatatanVal" style="font-style:italic;color:#334155;">-</span>
+                  <div class="tpl-meta-note">
+                    <span class="tpl-meta-k" style="display:block;font-style:normal;margin-bottom:2px;">Keterangan / Catatan:</span>
+                    <span id="tplCatatanVal">-</span>
                   </div>
                 </div>
 
                 <!-- Aksi Template -->
                 <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline btn-sm" id="btnActiveLayoutAdjuster" data-action="openActiveLayoutAdjuster" style="color:#0284c7;border-color:#bae6fd;">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                  <button type="button" class="btn btn-outline btn-sm btn-info-outline inline-svg-gap" id="btnActiveLayoutAdjuster" data-action="openActiveLayoutAdjuster">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                     Atur Tata Letak Teks
                   </button>
-                  <button type="button" class="btn btn-outline btn-sm" id="btnTplZoom" data-action="zoomActiveTemplate">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+                  <button type="button" class="btn btn-outline btn-sm inline-svg-gap" id="btnTplZoom" data-action="zoomActiveTemplate">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
                     Lihat Ukuran Penuh
                   </button>
-                  <button type="button" class="btn btn-outline btn-sm" id="btnResetTemplate" data-action="resetTemplateToDefault" style="display:none;color:#d97706;border-color:#fcd34d;">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+                  <button type="button" class="btn btn-outline btn-sm btn-warn-outline inline-svg-gap" id="btnResetTemplate" data-action="resetTemplateToDefault" style="display:none;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
                     Beralih ke Standar Bawaan
                   </button>
-                  <button type="button" class="btn btn-outline btn-sm" id="btnDeleteActiveTemplate" data-action="deleteActiveTemplate" style="display:none;color:#dc2626;border-color:#fca5a5;background:#fef2f2;font-weight:600;">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                  <button type="button" class="btn btn-outline btn-sm btn-danger-soft inline-svg-gap" id="btnDeleteActiveTemplate" data-action="deleteActiveTemplate" style="display:none;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                     Hapus Template Ini
                   </button>
                 </div>
@@ -809,17 +845,17 @@
                 <form id="formUploadTemplate">
                   <!-- Dropzone 1: Desain Template Latar Belakang (Wajib) -->
                   <div style="margin-bottom:14px;">
-                    <label style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">1. Berkas Desain Latar Belakang (Kosong) <span style="color:#ef4444;">*</span></label>
-                    <label class="upload-box dropzone" id="tplDropZone" for="tplFileInput" style="cursor:pointer;padding:18px 14px;text-align:center;border:2px dashed #cbd5e1;border-radius:8px;background:#fcfcfd;display:block;">
+                    <label style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">1. Berkas Desain Latar Belakang (Kosong) <span style="color:var(--c-danger,#dc2626);">*</span></label>
+                    <label class="upload-box dropzone tpl-dropzone" id="tplDropZone" for="tplFileInput">
                       <div id="tplDropPrompt">
-                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" style="margin-bottom:6px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                        <b style="display:block;font-size:13px;margin-bottom:2px;color:#0f172a;">Pilih atau Tarik Berkas Desain Latar Belakang (PDF / Gambar)</b>
-                        <small style="color:#64748b;display:block;font-size:11px;">Format: PDF, PNG, JPG, JPEG, WebP (Mendatar / Landscape A4)</small>
+                        <svg class="tpl-drop-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        <b class="tpl-drop-title">Pilih atau Tarik Berkas Desain Latar Belakang (PDF / Gambar)</b>
+                        <small class="tpl-drop-sub">Format: PDF, PNG, JPG, JPEG, WebP (Mendatar / Landscape A4)</small>
                       </div>
                       <div id="tplPickedPreview" style="display:none;margin-top:6px;">
-                        <img id="tplPickedThumb" src="" alt="Thumbnail" style="max-height:110px;max-width:100%;border-radius:6px;border:1px solid #e2e8f0;margin-bottom:4px;box-shadow:0 2px 4px rgba(0,0,0,0.05);object-fit:contain;">
-                        <div id="tplPickedName" style="font-weight:600;font-size:12px;color:#0f172a;"></div>
-                        <div id="tplPickedMeta" style="font-size:11px;color:#64748b;"></div>
+                        <img id="tplPickedThumb" class="tpl-picked-thumb" src="" alt="Thumbnail">
+                        <div id="tplPickedName" class="tpl-picked-name"></div>
+                        <div id="tplPickedMeta" class="tpl-picked-meta"></div>
                       </div>
                       <input type="file" id="tplFileInput" class="visually-hidden" accept="application/pdf,image/png,image/jpeg,image/jpg,image/webp" data-change="pickTemplateFile">
                     </label>
@@ -828,37 +864,37 @@
                   <!-- Dropzone 2: Sampel Sertifikat yang Berisi Teks (Opsional) -->
                   <div style="margin-bottom:14px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                      <label style="display:block;font-weight:600;font-size:13px;margin:0;">2. Sampel Berteks <span style="font-weight:normal;color:#64748b;font-size:11px;">(Opsional)</span></label>
+                      <label style="display:block;font-weight:600;font-size:13px;margin:0;">2. Sampel Berteks <span style="font-weight:normal;color:var(--text-muted);font-size:11px;">(Opsional)</span></label>
                       <button type="button" id="btnClearSampleFile" class="btn btn-outline btn-sm" data-action="clearPickedSample" style="display:none;padding:2px 8px;font-size:11px;">Hapus</button>
                     </div>
-                    <label class="upload-box dropzone" id="tplSampleDropZone" for="tplSampleFileInput" style="cursor:pointer;padding:12px;text-align:center;border:1px dashed #94a3b8;border-radius:8px;background:#f8fafc;display:block;">
+                    <label class="upload-box dropzone tpl-dropzone tpl-dropzone-sample" id="tplSampleDropZone" for="tplSampleFileInput">
                       <div id="tplSamplePrompt">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" style="margin-bottom:4px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-                        <b style="display:block;font-size:12px;margin-bottom:2px;color:#334155;">Unggah Contoh Berteks (atau Kosongkan untuk Auto-Detect)</b>
-                        <small style="color:#64748b;display:block;font-size:11px;">Jika dikosongkan, tata letak teks otomatis dideteksi dari template.</small>
+                        <svg class="tpl-drop-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                        <b class="tpl-drop-title" style="font-size:12px;">Unggah Contoh Berteks (atau Kosongkan untuk Auto-Detect)</b>
+                        <small class="tpl-drop-sub">Jika dikosongkan, tata letak teks otomatis dideteksi dari template.</small>
                       </div>
                       <div id="tplSamplePickedInfo" style="display:none;margin-top:4px;">
-                        <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:600;padding:4px 8px;border-radius:6px;font-size:12px;" id="tplSamplePickedName"></span>
-                        <div id="tplSamplePickedMeta" style="font-size:11px;color:#64748b;margin-top:4px;"></div>
+                        <span class="tpl-pill tpl-pill-info" id="tplSamplePickedName"></span>
+                        <div id="tplSamplePickedMeta" class="tpl-picked-meta" style="margin-top:4px;"></div>
                       </div>
                       <input type="file" id="tplSampleFileInput" class="visually-hidden" accept="application/pdf,image/png,image/jpeg,image/jpg" data-change="pickSampleFile">
                     </label>
                   </div>
 
-                  <div class="muted" style="font-size:11px;margin-bottom:14px;color:#64748b;">
+                  <div class="muted" style="font-size:11px;margin-bottom:14px;">
                     Format: PDF atau Gambar Landscape A4 (disarankan 2400 × 1697 px). Latar dasar tanpa nama peserta / nomor.
                   </div>
 
                   <!-- Input Nama Versi / Desain -->
                   <div class="field-block" style="margin-bottom:14px;">
-                    <label for="tplInputNama" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Nama Versi / Keterangan Desain <span style="color:#ef4444;">*</span></label>
-                    <input type="text" id="tplInputNama" placeholder="Contoh: Desain Kepemimpinan Direksi Periode 2026/2027" style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;" autocomplete="off" required>
+                    <label for="tplInputNama" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Nama Versi / Keterangan Desain <span style="color:var(--c-danger,#dc2626);">*</span></label>
+                    <input type="text" id="tplInputNama" class="cert-input-control" placeholder="Contoh: Desain Kepemimpinan Direksi Periode 2026/2027" autocomplete="off" required>
                   </div>
 
                   <!-- Input Catatan Tambahan -->
                   <div class="field-block" style="margin-bottom:18px;">
                     <label for="tplInputCatatan" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Catatan Perubahan (Opsional)</label>
-                    <textarea id="tplInputCatatan" rows="2" placeholder="Contoh: Penyesuaian corporate branding & logo kepemimpinan baru" style="width:100%;padding:8px 12px;border:1px solid #cbd5e1;border-radius:6px;resize:vertical;"></textarea>
+                    <textarea id="tplInputCatatan" class="cert-input-control" rows="2" placeholder="Contoh: Penyesuaian corporate branding &amp; logo kepemimpinan baru" style="resize:vertical;"></textarea>
                   </div>
 
                   <!-- Tombol Submit -->
@@ -902,30 +938,45 @@
           <div class="workbench-sheet" style="max-width:680px;">
             <div class="workbench-head">
               <div>
-                <h3>🤖 Pengaturan API Key Gemini AI</h3>
+                <h3 class="inline-svg-gap">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path><path d="M19 17v4"></path><path d="M17 19h4"></path></svg>
+                  Pengaturan API Key Gemini AI
+                </h3>
                 <span class="muted">Digunakan untuk mendeteksi tata letak teks sertifikat secara otomatis tanpa mengunggah contoh teks</span>
               </div>
-              <span id="extGeminiKeyBadge" class="badge" style="background:#f1f5f9;color:#475569;font-size:12px;padding:4px 10px;border-radius:12px;font-weight:600;">Belum Diisi</span>
+              <span id="extGeminiKeyBadge" class="tpl-pill tpl-pill-lg tpl-pill-neutral">Belum Diisi</span>
             </div>
             <div class="workbench-body" style="padding:20px;">
               <div style="margin-bottom:14px;">
                 <label for="extUserGeminiApiKey" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Gemini API Key Pribadi Anda</label>
-                <div style="display:flex;gap:8px;align-items:center;">
-                  <div style="flex:1;position:relative;display:flex;align-items:center;">
-                    <input type="password" id="extUserGeminiApiKey" placeholder="Tempel API Key di sini (AIzaSy...)" autocomplete="off" style="width:100%;padding:9px 38px 9px 12px;border:1px solid #cbd5e1;border-radius:6px;font-family:monospace;font-size:13px;">
-                    <button type="button" data-action="toggleExtGeminiKeyVis" title="Tampilkan / Sembunyikan" style="position:absolute;right:8px;background:none;border:none;cursor:pointer;font-size:14px;padding:4px;">👁️</button>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <div style="flex:1;min-width:220px;position:relative;display:flex;align-items:center;">
+                    <input type="password" id="extUserGeminiApiKey" class="cert-input-control mono-secret" placeholder="Tempel API Key di sini (AIzaSy... / AQ...)" autocomplete="off">
+                    <button type="button" id="btnToggleGeminiKeyVis" class="cert-eye-toggle" data-action="toggleExtGeminiKeyVis" title="Tampilkan / Sembunyikan" aria-label="Tampilkan atau sembunyikan API Key">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                    </button>
                   </div>
                   <button type="button" class="btn btn-primary" data-action="saveExtGeminiKey">Simpan</button>
+                  <button type="button" class="btn btn-outline inline-svg-gap" id="btnTestGeminiKey" data-action="testGeminiApiKey">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                    <span>Test API Key</span>
+                  </button>
                   <button type="button" class="btn btn-outline" data-action="clearExtGeminiKey">Hapus</button>
                 </div>
+                <div id="geminiTestStatus" class="gemini-status-box"></div>
               </div>
 
-              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;font-size:12.5px;color:#475569;line-height:1.6;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                <div>
-                  🔒 <b>Privasi Aman:</b> API Key tersimpan lokal di browser Anda untuk deteksi tata letak otomatis saat mengunggah template baru.
+              <div class="cert-callout-info">
+                <div style="flex:1;min-width:240px;">
+                  <span class="inline-svg-gap" style="vertical-align:bottom;margin-right:4px;color:var(--pln-blue);">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                    <b>Privasi &amp; Efisiensi AI:</b>
+                  </span>
+                  API Key pribadi disimpan lokal di browser (<code>localStorage</code>) atau otomatis memakai konfigurasi server (<code>.env GEMINI_API_KEY</code>) bila kolom ini kosong. AI memanggil model <code>gemini-flash-lite-latest</code> dengan <i>minimal thinking</i> &amp; cache SHA-256 per template sehingga sangat hemat kuota dan hanya aktif saat upload/re-kalkulasi tata letak template.
                 </div>
-                <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="color:#0284c7;border-color:#bae6fd;text-decoration:none;white-space:nowrap;">
-                  🔑 Ambil Key Gratis di Google AI Studio ↗
+                <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm btn-info-outline inline-svg-gap" style="text-decoration:none;white-space:nowrap;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
+                  Ambil Key Gratis di Google AI Studio
                 </a>
               </div>
             </div>
@@ -963,14 +1014,32 @@
 
       <!-- ===================== BULK IMPORT ===================== -->
       <section class="view" id="view-import" aria-label="Bulk import">
+        <div class="workbench-sheet" style="margin-bottom:14px;">
+          <div class="workbench-head">
+            <div>
+              <h3>Mode Target Bulk Import</h3>
+              <span class="muted" id="importModeHintText">Pilih target data: Pegawai Internal PLN NPS (wajib NID) atau Peserta Eksternal (tanpa wajib NID, unit, &amp; jabatan).</span>
+            </div>
+            <div class="toolbar flush" style="gap:8px;">
+              <label for="importTargetMode" class="muted" style="font-weight:600;">Jenis Sertifikat:</label>
+              <select id="importTargetMode" data-change="changeImportMode" aria-label="Pilih jenis sertifikat import" style="min-width:290px;">
+                <option value="internal">Internal — Sertifikasi &amp; Pelatihan Pegawai (Wajib NID)</option>
+                <option value="external">Eksternal — Sertifikat Peserta Luar / Mitra (Tanpa NID &amp; Unit)</option>
+                <option value="auto">Otomatis — Deteksi dari Kolom Berkas Excel/CSV</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
         <div class="import-pipeline-grid">
           <div class="workbench-sheet">
             <div class="workbench-head">
               <div>
                 <h3>Tahap 1 · Import Data Excel / CSV</h3>
-                <span class="muted">10 kolom baku TDC &amp; 4 format Certificate Manager v3.0</span>
+                <span class="muted" id="importStep1Sub">10 kolom baku TDC, 4 format Certificate Manager, &amp; format Sertifikat Eksternal</span>
               </div>
               <div class="btn-row">
+                <button type="button" class="btn btn-outline btn-sm" data-action="downloadExternalTemplate">Template Eksternal</button>
                 <button type="button" class="btn btn-outline btn-sm" data-action="downloadCertManagerTemplate">Template 17 Kolom</button>
                 <button type="button" class="btn btn-primary btn-sm" data-action="downloadTemplate">Template Baku</button>
               </div>
@@ -978,7 +1047,7 @@
             <div class="workbench-body">
               <label class="upload-box dropzone" id="dropZone" for="fileInput">
                 <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
-                <small>Mendukung format .xlsx, .xls, .xlsm, atau .csv multi-sheet.</small>
+                <small id="importDropSub">Mendukung format .xlsx, .xls, .xlsm, atau .csv (Internal ber-NID maupun Eksternal tanpa NID).</small>
                 <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xls,.xlsm,.csv" data-change="pickImportFiles">
               </label>
               <div class="toolbar import-filter flush">
@@ -992,7 +1061,7 @@
             <div class="workbench-head">
               <div>
                 <h3>Tahap 2 · Pencocokan Scan PDF Massal</h3>
-                <span class="muted">Pola berkas: <code>{NID}_{Nama}_{Judul}.pdf</code></span>
+                <span class="muted" id="importStep2Sub">Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> · Eksternal: <code>{Nama}_{Judul}.pdf</code></span>
               </div>
               <div class="btn-row">
                 <button type="button" class="btn btn-outline btn-sm" data-action="clearPdfs">Kosongkan</button>

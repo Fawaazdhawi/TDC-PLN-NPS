@@ -10,7 +10,7 @@
       "config": {
         "includeFiles": [
           "services/assets/**",
-          "templates/**",
+          "views/**",
           "public/img/**"
         ]
       }

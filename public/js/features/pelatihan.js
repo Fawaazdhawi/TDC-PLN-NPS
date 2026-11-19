@@ -69,6 +69,12 @@ export function renderLatTable() {
       <td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td class="nowrap">${fmtDate(l.tanggal_selesai)}</td>
       <td><span class="status history">Tidak kedaluwarsa</span></td>
       <td class="nowrap row-actions">
+        ${canEdit ? `<button class="icon-btn" title="${l.has_pdf ? 'Terbitkan Ulang Sertifikat PDF + QR Resmi' : 'Generate Sertifikat PDF + QR Resmi'}" aria-label="Generate Sertifikat QR" data-action="openGeneratePelatihanCert" data-id="${l.id_pelatihan}" style="color:#0284c7;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path></svg>
+        </button>` : ''}
+        ${l.qr_token ? `<a class="icon-btn" title="Buka Portal Verifikasi QR Resmi" aria-label="Verifikasi QR" href="/verify/cert/${esc(l.qr_token)}" target="_blank" rel="noopener" style="color:#16a34a;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h2"></path></svg>
+        </a>` : ''}
         <button class="icon-btn renew" title="Catat pelatihan ulang (tahun baru)" aria-label="Catat ulang" data-action="openPelatihanForm" data-from="${esc(l.id)}" ${canEdit ? '' : 'hidden'}>${ICON.renew}</button>
         <button class="icon-btn" title="${l.has_pdf ? 'Ganti scan' : 'Unggah scan'}" aria-label="Unggah / ganti scan" data-action="openEditScan" data-id="${esc(l.id)}" data-kind="pelatihan" ${canEdit ? '' : 'hidden'}>${ICON.edit}</button>
         <button class="icon-btn pdf ${l.has_pdf ? '' : 'no-pdf'}" title="${l.has_pdf ? 'Pratinjau / unduh PDF' : 'Belum ada scan'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(l.id)}" data-kind="pelatihan">${ICON.pdf}</button>
@@ -415,6 +421,87 @@ async function copyKonfirmasiPicWa() {
   }
 }
 
+async function openGeneratePelatihanCert(el) {
+  if (!canManage()) return;
+  const idPel = Number(el?.dataset?.id || 0);
+  const item = state.pelatihan.find((x) => x.id_pelatihan === idPel);
+  if (!item) return toast.err('Data pelatihan tidak ditemukan.');
+
+  let tplOpts = '<option value="">Template Desain Aktif Saat Ini (Otomatis)</option>';
+  try {
+    const res = await api.get('/api/sertifikat-eksternal/template-desain/list');
+    (res.data || []).forEach((t) => {
+      tplOpts += `<option value="${t.id_template}" ${t.is_active ? 'selected' : ''}>${esc(t.nama_template)}${t.is_active ? ' (Aktif)' : ''}</option>`;
+    });
+  } catch (_) {}
+
+  openModal(`
+    <h3>Generate Sertifikat Pelatihan + QR Resmi</h3>
+    <p class="note">Menerbitkan berkas PDF sertifikat (&le; 250 KB) lengkap dengan QR Verifikasi Digital langsung ke profil <b>${esc(item.nama)}</b> (${esc(item.nid)}).</p>
+    <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border-color,#cbd5e1);border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:0.85rem;">
+      <div><b>Program Pelatihan:</b> ${esc(item.judul)}</div>
+      <div class="muted">Penyelenggara: ${esc(item.provider)} · Tahun ${esc(item.tahun)} (Non-Expired)</div>
+    </div>
+    <div class="form-grid two">
+      <label class="field"><span>Nomor Sertifikat</span>
+        <input id="genLatNomor" value="${esc(item.nomor_sertifikat || '')}" placeholder="Otomatis jika dikosongkan">
+      </label>
+      <label class="field"><span>Kota Penerbitan</span>
+        <input id="genLatKota" value="Surabaya">
+      </label>
+      <label class="field"><span>Template Desain</span>
+        <select id="genLatTpl">${tplOpts}</select>
+      </label>
+      <label class="field"><span>Predikat Kelulusan</span>
+        <select id="genLatPredikat">
+          <option value="Lulus Kompeten">Lulus Kompeten</option>
+          <option value="Sangat Baik (Distinction)">Sangat Baik (Distinction)</option>
+          <option value="Dengan Pujian (Honors)">Dengan Pujian (Honors)</option>
+          <option value="Peserta Pelatihan">Peserta Pelatihan</option>
+        </select>
+      </label>
+      <label class="field"><span>Nama Pejabat Penandatangan</span>
+        <input id="genLatSignerNama" value="WILLY SISKA">
+      </label>
+      <label class="field"><span>Jabatan Penandatangan</span>
+        <input id="genLatSignerJab" value="Director Human Capital">
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+      <button type="button" class="btn btn-primary" id="btnExecGenLatCert" data-action="submitGeneratePelatihanCert" data-id="${idPel}">
+        Terbitkan PDF + QR Verifikasi
+      </button>
+    </div>
+  `, { label: 'Generate Sertifikat Pelatihan' });
+}
+
+async function submitGeneratePelatihanCert(btn) {
+  const idPel = Number(btn?.dataset?.id || 0);
+  if (!idPel) return;
+  const tplRaw = byId('genLatTpl')?.value;
+  const payload = {
+    nomor_sertifikat: (byId('genLatNomor')?.value || '').trim(),
+    kota_terbit: (byId('genLatKota')?.value || 'Surabaya').trim(),
+    predikat: byId('genLatPredikat')?.value || 'Lulus Kompeten',
+    nama_penandatangan: (byId('genLatSignerNama')?.value || 'WILLY SISKA').trim(),
+    jabatan_penandatangan: (byId('genLatSignerJab')?.value || 'Director Human Capital').trim(),
+    id_template: tplRaw !== '' && tplRaw !== undefined ? Number(tplRaw) : null,
+    base_url: window.location.origin,
+  };
+  await withBusy(btn, 'Menerbitkan PDF...', async () => {
+    try {
+      const res = await api.post(`/api/pelatihan/${idPel}/generate-certificate`, payload);
+      closeModal();
+      await syncData({ silent: true });
+      renderLatTable();
+      toast.ok(res.message || 'Sertifikat pelatihan internal + QR berhasil diterbitkan.', 'Sertifikat Diterbitkan');
+    } catch (e) {
+      toast.err(e.message, 'Gagal Generate Sertifikat');
+    }
+  });
+}
+
 export function initPelatihan() {
   registerView('pelatihan', renderLatTable);
   registerActions({
@@ -435,5 +522,7 @@ export function initPelatihan() {
     deleteJadwalMingguan,
     renderWaBroadcastPreview,
     copyKonfirmasiPicWa,
+    openGeneratePelatihanCert,
+    submitGeneratePelatihanCert,
   });
 }

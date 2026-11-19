@@ -83,7 +83,13 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    if request.url.path.startswith("/api/"):
+    if request.url.path.startswith("/verify/cert/") or request.url.path.startswith("/sertifikat/verifikasi/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'"
+        )
+    elif request.url.path.startswith("/api/"):
         # Data API bersifat pribadi: jangan pernah di-cache oleh CDN/browser bersama
         response.headers.setdefault("Cache-Control", "no-store")
     elif request.url.path.startswith("/public/js/"):
@@ -202,6 +208,24 @@ def serve_frontend():
 # ==============================================================================
 # PORTAL PUBLIK VERIFIKASI QR CODE SERTIFIKAT PELATIHAN EKSTERNAL (TANPA LOGIN)
 # ==============================================================================
+_VERIFY_RATE_BUCKET: dict = {}
+
+
+def _check_verify_rate_limit(request: Request, limit: int = 90, window_sec: int = 60) -> None:
+    import time
+    client_host = (request.client.host if request.client else "unknown") or "unknown"
+    if client_host == "testclient":
+        return
+    now = time.time()
+    hits = [ts for ts in _VERIFY_RATE_BUCKET.get(client_host, []) if now - ts < window_sec]
+    if len(hits) >= limit:
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan verifikasi. Coba lagi sebentar.")
+    hits.append(now)
+    if len(_VERIFY_RATE_BUCKET) > 2048:
+        _VERIFY_RATE_BUCKET.clear()
+    _VERIFY_RATE_BUCKET[client_host] = hits
+
+
 @app.get("/verify/cert/{token}", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/sertifikat/verifikasi/{token}", response_class=HTMLResponse, include_in_schema=False)
 def serve_verify_certificate_page(token: str, request: Request, db: Session = Depends(get_db)):
@@ -209,20 +233,24 @@ def serve_verify_certificate_page(token: str, request: Request, db: Session = De
     import jinja2
     from services import sertifikat_eksternal_service as svc
 
+    _check_verify_rate_limit(request)
     data = svc.get_certificate_verification_data(db, token)
     tpl_path = os.path.join(BASE_DIR, "views", "verify_certificate.html")
+    jinja_env = jinja2.Environment(autoescape=jinja2.select_autoescape(["html", "xml"]))
     with open(tpl_path, "r", encoding="utf-8") as f:
-        tpl = jinja2.Template(f.read())
+        tpl = jinja_env.from_string(f.read())
 
     if data:
         html = tpl.render(
             is_valid=True,
+            is_revoked=bool(data.get("is_revoked")),
             cert=data,
             page_title=f"Verifikasi Sertifikat - {data.get('nama_peserta', '')}",
         )
     else:
         html = tpl.render(
             is_valid=False,
+            is_revoked=False,
             cert={},
             page_title="Sertifikat Tidak Ditemukan",
         )
@@ -230,11 +258,12 @@ def serve_verify_certificate_page(token: str, request: Request, db: Session = De
 
 
 @app.get("/verify/cert/{token}/download", include_in_schema=False)
-def serve_verify_certificate_download(token: str, db: Session = Depends(get_db)):
+def serve_verify_certificate_download(token: str, request: Request, db: Session = Depends(get_db)):
     """Unduh PDF resmi dari hasil pindai QR Code tanpa perlu autentikasi login."""
     import urllib.parse
     from services import sertifikat_eksternal_service as svc
 
+    _check_verify_rate_limit(request)
     res = svc.get_certificate_pdf_by_token(db, token)
     if not res:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
@@ -245,17 +274,18 @@ def serve_verify_certificate_download(token: str, db: Session = Depends(get_db))
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'attachment; filename="{quoted_fn}"; filename*=UTF-8\'\'{quoted_fn}',
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
 
 
 @app.get("/verify/cert/{token}/pdf", include_in_schema=False)
-def serve_verify_certificate_inline_pdf(token: str, db: Session = Depends(get_db)):
+def serve_verify_certificate_inline_pdf(token: str, request: Request, db: Session = Depends(get_db)):
     """Tampilkan PDF secara inline di tab browser dari hasil pindai QR Code."""
     import urllib.parse
     from services import sertifikat_eksternal_service as svc
 
+    _check_verify_rate_limit(request)
     res = svc.get_certificate_pdf_by_token(db, token)
     if not res:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
@@ -266,16 +296,17 @@ def serve_verify_certificate_inline_pdf(token: str, db: Session = Depends(get_db
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'inline; filename="{quoted_fn}"',
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
 
 
 @app.get("/verify/cert/{token}/preview.png", include_in_schema=False)
-def serve_verify_certificate_preview_png(token: str, db: Session = Depends(get_db)):
+def serve_verify_certificate_preview_png(token: str, request: Request, db: Session = Depends(get_db)):
     """Render pratinjau halaman sertifikat dalam format PNG tajam (DPI 150) untuk browser mobile/desktop."""
     from services import sertifikat_eksternal_service as svc
 
+    _check_verify_rate_limit(request)
     png_bytes = svc.render_certificate_preview_image_by_token(db, token)
     if not png_bytes:
         raise HTTPException(status_code=404, detail="Pratinjau gambar sertifikat tidak ditemukan.")
@@ -283,7 +314,7 @@ def serve_verify_certificate_preview_png(token: str, db: Session = Depends(get_d
         content=png_bytes,
         media_type="image/png",
         headers={
-            "Cache-Control": "public, max-age=3600",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
 

@@ -414,6 +414,67 @@ def get_pelatihan_list(
     return {"status": "success", "is_non_expired_rule": True, **res}
 
 
+@router.post("/pelatihan/{id_pelatihan}/generate-certificate", summary="Generate PDF + QR Resmi untuk Data Pelatihan")
+def generate_pelatihan_certificate_endpoint(
+    id_pelatihan: int,
+    request: Request,
+    payload: Optional[Dict[str, Any]] = None,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import sertifikat_eksternal_service as eksternal_svc
+    from config.database import get_db
+
+    data = dict(payload or {})
+    if not data.get("base_url"):
+        data["base_url"] = str(request.base_url).rstrip("/")
+
+    db_gen = get_db()
+    db = next(db_gen)
+    try:
+        updated = eksternal_svc.generate_certificate_for_pelatihan(db, id_pelatihan, data, current_user=current_user)
+        return {
+            "status": "success",
+            "message": "Sertifikat pelatihan internal + QR Verifikasi Resmi berhasil diterbitkan.",
+            "data": updated,
+        }
+    finally:
+        try:
+            next(db_gen)
+        except StopIteration:
+            pass
+
+
+@router.post("/pelatihan/{id_pelatihan}/revoke-certificate", summary="Cabut / Pulihkan Status QR Sertifikat Pelatihan Internal")
+def revoke_pelatihan_certificate_endpoint(
+    id_pelatihan: int,
+    payload: Optional[Dict[str, Any]] = None,
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import sertifikat_eksternal_service as eksternal_svc
+    from config.database import get_db
+
+    body = payload or {}
+    revoked = bool(body.get("revoked", True))
+    reason = str(body.get("reason") or "")
+
+    db_gen = get_db()
+    db = next(db_gen)
+    try:
+        updated = eksternal_svc.set_certificate_revocation(
+            db, id_pelatihan, revoked=revoked, reason=reason, category="INTERNAL_PELATIHAN", current_user=current_user
+        )
+        return {
+            "status": "success",
+            "message": "Sertifikat pelatihan berhasil dicabut." if revoked else "Status sertifikat pelatihan dipulihkan.",
+            "data": updated,
+        }
+    finally:
+        try:
+            next(db_gen)
+        except StopIteration:
+            pass
+
+
 @router.post("/pelatihan", summary="Input Pelatihan Baru (Tanpa Masa Expired)")
 def create_pelatihan_endpoint(
     payload: CreatePelatihanRequest,
@@ -561,28 +622,34 @@ def download_riwayat_pdf_endpoint(
     return _pdf_response(doc["bytes"], doc["mime_type"], filename or doc["file_name"] or f"riwayat_{id_riwayat}.pdf", bool(download))
 
 
-@router.post("/dokumen/unggah-berdasarkan-nama", summary="Unggah 1 PDF bernama {NID}_{Nama}_{Judul}.pdf → otomatis dicocokkan")
+@router.post("/dokumen/unggah-berdasarkan-nama", summary="Unggah 1 PDF bernama {NID}_{Nama}_{Judul}.pdf atau {Nama}_{Judul}.pdf → otomatis dicocokkan")
 async def upload_pdf_by_filename(
     file: UploadFile = File(...),
     timpa: bool = Query(False, description="true = ganti scan yang sudah ada"),
+    mode: str = Query("auto", description="internal | external | auto"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
     Untuk unggahan massal hasil aplikasi 'sertifikat manager': frontend mengirim berkas satu per satu
-    (batas body Vercel 4,5 MB). Nama berkas dicocokkan PERSIS dengan nama baku di database.
+    (batas body Vercel 4,5 MB). Mendukung sertifikat Internal ({NID}_{Nama}_{Judul}.pdf) maupun
+    Eksternal ({Nama}_{Judul}.pdf tanpa NID).
     """
     raw = await _read_upload(file)
     if raw is None:
         raise HTTPException(status_code=400, detail="Berkas PDF kosong.")
-    m = svc.match_pdf_filename(file.filename or "")
+    m = svc.match_pdf_filename(file.filename or "", mode=mode)
     if not m["cocok"]:
         raise HTTPException(status_code=404, detail={"status": "error", "error_code": "TIDAK_COCOK", "message": m["pesan"],
                                                      "kandidat": m.get("kandidat", [])})
     if m["sudah_ada_pdf"] and not timpa:
         raise HTTPException(status_code=409, detail={"status": "error", "error_code": "SUDAH_ADA_PDF",
                                                      "message": f"{m['file_name']} sudah memiliki scan. Centang 'Timpa' untuk mengganti."})
-    res = (svc.upload_sertifikasi_pdf(m["id"], raw, current_user) if m["jenis"] == "sertifikasi"
-           else svc.upload_pelatihan_pdf(m["id"], raw, current_user))
+    if m["jenis"] == "sertifikat_eksternal":
+        res = svc.upload_sertifikat_eksternal_pdf(m["id"], raw, current_user)
+    elif m["jenis"] == "sertifikasi":
+        res = svc.upload_sertifikasi_pdf(m["id"], raw, current_user)
+    else:
+        res = svc.upload_pelatihan_pdf(m["id"], raw, current_user)
     return {"status": "success", "jenis": m["jenis"], "id": m["id"], "pegawai": m["pegawai"],
             "file_name": res["file_name"], "dokumen": res["dokumen"],
             "message": f"{res['file_name']} tersimpan ({res['dokumen']['ukuran'] // 1024} KB)."}

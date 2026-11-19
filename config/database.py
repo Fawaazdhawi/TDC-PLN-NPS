@@ -13,7 +13,9 @@ FASE 3 (hardening):
 """
 
 import os
+import socket
 import threading
+import urllib.parse
 from datetime import date, timedelta
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -66,6 +68,24 @@ def _build_engine():
         _guard_test_database(url)
         if url.startswith("sqlite"):
             return create_engine(url, connect_args={"check_same_thread": False}), "LOCAL_SQLITE"
+        connect_args = {
+            "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "15")),
+            "application_name": "pln-tdc-monitoring",
+            "keepalives": 1,
+            "keepalives_idle": 30,
+        }
+        # Hindari hang IPv6 pada jaringan Linux/WSL lokal sambil mempertahankan SNI hostname untuk TLS Neon
+        if not os.getenv("VERCEL") and os.getenv("DB_FORCE_IPV4", "1") == "1" and "hostaddr" not in url:
+            try:
+                parsed = urllib.parse.urlparse(url)
+                if parsed.hostname:
+                    ipv4_infos = socket.getaddrinfo(
+                        parsed.hostname, parsed.port or 5432, socket.AF_INET, socket.SOCK_STREAM
+                    )
+                    if ipv4_infos:
+                        connect_args["hostaddr"] = ipv4_infos[0][4][0]
+            except Exception:
+                pass
         engine_ = create_engine(
             url,
             # Pool per instance serverless: koneksi dipakai ulang selama instance hangat,
@@ -74,12 +94,7 @@ def _build_engine():
             max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
             pool_pre_ping=True,
             pool_recycle=240,
-            connect_args={
-                "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "15")),
-                "application_name": "pln-tdc-monitoring",
-                "keepalives": 1,
-                "keepalives_idle": 30,
-            },
+            connect_args=connect_args,
         )
         return engine_, "CLOUD_POSTGRESQL"
 
@@ -342,6 +357,59 @@ def seed_demo_data(db) -> None:
     ])
 
 
+def _ensure_extended_certificate_columns() -> None:
+    """Menambahkan kolom ekstensi sertifikat (revokasi & QR pelatihan internal) secara idempoten."""
+    from sqlalchemy import inspect as sa_inspect
+
+    dialect = engine.dialect.name
+    bool_type = "BOOLEAN DEFAULT FALSE" if dialect == "postgresql" else "BOOLEAN DEFAULT 0"
+    dt_type = "TIMESTAMP" if dialect == "postgresql" else "DATETIME"
+    add_prefix = "IF NOT EXISTS " if dialect == "postgresql" else ""
+
+    specs = {
+        "sertifikat_eksternal": [
+            ("is_revoked", bool_type),
+            ("revoked_at", dt_type),
+            ("revoked_reason", "VARCHAR(255)"),
+        ],
+        "pelatihan": [
+            ("qr_token", "VARCHAR(100)"),
+            ("nomor_sertifikat", "VARCHAR(100)"),
+            ("kota_terbit", "VARCHAR(100)"),
+            ("predikat", "VARCHAR(100)"),
+            ("nama_penandatangan", "VARCHAR(150)"),
+            ("jabatan_penandatangan", "VARCHAR(150)"),
+            ("unit_penandatangan", "VARCHAR(150)"),
+            ("id_template", "INTEGER"),
+            ("is_revoked", bool_type),
+        ],
+    }
+
+    try:
+        inspector = sa_inspect(engine)
+        existing_tables = set(inspector.get_table_names())
+        with engine.connect() as conn:
+            for table, cols in specs.items():
+                if table not in existing_tables:
+                    continue
+                existing_cols = {c["name"] for c in inspector.get_columns(table)}
+                for col_name, col_type in cols:
+                    if col_name in existing_cols:
+                        continue
+                    try:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {add_prefix}{col_name} {col_type}"))
+                    except Exception:
+                        pass
+            if "pelatihan" in existing_tables:
+                try:
+                    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_pelatihan_qr_token ON pelatihan (qr_token)"))
+                except Exception:
+                    pass
+            conn.commit()
+    except Exception:
+        pass
+
+
 def init_database(force: bool = False) -> None:
     """
     Menyiapkan skema (migrasi Alembic) + data contoh bila diizinkan. Berjalan SEKALI per proses;
@@ -355,6 +423,7 @@ def init_database(force: bool = False) -> None:
             return
         import models  # noqa: F401 — registrasi metadata
         run_migrations()
+        _ensure_extended_certificate_columns()
         if engine.dialect.name == "sqlite":
             try:
                 models.JadwalPelatihanMingguan.__table__.create(bind=engine, checkfirst=True)

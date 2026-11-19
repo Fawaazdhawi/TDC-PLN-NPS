@@ -124,6 +124,10 @@ export function mapPelatihan(l) {
     has_pdf: !!l.has_pdf,
     file_pdf_path: l.has_pdf ? `/api/pelatihan/${l.id_pelatihan}/download-pdf` : '',
     file_name: l.file_name || buildFileName(l.nid, l.nama_lengkap, l.judul_pelatihan),
+    qr_token: l.qr_token || '',
+    verify_url: l.verify_url || '',
+    nomor_sertifikat: l.nomor_sertifikat || '',
+    is_revoked: !!l.is_revoked,
     created_at: parseTimestamp(l.created_at),
     is_history: false,
   };
