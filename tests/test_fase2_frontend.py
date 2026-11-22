@@ -95,11 +95,21 @@ class TestFase2Frontend(unittest.TestCase):
         self.assertEqual(sorted(used - reg), [], "Aksi dipakai di markup tetapi tidak didaftarkan")
 
     def test_04_id_elemen_tersedia(self):
+        standalone_views = {
+            "verify_certificate.js": os.path.join(ROOT, "views", "verify_certificate.html"),
+        }
         page_ids = set(re.findall(r'\bid="([\w-]+)"', _read(INDEX)))
         dyn_ids = set()
         used = set()
         for f in _js_files():
             s = _read(f)
+            base = os.path.basename(f)
+            if base in standalone_views:
+                target_ids = set(re.findall(r'\bid="([\w-]+)"', _read(standalone_views[base])))
+                target_used = set(re.findall(r"byId\('([\w-]+)'\)", s)) | set(re.findall(r"getElementById\('([\w-]+)'\)", s))
+                missing_standalone = sorted(i for i in target_used if i not in target_ids)
+                self.assertEqual(missing_standalone, [], f"ID tidak ditemukan di {standalone_views[base]}: {missing_standalone}")
+                continue
             dyn_ids |= set(re.findall(r'\bid="([\w-]+)"', s))
             used |= set(re.findall(r"byId\('([\w-]+)'\)", s))
             used |= set(re.findall(r"getElementById\('([\w-]+)'\)", s))

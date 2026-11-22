@@ -9,23 +9,15 @@
         }
     </style>
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Home - Manajemen TDC</title>
     <meta name="description" content="Home - Manajemen TDC">
-    <link rel="shortcut icon" href="/assets/images/pln_logo.png" type="image/x-icon">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-        rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript>
-        <link
-            href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-            rel="stylesheet">
-    </noscript>
-    <link href="/assets/css/materialdesignicons.min.css?v=__ASSET_VERSION__" type="text/css" rel="stylesheet" />
-    <link href="/assets/css/vuetify.min.css?v=__ASSET_VERSION__" type="text/css" rel="stylesheet" />
-    <link href="/assets/css/styles.css?v=__ASSET_VERSION__" rel="stylesheet" />
+    <meta name="tdc-base-path" content="__BASE_PATH__">
+    <link rel="shortcut icon" href="__BASE_PATH__/assets/images/pln_logo.png" type="image/x-icon">
+    <link href="__BASE_PATH__/assets/vendor/fonts.css?v=__ASSET_VERSION__" rel="stylesheet" />
+    <link href="__BASE_PATH__/assets/css/materialdesignicons.min.css?v=__ASSET_VERSION__" type="text/css" rel="stylesheet" />
+    <link href="__BASE_PATH__/assets/css/vuetify.min.css?v=__ASSET_VERSION__" type="text/css" rel="stylesheet" />
+    <link href="__BASE_PATH__/assets/css/styles.css?v=__ASSET_VERSION__" rel="stylesheet" />
     <style>
         /* Hallmark Opsi A (Cobalt Bento) + Opsi C (Blueprint Sticky Diptych) Tokens */
         :root {
@@ -5094,7 +5086,7 @@
             }
         })();
     </script>
-    <link href="/assets/css/tdc_copilot.css?v=__ASSET_VERSION__" rel="stylesheet">
+    <link href="__BASE_PATH__/assets/css/tdc_copilot.css?v=__ASSET_VERSION__" rel="stylesheet">
 </head>
 
 <body>
@@ -5102,7 +5094,7 @@
     <div class="preloader">
         <div class="loader">
             <div class="loader-logo">
-                <img src="/assets/images/1767688832_5122e646fbcc5a637f54.png" alt="Preloader" width="64"
+                <img src="__BASE_PATH__/assets/images/1767688832_5122e646fbcc5a637f54.png" alt="Preloader" width="64"
                     style="margin-top: 5px;">
             </div>
             <div class="spinner">
@@ -5133,10 +5125,10 @@
                 </v-btn>
                 <v-btn text @click="setView('home')" class="px-2 mr-2 d-flex align-center hm-brand-btn">
                     <span class="hm-brand-pill mr-2">
-                        <img src="/assets/images/pln_logo.png" alt="Logo PLN" height="26" class="mr-1"
+                        <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" height="26" class="mr-1"
                             style="vertical-align: middle; object-fit: contain;" />
                         <span class="hm-brand-divider" style="height: 16px; margin: 0 5px;"></span>
-                        <img src="/assets/images/tdc_logo.png" alt="Logo TDC" height="22"
+                        <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="Logo TDC" height="22"
                             style="vertical-align: middle; object-fit: contain;" />
                     </span>
                     <v-toolbar-title class="app-title font-weight-bold">Manajemen TDC</v-toolbar-title>
@@ -5170,20 +5162,16 @@
                 <v-spacer></v-spacer>
 
                 <!-- Portal SSO Switcher Pills (Authenticated Quick Switch) -->
-                <a v-if="isLoggedIn" href="/monitoring" class="hm-sso-pill mr-2 d-none d-sm-inline-flex"
+                <a v-if="isLoggedIn" href="__BASE_PATH__/monitoring" class="hm-sso-pill mr-2 d-none d-sm-inline-flex"
                     title="Buka Portal Monitoring Sertifikat & Pelatihan (SSO)">
                     <span class="hm-sso-pill__dot"></span>
                     <v-icon x-small color="primary">mdi-certificate-outline</v-icon>
                     <span>Monitoring</span>
                 </a>
-                <a v-if="canAccessDashboard" href="/dashboard" @click.prevent="goToDashboard"
+                <a v-if="canAccessDashboard" href="__BASE_PATH__/dashboard" @click.prevent="goToDashboard"
                     class="hm-sso-pill mr-2 d-none d-md-inline-flex" title="Buka Control Room Manajemen TDC">
                     <v-icon x-small color="amber darken-2">mdi-view-dashboard</v-icon>
                     <span>Console</span>
-                    <v-chip v-if="canApproveReservasi && pendingApprovalCount > 0" x-small color="red darken-1" dark
-                        class="px-1" style="height:16px;font-size:10px;">
-                        {{ pendingApprovalCount }}
-                    </v-chip>
                 </a>
 
                 <!-- Quick Light / Dark Theme Toggle -->
@@ -5210,7 +5198,7 @@
                     <v-list dense width="290">
                         <v-list-item class="d-flex justify-center pt-2">
                             <v-list-item-avatar size="64">
-                                <v-img src="/assets/images/default.png"></v-img>
+                                <v-img src="__BASE_PATH__/assets/images/default.png"></v-img>
                             </v-list-item-avatar>
                         </v-list-item>
                         <v-list-item link class="text-center">
@@ -5241,11 +5229,7 @@
                         <!-- Dashboard App (Admin / Staff Operator / Manajemen TDC) -->
                         <v-list-item link @click="goToDashboard" v-if="canAccessDashboard">
                             <v-list-item-icon class="mr-3">
-                                <v-badge v-if="canApproveReservasi && pendingApprovalCount > 0" color="red darken-1"
-                                    :content="pendingApprovalCount" overlap>
-                                    <v-icon color="#005A9C">mdi-view-dashboard</v-icon>
-                                </v-badge>
-                                <v-icon v-else color="#005A9C">mdi-view-dashboard</v-icon>
+                                <v-icon color="#005A9C">mdi-view-dashboard</v-icon>
                             </v-list-item-icon>
                             <v-list-item-content>
                                 <v-list-item-title class="font-weight-medium" style="color: #005A9C;">Control Room
@@ -5254,7 +5238,7 @@
                         </v-list-item>
 
                         <!-- Portal Monitoring Sertifikat (SSO) -->
-                        <v-list-item link href="/monitoring">
+                        <v-list-item link href="__BASE_PATH__/monitoring">
                             <v-list-item-icon class="mr-3">
                                 <v-icon color="teal darken-1">mdi-certificate-outline</v-icon>
                             </v-list-item-icon>
@@ -5304,9 +5288,9 @@
                 <div class="hm-nav-drawer__head">
                     <div class="d-flex align-center" style="min-width: 0; gap: 10px;">
                         <div class="d-flex align-center pa-1 rounded" style="background: #FFFFFF; flex-shrink: 0;">
-                            <img src="/assets/images/pln_logo.png" alt="PLN" height="24" class="mr-1"
+                            <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="PLN" height="24" class="mr-1"
                                 style="object-fit: contain;" />
-                            <img src="/assets/images/tdc_logo.png" alt="TDC" height="19" style="object-fit: contain;" />
+                            <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="TDC" height="19" style="object-fit: contain;" />
                         </div>
                         <div style="min-width: 0; line-height: 1.2;">
                             <div class="text-subtitle-2 font-weight-bold white--text text-truncate">Manajemen TDC</div>
@@ -5394,11 +5378,7 @@
                     <v-list-item class="hm-drawer-item" @click="drawer = false; goToDashboard()"
                         v-if="canAccessDashboard">
                         <v-list-item-icon class="mr-3 my-auto">
-                            <v-badge v-if="canApproveReservasi && pendingApprovalCount > 0" color="red darken-1"
-                                :content="pendingApprovalCount" dot overlap>
-                                <v-icon small color="#005A9C">mdi-view-dashboard-outline</v-icon>
-                            </v-badge>
-                            <v-icon v-else small color="#005A9C">mdi-view-dashboard-outline</v-icon>
+                            <v-icon small color="#005A9C">mdi-view-dashboard-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
                             <v-list-item-title class="font-weight-bold">Control Room Console</v-list-item-title>
@@ -5749,7 +5729,7 @@
                                         <div v-for="(sl, sIdx) in heroSlideList" :key="'hslide-' + (sl.slideshow_id || sIdx)"
                                             class="hm-stage-slide" role="group" aria-roledescription="slide"
                                             :aria-label="(sIdx + 1) + ' dari ' + heroSlideList.length">
-                                            <img :src="sl.image_slide" :alt="sl.title_slide"
+                                            <img :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
                                                 :loading="sIdx === 0 ? 'eager' : 'lazy'" decoding="async"
                                                 :style="(sl.image_slide || '').includes('c0e60479ffceec077111') ? 'object-position: center 22%;' : ''" />
                                         </div>
@@ -5805,7 +5785,7 @@
                                 <article class="hm-showcase-card" v-for="(pillar, pIdx) in diptychPillars"
                                     :key="'show-' + pillar.id">
                                     <div class="hm-showcase-card__media">
-                                        <img loading="lazy" decoding="async" :src="pillar.image" :alt="pillar.title"
+                                        <img loading="lazy" decoding="async" :src="assetUrl(pillar.image)" :alt="pillar.title"
                                             :style="pillar.portrait ? 'object-position: center 22%;' : ''" />
                                         <span class="hm-showcase-card__tag">0{{ pIdx + 1 }} · KLASTER</span>
                                     </div>
@@ -6037,7 +6017,7 @@
                                     <div class="hm-cyanotype-frame">
                                         <div class="hm-cyanotype-frame__inner" style="aspect-ratio: 16 / 9;">
                                             <img loading="lazy" decoding="async"
-                                                src="/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
+                                                src="__BASE_PATH__/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
                                                 alt="Fasilitas Training Development Center PT PLN NPS"
                                                 class="hm-cyanotype-frame__img" />
                                         </div>
@@ -6110,7 +6090,7 @@
                                     <article class="hm-cluster-card">
                                         <div class="hm-cluster-card__media">
                                             <img loading="lazy" decoding="async"
-                                                src="/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg"
+                                                src="__BASE_PATH__/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg"
                                                 alt="Ruang Simulator PLTU dan PLTMG TDC" />
                                         </div>
                                         <div class="hm-cluster-card__body">
@@ -6142,7 +6122,7 @@
                                     <article class="hm-cluster-card">
                                         <div class="hm-cluster-card__media">
                                             <img loading="lazy" decoding="async"
-                                                src="/images/carousels/1767836510_c0e60479ffceec077111.jpg"
+                                                src="__BASE_PATH__/images/carousels/1767836510_c0e60479ffceec077111.jpg"
                                                 alt="Workshop Praktikum Listrik, Instrumen, dan Mekanik TDC"
                                                 style="object-position: center 22%;" />
                                         </div>
@@ -6175,7 +6155,7 @@
                                     <article class="hm-cluster-card">
                                         <div class="hm-cluster-card__media">
                                             <img loading="lazy" decoding="async"
-                                                src="/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg"
+                                                src="__BASE_PATH__/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg"
                                                 alt="Auditorium dan Ruang Kelas Pelatihan TDC" />
                                         </div>
                                         <div class="hm-cluster-card__body">
@@ -6207,7 +6187,7 @@
                                     <article class="hm-cluster-card">
                                         <div class="hm-cluster-card__media">
                                             <img loading="lazy" decoding="async"
-                                                src="/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
+                                                src="__BASE_PATH__/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
                                                 alt="Perpustakaan Fisik dan E-Library Training Development Center" />
                                         </div>
                                         <div class="hm-cluster-card__body">
@@ -6320,25 +6300,25 @@
 
                             <div class="hm-partner-ledger hm-partner-ledger--compact">
                                 <div class="hm-partner-cell" title="PT Petrokimia Gresik">
-                                    <img src="/assets/images/partners/petrokimia.png?v=2" alt="Petrokimia Gresik - Solusi Agroindustri" class="hm-partner-cell__logo" loading="lazy">
+                                    <img src="__BASE_PATH__/assets/images/partners/petrokimia.png?v=2" alt="Petrokimia Gresik - Solusi Agroindustri" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                                 <div class="hm-partner-cell" title="PT PLN (Persero)">
-                                    <img src="/assets/images/partners/pln_holding.png?v=2" alt="PT PLN (Persero)" class="hm-partner-cell__logo" loading="lazy">
+                                    <img src="__BASE_PATH__/assets/images/partners/pln_holding.png?v=2" alt="PT PLN (Persero)" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                                 <div class="hm-partner-cell" title="PT KPJB (Komipo Pembangkitan Jawa Bali)">
-                                    <img src="/assets/images/partners/kpjb.png?v=2" alt="PT. KPJB" class="hm-partner-cell__logo" loading="lazy">
+                                    <img src="__BASE_PATH__/assets/images/partners/kpjb.png?v=2" alt="PT. KPJB" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                                 <div class="hm-partner-cell" title="Daesang Ingredients Indonesia">
-                                    <img src="/assets/images/partners/daesang_final.png?v=2" alt="Daesang Ingredients Indonesia" class="hm-partner-cell__logo" loading="lazy">
+                                    <img src="__BASE_PATH__/assets/images/partners/daesang_final.png?v=2" alt="Daesang Ingredients Indonesia" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                                 <div class="hm-partner-cell" title="PT PLN Nusantara Power">
-                                    <img src="/assets/images/partners/pln_nusantara_power.png?v=2" alt="PT PLN Nusantara Power" class="hm-partner-cell__logo" loading="lazy">
+                                    <img src="__BASE_PATH__/assets/images/partners/pln_nusantara_power.png?v=2" alt="PT PLN Nusantara Power" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                                 <div class="hm-partner-cell" title="SMK PGRI 3 Malang (Skariga - Success by Discipline)">
-                                    <img src="/assets/images/partners/smk_pgri_3_user.png?v=2" alt="SMK PGRI 3 Malang" class="hm-partner-cell__logo" loading="lazy">
+                                    <img src="__BASE_PATH__/assets/images/partners/smk_pgri_3_user.png?v=2" alt="SMK PGRI 3 Malang" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                                 <div class="hm-partner-cell" title="PT Geo Dipa Energi (Persero)">
-                                    <img src="/assets/images/partners/geodipa_final.png?v=2" alt="PT Geo Dipa Energi (Persero)" class="hm-partner-cell__logo" loading="lazy">
+                                    <img src="__BASE_PATH__/assets/images/partners/geodipa_final.png?v=2" alt="PT Geo Dipa Energi (Persero)" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                             </div>
                         </section>
@@ -7685,16 +7665,14 @@
 
                                 <v-card-text class="pt-6">
                                     <p class="caption grey--text text--darken-1 mb-3">
-                                        Masukkan Kode Booking Anda (contoh: <code>REV-...</code>) atau Nomor
-                                        Kontak/WhatsApp saat pengajuan untuk melacak perkembangan status persetujuan
-                                        ruangan.
+                                        Masukkan Kode Booking lengkap Anda (contoh: <code>REV-...</code>) untuk melacak perkembangan status persetujuan ruangan.
                                     </p>
 
                                     <!-- Form Pencarian -->
                                     <v-row class="mb-4">
                                         <v-col cols="12" sm="9">
                                             <v-text-field v-model="trackQuery"
-                                                placeholder="Ketik Kode Booking atau Nomor HP / Nama PIC"
+                                                placeholder="Ketik Kode Booking lengkap (mis. REV-...)"
                                                 prepend-inner-icon="mdi-magnify" outlined dense hide-details
                                                 @keyup.enter="searchTrack"></v-text-field>
                                         </v-col>
@@ -7789,7 +7767,7 @@
                                                 <div v-if="res.jenis_agenda == 1 && res.presensi_url" class="hm-presensi-strip">
                                                     <div class="hm-presensi-track-grid">
                                                         <div class="hm-presensi-qr-thumb" v-if="res.presensi_token">
-                                                            <img :src="'/api/presensi/' + encodeURIComponent(res.presensi_token) + '/qr.png'" :alt="'QR Presensi ' + res.agenda_kode">
+                                                            <img :src="assetUrl('/api/presensi/' + encodeURIComponent(res.presensi_token) + '/qr.png')" :alt="'QR Presensi ' + res.agenda_kode">
                                                         </div>
                                                         <div style="flex: 1; min-width: 210px;">
                                                             <div class="d-flex align-center flex-wrap" style="gap: 6px;">
@@ -7804,7 +7782,7 @@
                                                                 <v-btn x-small color="#0D7A52" dark elevation="0" @click="sharePresensiWa(res)">
                                                                     <v-icon left x-small>mdi-whatsapp</v-icon> Share WA
                                                                 </v-btn>
-                                                                <v-btn v-if="res.presensi_token" x-small outlined color="primary" :href="'/api/presensi/' + encodeURIComponent(res.presensi_token) + '/qr.png'" :download="'QR_Presensi_' + (res.agenda_kode || res.agenda_id) + '.png'">
+                                                                <v-btn v-if="res.presensi_token" x-small outlined color="primary" :href="assetUrl('/api/presensi/' + encodeURIComponent(res.presensi_token) + '/qr.png')" :download="'QR_Presensi_' + (res.agenda_kode || res.agenda_id) + '.png'">
                                                                     <v-icon left x-small>mdi-download</v-icon> Unduh QR
                                                                 </v-btn>
                                                                 <v-btn x-small text color="primary" :href="res.presensi_url" target="_blank" rel="noopener noreferrer">
@@ -7815,10 +7793,10 @@
                                                     </div>
                                                 </div>
 
-                                                <!-- Catatan Privasi saat Pencarian Kata Kunci Umum -->
+                                                <!-- Catatan Privasi saat Pencarian Anonim -->
                                                 <div v-else-if="res.jenis_agenda == 1 && res.presensi_locked_hint" class="hm-presensi-lock-note">
                                                     <v-icon small color="#B45309" style="margin-top: 1px;">mdi-lock-outline</v-icon>
-                                                    <span>Masukkan <strong>Kode Reservasi lengkap</strong> (mis. <code>REV-...</code>) atau masuk akun pemohon untuk menampilkan link &amp; QR presensi peserta.</span>
+                                                    <span>Untuk perlindungan privasi peserta, masuk akun pemohon atau operator TDC untuk melihat tautan &amp; QR presensi.</span>
                                                 </div>
                                             </v-card>
                                         </div>
@@ -7826,8 +7804,7 @@
                                             <v-icon size="48" color="grey lighten-1">mdi-file-search-outline</v-icon>
                                             <h4 class="font-weight-bold mt-2" style="color: #072440;">Tidak Ditemukan
                                                 Data Reservasi</h4>
-                                            <p class="caption grey--text mb-0">Periksa kembali kode booking atau nomor
-                                                kontak yang Anda masukkan.</p>
+                                            <p class="caption grey--text mb-0">Periksa kembali Kode Booking lengkap (mis. REV-...) yang Anda masukkan.</p>
                                         </div>
                                     </div>
                                 </v-card-text>
@@ -7975,11 +7952,11 @@
                     <v-card class="pa-5 rounded-lg">
                         <div class="d-flex align-center justify-space-between mb-3">
                             <div class="d-flex align-center">
-                                <img src="/assets/images/pln_logo.png" alt="Logo PLN" height="34" class="mr-2"
+                                <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" height="34" class="mr-2"
                                     style="object-fit: contain;" />
                                 <span
                                     style="display:inline-block; width:1px; height:24px; background:#CBD5E1; margin:0 4px;"></span>
-                                <img src="/assets/images/tdc_logo.png" alt="Logo TDC" height="28" class="mr-3"
+                                <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="Logo TDC" height="28" class="mr-3"
                                     style="object-fit: contain;" />
                                 <div>
                                     <div class="text-h6 font-weight-bold" style="color:#072440; line-height: 1.2;">{{
@@ -8067,10 +8044,10 @@
                                 <v-text-field v-model="registerForm.email" :rules="[rules.required, rules.email]"
                                     label="Alamat Email Aktif *" type="email" placeholder="nama@pln-npservices.com"
                                     prepend-inner-icon="mdi-email" outlined dense class="mb-1"></v-text-field>
-                                <v-text-field v-model="registerForm.password" :rules="[rules.required, rules.min6]"
+                                <v-text-field v-model="registerForm.password" :rules="[rules.required, rules.min]"
                                     :append-icon="showRegPwd ? 'mdi-eye' : 'mdi-eye-off'"
                                     :type="showRegPwd ? 'text' : 'password'" @click:append="showRegPwd = !showRegPwd"
-                                    label="Kata Sandi Baru (Min. 6 karakter) *" prepend-inner-icon="mdi-lock" outlined
+                                    label="Kata Sandi Baru (Min. 8 karakter) *" prepend-inner-icon="mdi-lock" outlined
                                     dense class="mb-2"></v-text-field>
                                 <v-btn type="submit" color="primary" large :loading="registerLoading" elevation="2"
                                     block class="mb-3">Buat Akun Pengguna</v-btn>
@@ -8106,7 +8083,7 @@
                         <v-card-actions class="px-5 py-3">
                             <v-spacer></v-spacer>
                             <v-btn text @click="modalForgotInfo = false">Tutup</v-btn>
-                            <v-btn small color="#16A34A" dark href="https://wa.me/6281234869737" target="_blank">
+                            <v-btn small color="#16A34A" dark href="https://wa.me/6281234869737" target="_blank" rel="noopener noreferrer">
                                 <v-icon left x-small>mdi-whatsapp</v-icon> Hubungi Admin
                             </v-btn>
                         </v-card-actions>
@@ -8238,7 +8215,7 @@
                         </v-card-title>
                         <v-card-text class="pt-5 px-6 pb-2">
                             <p class="caption grey--text text--darken-1 mb-4">
-                                Masukkan kata sandi saat ini dan kata sandi baru (minimal 6 karakter) untuk memperbarui
+                                Masukkan kata sandi saat ini dan kata sandi baru (minimal 8 karakter) untuk memperbarui
                                 keamanan akun Anda.
                             </p>
 
@@ -8264,7 +8241,7 @@
                                 <label class="text-subtitle-2 font-weight-bold d-block mb-1" style="color: #072440;">
                                     Kata Sandi Baru <span class="red--text">*</span>
                                 </label>
-                                <v-text-field v-model="changePwdForm.new_password" placeholder="Minimal 6 karakter"
+                                <v-text-field v-model="changePwdForm.new_password" placeholder="Minimal 8 karakter"
                                     hint="Gunakan kombinasi huruf, angka, atau simbol" persistent-hint outlined dense
                                     :type="showNewPwd ? 'text' : 'password'"
                                     :append-icon="showNewPwd ? 'mdi-eye' : 'mdi-eye-off'"
@@ -8418,7 +8395,7 @@
                                                 WHATSAPP</span>
                                             <a v-if="selectedEvent.pic_kontak && selectedEvent.pic_kontak !== '-'"
                                                 :href="'https://wa.me/' + cleanPhone(selectedEvent.pic_kontak)"
-                                                target="_blank" class="subtitle-2 font-weight-bold text-decoration-none"
+                                                target="_blank" rel="noopener noreferrer" class="subtitle-2 font-weight-bold text-decoration-none"
                                                 style="color:#16A34A;">
                                                 {{ selectedEvent.pic_kontak }} <v-icon x-small
                                                     color="#16A34A">mdi-open-in-new</v-icon>
@@ -8490,11 +8467,11 @@
                         </v-card-text>
                         <v-card-actions class="py-3 px-6" style="background: #F8FAFC;">
                             <v-btn text color="#005A9C" class="font-weight-bold mr-2" :href="brochureImage"
-                                target="_blank">
+                                target="_blank" rel="noopener noreferrer">
                                 <v-icon left small>mdi-open-in-new</v-icon> Buka Penuh
                             </v-btn>
                             <v-btn text color="#16A34A" class="font-weight-bold" :href="brochureImage" download
-                                target="_blank">
+                                target="_blank" rel="noopener noreferrer">
                                 <v-icon left small>mdi-download</v-icon> Unduh Dokumen
                             </v-btn>
                             <v-spacer></v-spacer>
@@ -8535,7 +8512,7 @@
                 <v-col cols="12" class="text-center py-4 subtitle-2"
                     style="color: var(--color-muted); border-top: 1px solid var(--color-rule);">
                     <div>
-                        &copy; {{ new Date().getFullYear() }} <a href="https://www.pln-npservices.com" target="_blank"
+                        &copy; {{ new Date().getFullYear() }} <a href="https://www.pln-npservices.com" target="_blank" rel="noopener noreferrer"
                             style="color: var(--color-accent); text-decoration:none; font-weight:600;">PT PLN NPS</a>
                         &mdash; Divisi Training Development Center.
                     </div>
@@ -8565,16 +8542,22 @@
     </div>
 
     <!-- Scripts Asli Vue & Vuetify -->
-    <script src="/assets/js/vue.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vuetify.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/axios.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/main.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vuejs-paginate.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vue-masonry-plugin-window.js?v=__ASSET_VERSION__"></script>
-    <script src="/assets/js/vue-carousel.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/anime.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/dayjs.min.js?v=__ASSET_VERSION__"></script>
-    <script src="/assets/js/dayjs-locale-id.js?v=__ASSET_VERSION__"></script>
+    <script>
+        window.__BASE_PATH__ = (function () {
+            var m = document.querySelector('meta[name="tdc-base-path"]');
+            var v = (m && m.getAttribute('content')) || '';
+            if (!v || v === '/' || v === '__BASE_PATH__') return '';
+            v = String(v).replace(/\/+$/, '');
+            return v.charAt(0) === '/' ? v : ('/' + v);
+        })();
+    </script>
+    <script src="__BASE_PATH__/assets/js/vue.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/vuetify.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/axios.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/vendor/purify.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/main.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/dayjs.min.js?v=__ASSET_VERSION__"></script>
+    <script src="__BASE_PATH__/assets/js/dayjs-locale-id.js?v=__ASSET_VERSION__"></script>
 
     <script>
         dayjs.locale('id');
@@ -9104,46 +9087,6 @@
             isAdmin() {
                 return this.canManageMaster;
             },
-            approvalCounts() {
-                const list = this.approvalList || [];
-                return {
-                    pending: list.filter(a => a.jenis_agenda === 0).length,
-                    approved: list.filter(a => a.jenis_agenda === 1).length,
-                    rejected: list.filter(a => a.jenis_agenda === 2).length,
-                    total: list.length
-                };
-            },
-            pendingApprovalCount() {
-                return (this.approvalList || []).filter(a => a.jenis_agenda === 0).length;
-            },
-            approvalRoomOptions() {
-                return [{ room_id: null, room_nama: 'Semua Ruangan' }].concat(this.dataRoom || []);
-            },
-            filteredApprovals() {
-                let list = this.approvalList || [];
-                if (this.approvalStatusFilter === 'pending') {
-                    list = list.filter(a => a.jenis_agenda === 0);
-                } else if (this.approvalStatusFilter === 'approved') {
-                    list = list.filter(a => a.jenis_agenda === 1);
-                } else if (this.approvalStatusFilter === 'rejected') {
-                    list = list.filter(a => a.jenis_agenda === 2);
-                }
-                if (this.approvalRoomFilter) {
-                    list = list.filter(a => String(a.room_id) === String(this.approvalRoomFilter));
-                }
-                if (this.approvalSearch && this.approvalSearch.trim()) {
-                    const q = this.approvalSearch.toLowerCase().trim();
-                    list = list.filter(a =>
-                        (a.agenda_nama && a.agenda_nama.toLowerCase().includes(q)) ||
-                        (a.agenda_kode && a.agenda_kode.toLowerCase().includes(q)) ||
-                        (a.agenda_pic_nama && a.agenda_pic_nama.toLowerCase().includes(q)) ||
-                        (a.agenda_pic_email && a.agenda_pic_email.toLowerCase().includes(q)) ||
-                        (a.agenda_pic_nid && a.agenda_pic_nid.toLowerCase().includes(q)) ||
-                        (a.agenda_tempat && a.agenda_tempat.toLowerCase().includes(q))
-                    );
-                }
-                return list;
-            },
             maxRoomCapacity() {
                 const caps = (this.dataRoom || []).map(r => Number(r.room_kapasitas || 0)).filter(n => !isNaN(n) && n > 0);
                 return caps.length > 0 ? Math.max(...caps) : 58;
@@ -9198,6 +9141,7 @@
         };
 
         var createdVue = function () {
+            if (window.__BASE_PATH__) axios.defaults.baseURL = window.__BASE_PATH__;
             axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
             axios.defaults.withCredentials = true;
             axios.interceptors.request.use(function (config) {
@@ -9611,6 +9555,7 @@
             loginPassword: "",
             registeredAccounts: [],
             registeredAccountsLoaded: false,
+            allowPublicAccountDirectory: null,
             loginSuggestionsOpen: false,
             remember: true,
             usernameError: "",
@@ -9635,7 +9580,6 @@
                 password: v => !!(v || '').match(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*(_|[^\w])).+$/) ||
                     'Kata sandi harus berisi huruf besar, karakter numerik, dan karakter khusus',
                 min: v => (v || '').length >= 8 || 'Minimal 8 Karakter',
-                min6: v => (v || '').length >= 6 || 'Minimal 6 Karakter',
                 required: v => !!v || 'Wajib diisi',
                 number: v => Number.isInteger(Number(v)) || "Nilainya harus berupa angka",
                 zero: v => v > 0 || "Nilainya harus lebih besar dari nol",
@@ -9712,11 +9656,6 @@
             agenda_pic_emailError: "",
             picNid: "",
             agenda_pic_nidError: "",
-            approvalList: [],
-            approvalLoading: false,
-            approvalSearch: "",
-            approvalStatusFilter: "all",
-            approvalRoomFilter: null,
             dataRoom: [],
             roomCategories: ['Workshop', 'Simulator', 'Kelas & Auditorium'],
             roomFloors: ['1', '2', '3', '4'],
@@ -9812,13 +9751,13 @@
                 if (this.ws) {
                     try { this.ws.close(); } catch (_e) {}
                 }
-                window.location.href = '/dashboard';
+                window.location.href = (window.__BASE_PATH__ || '') + '/dashboard';
             },
             goToMonitoring() {
                 if (this.ws) {
                     try { this.ws.close(); } catch (_e) {}
                 }
-                window.location.href = '/monitoring';
+                window.location.href = (window.__BASE_PATH__ || '') + '/monitoring';
             },
             selectRoomAndBook(room) {
                 this.tempatAgenda = room.room_id;
@@ -10189,22 +10128,31 @@
             resumeHeroAuto() {
                 this.heroAutoPaused = false;
             },
+            assetUrl(u) {
+                const s = String(u || '').trim();
+                if (!s) return '';
+                if (/^(https?:|data:|blob:)/i.test(s)) return s;
+                const bp = String(window.__BASE_PATH__ || '').replace(/\/+$/, '');
+                if (!bp) return s.startsWith('/') ? s : ('/' + s);
+                const normalized = s.startsWith('/') ? s : ('/' + s);
+                return (normalized === bp || normalized.startsWith(bp + '/')) ? normalized : (bp + normalized);
+            },
             getRoomPhoto(room) {
                 const customImg = String((room && room.room_gambar) || '').trim();
                 if (customImg) {
-                    return (customImg.startsWith('http') || customImg.startsWith('/')) ? customImg : ('/' + customImg);
+                    return this.assetUrl(customImg);
                 }
                 const name = String((room && room.room_nama) || '').toLowerCase();
                 if (name.includes('simulator')) {
-                    return '/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg';
+                    return this.assetUrl('/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg');
                 }
                 if (name.includes('workshop')) {
-                    return '/images/carousels/1767836510_c0e60479ffceec077111.jpg';
+                    return this.assetUrl('/images/carousels/1767836510_c0e60479ffceec077111.jpg');
                 }
                 if (name.includes('auditorium') || name.includes('ruang') || name.includes('lab') || name.includes('kelas')) {
-                    return '/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg';
+                    return this.assetUrl('/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg');
                 }
-                return '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg';
+                return this.assetUrl('/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg');
             },
             getRoomAmenities(room) {
                 const rawFac = String((room && room.room_fasilitas) || '').trim();
@@ -10380,7 +10328,7 @@
                 if (!bk || !bk.agenda_id) return;
                 const kode = bk.agenda_kode || `REV-${bk.agenda_id}`;
                 const a = document.createElement('a');
-                a.href = `/api/reservasi/presensi/${encodeURIComponent(bk.agenda_id)}/qr.png?download=1`;
+                a.href = this.assetUrl(`/api/reservasi/presensi/${encodeURIComponent(bk.agenda_id)}/qr.png?download=1`);
                 a.download = `QR_Presensi_${kode}.png`;
                 document.body.appendChild(a);
                 a.click();
@@ -10390,10 +10338,10 @@
             },
             openBrochure(type) {
                 if (type === 'about') {
-                    this.brochureImage = '/assets/images/tdc_about_brochure.jpg';
+                    this.brochureImage = this.assetUrl('/assets/images/tdc_about_brochure.jpg');
                     this.brochureTitle = 'Brosur Resmi Fasilitas & Layanan TDC PLN NPS';
                 } else {
-                    this.brochureImage = '/assets/images/tdc_contact_brochure.jpg';
+                    this.brochureImage = this.assetUrl('/assets/images/tdc_contact_brochure.jpg');
                     this.brochureTitle = 'Brosur Resmi Kontak & Profil TDC PLN NPS';
                 }
                 this.brochureDialog = true;
@@ -10435,9 +10383,8 @@
                     })
                     .catch(err => {
                         this.contactLoading = false;
-                        const detail = (err.response && err.response.data && (err.response.data.detail || err.response.data.message)) || 'Gagal terhubung ke server kontak.';
                         this.snackbar = true;
-                        this.snackbarMessage = detail;
+                        this.snackbarMessage = this.extractApiError(err, 'Gagal terhubung ke server kontak.');
                     });
             },
             scrollToToday() {
@@ -10653,7 +10600,9 @@
                 this.authErrorMessage = '';
                 this.loginSuggestionsOpen = false;
                 this.modalAuth = true;
-                this.loadRegisteredAccounts();
+                if (this.allowPublicAccountDirectory !== false && !this.registeredAccountsLoaded) {
+                    this.loadRegisteredAccounts();
+                }
             },
             modalAuthClose() {
                 this.modalAuth = false;
@@ -10668,15 +10617,21 @@
                 if (this.$refs.formRegister) this.$refs.formRegister.resetValidation();
             },
             loadRegisteredAccounts() {
-                if (this.registeredAccountsLoaded && this.registeredAccounts.length) return;
+                if (this.registeredAccountsLoaded || this.allowPublicAccountDirectory === false) return;
                 axios.get('/api/auth/registered-accounts')
                     .then(res => {
                         if (res.data && Array.isArray(res.data.accounts)) {
                             this.registeredAccounts = res.data.accounts;
                             this.registeredAccountsLoaded = true;
+                            this.allowPublicAccountDirectory = true;
                         }
                     })
-                    .catch(() => { });
+                    .catch(err => {
+                        if (err && err.response && (err.response.status === 403 || err.response.status === 401)) {
+                            this.registeredAccountsLoaded = true;
+                            this.allowPublicAccountDirectory = false;
+                        }
+                    });
             },
             onLoginUsernameInput(val) {
                 const q = String(val || '').trim();
@@ -10710,6 +10665,21 @@
                     }
                 });
             },
+            extractApiError(err, fallback = 'Terjadi kesalahan pada server') {
+                if (!err) return fallback;
+                const data = err.response && err.response.data;
+                if (data) {
+                    if (typeof data.detail === 'string' && data.detail.trim()) return data.detail;
+                    if (Array.isArray(data.detail) && data.detail.length) {
+                        return data.detail.map(d => (d && (d.msg || (typeof d === 'string' ? d : JSON.stringify(d)))) || '').filter(Boolean).join(', ') || fallback;
+                    }
+                    if (data.detail && typeof data.detail === 'object' && typeof data.detail.message === 'string' && data.detail.message.trim()) {
+                        return data.detail.message;
+                    }
+                    if (typeof data.message === 'string' && data.message.trim()) return data.message;
+                }
+                return err.message || fallback;
+            },
             checkCurrentUser() {
                 axios.defaults.withCredentials = true;
                 try {
@@ -10719,13 +10689,16 @@
                 axios.get('/auth/session')
                     .then(res => {
                         const payload = res.data || {};
+                        if (payload.allow_public_account_directory === false) {
+                            this.allowPublicAccountDirectory = false;
+                            this.registeredAccountsLoaded = true;
+                        } else if (payload.allow_public_account_directory === true) {
+                            this.allowPublicAccountDirectory = true;
+                        }
                         const u = payload.data || payload.user;
                         if (payload.authenticated && u) {
                             this.isLoggedIn = true;
                             this.currentUser = u;
-                            if (this.canApproveReservasi) {
-                                this.loadAdminApprovals();
-                            }
                         } else {
                             this.isLoggedIn = false;
                             this.currentUser = {};
@@ -10764,9 +10737,6 @@
                             this.isLoggedIn = true;
                             this.currentUser = data.data || {};
                             window.dispatchEvent(new CustomEvent('tdc-auth-changed', { detail: { action: 'login' } }));
-                            if (this.canApproveReservasi) {
-                                this.loadAdminApprovals();
-                            }
                             if (this.$refs.formLogin) this.$refs.formLogin.resetValidation();
                             const urlParams = new URLSearchParams(window.location.search);
                             const redir = urlParams.get('redirect');
@@ -10801,8 +10771,7 @@
                     })
                     .catch(err => {
                         this.loading1 = false;
-                        const errData = err.response && err.response.data;
-                        const msg = (errData && (errData.detail || errData.message)) || 'Gagal melakukan login. Periksa kembali NID dan kata sandi.';
+                        const msg = this.extractApiError(err, 'Gagal melakukan login. Periksa kembali NID dan kata sandi.');
                         this.authErrorMessage = msg;
                         this.snackbar = true;
                         this.snackbarMessage = msg;
@@ -10840,8 +10809,7 @@
                     })
                     .catch(err => {
                         this.registerLoading = false;
-                        const errData = err.response && err.response.data;
-                        this.authErrorMessage = (errData && (errData.detail || errData.message)) || 'Pendaftaran akun gagal.';
+                        this.authErrorMessage = this.extractApiError(err, 'Pendaftaran akun gagal.');
                     });
             },
             openMyBookings() {
@@ -10884,9 +10852,8 @@
                     })
                     .catch(err => {
                         bk._canceling = false;
-                        const detail = (err.response && err.response.data && (err.response.data.detail || err.response.data.message)) || 'Gagal membatalkan reservasi.';
                         this.snackbar = true;
-                        this.snackbarMessage = detail;
+                        this.snackbarMessage = this.extractApiError(err, 'Gagal membatalkan reservasi.');
                     });
             },
             doLogout() {
@@ -10897,8 +10864,13 @@
                         localStorage.removeItem('user');
                         sessionStorage.removeItem('tdc_ai_api_key');
                         localStorage.removeItem('tdc_ai_api_key');
+                        Object.keys(sessionStorage).forEach((k) => {
+                            if (k && k.startsWith('pln_tdc_gemini_api_key_')) {
+                                sessionStorage.removeItem(k);
+                            }
+                        });
                         Object.keys(localStorage).forEach((k) => {
-                            if (k && k.startsWith('tdc_ai_chat_v1:') && k !== 'tdc_ai_chat_v1:guest') {
+                            if (k && ((k.startsWith('tdc_ai_chat_v1:') && k !== 'tdc_ai_chat_v1:guest') || k.startsWith('pln_tdc_gemini_api_key_'))) {
                                 localStorage.removeItem(k);
                             }
                         });
@@ -10906,13 +10878,18 @@
                     delete axios.defaults.headers.common['Authorization'];
                     this.isLoggedIn = false;
                     this.currentUser = {};
+                    if (this._wsPollTimer) {
+                        clearInterval(this._wsPollTimer);
+                        this._wsPollTimer = null;
+                    }
                     this.activeView = 'home';
                     window.dispatchEvent(new CustomEvent('tdc-auth-changed', { detail: { action: 'logout' } }));
+                    const homeUrl = (window.__BASE_PATH__ || '') + '/';
                     if (window.history && window.history.replaceState) {
-                        window.history.replaceState(null, '', '/');
+                        window.history.replaceState(null, '', homeUrl);
                     }
                     axios.post('/auth/logout').finally(() => {
-                        window.location.href = '/';
+                        window.location.href = homeUrl;
                     });
                 };
                 if (typeof window.showPreloader === 'function') {
@@ -10958,10 +10935,15 @@
                 this.cmsPageDialog = true;
             },
             sanitizeCmsHtml(raw) {
-                return String(raw || '')
-                    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-                    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-                    .replace(/javascript\s*:/gi, '');
+                const txt = String(raw || '');
+                if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                    return window.DOMPurify.sanitize(txt, {
+                        ALLOWED_TAGS: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'],
+                        ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'],
+                        ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|\/[^/])/i
+                    });
+                }
+                return txt.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
             },
             closeIfRangeSelected(val) {
                 if (Array.isArray(val) && val.length === 2) {
@@ -11184,9 +11166,9 @@
                         }
                     })
                     .catch(err => {
-                        const detail = err.response && err.response.data && err.response.data.detail;
-                        if (detail) {
-                            this.conflictState = { checked: true, hasConflict: true, message: detail };
+                        const msg = this.extractApiError(err, '');
+                        if (msg) {
+                            this.conflictState = { checked: true, hasConflict: true, message: msg };
                         }
                     });
             },
@@ -11319,7 +11301,6 @@
                             this.modalAdd = false;
                             this.getEvent();
                             this.loadRoomMatrix();
-                            if (this.canApproveReservasi) this.loadAdminApprovals();
                             if (this.isLoggedIn) this.loadMyBookings();
                             if (this.$refs.form) {
                                 this.$refs.form.resetValidation();
@@ -11342,9 +11323,8 @@
                         }
                     })
                     .catch(err => {
-                        const detail = (err.response && err.response.data && (err.response.data.detail || err.response.data.message)) || 'Gagal menyimpan pengajuan reservasi.';
                         this.snackbar = true;
-                        this.snackbarMessage = detail;
+                        this.snackbarMessage = this.extractApiError(err, 'Gagal menyimpan pengajuan reservasi.');
                         this.loading2 = false;
                     });
             },
@@ -11404,8 +11384,8 @@
                     this.changePwdError = 'Kata sandi baru wajib diisi.';
                     return;
                 }
-                if (this.changePwdForm.new_password.length < 6) {
-                    this.changePwdError = 'Kata sandi baru minimal 6 karakter.';
+                if (this.changePwdForm.new_password.length < 8) {
+                    this.changePwdError = 'Kata sandi baru minimal 8 karakter.';
                     return;
                 }
                 if (this.changePwdForm.new_password !== this.changePwdForm.confirm_password) {
@@ -11434,79 +11414,7 @@
                     })
                     .catch(err => {
                         this.changePwdLoading = false;
-                        let msg = 'Terjadi kesalahan saat mengubah kata sandi.';
-                        if (err.response && err.response.data) {
-                            if (err.response.data.message) {
-                                msg = err.response.data.message;
-                            } else if (err.response.data.detail) {
-                                msg = typeof err.response.data.detail === 'string' ? err.response.data.detail : JSON.stringify(err.response.data.detail);
-                            }
-                        }
-                        this.changePwdError = msg;
-                    });
-            },
-            loadAdminApprovals() {
-                this.approvalLoading = true;
-                axios.get('/api/agenda?limit=1000')
-                    .then(res => {
-                        this.approvalLoading = false;
-                        if (res.data.status) {
-                            this.approvalList = (res.data.data || []).map(item => ({
-                                ...item,
-                                loadingApprove: false,
-                                loadingReject: false
-                            }));
-                        }
-                    })
-                    .catch(err => {
-                        this.approvalLoading = false;
-                        console.error(err);
-                    });
-            },
-            confirmApprove(item) {
-                this.$set(item, 'loadingApprove', true);
-                axios.put('/api/agenda/setapprove/' + item.agenda_id)
-                    .then(res => {
-                        this.$set(item, 'loadingApprove', false);
-                        if (res.data.status) {
-                            this.snackbar = true;
-                            this.snackbarMessage = "Reservasi '" + item.agenda_nama + "' (" + item.agenda_kode + ") berhasil disetujui!";
-                            this.loadAdminApprovals();
-                            this.getEvent();
-                            this.loadRoomMatrix();
-                        } else {
-                            this.snackbar = true;
-                            this.snackbarMessage = res.data.message || 'Gagal menyetujui reservasi.';
-                        }
-                    })
-                    .catch(err => {
-                        this.$set(item, 'loadingApprove', false);
-                        const msg = (err.response && err.response.data && err.response.data.detail) ? err.response.data.detail : 'Terjadi kesalahan saat menyetujui reservasi.';
-                        this.snackbar = true;
-                        this.snackbarMessage = msg;
-                    });
-            },
-            confirmReject(item) {
-                this.$set(item, 'loadingReject', true);
-                axios.put('/api/agenda/setreject/' + item.agenda_id)
-                    .then(res => {
-                        this.$set(item, 'loadingReject', false);
-                        if (res.data.status) {
-                            this.snackbar = true;
-                            this.snackbarMessage = "Reservasi '" + item.agenda_nama + "' (" + item.agenda_kode + ") telah ditolak.";
-                            this.loadAdminApprovals();
-                            this.getEvent();
-                            this.loadRoomMatrix();
-                        } else {
-                            this.snackbar = true;
-                            this.snackbarMessage = res.data.message || 'Gagal menolak reservasi.';
-                        }
-                    })
-                    .catch(err => {
-                        this.$set(item, 'loadingReject', false);
-                        const msg = (err.response && err.response.data && err.response.data.detail) ? err.response.data.detail : 'Terjadi kesalahan saat menolak reservasi.';
-                        this.snackbar = true;
-                        this.snackbarMessage = msg;
+                        this.changePwdError = this.extractApiError(err, 'Terjadi kesalahan saat mengubah kata sandi.');
                     });
             },
             getApprovalBadgeColor(status) {
@@ -11533,7 +11441,8 @@
                 }
                 const loc = window.location;
                 const wsProto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-                const wsUrl = `${wsProto}//${loc.host}/ws`;
+                const basePath = (window.__BASE_PATH__ || '').replace(/\/+$/, '');
+                const wsUrl = `${wsProto}//${loc.host}${basePath}/ws`;
 
                 try {
                     this.ws = new WebSocket(wsUrl);
@@ -11574,7 +11483,9 @@
                 if (this.wsReconnectTimer) clearTimeout(this.wsReconnectTimer);
                 this.wsReconnectAttempts = (this.wsReconnectAttempts || 0) + 1;
                 if (this.wsReconnectAttempts >= 2) {
-                    this.startPollingFallback();
+                    if (this.isLoggedIn) {
+                        this.startPollingFallback();
+                    }
                     return;
                 }
                 const delay = Math.min(1000 * Math.pow(1.5, this.wsReconnectAttempts), 10000);
@@ -11583,12 +11494,12 @@
                 }, delay);
             },
             startPollingFallback() {
-                if (this._wsPollTimer) return;
+                if (!this.isLoggedIn || this._wsPollTimer) return;
                 this._wsPollTimer = setInterval(() => {
-                    if (document.hidden) return;
+                    if (document.hidden || !this.isLoggedIn) return;
                     this.getEvent();
                     this.loadRoomMatrix(true);
-                }, 20000);
+                }, 90000);
             },
             startWsHeartbeat() {
                 this.stopWsHeartbeat();
@@ -11620,10 +11531,6 @@
                 }
             }
         };
-
-        var VueMasonryPlugin = window["vue-masonry-plugin"].VueMasonryPlugin;
-        Vue.use(VueMasonryPlugin);
-        Vue.component('paginate', VuejsPaginate);
 
         window.app = new Vue({
             el: '#app',
@@ -11657,14 +11564,10 @@
             created: createdVue,
             updated: updatedVue,
             watch: watchVue,
-            methods: methodsVue,
-            components: {
-                'carousel': VueCarousel.Carousel,
-                'slide': VueCarousel.Slide,
-            }
+            methods: methodsVue
         });
     </script>
-    <script defer src="/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
+    <script defer src="__BASE_PATH__/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
 </body>
 
 </html>

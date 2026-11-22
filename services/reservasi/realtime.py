@@ -188,6 +188,18 @@ class RealtimeManager:
             logger.debug("[RealTime] Listener broker tidak dijalankan: %r", exc)
 
     async def shutdown(self) -> None:
+        for conn in list(self.active_connections):
+            try:
+                await conn.close(code=1001)
+            except Exception:
+                pass
+        if self._lock:
+            async with self._lock:
+                self.active_connections.clear()
+                self.connection_meta.clear()
+        else:
+            self.active_connections.clear()
+            self.connection_meta.clear()
         if self._broker is not None:
             await self._broker.stop()
 

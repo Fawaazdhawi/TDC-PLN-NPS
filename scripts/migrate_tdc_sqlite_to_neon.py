@@ -1,58 +1,110 @@
 """
-Skrip Migrasi Idempoten SQLite TDC (`tdc_database.db`) -> Neon PostgreSQL (`schema reservasi` + `public.users`)
-Memindahkan 12 ruangan, 512 agenda, 4 slideshow + BYTEA carousel media, 10 settings, 5 pages,
-serta memetakan akun legacy TDC + skenario dual-role SSO ke tabel terpadu.
+Skrip Migrasi Idempoten SQLite TDC -> PostgreSQL (`schema reservasi` + `public.users`)
+Memindahkan ruangan, agenda, slideshow + carousel media, settings, pages,
+serta memetakan akun dual-role SSO ke tabel terpadu.
+
+Hardening Keamanan (Wave 8):
+- Wajib menyertakan `--sqlite-source <path>` atau env `SQLITE_MIGRATION_SOURCE`.
+- Tidak menyimpan password plaintext lemah: seluruh akun baru dibuat dengan password acak kuat (>= 16 char).
+- Catatan operasional: seluruh akun seed awal pada Neon produksi wajib dirotasi berkala melalui kontrol admin/reset password resmi.
 """
 
+import argparse
 import os
-import sys
+import secrets
 import sqlite3
+import string
+import sys
 from datetime import datetime
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
 from dotenv import load_dotenv
+
 load_dotenv(os.path.join(ROOT_DIR, ".env"))
 
-from sqlalchemy import func, text
-from config.database import SessionLocal, engine, init_database
-from config.paths import PUBLIC_TDC_DIR
-from models import KodeJabatan, Pegawai, User
-from models.tdc_reservasi import (
-    Room,
+from sqlalchemy import func, text  # noqa: E402
+from config.database import SessionLocal, engine, init_database  # noqa: E402
+from config.paths import PUBLIC_TDC_DIR  # noqa: E402
+from config.settings import is_strict_env, settings  # noqa: E402
+from config.timeutil import now_utc_naive  # noqa: E402
+from models import KodeJabatan, Pegawai, User  # noqa: E402
+from models.tdc_reservasi import (  # noqa: E402
     Agenda,
-    Slideshow,
-    SlideshowMedia,
-    Setting,
     Page,
     PortalUserAccess,
+    Room,
+    Setting,
+    Slideshow,
+    SlideshowMedia,
 )
-from services.auth_service import hash_password
-
-from config.settings import settings
-
-SQLITE_SOURCE = settings.sqlite_migration_source or os.path.join(ROOT_DIR, "storage", "tdc_database.db")
+from services.auth_service import hash_password  # noqa: E402
 
 
-def _parse_dt(val):
+def _generate_strong_password(length: int = 16) -> str:
+    upper = string.ascii_uppercase
+    lower = string.ascii_lowercase
+    digits = string.digits
+    symbols = "!@#$%^&*-_"
+    alphabet = upper + lower + digits + symbols
+    while True:
+        chars = [
+            secrets.choice(upper),
+            secrets.choice(lower),
+            secrets.choice(digits),
+            secrets.choice(symbols),
+            *(secrets.choice(alphabet) for _ in range(max(12, length) - 4)),
+        ]
+        secrets.SystemRandom().shuffle(chars)
+        return "".join(chars)
+
+
+def _parse_dt(val) -> datetime:
     if not val:
-        return datetime.utcnow()
+        return now_utc_naive()
     s = str(val).strip()
     for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
         try:
             return datetime.strptime(s[:26], fmt)
         except Exception:
             continue
-    return datetime.utcnow()
+    return now_utc_naive()
 
 
-def run_migration() -> None:
-    if not os.path.exists(SQLITE_SOURCE):
-        raise FileNotFoundError(f"Sumber SQLite tidak ditemukan: {SQLITE_SOURCE}")
+def _resolve_sqlite_source(cli_source: str = "") -> str:
+    src = (cli_source or settings.sqlite_migration_source or "").strip()
+    if not src:
+        raise ValueError(
+            "Sumber SQLite wajib ditentukan via `--sqlite-source <path>` atau env `SQLITE_MIGRATION_SOURCE`."
+        )
+    if not os.path.isfile(src):
+        raise FileNotFoundError(f"Sumber SQLite tidak ditemukan: {src}")
+    return src
+
+
+def _confirm_migration(sqlite_source: str) -> None:
+    if is_strict_env():
+        raise PermissionError(
+            "DITOLAK: Skrip migrasi ad-hoc tidak diizinkan saat APP_ENV=staging/production. "
+            "Jalankan di environment maintenance terkontrol dengan APP_ENV=development."
+        )
+    if engine.dialect.name == "postgresql":
+        ans = input(
+            f"Migrasi akan menulis dari '{sqlite_source}' ke PostgreSQL ({engine.url.host}). Ketik 'MIGRASI' untuk lanjut: "
+        ).strip()
+        if ans != "MIGRASI":
+            print("Migrasi dibatalkan.")
+            sys.exit(1)
+
+
+def run_migration(sqlite_source: str = "", force_confirm: bool = False) -> None:
+    source_path = _resolve_sqlite_source(sqlite_source)
+    if not force_confirm:
+        _confirm_migration(source_path)
 
     init_database(force=True)
-    src = sqlite3.connect(SQLITE_SOURCE)
+    src = sqlite3.connect(source_path)
     src.row_factory = sqlite3.Row
     db = SessionLocal()
 
@@ -69,24 +121,25 @@ def run_migration() -> None:
             db.add(j_default)
             db.flush()
 
-        # 2. Seed / Upsert Akun Legacy TDC + Skenario Dual-Role tanpa menimpa akun existing Neon
+        # 2. Seed / Upsert Akun Legacy TDC + Skenario Dual-Role tanpa menimpa akun existing (password acak kuat)
         scenario_specs = [
-            # (nid, nama, email, unit, plain_pwd, mon_role, res_role, catatan)
-            ("ADMIN", "Administrator Manajemen TDC", "admin.tdc.reservasi@plnnusantarapower.co.id", "Divisi TDC (Reservasi)", "12345678", "admin", "admin", "Superadmin Terpadu (Legacy Admin TDC + Admin Monitoring)"),
-            ("99240001", "Pegawai Penguji TDC", "staf.tdc@pln-npservices.com", "Divisi TDC", "user1234", "viewer", "viewer", "Akun Penguji Umum Portal Publik"),
-            ("99241001", "Sari Monitoring Admin", "sari.monitoring@plnnusantarapower.co.id", "Divisi SDM & Sertifikasi", "tdcpln2026", "admin", "viewer", "Skenario: Admin di Monitoring saja, Viewer di Manajemen TDC"),
-            ("99241002", "Raka Operator Reservasi", "raka.reservasi@plnnusantarapower.co.id", "Sekretariat & Fasilitas TDC", "tdcpln2026", "viewer", "staff", "Skenario: Staff Operator Approval di Manajemen TDC saja, Viewer di Monitoring"),
-            ("99241003", "Dina Staf Sertifikasi", "dina.sertifikasi@plnnusantarapower.co.id", "Divisi Operasional Pelatihan", "tdcpln2026", "staff", "viewer", "Skenario: Staff Monitoring Sertifikat saja, Viewer di Reservasi"),
-            ("99241004", "Bagus Dual Coordinator", "bagus.coordinator@plnnusantarapower.co.id", "Koordinator Layanan TDC", "tdcpln2026", "staff", "admin", "Skenario: Staff Monitoring + Admin Penuh Manajemen TDC"),
-            ("99241005", "Reza Dual Superadmin", "reza.superadmin@plnnusantarapower.co.id", "Lead Koordinator TDC", "tdcpln2026", "admin", "admin", "Skenario: Admin Penuh di Website Monitoring & Manajemen TDC"),
-            ("99241006", "Hendra Executive Viewer", "hendra.manajemen@plnnusantarapower.co.id", "Manajemen PT PLN NPS", "tdcpln2026", "manajemen", "manajemen", "Skenario: Manajemen Read-Only Monitoring & Control Room TDC"),
+            # (nid, nama, email, unit, mon_role, res_role, catatan)
+            ("ADMIN", "Administrator Manajemen TDC", "admin.tdc.reservasi@plnnusantarapower.co.id", "Divisi TDC (Reservasi)", "admin", "admin", "Superadmin Terpadu (Legacy Admin TDC + Admin Monitoring)"),
+            ("99240001", "Pegawai Penguji TDC", "staf.tdc@pln-npservices.com", "Divisi TDC", "viewer", "viewer", "Akun Penguji Umum Portal Publik"),
+            ("99241001", "Sari Monitoring Admin", "sari.monitoring@plnnusantarapower.co.id", "Divisi SDM & Sertifikasi", "admin", "viewer", "Skenario: Admin di Monitoring saja, Viewer di Manajemen TDC"),
+            ("99241002", "Raka Operator Reservasi", "raka.reservasi@plnnusantarapower.co.id", "Sekretariat & Fasilitas TDC", "viewer", "staff", "Skenario: Staff Operator Approval di Manajemen TDC saja, Viewer di Monitoring"),
+            ("99241003", "Dina Staf Sertifikasi", "dina.sertifikasi@plnnusantarapower.co.id", "Divisi Operasional Pelatihan", "staff", "viewer", "Skenario: Staff Monitoring Sertifikat saja, Viewer di Reservasi"),
+            ("99241004", "Bagus Dual Coordinator", "bagus.coordinator@plnnusantarapower.co.id", "Koordinator Layanan TDC", "staff", "admin", "Skenario: Staff Monitoring + Admin Penuh Manajemen TDC"),
+            ("99241005", "Reza Dual Superadmin", "reza.superadmin@plnnusantarapower.co.id", "Lead Koordinator TDC", "admin", "admin", "Skenario: Admin Penuh di Website Monitoring & Manajemen TDC"),
+            ("99241006", "Hendra Executive Viewer", "hendra.manajemen@plnnusantarapower.co.id", "Manajemen PT PLN NPS", "manajemen", "manajemen", "Skenario: Manajemen Read-Only Monitoring & Control Room TDC"),
         ]
 
         nid_to_userid = {}
         for u in db.query(User).all():
             nid_to_userid[u.username_nid.upper()] = u.id_user
 
-        for nid, nama, email, unit, plain_pwd, mon_role, res_role, catatan in scenario_specs:
+        created_accounts = []
+        for nid, nama, email, unit, mon_role, res_role, catatan in scenario_specs:
             existing_u = db.query(User).filter(func.upper(User.username_nid) == nid.upper()).first()
             if existing_u:
                 nid_to_userid[nid.upper()] = existing_u.id_user
@@ -104,10 +157,11 @@ def run_migration() -> None:
                     )
                     db.add(peg)
                     db.flush()
+                strong_pwd = _generate_strong_password()
                 new_u = User(
                     id_pegawai=peg.id_pegawai,
                     username_nid=nid.upper(),
-                    password_hash=hash_password(plain_pwd),
+                    password_hash=hash_password(strong_pwd),
                     role=mon_role,
                     is_active=1,
                 )
@@ -115,6 +169,7 @@ def run_migration() -> None:
                 db.flush()
                 uid = new_u.id_user
                 nid_to_userid[nid.upper()] = uid
+                created_accounts.append(nid.upper())
 
             acc = db.query(PortalUserAccess).filter(PortalUserAccess.id_user == uid).first()
             if acc:
@@ -133,7 +188,7 @@ def run_migration() -> None:
                 ))
         db.flush()
 
-        # Pastikan seluruh akun Neon existing juga punya baris di portal_user_access
+        # Pastikan seluruh akun existing juga punya baris di portal_user_access
         for u in db.query(User).all():
             if not db.query(PortalUserAccess).filter(PortalUserAccess.id_user == u.id_user).first():
                 r_role = u.role if u.role in ("admin", "staff", "manajemen", "viewer") else "viewer"
@@ -153,7 +208,7 @@ def run_migration() -> None:
                 ))
         db.flush()
 
-        # Mapping SQLite user_id -> Neon id_user
+        # Mapping SQLite user_id -> PostgreSQL id_user
         fallback_admin_uid = nid_to_userid.get("ADMIN") or nid_to_userid.get("8810001A") or 1
         sqlite_uid_map = {
             1: nid_to_userid.get("ADMIN", fallback_admin_uid),
@@ -161,7 +216,7 @@ def run_migration() -> None:
             7: nid_to_userid.get("99240001", fallback_admin_uid),
         }
 
-        # 3. Migrasi Rooms (12 baris)
+        # 3. Migrasi Rooms
         for row in src.execute("SELECT * FROM room ORDER BY room_id ASC").fetchall():
             existing = db.query(Room).filter(Room.room_id == row["room_id"]).first()
             if existing:
@@ -251,7 +306,7 @@ def run_migration() -> None:
                     updated_at=_parse_dt(row["updated_at"]),
                 ))
 
-        # 7. Migrasi Agenda (512 baris) — batch insert / update
+        # 7. Migrasi Agenda
         existing_ids = {r[0] for r in db.query(Agenda.agenda_id).all()}
         src_agendas = src.execute("SELECT * FROM agenda ORDER BY agenda_id ASC").fetchall()
         inserted, updated = 0, 0
@@ -301,17 +356,26 @@ def run_migration() -> None:
                     ))
                 conn.commit()
 
-        print("=== MIGRASI NEON POSTGRESQL SELESAI ===")
+        print("=== MIGRASI POSTGRESQL SELESAI ===")
         print("Rooms      :", db.query(Room).count())
         print("Agenda     :", db.query(Agenda).count(), f"(baru: {inserted}, dilewati/ada: {updated})")
         print("Slideshows :", db.query(Slideshow).count(), "| Media BYTEA:", db.query(SlideshowMedia).count())
         print("Settings   :", db.query(Setting).count())
         print("Pages      :", db.query(Page).count())
         print("Users SSO  :", db.query(User).count(), "| PortalAccess:", db.query(PortalUserAccess).count())
+        if created_accounts:
+            print(
+                f"[SECURITY] {len(created_accounts)} akun baru dibuat dengan password acak kuat (redaksi stdout): "
+                + ", ".join(created_accounts)
+            )
+            print("[SECURITY] Tetapkan ulang password tiap akun melalui `python manage_users.py set-password <NID>` sebelum serah terima.")
     finally:
         db.close()
         src.close()
 
 
 if __name__ == "__main__":
-    run_migration()
+    parser = argparse.ArgumentParser(description="Migrasi idempoten SQLite TDC ke PostgreSQL")
+    parser.add_argument("--sqlite-source", default="", help="Path file sumber SQLite TDC (atau set SQLITE_MIGRATION_SOURCE)")
+    args = parser.parse_args()
+    run_migration(sqlite_source=args.sqlite_source)

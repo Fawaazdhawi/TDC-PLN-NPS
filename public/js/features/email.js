@@ -37,10 +37,10 @@ async function loadLogs() {
     byId('emailStatFailed').textContent = state.emailLogs.filter((l) => l.status_kirim === 'FAILED').length;
     tbl.innerHTML = `<thead><tr><th>Waktu</th><th>Pegawai</th><th>Tujuan</th><th>Sertifikat</th><th>Jenis</th><th>Status</th></tr></thead><tbody>${
       state.emailLogs.length ? state.emailLogs.slice(0, 300).map((l) => { const [cls, label] = TIPE[l.tipe_pengingat] || ['history', l.tipe_pengingat]; return `<tr>
-        <td class="nowrap">${fmtDateTime(l.waktu_kirim)}</td><td><b>${esc(l.nama_lengkap)}</b><small class="muted-block">${esc(l.nid)}</small></td>
+        <td class="nowrap">${esc(fmtDateTime(l.waktu_kirim))}</td><td><b>${esc(l.nama_lengkap)}</b><small class="muted-block">${esc(l.nid)}</small></td>
         <td class="wrap-any">${esc(l.email_tujuan)}${l.cc_tim_perencanaan && l.cc_tim_perencanaan !== '-' ? `<small class="muted-block">CC ${esc(l.cc_tim_perencanaan)}</small>` : ''}</td>
-        <td>${esc(l.judul_sertifikasi || '-')}<small class="muted-block">exp. ${fmtDate(l.tgl_expired)}</small></td>
-        <td><span class="status ${cls}">${label}</span></td>
+        <td>${esc(l.judul_sertifikasi || '-')}<small class="muted-block">exp. ${esc(fmtDate(l.tgl_expired))}</small></td>
+        <td><span class="status ${esc(cls)}">${esc(label)}</span></td>
         <td><span class="status ${l.status_kirim === 'SENT' ? 'aktif' : l.status_kirim === 'FAILED' ? 'expired' : 'history'}" title="${esc(l.pesan_error || '')}">${l.status_kirim === 'SENT' ? 'Terkirim' : l.status_kirim === 'FAILED' ? 'Gagal' : 'Proses'}</span></td></tr>`; }).join('')
         : emptyRow(6, 'Belum ada email pengingat yang dikirim.')}</tbody>`;
   } catch (e) { tbl.innerHTML = `<tbody>${emptyRow(6, e.message)}</tbody>`; }
@@ -56,7 +56,7 @@ async function showPlan(btn) {
         <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Pegawai</th><th>Email</th><th>Sertifikat</th><th>Sisa</th><th>Jenis</th><th>Rencana</th></tr></thead><tbody>${
           data.data.length ? data.data.map((r) => { const [c1, l1] = TIPE[r.tipe_pengingat] || ['history', r.tipe_pengingat]; const [c2, l2] = label[r.status_rencana] || ['history', r.status_rencana];
             return `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted-block">${esc(r.nid)}</small></td><td class="wrap-any">${esc(r.email_korporat)}</td><td>${esc(r.judul_sertifikasi)}</td>
-              <td class="num-col">${r.sisa_hari} hari</td><td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`; }).join('')
+              <td class="num-col">${esc(r.sisa_hari)} hari</td><td><span class="status ${esc(c1)}">${esc(l1)}</span></td><td><span class="status ${esc(c2)}">${esc(l2)}</span></td></tr>`; }).join('')
             : emptyRow(6, 'Tidak ada pengingat H-60 atau H-30 yang jatuh tempo hari ini.')}</tbody></table></div>`, { wide: true, label: 'Rencana pengingat' });
     } catch (e) { toast.err(e.message); }
   });
@@ -84,8 +84,8 @@ async function scanEmailCandidates(btn) {
             const [c2, l2] = label[r.status_rencana] || ['history', r.status_rencana];
             return `<tr><td><b>${esc(r.nama_lengkap)}</b><small class="muted-block">${esc(r.nid)}</small></td>
               <td>${esc(r.unit_kerja || '-')}</td><td class="wrap-any">${esc(r.email_korporat)}</td>
-              <td>${esc(r.judul_sertifikasi)}</td><td class="num-col">${r.sisa_hari} hari</td>
-              <td><span class="status ${c1}">${l1}</span></td><td><span class="status ${c2}">${l2}</span></td></tr>`;
+              <td>${esc(r.judul_sertifikasi)}</td><td class="num-col">${esc(r.sisa_hari)} hari</td>
+              <td><span class="status ${esc(c1)}">${esc(l1)}</span></td><td><span class="status ${esc(c2)}">${esc(l2)}</span></td></tr>`;
           }).join('') : emptyRow(7, 'Tidak ada sertifikat yang berada pada jendela H-60 (31–60 hari) atau H-30 (20–30 hari).')}</tbody>
         </table></div>`;
       toast.ok(res.message || `${items.length} kandidat jatuh tempo ditemukan.`, 'Scan Selesai');
@@ -153,7 +153,7 @@ async function previewTemplate(el) {
         <h3 style="margin:0;">Pratinjau Email ${esc(tipe)}</h3>
         <a href="https://pln-nps-monitoring-tdc.vercel.app" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="text-decoration:none;">Buka Sistem Monitoring &rarr;</a>
       </div>
-      <iframe class="email-preview" title="Pratinjau email" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation allow-scripts" srcdoc="${esc(htmlText)}"></iframe>
+      <iframe class="email-preview" title="Pratinjau email" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="${esc(htmlText)}"></iframe>
     `, { wide: true, label: 'Pratinjau email' });
   } catch (e) { toast.err(e.message); }
 }

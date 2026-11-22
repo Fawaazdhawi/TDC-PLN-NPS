@@ -18,6 +18,7 @@ export const state = {
   selModeLat: false,
   sertRange: null,     // filter sisa hari dari kartu "Perlu Tindakan"
   page: { sert: 1, lat: 1, peg: 1, riw: 1, user: 1 },
+  pagination: { sertifikasi: null, pelatihan: null, riwayat: null, pegawai: null },
 };
 
 const listeners = new Set();

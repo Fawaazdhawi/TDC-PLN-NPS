@@ -260,13 +260,26 @@ export function renderManajemen() {
   detailTable('manajemenDetailTable', certs, 'manajemenTableSearch', 'manajemenTableStatusFilter', false);
 }
 
+export function filterMainDetailTable() {
+  if (!byId('mainDetailTable')) return;
+  const { certs } = getPeriodFilter('mainDash');
+  detailTable('mainDetailTable', certs, 'mainTableSearch', 'mainTableStatusFilter', true);
+}
+
+export function filterManajemenDetailTable() {
+  if (!byId('manajemenDetailTable')) return;
+  const { certs } = getPeriodFilter('manajemen');
+  detailTable('manajemenDetailTable', certs, 'manajemenTableSearch', 'manajemenTableStatusFilter', false);
+}
+
 function toggleDetail(el) {
   const wrap = byId(el.dataset.target);
   const open = wrap.hasAttribute('hidden');
   if (open) wrap.removeAttribute('hidden'); else wrap.setAttribute('hidden', '');
   el.setAttribute('aria-expanded', open ? 'true' : 'false');
   el.querySelector('.toggle-text').textContent = open ? 'Tutup detail tabel' : 'Lihat detail tabel';
-  if (el.dataset.target === 'mainDetailWrapper') renderDashboard(); else renderManajemen();
+  if (!open) return;
+  if (el.dataset.target === 'mainDetailWrapper') filterMainDetailTable(); else filterManajemenDetailTable();
 }
 
 export function initDashboard() {
@@ -282,6 +295,8 @@ export function initDashboard() {
     },
     renderDashboard,
     renderManajemen,
+    filterMainDetailTable,
+    filterManajemenDetailTable,
     renderReminderTable,
     toggleDetail,
     goToHistory: () => activateView('history'),

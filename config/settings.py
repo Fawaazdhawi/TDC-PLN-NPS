@@ -295,7 +295,7 @@ class Settings:
 
     @property
     def storage_nas_dir(self) -> str:
-        return _get_str("STORAGE_NAS_DIR", "")
+        return _get_str("STORAGE_NAS_DIR", "") or _get_str("STORAGE_LOCAL_DIR", "")
 
     @property
     def task_queue_backend(self) -> str:

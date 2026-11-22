@@ -145,11 +145,31 @@ def _get_estimasi_peserta(db: Session, agenda: Agenda) -> Optional[int]:
     return None
 
 
+_VIEWS_DIR = os.path.abspath(os.path.join(os.path.dirname(PRESENSI_TEMPLATE_PATH), ".."))
+_PRESENSI_TEMPLATE_NAME = os.path.join("reservasi", os.path.basename(PRESENSI_TEMPLATE_PATH))
+_PRESENSI_JINJA_ENV: Optional[jinja2.Environment] = None
+
+
+def _get_presensi_jinja_env() -> jinja2.Environment:
+    global _PRESENSI_JINJA_ENV
+    if _PRESENSI_JINJA_ENV is None:
+        from config.settings import is_strict_env
+
+        _PRESENSI_JINJA_ENV = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(_VIEWS_DIR),
+            autoescape=jinja2.select_autoescape(["html", "xml"]),
+            auto_reload=not is_strict_env(),
+        )
+    return _PRESENSI_JINJA_ENV
+
+
 def _render_presensi_html(context: Dict[str, Any], status_code: int = 200) -> HTMLResponse:
-    jinja_env = jinja2.Environment(autoescape=jinja2.select_autoescape(["html", "xml"]))
-    with open(PRESENSI_TEMPLATE_PATH, "r", encoding="utf-8") as fh:
-        tpl = jinja_env.from_string(fh.read())
-    html_out = tpl.render(**context)
+    from config.settings import settings
+
+    tpl = _get_presensi_jinja_env().get_template(_PRESENSI_TEMPLATE_NAME)
+    ctx = dict(context)
+    ctx.setdefault("base_path", settings.app_root_path)
+    html_out = tpl.render(**ctx)
     return HTMLResponse(content=html_out, status_code=status_code)
 
 

@@ -5,155 +5,176 @@ Automated Test Suite — Day 2 (Dafa):
 - Transaksi ACID Perpanjangan Sertifikat & Penyimpanan History di `riwayat_sertifikasi` (Data Lama Tetap Stay!)
 - Pelatihan Biasa Non-Expired
 - Agregasi Statistik Dashboard Eksekutif Manajemen (Bar/Oval Chart Hijau-Kuning-Merah + Toggle 'Lihat Detail')
+Discoverable oleh `pytest` dan kompatibel dengan eksekusi langsung (`python tests/test_day2_sertifikasi_history.py`).
 """
 
-import sys
 import os
+import sys
+import unittest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tests._isolated_env  # noqa: F401,E402 — WAJIB sebelum import main: isolasi DB & SMTP dari produksi
 
-from fastapi.testclient import TestClient
-from main import app
-from services.file_ingest_service import parse_standardized_pdf_filename
+from fastapi.testclient import TestClient  # noqa: E402
+from config.database import SessionLocal  # noqa: E402
+from main import app  # noqa: E402
+from services.file_ingest_service import parse_standardized_pdf_filename  # noqa: E402
 
 client = TestClient(app)
 
 
 def get_token(nid: str) -> str:
     res = client.post("/api/auth/login", json={"username_nid": nid, "password": "pln12345"})
-    assert res.status_code == 200
+    assert res.status_code == 200, res.text
     return res.json()["access_token"]
 
 
+class TestDay2SertifikasiHistory(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.headers_staff = {"Authorization": f"Bearer {get_token('9210002B')}"}
+        cls.headers_manajemen = {"Authorization": f"Bearer {get_token('8510003C')}"}
+        cls.headers_viewer = {"Authorization": f"Bearer {get_token('9510004D')}"}
+
+    def test_01_input_sertifikasi_5_tahun_dan_auto_rename_pdf(self):
+        res_create = client.post(
+            "/api/sertifikasi",
+            headers=self.headers_staff,
+            json={
+                "id_pegawai": 4,
+                "id_jenis_sertifikasi": 4,  # SKK-KON-05 -> Masa Berlaku 5 Tahun
+                "nomor_sertifikat": "No. 777/LPJK-KON/2026",
+                "judul_sertifikasi": "Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan",
+                "tahun_sertifikasi": 2026,
+                "tgl_terbit": "2026-03-10",
+                "nama_file_pdf": "scan_mentah_acak.pdf",
+            },
+        )
+        self.assertEqual(res_create.status_code, 200, res_create.text)
+        created_data = res_create.json()["data"]
+        self.assertEqual(created_data["masa_berlaku_tahun"], 5)
+        self.assertEqual(created_data["tgl_expired"], "2031-03-10")
+        self.assertEqual(
+            created_data["file_pdf_path"],
+            "storage/sertifikat/9510004D_Budi_Santoso_SKK-KON-05_2026.pdf",
+        )
+
+    def test_02_penolakan_file_bukan_pdf_loop_back(self):
+        res_bad_file = client.post(
+            "/api/sertifikasi",
+            headers=self.headers_staff,
+            json={
+                "id_pegawai": 4,
+                "id_jenis_sertifikasi": 1,
+                "nomor_sertifikat": "No. 111/TEST/2026",
+                "judul_sertifikasi": "Sertifikasi Test File Salah",
+                "tahun_sertifikasi": 2026,
+                "tgl_terbit": "2026-03-10",
+                "nama_file_pdf": "bukan_pdf.docx",
+            },
+        )
+        self.assertEqual(res_bad_file.status_code, 400)
+        self.assertEqual(res_bad_file.json()["detail"]["mvc_trace"]["loop_back_view"], "SertifikasiModalView")
+
+    def test_03_perpanjangan_acid_dan_history_tetap_stay(self):
+        # Pakai seed ID=3 jika masih utuh (saat jalan mandiri), atau buat target baru bila sudah dimodifikasi oleh test lain dalam 1 proses pytest
+        target_id = None
+        expected_old_no = "No. 019/LSP-GEN/2022"
+        expected_old_path = "storage/sertifikat/9210002B_Sekar_Ayu_Ningrum_SKT-KIT-02_2022.pdf"
+        db = SessionLocal()
+        try:
+            from models import Sertifikasi
+            s3 = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == 3, Sertifikasi.deleted_at.is_(None)).first()
+            if s3 is not None and s3.nomor_sertifikat == expected_old_no:
+                target_id = 3
+        finally:
+            db.close()
+
+        if target_id is None:
+            r_new = client.post(
+                "/api/sertifikasi",
+                headers=self.headers_staff,
+                json={
+                    "id_pegawai": 2,
+                    "id_jenis_sertifikasi": 2,  # SKT-KIT-02 -> 3 Tahun
+                    "nomor_sertifikat": expected_old_no + "-D2",
+                    "judul_sertifikasi": "Uji Perpanjangan ACID Day2",
+                    "tahun_sertifikasi": 2022,
+                    "tgl_terbit": "2022-05-01",
+                    "nama_file_pdf": "lama_2022.pdf",
+                },
+            )
+            self.assertEqual(r_new.status_code, 200, r_new.text)
+            target_id = r_new.json()["data"]["id_sertifikasi"]
+            expected_old_no = expected_old_no + "-D2"
+            expected_old_path = r_new.json()["data"]["file_pdf_path"]
+
+        res_renew = client.post(
+            f"/api/sertifikasi/{target_id}/renew",
+            headers=self.headers_staff,
+            json={
+                "nomor_sertifikat_baru": "No. 999/LSP-GEN-RENEW/2026",
+                "tahun_sertifikasi_baru": 2026,
+                "tgl_terbit_baru": "2026-05-01",
+                "nama_file_pdf_baru": "scan_baru_2026.pdf",
+            },
+        )
+        self.assertEqual(res_renew.status_code, 200, res_renew.text)
+        renew_json = res_renew.json()
+        updated_cert = renew_json["updated_sertifikasi"]
+        archived_hist = renew_json["archived_history"]
+
+        self.assertEqual(updated_cert["nomor_sertifikat"], "No. 999/LSP-GEN-RENEW/2026")
+        self.assertEqual(updated_cert["tgl_expired"], "2029-05-01")
+        self.assertEqual(updated_cert["status_masa_berlaku"], "AKTIF")
+        self.assertEqual(archived_hist["nomor_sertifikat_lama"], expected_old_no)
+        self.assertEqual(archived_hist["tahun_sertifikasi_lama"], 2022)
+        self.assertEqual(archived_hist["file_pdf_lama_path"], expected_old_path)
+
+        res_hist = client.get(f"/api/sertifikasi/{target_id}/riwayat", headers=self.headers_staff)
+        self.assertEqual(res_hist.status_code, 200)
+        self.assertGreaterEqual(res_hist.json()["total_history"], 1)
+
+    def test_04_input_pelatihan_biasa_non_expired(self):
+        res_pel = client.post(
+            "/api/pelatihan",
+            headers=self.headers_staff,
+            json={
+                "id_pegawai": 4,
+                "judul_pelatihan": "Pelatihan Keselamatan Kerja Ruang Terbatas (Confined Space)",
+                "penyelenggara": "PLN Pusdiklat",
+                "tahun_pelaksanaan": 2026,
+                "tgl_mulai": "2026-04-01",
+                "tgl_selesai": "2026-04-03",
+            },
+        )
+        self.assertEqual(res_pel.status_code, 200, res_pel.text)
+        self.assertEqual(res_pel.json()["data"]["is_non_expired"], 1)
+
+    def test_05_dashboard_eksekutif_manajemen(self):
+        res_dash = client.get("/api/dashboard/summary?tahun=2026", headers=self.headers_manajemen)
+        self.assertEqual(res_dash.status_code, 200, res_dash.text)
+        dash = res_dash.json()
+        self.assertIn("AKTIF", dash["status_counts"])
+        self.assertIn("WARNING", dash["status_counts"])
+        self.assertIn("EXPIRED", dash["status_counts"])
+        self.assertIs(dash["manajemen_ui_config"]["hide_detail_table_by_default"], True)
+        self.assertEqual(dash["manajemen_ui_config"]["toggle_button_label"], "Lihat Detail")
+
+    def test_06_hook_parser_nama_file_standar(self):
+        parsed = parse_standardized_pdf_filename("9510004D_Budi_Santoso_SKT-KIT-01_2026.pdf")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["nid"], "9510004D")
+        self.assertEqual(parsed["kode_sertifikasi"], "SKT-KIT-01")
+        self.assertEqual(parsed["tahun"], 2026)
+
+
 def run_day2_tests():
-    print("=" * 78)
-    print("PENGUJIAN OTOMATIS DAY 2 (DAFA): SERTIFIKASI 3/5 THN, HISTORY ACID, & DASHBOARD")
-    print("=" * 78)
-
-    staff_token = get_token("9210002B")      # Staff TDC (Mbak Sekar)
-    manajemen_token = get_token("8510003C")  # Manajemen (Pak Hendra)
-    viewer_token = get_token("9510004D")     # Viewer / Pegawai (Budi Santoso)
-
-    headers_staff = {"Authorization": f"Bearer {staff_token}"}
-    headers_manajemen = {"Authorization": f"Bearer {manajemen_token}"}
-    headers_viewer = {"Authorization": f"Bearer {viewer_token}"}
-
-    # 1. Test Input Sertifikasi Baru Durasi 5 Tahun (SKK-KON-05) + Auto-Rename PDF
-    res_create = client.post(
-        "/api/sertifikasi",
-        headers=headers_staff,
-        json={
-            "id_pegawai": 4,
-            "id_jenis_sertifikasi": 4,  # SKK-KON-05 -> Masa Berlaku 5 Tahun
-            "nomor_sertifikat": "No. 777/LPJK-KON/2026",
-            "judul_sertifikasi": "Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan",
-            "tahun_sertifikasi": 2026,
-            "tgl_terbit": "2026-03-10",
-            "nama_file_pdf": "scan_mentah_acak.pdf"
-        }
-    )
-    assert res_create.status_code == 200, res_create.text
-    created_data = res_create.json()["data"]
-    assert created_data["masa_berlaku_tahun"] == 5
-    assert created_data["tgl_expired"] == "2031-03-10"
-    assert created_data["file_pdf_path"] == "storage/sertifikat/9510004D_Budi_Santoso_SKK-KON-05_2026.pdf"
-    print(
-        f"[PASS] 1. Input Sertifikasi 5 Tahun -> Expired Otomatis: {created_data['tgl_expired']} | "
-        f"Auto-Rename PDF: {created_data['standardized_pdf_name']}"
-    )
-
-    # 2. Test Validasi Penolakan File Bukan .PDF (Loop-back ke SertifikasiModalView)
-    res_bad_file = client.post(
-        "/api/sertifikasi",
-        headers=headers_staff,
-        json={
-            "id_pegawai": 4,
-            "id_jenis_sertifikasi": 1,
-            "nomor_sertifikat": "No. 111/TEST/2026",
-            "judul_sertifikasi": "Sertifikasi Test File Salah",
-            "tahun_sertifikasi": 2026,
-            "tgl_terbit": "2026-03-10",
-            "nama_file_pdf": "bukan_pdf.docx"
-        }
-    )
-    assert res_bad_file.status_code == 400
-    assert res_bad_file.json()["detail"]["mvc_trace"]["loop_back_view"] == "SertifikasiModalView"
-    print("[PASS] 2. Validasi File Bukan .PDF  -> 400 Bad Request (Loop-back ke SertifikasiModalView)")
-
-    # 3. Test Perpanjangan Sertifikat (ID=3 milik Sekar yang EXPIRED tahun 2022 -> Diperpanjang ke 2026)
-    # Pastikan data lama (2022) pindah ke riwayat_sertifikasi (TIDAK HILANG!)
-    res_renew = client.post(
-        "/api/sertifikasi/3/renew",
-        headers=headers_staff,
-        json={
-            "nomor_sertifikat_baru": "No. 999/LSP-GEN-RENEW/2026",
-            "tahun_sertifikasi_baru": 2026,
-            "tgl_terbit_baru": "2026-05-01",
-            "nama_file_pdf_baru": "scan_baru_2026.pdf"
-        }
-    )
-    assert res_renew.status_code == 200, res_renew.text
-    renew_json = res_renew.json()
-    updated_cert = renew_json["updated_sertifikasi"]
-    archived_hist = renew_json["archived_history"]
-
-    # Sertifikat baru (SKT-KIT-02 durasi 3 tahun: 2026-05-01 -> 2029-05-01)
-    assert updated_cert["nomor_sertifikat"] == "No. 999/LSP-GEN-RENEW/2026"
-    assert updated_cert["tgl_expired"] == "2029-05-01"
-    assert updated_cert["status_masa_berlaku"] == "AKTIF"
-    # Sertifikat lama (2022) tetap tersimpan utuh di History!
-    assert archived_hist["nomor_sertifikat_lama"] == "No. 019/LSP-GEN/2022"
-    assert archived_hist["tahun_sertifikasi_lama"] == 2022
-    assert archived_hist["file_pdf_lama_path"] == "storage/sertifikat/9210002B_Sekar_Ayu_Ningrum_SKT-KIT-02_2022.pdf"
-    print(
-        f"[PASS] 3. Perpanjangan ACID Sukses  -> Data Baru Expired: {updated_cert['tgl_expired']} | "
-        f"Data Lama ({archived_hist['nomor_sertifikat_lama']}) Tersimpan Utuh di History!"
-    )
-
-    # 4. Verifikasi Endpoint GET /api/sertifikasi/3/riwayat (Untuk Modal Riwayat Fawwaz)
-    res_hist = client.get("/api/sertifikasi/3/riwayat", headers=headers_staff)
-    assert res_hist.status_code == 200
-    assert res_hist.json()["total_history"] == 1
-    print("[PASS] 4. Cek Tabel History (GET /riwayat) -> 1 Arsip Sertifikat Lama Ditemukan")
-
-    # 5. Test Input Pelatihan Biasa (Non-Expired)
-    res_pel = client.post(
-        "/api/pelatihan",
-        headers=headers_staff,
-        json={
-            "id_pegawai": 4,
-            "judul_pelatihan": "Pelatihan Keselamatan Kerja Ruang Terbatas (Confined Space)",
-            "penyelenggara": "PLN Pusdiklat",
-            "tahun_pelaksanaan": 2026,
-            "tgl_mulai": "2026-04-01",
-            "tgl_selesai": "2026-04-03"
-        }
-    )
-    assert res_pel.status_code == 200
-    assert res_pel.json()["data"]["is_non_expired"] == 1
-    print("[PASS] 5. Input Pelatihan Biasa     -> Tersimpan dengan Status NON-EXPIRED (is_non_expired=1)")
-
-    # 6. Test Dashboard Eksekutif Aktor Manajemen (Bar/Oval Chart Hijau-Kuning-Merah + Toggle Lihat Detail)
-    res_dash = client.get("/api/dashboard/summary?tahun=2026", headers=headers_manajemen)
-    assert res_dash.status_code == 200
-    dash = res_dash.json()
-    assert "AKTIF" in dash["status_counts"] and "WARNING" in dash["status_counts"] and "EXPIRED" in dash["status_counts"]
-    assert dash["manajemen_ui_config"]["hide_detail_table_by_default"] is True
-    assert dash["manajemen_ui_config"]["toggle_button_label"] == "Lihat Detail"
-    print(
-        f"[PASS] 6. Dashboard Manajemen       -> Counts: {dash['status_counts']} | "
-        f"Persentase: {dash['status_percentages']} | Hide Tabel Awal: True"
-    )
-
-    # 7. Test Hook Parser Nama File Standar untuk Proyek Pribadi Auto-Slicer PDF Dafa
-    parsed = parse_standardized_pdf_filename("9510004D_Budi_Santoso_SKT-KIT-01_2026.pdf")
-    assert parsed is not None
-    assert parsed["nid"] == "9510004D" and parsed["kode_sertifikasi"] == "SKT-KIT-01" and parsed["tahun"] == 2026
-    print("[PASS] 7. Hook Auto-Slicer PDF      -> Parser Nama File Standar Siap Plug-and-Play!")
-
-    print("=" * 78)
-    print("SEMUA PENGUJIAN DAY 2 (DAFA) LULUS 100% TANPA ERROR!")
-    print("=" * 78)
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestDay2SertifikasiHistory)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if not result.wasSuccessful():
+        sys.exit(1)
 
 
 if __name__ == "__main__":

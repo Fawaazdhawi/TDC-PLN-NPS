@@ -3,9 +3,12 @@ services:
     name: pln-nps-monitoring-tdc
     runtime: python
     buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1} --timeout-keep-alive 30
+    healthCheckPath: /livez
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.9
+        value: 3.12.15
       - key: PORT
         value: 10000
+      - key: WEB_CONCURRENCY
+        value: 2

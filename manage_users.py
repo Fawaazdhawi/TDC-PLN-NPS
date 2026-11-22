@@ -25,10 +25,29 @@ import sys
 from sqlalchemy import func
 
 from config.database import SessionLocal, ACTIVE_DB_MODE, engine, ensure_tables_and_seed
+from config.settings import is_strict_env, settings
 from models import User, Pegawai
 from services.auth_service import DEFAULT_BCRYPT_HASH, hash_password, verify_password
 
 ROLES = ("admin", "staff", "manajemen", "viewer")
+MUTATING_COMMANDS = frozenset(
+    {"akun-awal", "amankan-semua", "set-password", "create", "set-role", "deactivate", "activate"}
+)
+
+
+def _redact_password(pw: str) -> str:
+    if not pw or len(pw) <= 4:
+        return "****"
+    return f"{pw[:2]}{'*' * max(4, len(pw) - 4)}{pw[-2:]}"
+
+
+def _guard_mutation(cmd: str) -> None:
+    if cmd in MUTATING_COMMANDS and is_strict_env():
+        print(
+            f"DITOLAK: Perintah mutasi '{cmd}' melalui manage_users.py diblokir saat APP_ENV={settings.app_env}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 def _db_label() -> str:
@@ -38,9 +57,12 @@ def _db_label() -> str:
 
 
 def _confirm_write() -> None:
-    if ACTIVE_DB_MODE == "CLOUD_POSTGRESQL":
-        ans = input(f"Perubahan akan ditulis ke database {_db_label()}. Lanjutkan? [y/N] ").strip().lower()
-        if ans != "y":
+    if is_strict_env():
+        print(f"DITOLAK: Penulisan diblokir saat APP_ENV={settings.app_env}.", file=sys.stderr)
+        sys.exit(1)
+    if ACTIVE_DB_MODE == "CLOUD_POSTGRESQL" or engine.dialect.name != "sqlite":
+        ans = input(f"Perubahan akan ditulis ke database {_db_label()}. Ketik 'YA' untuk lanjut: ").strip()
+        if ans != "YA":
             print("Dibatalkan.")
             sys.exit(1)
 
@@ -112,17 +134,18 @@ def cmd_secure_all(auto: bool = False) -> None:
             print(f"  - {u.username_nid:<12} {u.role:<10} {nama}")
         print()
         if auto:
+            _confirm_write()
             generated = []
             for u in targets:
                 pw = _generate_password()
                 u.password_hash = hash_password(pw)
                 generated.append((u.username_nid, u.role, u.pegawai.nama_lengkap if u.pegawai else "-", pw))
             db.commit()
-            print("Password baru (DITAMPILKAN SEKALI — catat & bagikan ke pemilik akun secara pribadi):\n")
+            print("Password baru berhasil dirotasi (nilai penuh disembunyikan dari stdout demi keamanan log):\n")
             print(f"  {'NID':<12} {'ROLE':<10} {'PASSWORD BARU':<16} NAMA")
             for nid, role, nama, pw in generated:
-                print(f"  {nid:<12} {role:<10} {pw:<16} {nama}")
-            print("\nPemilik akun dapat menggantinya kapan saja (fitur ganti password).")
+                print(f"  {nid:<12} {role:<10} {_redact_password(pw):<16} {nama}")
+            print("\nGunakan `manage_users.py set-password <NID>` secara interaktif untuk menetapkan password spesifik.")
             return
         _confirm_write()
         for u in targets:
@@ -156,6 +179,7 @@ def cmd_bootstrap_accounts(auto: bool) -> None:
     if not auto:
         print("Gunakan: python manage_users.py akun-awal --otomatis")
         sys.exit(1)
+    _confirm_write()
     db = SessionLocal()
     try:
         created, skipped = [], []
@@ -189,10 +213,11 @@ def cmd_bootstrap_accounts(auto: bool) -> None:
 
     print(f"\nDatabase: {_db_label()}")
     if created:
-        print("\nAkun dibuat. Password DITAMPILKAN SEKALI — catat & bagikan ke pemilik akun secara pribadi:\n")
+        print("\nAkun dibuat dengan password acak kuat (nilai penuh disembunyikan dari stdout demi keamanan log):\n")
         print(f"  {'NID':<12} {'ROLE':<10} {'PASSWORD':<16} NAMA")
         for nid, role, nama, pw in created:
-            print(f"  {nid:<12} {role:<10} {pw:<16} {nama}")
+            print(f"  {nid:<12} {role:<10} {_redact_password(pw):<16} {nama}")
+        print("\nTetapkan password final tiap akun secara interaktif dengan `manage_users.py set-password <NID>`.")
     else:
         print("\nTidak ada akun baru yang dibuat.")
     for msg in skipped:
@@ -265,11 +290,13 @@ def cmd_set_active(nid: str, active: bool) -> None:
 
 
 def main(argv) -> None:
-    ensure_tables_and_seed()
     if len(argv) < 2 or argv[1] in ("-h", "--help", "help"):
         print(__doc__)
         return
     cmd = argv[1]
+    _guard_mutation(cmd)
+    if not is_strict_env():
+        ensure_tables_and_seed()
     if cmd == "akun-awal":
         cmd_bootstrap_accounts(auto="--otomatis" in argv)
     elif cmd == "amankan-semua":

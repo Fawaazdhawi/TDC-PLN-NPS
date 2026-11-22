@@ -2,7 +2,7 @@
  * Sesi & navigasi: login (wajib lolos server), pemulihan sesi, logout, batas waktu idle,
  * ganti password, menu per peran, tema, sidebar & laci navigasi ponsel.
  */
-import { api, getCsrfToken, setToken, setUnauthorizedHandler } from './api.js';
+import { api, apiUrl, getCsrfToken, setToken, setUnauthorizedHandler } from './api.js';
 import { state, resetData, isAdmin, isStaff, isManajemen, isViewer } from './store.js';
 import { syncData } from './data.js';
 import { registerActions } from './actions.js';
@@ -38,23 +38,32 @@ export const VIEW_TITLES = {
 
 /** Akses tampilan per peran (selaras dengan RBAC backend). */
 const VIEW_ACCESS = {
-  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
-  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'dataPribadi'],
-  manajemen: ['dashboardManajemen', 'sertifikatEksternal', 'auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'dataPribadi'],
-  viewer: ['auditLogSertifikasi', 'auditLogReservasi', 'auditLog', 'dataPribadi'],
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
+  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'dataPribadi'],
+  manajemen: ['dashboardManajemen', 'sertifikatEksternal', 'auditLogSertifikasi', 'dataPribadi'],
+  viewer: ['dataPribadi'],
 };
 const HOME = { admin: 'dashboard', staff: 'dashboard', manajemen: 'dashboardManajemen', viewer: 'dataPribadi' };
 
 const renderers = {};
-/** Fitur mendaftarkan fungsi render per tampilan. */
+let ensureViewLoaded = async () => {};
+/** Fitur mendaftarkan fungsi render per tampilan, dan main.js mendaftarkan lazy loader. */
 export function registerView(name, fn) { renderers[name] = fn; }
+export function setViewLoader(fn) { ensureViewLoaded = typeof fn === 'function' ? fn : async () => {}; }
 export function currentView() {
   const el = document.querySelector('.view.active');
   return el ? el.id.replace('view-', '') : null;
 }
 export function renderCurrent() {
   const v = currentView();
-  if (v && renderers[v]) renderers[v]();
+  if (!v) return;
+  if (renderers[v]) {
+    renderers[v]();
+  } else {
+    ensureViewLoaded(v).then(() => {
+      if (currentView() === v && renderers[v]) renderers[v]();
+    }).catch(() => {});
+  }
 }
 
 export function activateView(v, { push = true } = {}) {
@@ -87,7 +96,13 @@ export function activateView(v, { push = true } = {}) {
   if (title) title.textContent = VIEW_TITLES[v] || v;
   document.title = `${VIEW_TITLES[v] || 'Monitoring'} · PLN NPS TDC`;
   if (push && location.hash !== `#${v}`) history.replaceState(null, '', `#${v}`);
-  if (renderers[v]) renderers[v]();
+  if (renderers[v]) {
+    renderers[v]();
+  } else {
+    ensureViewLoaded(v).then(() => {
+      if (currentView() === v && renderers[v]) renderers[v]();
+    }).catch((err) => console.error(`[view] gagal memuat modul ${v}:`, err));
+  }
   const main = document.querySelector('.content');
   if (main) main.scrollTop = 0;
 }
@@ -185,14 +200,21 @@ export async function restoreSession() {
   setToken(null);
   try {
     const data = await api.get('/api/auth/session');
+    if (data && data.allow_public_account_directory === false) {
+      accountsDirectoryEnabled = false;
+      accountsLoaded = true;
+    } else if (data && data.allow_public_account_directory === true) {
+      accountsDirectoryEnabled = true;
+    }
     if (data && data.authenticated && data.user && data.user.role) {
       await enterApp(data.user);
       return true;
     }
-    loadRegisteredAccounts();
+    if (accountsDirectoryEnabled === true) {
+      loadRegisteredAccounts();
+    }
   } catch {
     setToken(null);
-    loadRegisteredAccounts();
   } finally {
     document.body.classList.add('ready');
   }
@@ -201,17 +223,25 @@ export async function restoreSession() {
 
 let cachedAccounts = [];
 let accountsLoaded = false;
+let accountsDirectoryEnabled = null;
 
 export async function loadRegisteredAccounts() {
-  if (accountsLoaded && cachedAccounts.length) return cachedAccounts;
+  if (accountsLoaded || accountsDirectoryEnabled === false) return cachedAccounts;
   try {
     const res = await api.get('/api/auth/registered-accounts');
     if (res && Array.isArray(res.accounts)) {
       cachedAccounts = res.accounts;
       accountsLoaded = true;
+      accountsDirectoryEnabled = true;
     }
   } catch (e) {
-    console.warn('Gagal memuat daftar akun terdaftar:', e);
+    if (e && (e.status === 403 || e.status === 401)) {
+      accountsLoaded = true;
+      accountsDirectoryEnabled = false;
+      cachedAccounts = [];
+    } else {
+      console.warn('Gagal memuat daftar akun terdaftar:', e);
+    }
   }
   return cachedAccounts;
 }
@@ -300,14 +330,19 @@ export function doLogout(reason) {
   try {
     sessionStorage.removeItem('tdc_ai_api_key');
     localStorage.removeItem('tdc_ai_api_key');
+    Object.keys(sessionStorage).forEach((k) => {
+      if (k && k.startsWith('pln_tdc_gemini_api_key_')) {
+        sessionStorage.removeItem(k);
+      }
+    });
     Object.keys(localStorage).forEach((k) => {
-      if (k && k.startsWith('tdc_ai_chat_v1:') && k !== 'tdc_ai_chat_v1:guest') {
+      if (k && ((k.startsWith('tdc_ai_chat_v1:') && k !== 'tdc_ai_chat_v1:guest') || k.startsWith('pln_tdc_gemini_api_key_'))) {
         localStorage.removeItem(k);
       }
     });
   } catch {}
   const csrf = getCsrfToken();
-  fetch('/api/auth/logout', {
+  fetch(apiUrl('/api/auth/logout'), {
     method: 'POST',
     credentials: 'same-origin',
     headers: csrf ? { 'X-CSRF-Token': csrf } : {},
@@ -410,10 +445,6 @@ function toggleSidebarSertifikat() {
   if (dd) dd.classList.toggle('open');
 }
 
-function navigateSertifikatEksternal() {
-  activateView('sertifikatEksternal');
-}
-
 export function initSession() {
   setUnauthorizedHandler(() => { if (state.currentUser) doLogout('Sesi login berakhir. Silakan masuk kembali.'); });
   ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach((ev) => window.addEventListener(ev, bump, { passive: true }));
@@ -451,7 +482,6 @@ export function initSession() {
     doLogin,
     doLogout: () => doLogout(''),
     navigate: (el) => activateView(el.dataset.view),
-    navigateSertifikatEksternal,
     toggleSidebarSertifikat,
     toggleDarkMode,
     toggleSidebar,

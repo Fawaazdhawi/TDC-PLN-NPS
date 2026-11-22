@@ -424,10 +424,11 @@ class TestWave5PaginationQueriesAndAnalytics(unittest.TestCase):
         self.assertEqual(r_sert.status_code, 200)
         self.assertLessEqual(len(stmts_sert), 3, f"query_sertifikasi ran {len(stmts_sert)} SQLs: {stmts_sert}")
 
-        # list_agenda <= 3 queries
+        # list_agenda <= 3 domain queries (count + agenda outerjoin user + batch presensi count; eksklusif auth JTI check)
         r_ag, stmts_ag = self._count_queries(lambda: client.get("/api/agenda?page=1&limit=20", headers=self.admin_hdr))
         self.assertEqual(r_ag.status_code, 200)
-        self.assertLessEqual(len(stmts_ag), 3, f"list_agenda ran {len(stmts_ag)} SQLs: {stmts_ag}")
+        domain_stmts_ag = [s for s in stmts_ag if "sys_security_state" not in s]
+        self.assertLessEqual(len(domain_stmts_ag), 3, f"list_agenda ran {len(domain_stmts_ag)} domain SQLs: {domain_stmts_ag}")
 
         # list_users (/api/users & /api/user) <= 3 queries
         r_u1, stmts_u1 = self._count_queries(lambda: client.get("/api/users", headers=self.admin_hdr))

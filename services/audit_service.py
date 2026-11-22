@@ -8,7 +8,10 @@ tersimpan di memori browser dan hilang saat halaman dimuat ulang.
 
 import ipaddress
 import json
+import logging
 from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger("tdc.audit")
 
 MAX_RINCIAN = 2000
 MAX_CHANGES_JSON = 4000
@@ -99,16 +102,19 @@ def _client_ip(request) -> Optional[str]:
 
 
 def _extract_request_id(request) -> Optional[str]:
-    if request is None:
-        return None
     try:
-        state_rid = getattr(getattr(request, "state", None), "request_id", None)
-        if state_rid:
-            return str(state_rid)[:64]
-        for hdr in ("x-request-id", "x-correlation-id"):
-            val = (request.headers.get(hdr) or "").strip()
-            if val:
-                return val[:64]
+        if request is not None:
+            state_rid = getattr(getattr(request, "state", None), "request_id", None)
+            if state_rid:
+                return str(state_rid)[:64]
+            for hdr in ("x-request-id", "x-correlation-id"):
+                val = (request.headers.get(hdr) or "").strip()
+                if val:
+                    return val[:64]
+        from config.observability import get_request_id
+        ctx_rid = get_request_id()
+        if ctx_rid and ctx_rid != "-":
+            return str(ctx_rid)[:64]
     except Exception:
         pass
     return None
@@ -214,7 +220,7 @@ def record_audit(
         finally:
             s.close()
     except Exception as exc:  # pragma: no cover
-        print(f"[AUDIT] Gagal mencatat audit {aksi}: {exc!r}")
+        logger.warning("Gagal mencatat audit %s: %r", aksi, exc)
 
 
 def _apply_modul_filter(query, AuditLog, modul: Optional[str] = None):

@@ -11,6 +11,7 @@ import { statusPill } from '../ui/charts.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate } from '../utils/date.js';
+import { ensureXlsx } from '../utils/xlsx_loader.js';
 
 let deletedList = null; // pegawai terhapus (khusus Admin, dimuat saat diminta)
 
@@ -23,20 +24,10 @@ function filtered() {
   return rows.slice().sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 }
 
-export function renderPegTable() {
-  const tbl = byId('pegTable');
-  if (!tbl) return;
-  const sel = byId('pegUnitFilter');
-  if (sel) {
-    const prev = sel.value; const units = [...new Set(state.pegawai.map((p) => p.unit).filter(Boolean))].sort();
-    sel.innerHTML = `<option value="">Semua unit</option>${units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}`;
-    if (units.includes(prev)) sel.value = prev;
-  }
+let pegReqSeq = 0;
+
+function paintPegRows(tbl, pg, can, hasAnyData) {
   const certCount = {}; state.sertifikasi.forEach((s) => { if (!s.is_history) certCount[s.nid] = (certCount[s.nid] || 0) + 1; });
-  const rows = filtered();
-  const pg = paginate(rows, state.page.peg);
-  state.page.peg = pg.page;
-  const can = canManage();
   const allChecked = pg.items.length > 0 && pg.items.every((p) => state.selectedPeg.has(p.nid));
   tbl.innerHTML = `<thead><tr>${can ? `<th class="sel-col"><input type="checkbox" aria-label="Pilih semua" data-change="toggleSelectAllPeg" ${allChecked ? 'checked' : ''}></th>` : ''}
     <th>Pegawai</th><th>Unit kerja</th><th>Jabatan</th><th>Email korporat</th><th class="num-col">Sertifikat</th><th>Aksi</th></tr></thead><tbody>${
@@ -50,13 +41,62 @@ export function renderPegTable() {
         <button class="btn btn-outline btn-sm" data-action="openPersonil" data-nid="${esc(p.nid)}">Detail</button>
         <button class="icon-btn" title="Ubah data pegawai" aria-label="Ubah" data-action="openPegawaiForm" data-nid="${esc(p.nid)}" ${can ? '' : 'hidden'}>${ICON.edit}</button>
         <button class="icon-btn danger" title="Hapus pegawai (dapat dipulihkan Admin)" aria-label="Hapus" data-action="hapusPegawai" data-nid="${esc(p.nid)}" ${can ? '' : 'hidden'}>${ICON.trash}</button>
-      </td></tr>`).join('') : emptyRow(can ? 7 : 6, state.pegawai.length ? 'Tidak ada pegawai yang cocok.' : 'Belum ada data pegawai. Tambahkan manual atau lewat Bulk Import.')}</tbody>`;
+      </td></tr>`).join('') : emptyRow(can ? 7 : 6, hasAnyData ? 'Tidak ada pegawai yang cocok.' : 'Belum ada data pegawai. Tambahkan manual atau lewat Bulk Import.')}</tbody>`;
   byId('pegPager').innerHTML = pagerHtml('peg', pg);
   const bar = byId('pegBulkBar');
   if (bar) { bar.hidden = state.selectedPeg.size === 0; byId('pegBulkCount').textContent = `${state.selectedPeg.size} dipilih`; }
   const delWrap = byId('pegDeletedWrap');
   if (delWrap) delWrap.hidden = !isAdmin();
   renderDeleted();
+}
+
+export async function renderPegTable() {
+  const tbl = byId('pegTable');
+  if (!tbl) return;
+  const sel = byId('pegUnitFilter');
+  if (sel) {
+    const prev = sel.value;
+    const dashUnits = (state.dashboard?.per_unit || []).map((u) => u.unit_kerja);
+    const units = [...new Set([...state.pegawai.map((p) => p.unit), ...dashUnits].filter(Boolean))].sort();
+    sel.innerHTML = `<option value="">Semua unit</option>${units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}`;
+    if (units.includes(prev)) sel.value = prev;
+  }
+
+  const can = canManage();
+  const hasMoreServer = Boolean(state.pagination?.pegawai?.has_more);
+  const curPage = Math.max(1, state.page.peg || 1);
+  const q = (byId('pegSearch')?.value || '').trim();
+  const unit = byId('pegUnitFilter')?.value || '';
+
+  if (hasMoreServer || curPage > 1) {
+    const reqId = ++pegReqSeq;
+    const params = new URLSearchParams({ page: String(curPage), limit: '50' });
+    if (q) params.set('q', q);
+    if (unit) params.set('unit_kerja', unit);
+    try {
+      const res = await api.get(`/api/pegawai?${params.toString()}`);
+      if (reqId !== pegReqSeq) return;
+      const items = (res.data || []).map(mapPegawai);
+      const total = Number(res.total || 0);
+      const limit = Number(res.limit || 50);
+      const page = Number(res.page || curPage);
+      const pages = Number(res.pages || Math.max(1, Math.ceil(total / limit)));
+      state.page.peg = page;
+      paintPegRows(tbl, {
+        page, pages, total, items,
+        from: total ? (page - 1) * limit + 1 : 0,
+        to: Math.min(page * limit, total),
+      }, can, total > 0 || state.pegawai.length > 0);
+      return;
+    } catch (_err) {
+      if (reqId !== pegReqSeq) return;
+    }
+  }
+
+  const rows = filtered();
+  const pg = paginate(rows, curPage);
+  state.page.peg = pg.page;
+  paintPegRows(tbl, pg, can, state.pegawai.length > 0);
 }
 
 function renderDeleted() {
@@ -218,14 +258,18 @@ function openPersonil(el) {
   openModal(personilHtml(p, { mode }), { wide: true, label });
 }
 
-function exportPegawaiExcel(el) {
-  if (!window.XLSX) return toast.err('Pustaka Excel belum termuat.');
+async function exportPegawaiExcel(el) {
+  let X;
+  try {
+    X = await ensureXlsx();
+  } catch (e) {
+    return toast.err(e?.message || 'Pustaka Excel belum termuat.');
+  }
   const p = state.pegawai.find((x) => x.nid === el.dataset.nid) || (state.currentUser && state.currentUser.nid === el.dataset.nid ? state.currentUser : null);
   if (!p) return;
   const mode = el.dataset.mode || 'all';
   const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
   const lats = state.pelatihan.filter((l) => l.nid === p.nid);
-  const X = window.XLSX;
   const wb = X.utils.book_new();
   X.utils.book_append_sheet(wb, X.utils.json_to_sheet([{ Nama: p.nama, NID: p.nid, Jabatan: p.jabatan, 'Kode Jabatan': p.kode_jabatan, Unit: p.unit, Email: p.email }]), 'Profil');
   if (mode !== 'pelatihan') {

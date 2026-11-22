@@ -11,9 +11,8 @@ H-7 / H-30 / H-60 / expired tetap tepat. Jalankan ulang tepat sebelum mengimpor:
     python scripts/generate_data_uji.py --acuan 2026-10-20
     python scripts/generate_data_uji.py --tanpa-pdf     # hanya Excel
 
-Semua email pegawai uji memakai alamat ASLI tim dengan plus-addressing Gmail
-(mis. ahmaddafa1017+h7a@gmail.com) sehingga email pengingat masuk ke kotak masuk tim,
-dan bisa dibatasi dengan EMAIL_RECIPIENT_ALLOWLIST di Vercel.
+Semua email pegawai uji memakai domain placeholder aman (`@example.invalid`) secara default
+atau dapat di-override via env `UJI_EMAIL_DAFA` / `UJI_EMAIL_FAWAZ` / `UJI_EMAIL_THEO`.
 """
 
 import argparse
@@ -32,7 +31,19 @@ from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 
 from services.pdf_storage_service import build_download_filename  # noqa: E402
 
-EMAIL_TIM = {"dafa": "ahmaddafa1017@gmail.com", "fawaz": "fawaazdhawi@gmail.com", "theo": "theopinem05@gmail.com"}
+EMAIL_TIM = {
+    "dafa": os.getenv("UJI_EMAIL_DAFA", "dafa.uji@example.invalid"),
+    "fawaz": os.getenv("UJI_EMAIL_FAWAZ", "fawaz.uji@example.invalid"),
+    "theo": os.getenv("UJI_EMAIL_THEO", "theo.uji@example.invalid"),
+}
+
+
+def _team_email(key: str, tag: str = "") -> str:
+    base = EMAIL_TIM[key]
+    if not tag:
+        return base
+    local, dom = base.split("@", 1)
+    return f"{local}+{tag}@{dom}"
 HEAD = ["NID", "Nama_Pegawai", "Email_Korporat", "Kode_Jabatan", "Kategori_Data", "Kode_Sertifikasi",
         "Nomor_Sertifikat", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun", "Tanggal_Terbit_Atau_Mulai", "Unit_Kerja"]
 # Master yang sudah ada di Neon produksi (seed awal). Ubah bila kode di produksi berbeda.
@@ -316,18 +327,18 @@ def build(acuan: date, out: str, with_pdf: bool = True):
     p_ok = g.person("dafa", "fmt-")
     rows = [
         g.sert_row(p_ok, "SKT-KIT-01", 500, judul="Baris Valid Di Berkas Salah Format"),
-        ["", "Tanpa NID", "ahmaddafa1017+x1@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E1", "Error NID Kosong", y, f"{y}-01-05", ""],
+        ["", "Tanpa NID", _team_email("dafa", "x1"), "", "SERTIFIKASI", "SKT-KIT-01", "E1", "Error NID Kosong", y, f"{y}-01-05", ""],
         ["9988001X", "Tanpa Email", "", "", "SERTIFIKASI", "SKT-KIT-01", "E2", "Error Email Kosong", y, f"{y}-01-05", ""],
         ["9988002X", "Email Salah", "bukan-email", "", "SERTIFIKASI", "SKT-KIT-01", "E3", "Error Email Format", y, f"{y}-01-05", ""],
-        ["9988003X", "Tahun Huruf", "fawaazdhawi+x4@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E4", "Error Tahun", "dua ribu", f"{y}-01-05", ""],
-        ["9988004X", "Tanggal Ngawur", "fawaazdhawi+x5@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E5", "Error Tanggal", y, "31/13/2025", ""],
-        ["9988005X", "Kategori Asing", "theopinem05+x6@gmail.com", "", "SEMINAR", "", "", "Error Kategori", y, f"{y}-01-05", ""],
-        ["9988006X", "Nomor Kosong", "theopinem05+x7@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "", "Error Nomor", y, f"{y}-01-05", ""],
-        ["9988007X", "Masa Depan", "theopinem05+x8@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E8", "Error Masa Depan", y + 1, f"{y + 1}-12-01", ""],
-        ["9988008X", "Tahun Beda", "ahmaddafa1017+x9@gmail.com", "", "SERTIFIKASI", "SKT-KIT-01", "E9", "Error Tahun Tidak Sama", y - 2, f"{y}-01-05", ""],
-        ["9988009X", "Jabatan Asing", "ahmaddafa1017+x10@gmail.com", "JBT-TIDAK-ADA", "PELATIHAN", "", "", "Error Jabatan", y, f"{y}-01-05", ""],
-        ["9988010X", "", "ahmaddafa1017+x11@gmail.com", "", "PELATIHAN", "", "", "Error Nama Kosong", y, f"{y}-01-05", ""],
-        ["9988011X", "Judul Kosong", "ahmaddafa1017+x12@gmail.com", "", "PELATIHAN", "", "", "", y, f"{y}-01-05", ""],
+        ["9988003X", "Tahun Huruf", _team_email("fawaz", "x4"), "", "SERTIFIKASI", "SKT-KIT-01", "E4", "Error Tahun", "dua ribu", f"{y}-01-05", ""],
+        ["9988004X", "Tanggal Ngawur", _team_email("fawaz", "x5"), "", "SERTIFIKASI", "SKT-KIT-01", "E5", "Error Tanggal", y, "31/13/2025", ""],
+        ["9988005X", "Kategori Asing", _team_email("theo", "x6"), "", "SEMINAR", "", "", "Error Kategori", y, f"{y}-01-05", ""],
+        ["9988006X", "Nomor Kosong", _team_email("theo", "x7"), "", "SERTIFIKASI", "SKT-KIT-01", "", "Error Nomor", y, f"{y}-01-05", ""],
+        ["9988007X", "Masa Depan", _team_email("theo", "x8"), "", "SERTIFIKASI", "SKT-KIT-01", "E8", "Error Masa Depan", y + 1, f"{y + 1}-12-01", ""],
+        ["9988008X", "Tahun Beda", _team_email("dafa", "x9"), "", "SERTIFIKASI", "SKT-KIT-01", "E9", "Error Tahun Tidak Sama", y - 2, f"{y}-01-05", ""],
+        ["9988009X", "Jabatan Asing", _team_email("dafa", "x10"), "JBT-TIDAK-ADA", "PELATIHAN", "", "", "Error Jabatan", y, f"{y}-01-05", ""],
+        ["9988010X", "", _team_email("dafa", "x11"), "", "PELATIHAN", "", "", "Error Nama Kosong", y, f"{y}-01-05", ""],
+        ["9988011X", "Judul Kosong", _team_email("dafa", "x12"), "", "PELATIHAN", "", "", "", y, f"{y}-01-05", ""],
     ]
     add("13_baris_salah_format.xlsx", rows,
         ["Skenario: 1 baris valid + 12 baris salah format (NID/email/tahun/tanggal/kategori/nomor/jabatan/nama/judul).",
@@ -466,7 +477,7 @@ def write_readme(out, acuan, files, pdfs):
         "## Prasyarat", "",
         "- Master Sertifikasi berisi kode `SKT-KIT-01` (3 th), `SKT-KIT-02` (3 th), `AK3-UMUM-05` (5 th), `SKK-KON-05` (5 th).",
         "- Master Kode Jabatan berisi `JBT-TDC-01`, `JBT-TDC-02`, `JBT-MGT-01`, `JBT-KIT-01`.",
-        "- Semua email pegawai uji = alamat asli tim dengan plus-addressing Gmail (mis. `ahmaddafa1017+h7-21@gmail.com`).",
+        "- Semua email pegawai uji menggunakan placeholder aman `@example.invalid` (override via env `UJI_EMAIL_*`).",
         "  Gmail mengirimkannya ke kotak masuk yang sama. Set `EMAIL_RECIPIENT_ALLOWLIST` di Vercel ke 3 alamat tim",
         "  agar selama masa uji tidak ada email ke alamat lain (termasuk CC Tim Perencanaan).", "",
         "## Urutan impor & hasil yang diharapkan", "",
@@ -534,107 +545,107 @@ def build_demo_mas_risanto(acuan: date, out_dir: str):
     # Daftar 20 Sertifikasi (4 Expired, 4 H-20, 4 H-30, 3 H-60, 5 Aktif >60h termasuk 3 tanpa kode jabatan)
     sert_specs = [
         # --- 4 SUDAH EXPIRED (< 4 Nov 2026) ---
-        ("9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926001A", "Hendra Wijaya", _team_email("dafa", "exp1"), "JBT-KIT-01", "UP Gresik",
          "SKT-KIT-01", "No. 101/DJK/2023", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap (Level 3)",
          "DJK Kementerian ESDM", "BAMT", "Level 3", "Pelaksana Utama", "D002", -5, 3, "SKP_DJK", True),
-        ("9926002B", "Rina Kusumawati", "fawaazdhawi+exp2@gmail.com", "JBT-KIT-01", "UP Paiton",
+        ("9926002B", "Rina Kusumawati", _team_email("fawaz", "exp2"), "JBT-KIT-01", "UP Paiton",
          "SKT-KIT-02", "No. 102/DJK/2023", "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit (Level 2)",
          "DJK Kementerian ESDM", "B6P5", "Level 2", "Pelaksana Madya", "D002", -14, 3, "SKP_DJK", True),
-        ("9926003C", "Agus Setiawan", "theopinem05+exp3@gmail.com", "JBT-TDC-02", "UP Muara Karang",
+        ("9926003C", "Agus Setiawan", _team_email("theo", "exp3"), "JBT-TDC-02", "UP Muara Karang",
          "AK3-UMUM-05", "No. 103/K3/2021", "Ahli K3 Umum & Keselamatan Ketenagalistrikan (Level 3)",
          "Kemnaker RI", "N010", "Level 3", "Pelaksana Utama", "D001", -28, 5, "K3_KEMNAKER", False),
-        ("9926004D", "Bambang Pamungkas", "ahmaddafa1017+exp4@gmail.com", "JBT-KIT-01", "UP Brantas",
+        ("9926004D", "Bambang Pamungkas", _team_email("dafa", "exp4"), "JBT-KIT-01", "UP Brantas",
          "SKT-KIT-01", "No. 104/K3L/2023", "Sertifikasi Teknisi K3 Listrik Pembangkit (Level 1)",
          "Kemnaker RI", "A6A4", "Level 1", "Pelaksana Muda", "D001", -42, 3, "K3_KEMNAKER", True),
 
         # --- 4 JENDELA H-20 (Sisa 1 s/d 20 Hari dari 4 Nov 2026 -> Pengingat Kedua TDC) ---
-        ("9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924001A", "Ahmad Dafa Salam", _team_email("dafa"), "JBT-TDC-01", "Divisi TDC Pusat",
          "SKT-KIT-02", "No. 201/TDC/2023", "Sertifikasi Kompetensi Pengoperasian Pembangkit PLTD (Level 2)",
          "DJK Kementerian ESDM", "B6P5", "Level 2", "Pelaksana Madya", "D002", 10, 3, "SKP_DJK", True),
-        ("9926005E", "Gilang Ramadhan", "ahmaddafa1017+h20a@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926005E", "Gilang Ramadhan", _team_email("dafa", "h20a"), "JBT-KIT-01", "UP Gresik",
          "SKT-KIT-01", "No. 202/DJK/2023", "Sertifikasi Kompetensi Pemeliharaan Listrik PLTD (Level 2)",
          "DJK Kementerian ESDM", "BAO1", "Level 2", "Pelaksana Madya", "D002", 6, 3, "SKP_DJK", True),
-        ("9926006F", "Dewi Sartika Putri", "fawaazdhawi+h20b@gmail.com", "JBT-TDC-02", "UP Paiton",
+        ("9926006F", "Dewi Sartika Putri", _team_email("fawaz", "h20b"), "JBT-TDC-02", "UP Paiton",
          "AK3-UMUM-05", "No. 203/K3/2021", "Sertifikasi Penanggulangan Bahaya Kebakaran (Level 1)",
          "Kemnaker RI", "PK21", "Level 1", "Pelaksana Muda", "D001", 15, 5, "K3_KEMNAKER", True),
-        ("9926007G", "Eko Prasetyo Nugroho", "theopinem05+h20c@gmail.com", "JBT-KIT-01", "UP Grati",
+        ("9926007G", "Eko Prasetyo Nugroho", _team_email("theo", "h20c"), "JBT-KIT-01", "UP Grati",
          "SKT-KIT-02", "No. 204/DJK/2023", "Sertifikasi Kompetensi Pemeliharaan Instrumen & Kontrol (Level 3)",
          "DJK Kementerian ESDM", "BAML", "Level 3", "Pelaksana Utama", "D002", 19, 3, "SKP_DJK", False),
 
         # --- 4 JENDELA H-30 (Sisa 21 s/d 30 Hari dari 4 Nov 2026 -> Pengingat Pertama TDC) ---
-        ("9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924002B", "Muhammad Fawwaz Dhawi", _team_email("fawaz"), "JBT-TDC-01", "Divisi TDC Pusat",
          "SKT-KIT-01", "No. 301/TDC/2023", "Sertifikasi Kompetensi Pemeliharaan Mekanik Pembangkit (Level 3)",
          "DJK Kementerian ESDM", "BAMT", "Level 3", "Pelaksana Utama", "D002", 25, 3, "SKP_DJK", True),
-        ("9926008H", "Fitriani Rahmawati", "ahmaddafa1017+h30a@gmail.com", "JBT-KIT-01", "UP Muara Karang",
+        ("9926008H", "Fitriani Rahmawati", _team_email("dafa", "h30a"), "JBT-KIT-01", "UP Muara Karang",
          "SKK-KON-05", "No. 302/SKK/2021", "Sertifikasi K3 Bekerja di Ketinggian TKBT (Level 1)",
          "Kemnaker RI", "BAN8", "Level 1", "Pelaksana Muda", "D001", 22, 5, "K3_KEMNAKER", True),
-        ("9926009I", "Indra Lesmana Wijaya", "fawaazdhawi+h30b@gmail.com", "JBT-MGT-01", "UP Brantas",
+        ("9926009I", "Indra Lesmana Wijaya", _team_email("fawaz", "h30b"), "JBT-MGT-01", "UP Brantas",
          "SKT-KIT-01", "No. 303/PJT/2023", "Sertifikasi Kompetensi Penanggung Jawab Teknik PJT (Level 3)",
          "DJK Kementerian ESDM", "AA03", "Level 3", "Pelaksana Utama", "D002", 27, 3, "SKP_DJK", True),
-        ("9926010J", "Kartika Sari Dewi", "theopinem05+h30c@gmail.com", "JBT-TDC-02", "UP Gresik",
+        ("9926010J", "Kartika Sari Dewi", _team_email("theo", "h30c"), "JBT-TDC-02", "UP Gresik",
          "AK3-UMUM-05", "No. 304/P3K/2021", "Sertifikasi Petugas P3K First Aid Korporat (Level 2)",
          "Kemnaker RI", "BAM9", "Level 2", "Pelaksana Madya", "D001", 30, 5, "K3_KEMNAKER", False),
 
         # --- 3 JENDELA 31–60 HARI (H-60) ---
-        ("9924003C", "Theo Kawalisa Pinem", "theopinem05@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924003C", "Theo Kawalisa Pinem", _team_email("theo"), "JBT-TDC-01", "Divisi TDC Pusat",
          "AK3-UMUM-05", "No. 401/TDC/2021", "Sertifikasi Ahli K3 Umum & Keselamatan Ketenagalistrikan (Level 2)",
          "Kemnaker RI", "N010", "Level 2", "Pelaksana Madya", "D001", 45, 5, "K3_KEMNAKER", True),
-        ("9926011K", "Nanda Pratama Putra", "ahmaddafa1017+h60a@gmail.com", "JBT-KIT-01", "UP Paiton",
+        ("9926011K", "Nanda Pratama Putra", _team_email("dafa", "h60a"), "JBT-KIT-01", "UP Paiton",
          "SKT-KIT-02", "No. 402/DJK/2023", "Sertifikasi K3 Pesawat Angkat & Angkut Crane (Level 2)",
          "Kemnaker RI", "AK06", "Level 2", "Pelaksana Madya", "D001", 38, 3, "K3_KEMNAKER", True),
-        ("9926012L", "Maya Anggraini Putri", "fawaazdhawi+h60b@gmail.com", "JBT-TDC-02", "UP Grati",
+        ("9926012L", "Maya Anggraini Putri", _team_email("fawaz", "h60b"), "JBT-TDC-02", "UP Grati",
          "SKK-KON-05", "No. 403/ENV/2021", "Sertifikasi Pengelolaan Lingkungan & Limbah B3 (Level 3)",
          "BNSP", "BAKK", "Level 3", "Pelaksana Utama", "D001", 54, 5, "LINGKUNGAN", False),
 
         # --- 5 AKTIF / AMAN (> 60 Hari) termasuk 3 Pegawai dengan Kode_Jabatan kosong ("") ---
-        ("9926013M", "Rizky Firmansyah", "ahmaddafa1017+akt1@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926013M", "Rizky Firmansyah", _team_email("dafa", "akt1"), "JBT-KIT-01", "UP Gresik",
          "SKT-KIT-01", "No. 501/DJK/2024", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap (Level 2)",
          "DJK Kementerian ESDM", "BAMT", "Level 2", "Pelaksana Madya", "D002", 180, 3, "SKP_DJK", True),
-        ("9926014N", "Lukman Hakim Siregar", "theopinem05+akt2@gmail.com", "JBT-KIT-01", "UP Muara Karang",
+        ("9926014N", "Lukman Hakim Siregar", _team_email("theo", "akt2"), "JBT-KIT-01", "UP Muara Karang",
          "SKT-KIT-02", "No. 502/DJK/2024", "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit (Level 3)",
          "DJK Kementerian ESDM", "B6P5", "Level 3", "Pelaksana Utama", "D002", 310, 3, "SKP_DJK", True),
-        ("9926015O", "Rendy Pratama Putra", "ahmaddafa1017+nojb1@gmail.com", "", "UP Gresik",
+        ("9926015O", "Rendy Pratama Putra", _team_email("dafa", "nojb1"), "", "UP Gresik",
          "AK3-UMUM-05", "No. 503/K3/2023", "Sertifikasi Ahli K3 Umum Korporat (Level 1)",
          "Kemnaker RI", "N010", "Level 1", "Pelaksana Muda", "D001", 420, 5, "K3_KEMNAKER", True),
-        ("9926016P", "Siti Nurbaya Kusuma", "fawaazdhawi+nojb2@gmail.com", "", "UP Paiton",
+        ("9926016P", "Siti Nurbaya Kusuma", _team_email("fawaz", "nojb2"), "", "UP Paiton",
          "SKT-KIT-01", "No. 504/DJK/2025", "Sertifikasi Kompetensi Pemeliharaan Listrik Pembangkit (Level 1)",
          "DJK Kementerian ESDM", "BAO1", "Level 1", "Pelaksana Muda", "D002", 540, 3, "SKP_DJK", False),
-        ("9926017Q", "Dimas Arya Nugraha", "theopinem05+nojb3@gmail.com", "", "UP Brantas",
+        ("9926017Q", "Dimas Arya Nugraha", _team_email("theo", "nojb3"), "", "UP Brantas",
          "SKK-KON-05", "No. 505/SKK/2023", "Sertifikasi Kompetensi Konstruksi Ketenagalistrikan (Level 2)",
          "BNSP", "A6A4", "Level 2", "Pelaksana Madya", "D001", 720, 5, "SKP_DJK", False),
     ]
 
     # --- SERTIFIKAT TANPA MASA AKHIR (SELAMANYA / ALWAYS ACTIVE) ---
     perm_specs = [
-        ("9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924001A", "Ahmad Dafa Salam", _team_email("dafa"), "JBT-TDC-01", "Divisi TDC Pusat",
          "SKK-TETAP-00", "No. 601/BNSP-TETAP/2026", "Sertifikasi Kompetensi Asesor Kompetensi Ketenagalistrikan Tetap",
          "BNSP / LSP PLN", "ASESOR-01", "Level 6", "Teknisi / Analis Utama", "D001", date(acuan.year, 12, 30), "BNSP_TETAP", True),
-        ("9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924002B", "Muhammad Fawwaz Dhawi", _team_email("fawaz"), "JBT-TDC-01", "Divisi TDC Pusat",
          "SKK-TETAP-00", "No. 602/BNSP-TETAP/2026", "Sertifikasi Kompetensi Instruktur Ahli Pembangkitan Tetap",
          "BNSP / LSP PLN", "INST-02", "Level 5", "Teknisi / Analis Madya", "D001", date(acuan.year, 11, 7), "BNSP_TETAP", True),
-        ("9924003C", "Theo Kawalisa Pinem", "theopinem05@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924003C", "Theo Kawalisa Pinem", _team_email("theo"), "JBT-TDC-01", "Divisi TDC Pusat",
          "SKK-TETAP-00", "No. 603/PII-IPM/2024", "Sertifikasi Insinyur Profesional Madya (IPM) Ketenagalistrikan",
          "Persatuan Insinyur Indonesia (PII)", "PII-IPM", "Level 7", "Ahli Muda", "D002", date(2024, 5, 15), "PROFESI_TETAP", True),
-        ("9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926001A", "Hendra Wijaya", _team_email("dafa", "exp1"), "JBT-KIT-01", "UP Gresik",
          "SKK-TETAP-00", "No. 604/LSP-PLN/2008", "Sertifikasi Kompetensi Dasar Operasi Pembangkit Thermal",
          "LSP PT PLN (Persero)", "KIT-2008", "Level 3", "Pelaksana Utama", "D002", date(2008, 11, 7), "ARSIP_2008", True),
-        ("9926013M", "Rizky Firmansyah", "ahmaddafa1017+akt1@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926013M", "Rizky Firmansyah", _team_email("dafa", "akt1"), "JBT-KIT-01", "UP Gresik",
          "SKK-TETAP-00", "No. 605/ISO-LA/2025", "Sertifikasi Lead Auditor ISO 45001 Sistem Manajemen K3",
          "IRCA / TUV Rheinland", "ISO-45001", "Level 5", "Teknisi / Analis Madya", "D001", date(2025, 8, 20), "ISO_TETAP", True),
     ]
 
     pel_specs = [
-        ("9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924001A", "Ahmad Dafa Salam", _team_email("dafa"), "JBT-TDC-01", "Divisi TDC Pusat",
          "PLT-2026-001", "Pelatihan Operasi & Proteksi Sistem Pembangkit Terintegrasi", "PLN Corporate University", 45, True),
-        ("9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924002B", "Muhammad Fawwaz Dhawi", _team_email("fawaz"), "JBT-TDC-01", "Divisi TDC Pusat",
          "PLT-2026-002", "Pelatihan Predictive Maintenance & Vibration Analysis", "PLN Corporate University", 30, True),
-        ("9924003C", "Theo Kawalisa Pinem", "theopinem05@gmail.com", "JBT-TDC-01", "Divisi TDC Pusat",
+        ("9924003C", "Theo Kawalisa Pinem", _team_email("theo"), "JBT-TDC-01", "Divisi TDC Pusat",
          "PLT-2026-003", "Pelatihan Keselamatan Ketenagalistrikan & Tanggap Darurat", "Divisi TDC PT PLN NPS", 20, True),
-        ("9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926001A", "Hendra Wijaya", _team_email("dafa", "exp1"), "JBT-KIT-01", "UP Gresik",
          "PLT-2026-004", "Refreshment K3 Umum & Pemadam Kebakaran Dasar", "Divisi TDC PT PLN NPS", 90, True),
-        ("9926005E", "Gilang Ramadhan", "ahmaddafa1017+h20a@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926005E", "Gilang Ramadhan", _team_email("dafa", "h20a"), "JBT-KIT-01", "UP Gresik",
          "PLT-2025-005", "Pelatihan SCADA & Otomasi Pembangkit Thermal", "PLN Corporate University", 380, False),
-        ("9926013M", "Rizky Firmansyah", "ahmaddafa1017+akt1@gmail.com", "JBT-KIT-01", "UP Gresik",
+        ("9926013M", "Rizky Firmansyah", _team_email("dafa", "akt1"), "JBT-KIT-01", "UP Gresik",
          "PLT-2026-006", "Leadership Supervisor Operasi Pembangkit", "PLN Corporate University", 60, False),
     ]
 
@@ -764,19 +775,19 @@ def build_demo_mas_risanto(acuan: date, out_dir: str):
     ]
     rows_ellipse = [
         # 3 Pegawai Lama mengalami Mutasi Unit Kerja / Jabatan
-        ["9924001A", "Ahmad Dafa Salam", "ahmaddafa1017@gmail.com", "JBT-TDC-02", "UP Paiton",
+        ["9924001A", "Ahmad Dafa Salam", _team_email("dafa"), "JBT-TDC-02", "UP Paiton",
          "Direktorat Operasi", "Subdit Pembangkitan", "Operasi & Pemeliharaan", "Spesialis Madya", acuan.isoformat(), "AKTIF"],
-        ["9924002B", "Muhammad Fawwaz Dhawi", "fawaazdhawi@gmail.com", "JBT-TDC-02", "UP Gresik",
+        ["9924002B", "Muhammad Fawwaz Dhawi", _team_email("fawaz"), "JBT-TDC-02", "UP Gresik",
          "Direktorat Operasi", "Subdit Pembangkitan", "Pemeliharaan Mekanik", "Spesialis Utama", acuan.isoformat(), "AKTIF"],
-        ["9926001A", "Hendra Wijaya", "ahmaddafa1017+exp1@gmail.com", "JBT-MGT-01", "UP Muara Karang",
+        ["9926001A", "Hendra Wijaya", _team_email("dafa", "exp1"), "JBT-MGT-01", "UP Muara Karang",
          "Direktorat Operasi", "Subdit Kit Thermal", "Pemeliharaan Turbin", "Supervisor Atas", acuan.isoformat(), "AKTIF"],
         # 2 Pegawai Baru Masuk dari Rekrutmen / Mutasi Masuk
-        ["9926091X", "Bagaskara Putra Mandiri", "ahmaddafa1017+baru1@gmail.com", "JBT-KIT-01", "UP Brantas",
+        ["9926091X", "Bagaskara Putra Mandiri", _team_email("dafa", "baru1"), "JBT-KIT-01", "UP Brantas",
          "Direktorat Operasi", "Subdit EBT", "Pemeliharaan Listrik", "Pelaksana Madya", acuan.isoformat(), "AKTIF"],
-        ["9926092Y", "Nabila Putri Maharani", "fawaazdhawi+baru2@gmail.com", "JBT-TDC-01", "UP Grati",
+        ["9926092Y", "Nabila Putri Maharani", _team_email("fawaz", "baru2"), "JBT-TDC-01", "UP Grati",
          "Direktorat SDM", "Divisi TDC", "Perencanaan Diklat", "Analis Muda", acuan.isoformat(), "AKTIF"],
         # 1 Pegawai Lama Nonaktif / Purna Tugas
-        ["9926014N", "Lukman Hakim Siregar", "theopinem05+akt2@gmail.com", "JBT-KIT-01", "UP Muara Karang",
+        ["9926014N", "Lukman Hakim Siregar", _team_email("theo", "akt2"), "JBT-KIT-01", "UP Muara Karang",
          "Direktorat Operasi", "Subdit Pembangkitan", "Operasi Generator", "Pelaksana Utama", acuan.isoformat(), "NONAKTIF"],
     ]
     save_xlsx(

@@ -234,6 +234,7 @@ def list_pegawai(
     unit_kerja: Optional[str] = Query(None),
     status_aktif: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
     include_deleted: bool = Query(False, description="Admin: tampilkan juga pegawai yang sudah dihapus (soft delete)"),
     page: int = Query(1, ge=1),
     limit: Optional[int] = Query(None, ge=1),
@@ -251,9 +252,10 @@ def list_pegawai(
         query = query.filter(Pegawai.unit_kerja == unit_kerja)
     if status_aktif is not None:
         query = query.filter(Pegawai.status_aktif == status_aktif)
-    if search:
+    eff_search = (search or q or "").strip()
+    if eff_search:
         from services.sertifikasi_service import escape_like
-        s = f"%{escape_like(search.strip())}%"
+        s = f"%{escape_like(eff_search)}%"
         query = query.filter(
             (Pegawai.nama_lengkap.ilike(s, escape="\\")) |
             (Pegawai.nid.ilike(s, escape="\\")) |

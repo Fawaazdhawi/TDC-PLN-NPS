@@ -26,7 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from config.database import SessionLocal  # noqa: E402
+from config.database import SessionLocal, engine  # noqa: E402
+from config.settings import is_strict_env, settings  # noqa: E402
 from models import JadwalPelatihanMingguan, SertifikatEksternal, User  # noqa: E402
 from models.tdc_reservasi import Agenda, Page, Room  # noqa: E402
 from services.sertifikat_eksternal_service import create_single_certificate  # noqa: E402
@@ -40,7 +41,22 @@ JUNK_CODES = (
 )
 
 
-def seed_demo(target_date_str: str) -> None:
+def _guard_seed_execution(auto_confirm: bool = False) -> None:
+    if is_strict_env():
+        raise PermissionError(
+            f"DITOLAK: seed_comprehensive_demo.py dilarang dijalankan saat APP_ENV={settings.app_env} (staging/production)."
+        )
+    if not auto_confirm and engine.dialect.name != "sqlite":
+        ans = input(
+            f"Seeder demo akan memodifikasi database non-SQLite ({engine.url.host}). Ketik 'YA' untuk lanjut: "
+        ).strip()
+        if ans != "YA":
+            print("Dibatalkan.")
+            sys.exit(1)
+
+
+def seed_demo(target_date_str: str, auto_confirm: bool = False) -> None:
+    _guard_seed_execution(auto_confirm=auto_confirm)
     db = SessionLocal()
     try:
         base_dt = datetime.strptime(target_date_str, "%Y-%m-%d").date()
@@ -487,7 +503,11 @@ def seed_demo(target_date_str: str) -> None:
 
 
 if __name__ == "__main__":
+    if is_strict_env():
+        print(f"DITOLAK: seed_comprehensive_demo.py diblokir saat APP_ENV={settings.app_env}.", file=sys.stderr)
+        sys.exit(1)
     parser = argparse.ArgumentParser(description="Seed demo data komprehensif Manajemen TDC")
     parser.add_argument("--date", default=date.today().strftime("%Y-%m-%d"), help="Tanggal hari ini YYYY-MM-DD")
+    parser.add_argument("--yes", action="store_true", help="Lewati konfirmasi interaktif di environment dev/test")
     args = parser.parse_args()
-    seed_demo(args.date)
+    seed_demo(args.date, auto_confirm=args.yes)

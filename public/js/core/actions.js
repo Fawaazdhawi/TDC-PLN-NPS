@@ -8,6 +8,20 @@
  * Handler menerima (elemen, event) dan membaca parameter dari el.dataset.
  */
 const registry = Object.create(null);
+const debounceTimers = new Map();
+let missingActionLoader = null;
+
+export function setMissingActionLoader(fn) {
+  missingActionLoader = typeof fn === 'function' ? fn : null;
+}
+
+export function debounce(fn, delayMs = 250) {
+  let timer = null;
+  return (...args) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { timer = null; fn(...args); }, delayMs);
+  };
+}
 
 export function registerActions(map) {
   for (const [k, fn] of Object.entries(map)) {
@@ -16,15 +30,7 @@ export function registerActions(map) {
   }
 }
 
-function run(attr, event) {
-  const el = event.target instanceof Element ? event.target.closest(`[${attr}]`) : null;
-  if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
-  const name = el.getAttribute(attr);
-  const fn = registry[name];
-  if (!fn) {
-    console.warn(`[aksi] tidak dikenal: ${name}`);
-    return;
-  }
+function invokeRegistered(fn, name, el, event, attr) {
   if (attr === 'data-action' && (el.tagName === 'A' || el.type === 'submit')) event.preventDefault();
   try {
     const r = fn(el, event);
@@ -32,6 +38,34 @@ function run(attr, event) {
   } catch (err) {
     console.error(`[aksi] ${name}`, err);
   }
+}
+
+async function run(attr, event) {
+  const el = event.target instanceof Element ? event.target.closest(`[${attr}]`) : null;
+  if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+  const name = el.getAttribute(attr);
+  let fn = registry[name];
+  if (!fn && missingActionLoader) {
+    try { await missingActionLoader(name); } catch (err) { console.error(`[aksi] lazy-load ${name}`, err); }
+    fn = registry[name];
+  }
+  if (!fn) {
+    console.warn(`[aksi] tidak dikenal: ${name}`);
+    return;
+  }
+  if (attr === 'data-input') {
+    const delay = Number(el.dataset.debounce || (el.getAttribute('type') === 'search' ? 250 : 0));
+    if (delay > 0) {
+      const prev = debounceTimers.get(el);
+      if (prev) clearTimeout(prev);
+      debounceTimers.set(el, setTimeout(() => {
+        debounceTimers.delete(el);
+        invokeRegistered(fn, name, el, event, attr);
+      }, delay));
+      return;
+    }
+  }
+  invokeRegistered(fn, name, el, event, attr);
 }
 
 export function installDelegation(root = document) {

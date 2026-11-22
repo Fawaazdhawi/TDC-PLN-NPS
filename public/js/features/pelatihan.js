@@ -1,9 +1,9 @@
 /** Data Pelatihan (NON-EXPIRED): tabel, tambah (+PDF), catat pelatihan ulang, ganti scan, hapus, export. */
-import { api, filenameFromDisposition } from '../core/api.js';
+import { api, apiUrl, filenameFromDisposition } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView } from '../core/session.js';
-import { syncData } from '../core/data.js';
+import { syncData, mapPelatihan } from '../core/data.js';
 import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { paginate, pagerHtml, emptyRow } from '../ui/table.js';
@@ -11,6 +11,7 @@ import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate, todayWib, parseDateOnly } from '../utils/date.js';
 import { buildFileName } from '../utils/filename.js';
+import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { stagedFile, clearStaged, downloadItem } from './pdf.js';
 
 export function filteredPelatihan() {
@@ -38,28 +39,16 @@ function renderKpi() {
   ].map(([label, num]) => `<div class="kpi"><div class="label">${label}</div><div class="num">${num}</div></div>`).join('');
 }
 
-export function renderLatTable() {
-  const tbl = byId('latTable');
-  if (!tbl) return;
-  renderKpi();
-  const unitSel = byId('latUnitFilter');
-  if (unitSel) {
-    const prevU = unitSel.value;
-    const units = [...new Set([...state.pelatihan.map((l) => l.unit), ...state.pegawai.map((p) => p.unit)].filter(Boolean))].sort();
-    unitSel.innerHTML = `<option value="">Semua unit kerja</option>${units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}`;
-    if (units.includes(prevU)) unitSel.value = prevU;
-  }
-  const sel = byId('latYearFilter');
-  if (sel) {
-    const prev = sel.value;
-    const years = [...new Set(state.pelatihan.map((l) => l.tahun).filter(Boolean))].sort((a, b) => b - a);
-    sel.innerHTML = `<option value="">Semua tahun</option>${years.map((y) => `<option value="${y}">${y}</option>`).join('')}`;
-    if (years.map(String).includes(prev)) sel.value = prev;
-  }
-  const rows = filteredPelatihan();
-  const pg = paginate(rows, state.page.lat);
-  state.page.lat = pg.page;
-  const canEdit = canManage(); const admin = isAdmin();
+let latReqSeq = 0;
+
+function mergeLatCache(mapped) {
+  if (!mapped.length) return;
+  const existing = new Set(state.pelatihan.map((x) => x.id));
+  const extra = mapped.filter((x) => !existing.has(x.id));
+  if (extra.length) state.pelatihan.push(...extra);
+}
+
+function paintLatRows(tbl, pg, canEdit, admin, hasAnyData) {
   const allChecked = pg.items.length > 0 && pg.items.every((l) => state.selectedLat.has(l.id));
   tbl.innerHTML = `<thead><tr><th class="sel-col"><input type="checkbox" aria-label="Pilih semua" data-change="toggleSelectAllLat" ${allChecked ? 'checked' : ''}></th>
     <th>Pegawai</th><th>Judul pelatihan</th><th>Penyelenggara</th><th>Mulai</th><th>Selesai</th><th>Masa berlaku</th><th>Aksi</th></tr></thead><tbody>${
@@ -72,17 +61,78 @@ export function renderLatTable() {
         ${canEdit ? `<button class="icon-btn" title="${l.has_pdf ? 'Terbitkan Ulang Sertifikat PDF + QR Resmi' : 'Generate Sertifikat PDF + QR Resmi'}" aria-label="Generate Sertifikat QR" data-action="openGeneratePelatihanCert" data-id="${l.id_pelatihan}" style="color:#0284c7;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path></svg>
         </button>` : ''}
-        ${l.qr_token ? `<a class="icon-btn" title="Buka Portal Verifikasi QR Resmi" aria-label="Verifikasi QR" href="/verify/cert/${esc(l.qr_token)}" target="_blank" rel="noopener" style="color:#16a34a;">
+        ${l.qr_token ? `<a class="icon-btn" title="Buka Portal Verifikasi QR Resmi" aria-label="Verifikasi QR" href="${apiUrl('/verify/cert/' + esc(l.qr_token))}" target="_blank" rel="noopener noreferrer" style="color:#16a34a;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h2"></path></svg>
         </a>` : ''}
         <button class="icon-btn renew" title="Catat pelatihan ulang (tahun baru)" aria-label="Catat ulang" data-action="openPelatihanForm" data-from="${esc(l.id)}" ${canEdit ? '' : 'hidden'}>${ICON.renew}</button>
         <button class="icon-btn" title="${l.has_pdf ? 'Ganti scan' : 'Unggah scan'}" aria-label="Unggah / ganti scan" data-action="openEditScan" data-id="${esc(l.id)}" data-kind="pelatihan" ${canEdit ? '' : 'hidden'}>${ICON.edit}</button>
         <button class="icon-btn pdf ${l.has_pdf ? '' : 'no-pdf'}" title="${l.has_pdf ? 'Pratinjau / unduh PDF' : 'Belum ada scan'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(l.id)}" data-kind="pelatihan">${ICON.pdf}</button>
         <button class="icon-btn danger" title="Hapus (Admin)" aria-label="Hapus" data-action="hapusPelatihan" data-id="${esc(l.id)}" ${admin ? '' : 'hidden'}>${ICON.trash}</button>
-      </td></tr>`).join('') : emptyRow(8, state.pelatihan.length ? 'Tidak ada data yang cocok.' : 'Belum ada data pelatihan.')}</tbody>`;
+      </td></tr>`).join('') : emptyRow(8, hasAnyData ? 'Tidak ada data yang cocok.' : 'Belum ada data pelatihan.')}</tbody>`;
   byId('latPager').innerHTML = pagerHtml('lat', pg);
   const bar = byId('latBulkBar');
   if (bar) { bar.hidden = state.selectedLat.size === 0; byId('latBulkCount').textContent = `${state.selectedLat.size} dipilih`; byId('btnBulkDeleteLat').hidden = !admin; }
+}
+
+export async function renderLatTable() {
+  const tbl = byId('latTable');
+  if (!tbl) return;
+  renderKpi();
+  const unitSel = byId('latUnitFilter');
+  if (unitSel) {
+    const prevU = unitSel.value;
+    const dashUnits = (state.dashboard?.per_unit || []).map((u) => u.unit_kerja);
+    const units = [...new Set([...state.pelatihan.map((l) => l.unit), ...state.pegawai.map((p) => p.unit), ...dashUnits].filter(Boolean))].sort();
+    unitSel.innerHTML = `<option value="">Semua unit kerja</option>${units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}`;
+    if (units.includes(prevU)) unitSel.value = prevU;
+  }
+  const sel = byId('latYearFilter');
+  if (sel) {
+    const prev = sel.value;
+    const years = [...new Set(state.pelatihan.map((l) => l.tahun).filter(Boolean))].sort((a, b) => b - a);
+    sel.innerHTML = `<option value="">Semua tahun</option>${years.map((y) => `<option value="${y}">${y}</option>`).join('')}`;
+    if (years.map(String).includes(prev)) sel.value = prev;
+  }
+
+  const canEdit = canManage();
+  const admin = isAdmin();
+  const hasMoreServer = Boolean(state.pagination?.pelatihan?.has_more);
+  const curPage = Math.max(1, state.page.lat || 1);
+  const q = (byId('latSearch')?.value || '').trim();
+  const unit = byId('latUnitFilter')?.value || '';
+  const year = byId('latYearFilter')?.value || '';
+
+  if (hasMoreServer || curPage > 1) {
+    const reqId = ++latReqSeq;
+    const params = new URLSearchParams({ page: String(curPage), limit: '50' });
+    if (q) params.set('q', q);
+    if (unit) params.set('unit_kerja', unit);
+    if (year) params.set('tahun', year);
+    try {
+      const res = await api.get(`/api/pelatihan?${params.toString()}`);
+      if (reqId !== latReqSeq) return;
+      const items = (res.data || []).map(mapPelatihan);
+      mergeLatCache(items);
+      const total = Number(res.total || 0);
+      const limit = Number(res.limit || 50);
+      const page = Number(res.page || curPage);
+      const pages = Number(res.pages || Math.max(1, Math.ceil(total / limit)));
+      state.page.lat = page;
+      paintLatRows(tbl, {
+        page, pages, total, items,
+        from: total ? (page - 1) * limit + 1 : 0,
+        to: Math.min(page * limit, total),
+      }, canEdit, admin, total > 0 || state.pelatihan.length > 0);
+      return;
+    } catch (_err) {
+      if (reqId !== latReqSeq) return;
+    }
+  }
+
+  const rows = filteredPelatihan();
+  const pg = paginate(rows, curPage);
+  state.page.lat = pg.page;
+  paintLatRows(tbl, pg, canEdit, admin, state.pelatihan.length > 0);
 }
 
 function openPelatihanForm(el) {
@@ -161,7 +211,12 @@ async function hapusTerpilih() {
 }
 
 async function exportExcel() {
-  if (!window.XLSX) return toast.err('Pustaka Excel belum termuat.');
+  let XLSX;
+  try {
+    XLSX = await ensureXlsx();
+  } catch (e) {
+    return toast.err(e?.message || 'Pustaka Excel belum termuat.');
+  }
   const isSelectedMode = state.selectedLat.size > 0;
   const rows = isSelectedMode ? state.pelatihan.filter((l) => state.selectedLat.has(l.id)) : filteredPelatihan();
   if (!rows.length) return toast.info('Tidak ada data untuk diekspor.');
@@ -185,10 +240,10 @@ async function exportExcel() {
     };
   });
 
-  const wb = window.XLSX.utils.book_new();
-  window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(detail), 'Data_Pelatihan');
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detail), 'Data_Pelatihan');
   const filePrefix = isSelectedMode ? 'Export_Terpilih_Pelatihan_TDC' : 'Laporan_Pelatihan_TDC';
-  window.XLSX.writeFile(wb, `${filePrefix}_${toIsoDate(todayWib())}.xlsx`);
+  XLSX.writeFile(wb, `${filePrefix}_${toIsoDate(todayWib())}.xlsx`);
 
   if (isSelectedMode) {
     const withPdf = rows.filter((l) => l.has_pdf && l.file_pdf_path);

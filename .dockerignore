@@ -1,0 +1,56 @@
+# Git & Local Environment
+.git/
+.gitignore
+.github/
+.venv/
+venv/
+.env*
+.vercel/
+.vercelignore
+.pytest_cache/
+.impeccable/
+node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime / Local Storage & Logs
+storage/
+writable/
+logs/
+*.log
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Test Data, Fixtures & Diagnostics
+tests/
+data_uji/
+data/uji/
+e2e_out/
+_handoff/
+Dokumentasi_Uji/
+diagram_aset/
+scratch/
+
+# Large Non-Code Archives, Media, Presentations & Docs
+synology_ftp_catalog.json
+Pesan_WA_*.txt
+transkrip_diskusi_lengkap.txt
+*.m4a
+*.zip
+*.pdf
+*.docx
+*.pptx
+*.drawio
+*.xlsx
+Template desain sertifikat.png
+refrensi ui.png
+extracted_p13.png
+BG login page.jpg
+/bg_login.jpg
+/pln_logo.png
+*.md
+!README.md

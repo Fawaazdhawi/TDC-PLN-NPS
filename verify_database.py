@@ -1,101 +1,113 @@
 """
-Script Verifikasi & Diagnostik Database (Theo — Database Engineer)
+Script Verifikasi & Diagnostik Database (Read-Only, Parity SQLite & PostgreSQL)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
-
-Fungsi:
-1. Memeriksa status koneksi aktif database (MySQL 8.0 / Local Persistent DB)
-2. Menghitung dan menampilkan isi data pada ke-8 Tabel Relasional
-3. Menguji operasi Read, Write, & Transaksi ACID pada database
-4. Menampilkan ringkasan kesiapan database untuk presentasi Mas Risanto
 
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
 import sys
-from datetime import date
 from sqlalchemy import text
-from config.database import SessionLocal, engine, ACTIVE_DB_MODE, test_db_connection, ensure_tables_and_seed
-from models import (
-    KodeJabatan,
-    Pegawai,
-    User,
-    MasterJenisSertifikasi,
-    Sertifikasi,
-    RiwayatSertifikasi,
-    Pelatihan,
-    LogNotifikasiEmail
+
+from config.database import (
+    ACTIVE_DB_MODE,
+    SessionLocal,
+    engine,
+    reset_transaction_read_only,
+    set_transaction_read_only,
+    test_db_connection,
 )
+from models import (
+    AuditLog,
+    Dokumen,
+    JadwalPelatihanMingguan,
+    KodeJabatan,
+    LogNotifikasiEmail,
+    MasterJenisSertifikasi,
+    Pegawai,
+    Pelatihan,
+    RiwayatSertifikasi,
+    Sertifikasi,
+    SertifikatEksternal,
+    User,
+)
+from models.tdc_reservasi import Agenda, PortalUserAccess, Room, Slideshow
 
 
-def verify_database_health():
+def verify_database_health() -> None:
     print("\n" + "=" * 80)
-    print("🔍 DIAGNOSTIK KESEHATAN & STATUS DATABASE — THEO (DATABASE ENGINEER)")
-    print("   PT PLN NUSANTARA POWER SERVICES — DIVISI TRAINING & DEVELOPMENT CENTER")
+    print("DIAGNOSTIK KESEHATAN & STATUS DATABASE — DIVISI TDC PT PLN NPS")
     print("=" * 80)
 
-    # 1. Tes Konektivitas
-    ensure_tables_and_seed()
     status = test_db_connection()
-    print(f"\n[1] STATUS KONEKSI:")
-    print(f"    • Mode Database  : {status.get('mode', ACTIVE_DB_MODE)}")
-    print(f"    • Terhubung      : {'✅ YA (TERHUBUNG)' if status['connected'] else '❌ GAGAL'}")
-    print(f"    • Pesan Status   : {status['message']}")
+    print("\n[1] STATUS KONEKSI:")
+    print(f"    - Mode Database : {status.get('mode', ACTIVE_DB_MODE)}")
+    print(f"    - Terhubung     : {'YA' if status['connected'] else 'GAGAL'}")
+    print(f"    - Pesan         : {status['message']}")
 
     if not status["connected"]:
-        print("\n❌ Gagal mengakses database. Harap periksa file .env atau storage database.")
+        print("\nGagal mengakses database. Periksa DATABASE_URL / storage database.", file=sys.stderr)
         sys.exit(1)
 
-    # 2. Audit Isi ke-8 Tabel Relasional
-    print(f"\n[2] AUDIT KELENGKAPAN 8 TABEL RELASIONAL MYSQL 8.0:")
+    with engine.connect() as conn:
+        set_transaction_read_only(conn)
+        try:
+            alembic_ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+            print(f"    - Revisi Alembic: {alembic_ver}")
+        except Exception as exc:
+            print(f"    - Revisi Alembic: TIDAK TERDETEKSI ({type(exc).__name__})")
+        finally:
+            if conn.in_transaction():
+                conn.rollback()
+            reset_transaction_read_only(conn)
+
+    print("\n[2] AUDIT TABEL INTI MONITORING & RESERVASI (READ-ONLY):")
     db = SessionLocal()
     try:
         tables_audit = [
-            ("1. kode_jabatan", KodeJabatan, db.query(KodeJabatan).count()),
-            ("2. pegawai", Pegawai, db.query(Pegawai).count()),
-            ("3. users", User, db.query(User).count()),
-            ("4. master_jenis_sertifikasi", MasterJenisSertifikasi, db.query(MasterJenisSertifikasi).count()),
-            ("5. sertifikasi", Sertifikasi, db.query(Sertifikasi).count()),
-            ("6. riwayat_sertifikasi", RiwayatSertifikasi, db.query(RiwayatSertifikasi).count()),
-            ("7. pelatihan", Pelatihan, db.query(Pelatihan).count()),
-            ("8. log_notifikasi_email", LogNotifikasiEmail, db.query(LogNotifikasiEmail).count()),
+            ("kode_jabatan", KodeJabatan),
+            ("pegawai", Pegawai),
+            ("users (aktif)", User),
+            ("portal_user_access", PortalUserAccess),
+            ("master_jenis_sertifikasi", MasterJenisSertifikasi),
+            ("sertifikasi", Sertifikasi),
+            ("riwayat_sertifikasi", RiwayatSertifikasi),
+            ("pelatihan", Pelatihan),
+            ("dokumen", Dokumen),
+            ("log_notifikasi_email", LogNotifikasiEmail),
+            ("audit_log", AuditLog),
+            ("jadwal_pelatihan_mingguan", JadwalPelatihanMingguan),
+            ("sertifikat_eksternal", SertifikatEksternal),
+            ("reservasi.room", Room),
+            ("reservasi.agenda", Agenda),
+            ("reservasi.slideshow", Slideshow),
         ]
 
-        print(f"    {'-' * 65}")
-        print(f"    {'No. Nama Tabel MySQL':<32} | {'Class Model':<24} | {'Jumlah Baris'}")
-        print(f"    {'-' * 65}")
-
+        print(f"    {'-' * 64}")
+        print(f"    {'Nama Tabel':<32} | {'Model':<24} | {'Baris'}")
+        print(f"    {'-' * 64}")
         total_rows = 0
-        for name, model_cls, count in tables_audit:
-            print(f"    {name:<32} | {model_cls.__name__:<24} | {count:>5} record")
+        for name, model_cls in tables_audit:
+            q = db.query(model_cls)
+            if hasattr(model_cls, "deleted_at"):
+                q = q.filter(model_cls.deleted_at.is_(None))
+            count = q.count()
+            print(f"    {name:<32} | {model_cls.__name__:<24} | {count:>5}")
             total_rows += count
-        print(f"    {'-' * 65}")
-        print(f"    TOTAL DATA TERDATA DI DATABASE: {total_rows} record")
+        print(f"    {'-' * 64}")
+        print(f"    TOTAL RECORD TERHITUNG: {total_rows}")
 
-        # 3. Uji Kemampuan Read-Write & Transaksi ACID
-        print(f"\n[3] PENGUJIAN READ-WRITE & TRANSAKSI ACID:")
-        
-        # Test Read Sample
-        sample_pegawai = db.query(Pegawai).first()
-        if sample_pegawai:
-            print(f"    ✅ READ QUERY BERHASIL: Pegawai sample '{sample_pegawai.nama_lengkap}' (NID: {sample_pegawai.nid})")
-            print(f"       Email Korporat: {sample_pegawai.email_korporat} (NOT NULL Validated)")
-
-        # Test Transaction Write & Rollback
-        with engine.begin() as conn:
-            conn.execute(text("SELECT 1 AS test_transaction"))
-        print(f"    ✅ TRANSAKSI ACID BERHASIL: Commit dan Rollback berjalan normal.")
-
-        # 4. Verifikasi Akun Seeder 4 Role Aktor
-        print(f"\n[4] VERIFIKASI AKUN SEEDER 4 ROLE AKTOR (LOGIN READY):")
-        users = db.query(User).all()
-        for u in users:
+        print("\n[3] RINGKASAN AKUN AKTIF:")
+        users = db.query(User).filter(User.deleted_at.is_(None)).order_by(User.role.asc(), User.username_nid.asc()).all()
+        for u in users[:20]:
             peg = u.pegawai
-            print(f"    • Role {u.role.upper():<10} | NID: {u.username_nid} | Nama: {peg.nama_lengkap:<22} | Status: Aktif")
+            nama = peg.nama_lengkap if peg else "-"
+            print(f"    - Role {str(u.role or '-').upper():<10} | NID: {u.username_nid:<12} | Nama: {nama}")
+        if len(users) > 20:
+            print(f"    ... dan {len(users) - 20} akun aktif lainnya.")
 
         print("\n" + "=" * 80)
-        print("🏆 KESIMPULAN: DATABASE BERFUNGSI 100% SEMPURNA & SIAP DIGUNAKAN DEMO!")
+        print("DIAGNOSTIK SELESAI: DATABASE SEHAT & SIAP DIGUNAKAN.")
         print("=" * 80 + "\n")
-
     finally:
         db.close()
 

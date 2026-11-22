@@ -152,22 +152,6 @@ export function mapPegawai(p) {
   };
 }
 
-/** Helper auto-retry dengan jeda untuk mengatasi Neon cold-start (wake-up 1.5-3 detik). */
-async function fetchWithRetry(fn, maxRetries = 1, delayMs = 800) {
-  let lastErr = null;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastErr = err;
-      if (attempt < maxRetries) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-    }
-  }
-  throw lastErr;
-}
-
 /** Menarik semua data yang dibutuhkan tampilan sesuai peran (Fast-path: GET /api/bootstrap 1 koneksi). */
 export async function syncData({ silent = false } = {}) {
   if (!state.currentUser) return;
@@ -175,10 +159,10 @@ export async function syncData({ silent = false } = {}) {
   syncing = (async () => {
     if (!silent) setSyncIndicator('syncing', 'Menyinkronkan...');
     try {
-      // 1. FAST PATH: Tarik seluruh dataset via 1 round-trip HTTP & 1 koneksi DB (anti cold-start lag)
+      // 1. FAST PATH: Tarik seluruh dataset via 1 round-trip HTTP & 1 koneksi DB (single retry ada di api.js)
       let bootRes = null;
       try {
-        bootRes = await fetchWithRetry(() => api.get('/api/bootstrap'), 1, 1500);
+        bootRes = await api.get('/api/bootstrap');
       } catch (_bootErr) {
         bootRes = null;
       }
@@ -200,6 +184,14 @@ export async function syncData({ silent = false } = {}) {
         if (Array.isArray(b.pelatihan)) state.pelatihan = b.pelatihan.map(mapPelatihan);
         if (b.dashboard) state.dashboard = b.dashboard;
         if (Array.isArray(b.jabatan)) state.jabatan = b.jabatan;
+        if (b.pagination && typeof b.pagination === 'object') {
+          state.pagination = {
+            sertifikasi: b.pagination.sertifikasi || null,
+            pelatihan: b.pagination.pelatihan || null,
+            riwayat: b.pagination.riwayat || null,
+            pegawai: b.pagination.pegawai || null,
+          };
+        }
 
         state.lastSync = Date.now();
         setSyncIndicator('synced', describeLastSync());
@@ -207,16 +199,16 @@ export async function syncData({ silent = false } = {}) {
         return;
       }
 
-      // 2. FALLBACK PATH: Panggilan granular dengan retry terpisah jika bootstrap tidak tersedia
+      // 2. FALLBACK PATH: Panggilan granular (single retry di api.js)
       const jobs = {
-        peg: fetchWithRetry(() => api.get('/api/pegawai'), 1, 1500),
-        sert: fetchWithRetry(() => api.get('/api/sertifikasi'), 1, 1500),
-        lat: fetchWithRetry(() => api.get('/api/pelatihan'), 1, 1500),
-        riw: fetchWithRetry(() => api.get('/api/riwayat'), 1, 1500),
-        master: fetchWithRetry(() => api.get('/api/master-sertifikasi'), 1, 1500),
+        peg: api.get('/api/pegawai'),
+        sert: api.get('/api/sertifikasi'),
+        lat: api.get('/api/pelatihan'),
+        riw: api.get('/api/riwayat'),
+        master: api.get('/api/master-sertifikasi'),
       };
-      if (state.role !== 'viewer') jobs.dash = fetchWithRetry(() => api.get('/api/dashboard/summary?include_detail=false'), 1, 1500);
-      if (canManage() || isAdmin()) jobs.jab = fetchWithRetry(() => api.get('/api/jabatan'), 1, 1500);
+      if (state.role !== 'viewer') jobs.dash = api.get('/api/dashboard/summary?include_detail=false');
+      if (canManage() || isAdmin()) jobs.jab = api.get('/api/jabatan');
       const keys = Object.keys(jobs);
       const results = await Promise.allSettled(Object.values(jobs));
       const r = Object.fromEntries(keys.map((k, i) => [k, results[i]]));

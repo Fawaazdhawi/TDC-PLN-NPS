@@ -7,7 +7,7 @@
  * 2. Data Sertifikat Eksternal: Tabel riwayat sertifikat terbit, filter lengkap, unduh & pratinjau PDF
  */
 
-import { api, filenameFromDisposition } from '../core/api.js';
+import { api, apiUrl, filenameFromDisposition } from '../core/api.js';
 import { syncData } from '../core/data.js';
 import { state, canManage, isAdmin } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
@@ -74,8 +74,8 @@ let previewBlobUrl = null;
 let currentGenMenu = 'penerbitan';
 
 function getUserGeminiStorageKey() {
-  const userObj = state?.user || {};
-  const uid = userObj.username || userObj.id_user || userObj.email || 'default_user';
+  const userObj = state?.currentUser || {};
+  const uid = userObj.nid || userObj.id_user || userObj.email || 'default_user';
   return `pln_tdc_gemini_api_key_${uid}`;
 }
 
@@ -85,7 +85,16 @@ function getPersonalGeminiApiKey() {
     if (inputEl && inputEl.value && inputEl.value.trim()) {
       return inputEl.value.trim();
     }
-    return (localStorage.getItem(getUserGeminiStorageKey()) || '').trim();
+    const keyName = getUserGeminiStorageKey();
+    const fromSession = (sessionStorage.getItem(keyName) || '').trim();
+    if (fromSession) return fromSession;
+    const legacy = (localStorage.getItem(keyName) || '').trim();
+    if (legacy) {
+      sessionStorage.setItem(keyName, legacy);
+      localStorage.removeItem(keyName);
+      return legacy;
+    }
+    return '';
   } catch (_) {
     return '';
   }
@@ -93,7 +102,16 @@ function getPersonalGeminiApiKey() {
 
 function syncGeminiApiKeyUi() {
   try {
-    const saved = (localStorage.getItem(getUserGeminiStorageKey()) || '').trim();
+    const keyName = getUserGeminiStorageKey();
+    let saved = (sessionStorage.getItem(keyName) || '').trim();
+    if (!saved) {
+      const legacy = (localStorage.getItem(keyName) || '').trim();
+      if (legacy) {
+        sessionStorage.setItem(keyName, legacy);
+        localStorage.removeItem(keyName);
+        saved = legacy;
+      }
+    }
     const inputEl = byId('extUserGeminiApiKey');
     if (inputEl && document.activeElement !== inputEl) {
       inputEl.value = saved;
@@ -128,17 +146,21 @@ function saveExtGeminiKey() {
     return;
   }
   try {
-    localStorage.setItem(getUserGeminiStorageKey(), val);
+    const keyName = getUserGeminiStorageKey();
+    sessionStorage.setItem(keyName, val);
+    localStorage.removeItem(keyName);
     syncGeminiApiKeyUi();
-    toast.ok('Gemini API Key pribadi Anda berhasil disimpan di browser khusus untuk akun Anda!', 'API Key Tersimpan');
+    toast.ok('Gemini API Key pribadi Anda berhasil disimpan di sesi browser khusus untuk akun Anda!', 'API Key Tersimpan');
   } catch (e) {
-    toast.err('Gagal menyimpan API Key di penyimpanan lokal browser.', 'Error');
+    toast.err('Gagal menyimpan API Key di penyimpanan sesi browser.', 'Error');
   }
 }
 
 function clearExtGeminiKey() {
   try {
-    localStorage.removeItem(getUserGeminiStorageKey());
+    const keyName = getUserGeminiStorageKey();
+    sessionStorage.removeItem(keyName);
+    localStorage.removeItem(keyName);
     const inputEl = byId('extUserGeminiApiKey');
     if (inputEl) inputEl.value = '';
     const statusBox = byId('geminiTestStatus');
@@ -514,9 +536,13 @@ export function initSertifikatEksternal() {
   }
   const gallerySearchInp = byId('tplGallerySearch');
   if (gallerySearchInp) {
+    let gallerySearchTimer = null;
     gallerySearchInp.addEventListener('input', () => {
-      extState.gallerySearch = gallerySearchInp.value || '';
-      renderTemplateGalleryGrid();
+      if (gallerySearchTimer) clearTimeout(gallerySearchTimer);
+      gallerySearchTimer = setTimeout(() => {
+        extState.gallerySearch = gallerySearchInp.value || '';
+        renderTemplateGalleryGrid();
+      }, 250);
     });
   }
 
@@ -549,7 +575,6 @@ export function initSertifikatEksternal() {
     deleteExtCert,
     exportExtExcel,
     gotoExtPage,
-    loadTemplateDesainInfo,
     pickTemplateFile,
     clearPickedTemplate,
     pickSampleFile,
@@ -649,7 +674,7 @@ function openVerifyPage(el) {
     toast.err('Token verifikasi tidak ditemukan pada sertifikat ini.', 'Peringatan');
     return;
   }
-  window.open(`/verify/cert/${encodeURIComponent(token)}`, '_blank');
+  window.open(apiUrl(`/verify/cert/${encodeURIComponent(token)}`), '_blank', 'noopener,noreferrer');
 }
 
 let editTargetCertId = null;
@@ -1819,7 +1844,12 @@ async function submitUploadTemplate() {
   try {
     const personalKey = getPersonalGeminiApiKey();
     if (personalKey) {
-      try { localStorage.setItem(getUserGeminiStorageKey(), personalKey); syncGeminiApiKeyUi(); } catch (_) {}
+      try {
+        const keyName = getUserGeminiStorageKey();
+        sessionStorage.setItem(keyName, personalKey);
+        localStorage.removeItem(keyName);
+        syncGeminiApiKeyUi();
+      } catch (_) {}
     }
     toast.info(
       personalKey && !pickedSampleFile
@@ -2609,7 +2639,7 @@ async function openLayoutAdjusterModal(el) {
           <!-- KOLOM KIRI: LIVE PREVIEW IFRAME -->
           <div style="position:sticky;top:0;">
             <div class="adj-preview-box">
-              <iframe id="layoutAdjusterIframe" src="/api/sertifikat-eksternal/template-desain/${id}/preview-pdf?t=${Date.now()}" style="width:100%;height:100%;border:none;display:block;"></iframe>
+              <iframe id="layoutAdjusterIframe" src="${apiUrl(`/api/sertifikat-eksternal/template-desain/${id}/preview-pdf?t=${Date.now()}`)}" style="width:100%;height:100%;border:none;display:block;"></iframe>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
               <span id="adjusterLiveStatus" class="inline-svg-gap muted" style="font-size:11px;">${ICON.checkCircle}<span>Pratinjau langsung aktif</span></span>

@@ -171,6 +171,7 @@ def get_bootstrap_data(
         peg_q = db.query(Pegawai).options(joinedload(Pegawai.jabatan)).filter(Pegawai.deleted_at.is_(None))
         if is_viewer and viewer_peg_id:
             peg_q = peg_q.filter(Pegawai.id_pegawai == viewer_peg_id)
+        peg_total = peg_q.count()
         peg_rows = [p.to_dict() for p in peg_q.order_by(Pegawai.nama_lengkap.asc()).limit(200).all()]
         jab_rows = [j.to_dict() for j in db.query(KodeJabatan).order_by(KodeJabatan.kode_jabatan.asc()).all()] if role in ("admin", "staff", "manajemen") else []
 
@@ -188,6 +189,7 @@ def get_bootstrap_data(
                 "sertifikasi": {"total": sert_res.get("total", 0), "page": 1, "limit": 50, "has_more": sert_res.get("has_more", False)},
                 "pelatihan": {"total": lat_res.get("total", 0), "page": 1, "limit": 50, "has_more": lat_res.get("has_more", False)},
                 "riwayat": {"total": riw_res.get("total", 0), "page": 1, "limit": 50, "has_more": riw_res.get("has_more", False)},
+                "pegawai": {"total": peg_total, "page": 1, "limit": 200, "has_more": len(peg_rows) < peg_total},
             },
         },
     }
@@ -428,6 +430,7 @@ def get_riwayat_sertifikasi_endpoint(
 
 @router.get("/riwayat", summary="Daftar Seluruh Riwayat / Arsip Sertifikasi (paginated)")
 def get_all_riwayat_endpoint(
+    q: Optional[str] = Query(None, description="Cari nama / NID / judul / nomor sertifikat"),
     page: int = Query(1, ge=1),
     limit: Optional[int] = Query(None, ge=1),
     page_size: int = Query(50, ge=1),
@@ -435,7 +438,7 @@ def get_all_riwayat_endpoint(
 ) -> Dict[str, Any]:
     id_peg = int(current_user.get("id_pegawai", -1)) if current_user.get("role") == "viewer" else None
     eff_limit = min(200, max(1, int(limit if limit is not None else page_size)))
-    res = svc.query_riwayat(id_pegawai=id_peg, page=page, limit=eff_limit)
+    res = svc.query_riwayat(id_pegawai=id_peg, q=q, page=page, limit=eff_limit)
     return {"status": "success", **res}
 
 

@@ -3,7 +3,7 @@
  * Optimasi ukuran (≤ 500 KB) dilakukan di SERVER (PyMuPDF) agar teks/vektor tetap tajam.
  * Browser hanya mengubah FOTO (JPG/PNG) menjadi PDF dan mengecilkan berkas > 4 MB (batas Vercel).
  */
-import { api, filenameFromDisposition } from '../core/api.js';
+import { api, apiUrl, filenameFromDisposition } from '../core/api.js';
 import { state, canManage } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { openModal, closeModal } from '../ui/modal.js';
@@ -20,20 +20,26 @@ export function findItem(id, kind) {
   return kind === 'pelatihan' ? state.pelatihan.find((x) => x.id === id) : state.sertifikasi.find((x) => x.id === id);
 }
 
-function loadScript(src) {
+function loadScript(src, integrity) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(`Gagal memuat ${src}`));
+    s.src = apiUrl(src);
+    if (integrity) {
+      s.integrity = integrity;
+      s.crossOrigin = 'anonymous';
+    }
+    s.onload = resolve;
+    s.onerror = () => reject(new Error(`Gagal memuat ${src}`));
     document.head.appendChild(s);
   });
 }
 function ensureLibs() {
   if (!libsLoaded) {
     libsLoaded = Promise.all([
-      loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'),
-      loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'),
+      loadScript('/assets/vendor/pdf.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e'),
+      loadScript('/assets/vendor/jspdf.umd.min.js', 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk'),
     ]).then(() => {
-      if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = apiUrl('/assets/vendor/pdf.worker.min.js');
     });
   }
   return libsLoaded;

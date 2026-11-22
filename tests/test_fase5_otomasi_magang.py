@@ -89,11 +89,47 @@ class TestFase5OtomasiMagang(unittest.TestCase):
         return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
     def test_01_wave1_bulk_audit_check_wa_text_dan_excel(self):
-        # 1. Paste daftar nama dari WA (Budi Santoso aktif, Sekar Ayu expired, Nama Baru tidak ada)
+        # Jika test sebelumnya dalam sesi pytest sudah memperpanjang sertifikat ID 3 milik Sekar menjadi AKTIF,
+        # buat 1 pegawai uji khusus yang hanya memiliki sertifikat EXPIRED agar uji deteksi EXPIRED deterministik.
+        sekar_all = self.client.get("/api/sertifikasi?q=9210002B", headers=self.admin_headers).json().get("data", [])
+        sekar_has_active = any(
+            x.get("nid") == "9210002B" and x.get("status_masa_berlaku") in ("AKTIF", "ALWAYS_ACTIVE")
+            for x in sekar_all
+        )
+        exp_line = "2. 9210002B - Sekar Ayu Ningrum (Pengoperasian Generator)"
+        if sekar_has_active:
+            r_peg = self.client.post(
+                "/api/pegawai",
+                headers=self.admin_headers,
+                json={
+                    "nid": "9299002E",
+                    "nama_lengkap": "Pegawai Expired Fase5",
+                    "id_jabatan": 1,
+                    "email_korporat": "expired.fase5@plnnusantarapower.co.id",
+                    "unit_kerja": "Unit Uji Fase 5",
+                },
+            )
+            pid = r_peg.json()["data"]["id_pegawai"] if r_peg.status_code in (200, 201) else (
+                self.client.get("/api/pegawai?search=9299002E", headers=self.admin_headers).json()["data"][0]["id_pegawai"]
+            )
+            self.client.post(
+                "/api/sertifikasi",
+                headers=self.admin_headers,
+                json={
+                    "id_pegawai": pid,
+                    "id_jenis_sertifikasi": 2,
+                    "nomor_sertifikat": "F5-EXP-PEG-2020",
+                    "judul_sertifikasi": "Pengoperasian Generator",
+                    "tahun_sertifikasi": 2020,
+                    "tgl_terbit": "2020-01-15",
+                },
+            )
+            exp_line = "2. 9299002E - Pegawai Expired Fase5 (Pengoperasian Generator)"
+        # 1. Paste daftar nama dari WA (Budi Santoso aktif, pegawai ke-2 expired, Nama Baru tidak ada)
         raw_wa = (
             "*Daftar Pemeriksaan Sertifikat Unit:*\n"
             "1. 9510004D - Budi Santoso (Ahli K3 Umum)\n"
-            "2. 9210002B - Sekar Ayu Ningrum (Pengoperasian Generator)\n"
+            f"{exp_line}\n"
             "3. 9999999X - Sahbudin Mahifa NonExistent (Ahli K3 Kimia)\n"
         )
         r = self.client.post(

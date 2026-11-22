@@ -19,7 +19,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tests._isolated_env  # noqa: F401,E402
 
-_TMP_BACKUP_DIR = tempfile.mkdtemp(prefix="pln_tdc_mon_backup_test_")
+_TMP_BACKUP_DIR = os.environ.get("MONITORING_BACKUP_DIR") or tempfile.mkdtemp(prefix="pln_tdc_mon_backup_test_")
 os.environ["MONITORING_BACKUP_DIR"] = _TMP_BACKUP_DIR
 
 from fastapi.testclient import TestClient  # noqa: E402

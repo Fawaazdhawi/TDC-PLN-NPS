@@ -5,6 +5,7 @@ Referensi Diagram: diagram_aset/mvc_1_auth_login.png (View -> Controller -> Mode
 """
 
 import hashlib
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,8 @@ import jwt
 from fastapi import HTTPException, status
 
 from config.settings import is_strict_env, settings
+
+logger = logging.getLogger("tdc.auth")
 
 # ==============================================================================
 # KONFIGURASI KEAMANAN (WAJIB DARI ENVIRONMENT DI STAGING / PRODUKSI)
@@ -448,7 +451,7 @@ def record_login_attempt(nid: str, ip: Optional[str], sukses: bool) -> None:
         finally:
             db.close()
     except Exception as exc:  # pragma: no cover
-        print(f"[AUTH] Gagal mencatat percobaan login: {exc!r}")
+        logger.warning("Gagal mencatat percobaan login: %r", exc)
 
 
 def decode_access_token(token: str) -> Dict[str, Any]:

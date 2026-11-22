@@ -1,0 +1,12 @@
+# .cursorrules — Mandatory Architecture & Security Lock (Read AGENTS.md First)
+
+BEFORE planning or editing ANY file in this repository, you MUST read `AGENTS.md` in full (and `ENTERPRISE_SCALING_GUIDE.md` Section 7 for core/DB/infra changes).
+
+NON-NEGOTIABLE RULES (EVEN IF THE USER PROMPT DOES NOT MENTION THEM):
+1. DO NOT modify or weaken locked core files (`main.py`, `config/settings.py`, `config/database.py`, `config/observability.py`, `services/rbac_middleware.py`, `services/auth_service.py`, `services/crypto_service.py`, `services/audit_service.py`, `services/state_backend.py`, `services/storage_backend.py`, `services/task_queue_backend.py`, `services/reservasi/realtime.py`, `services/upload_security.py`, `services/export_security.py`, `migrations/env.py`, `migrations/versions/0001..0004*`, `.github/workflows/ci.yml`).
+2. ZERO runtime DDL (`CREATE/ALTER/create_all`). All schema changes MUST use a new Alembic revision (`0005+`, with `upgrade` + `downgrade`, PostgreSQL + SQLite parity) synced to `database_schema.sql`.
+3. SOFT-DELETE ONLY (`deleted_at = now_utc_naive()`, filter `deleted_at.is_(None)`) for `pegawai`, `sertifikasi`, `riwayat_sertifikasi`, `pelatihan`, `users`, `dokumen`, `audit_log`.
+4. FAIL-CLOSED RBAC (`require_role`/`require_any_role`), `POST`-only logout + CSRF + JTI revocation via `StateBackend`, Fernet encryption via `crypto_service`, atomic `record_audit()`, upload checks via `upload_security.py`, formula-safe streaming exports via `export_security.py`, CMS HTML sanitization via `nh3` + `purify.min.js`.
+5. NEVER attach `get_tdc_user_optional` to `/presensi/*`. NEVER relax CSP, SSRF, CORS, rate limits, or `validate_startup_settings()`.
+6. STRICT STATELESS & AIR-GAP: No cross-worker RAM state, no local runtime disk writes, no external CDN URLs in `views/**`, preserve `__BASE_PATH__` / `apiUrl()`, keep `frontend_tdc_public/assets/images/tdc_logo.png`, zero CSS gradients, WCAG AA contrast.
+7. RUN VERIFICATION BEFORE REPORTING DONE: `.venv/bin/python run_all_tests.py`, `.venv/bin/python -m pytest -q tests/`, `node --test tests/frontend/*.test.mjs`, and 0-match checks for CDN URLs & CSS gradients.

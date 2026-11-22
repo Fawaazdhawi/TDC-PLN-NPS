@@ -56,8 +56,8 @@ function openCreateUser() {
     </div>
     <datalist id="userNidList">${kandidat.map((p) => `<option value="${esc(p.nid)}">${esc(p.nama)}</option>`).join('')}</datalist>
     <label class="field" style="margin-top:10px;"><span>Password Awal (Opsional)</span>
-      <input id="fUserPass" type="text" placeholder="Misal: 123456 (kosongkan jika ingin acak otomatis)" autocomplete="new-password">
-      <small class="muted">Tentukan password sesuai keinginan (misal: 123456) atau kosongkan untuk dibuat acak otomatis.</small>
+      <input id="fUserPass" type="text" placeholder="Minimal 8 karakter (kosongkan untuk acak otomatis)" autocomplete="new-password" minlength="8">
+      <small class="muted">Tentukan password minimal 8 karakter atau kosongkan untuk dibuat acak otomatis.</small>
     </label>
     <p class="note">${kandidat.length} pegawai belum memiliki akun.</p>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
@@ -68,6 +68,7 @@ async function saveNewUser(btn) {
   const nid = byId('fUserNid').value.trim().toUpperCase();
   if (!nid) return toast.warn('Isi NID pegawai.');
   const pass = (byId('fUserPass')?.value || '').trim();
+  if (pass && pass.length < 8) return toast.warn('Password awal minimal 8 karakter.');
   const payload = { nid, role: byId('fUserRole').value };
   if (pass) payload.password = pass;
   await withBusy(btn, 'Membuat...', async () => {
@@ -101,22 +102,16 @@ function resetUserPassword(btn) {
     <p class="note">Atur ulang password untuk akun <b>${esc(u.nama_lengkap || u.nid)}</b> (${esc(u.nid)}). Sesi login lama akun ini akan otomatis dicabut.</p>
     <div class="field" style="margin-bottom:12px;">
       <label for="fResetCustomPass"><span>Password Baru</span></label>
-      <input id="fResetCustomPass" type="text" placeholder="Masukkan password baru (misal: 123456) atau kosongkan" autocomplete="new-password">
-      <small class="muted">Ketik password yang diinginkan (misal: 123456) atau biarkan kosong untuk menghasilkan password acak otomatis.</small>
+      <input id="fResetCustomPass" type="text" placeholder="Minimal 8 karakter atau kosongkan untuk acak" autocomplete="new-password" minlength="8">
+      <small class="muted">Ketik password baru minimal 8 karakter atau biarkan kosong untuk menghasilkan password acak otomatis.</small>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:16px;">
-      <button type="button" class="btn btn-outline btn-sm" data-action="quickFillDefaultPass">Gunakan 123456</button>
       <button type="button" class="btn btn-outline btn-sm" data-action="quickClearResetPass">Kosongkan (Acak)</button>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
       <button type="button" class="btn btn-primary" data-action="submitResetUserPassword" data-nid="${esc(u.nid)}">Simpan Password</button>
     </div>`, { label: 'Reset Password' });
-}
-
-function quickFillDefaultPass() {
-  const el = byId('fResetCustomPass');
-  if (el) el.value = '123456';
 }
 
 function quickClearResetPass() {
@@ -128,6 +123,7 @@ async function submitResetUserPassword(btn) {
   const nid = btn.dataset.nid;
   if (!nid) return;
   const pass = (byId('fResetCustomPass')?.value || '').trim();
+  if (pass && pass.length < 8) return toast.warn('Password baru minimal 8 karakter.');
   const payload = pass ? { password: pass } : {};
   await withBusy(btn, 'Menyimpan...', async () => {
     try {
@@ -149,9 +145,8 @@ export function initUsers() {
   registerView('user', loadUsers);
   registerActions({
     renderUsers: () => { state.page.user = 1; renderUsers(); },
-    reloadUsers: () => loadUsers(),
     openCreateUser, saveNewUser, changeUserRole, toggleUserActive, resetUserPassword,
-    submitResetUserPassword, quickFillDefaultPass, quickClearResetPass, copyTempPass,
+    submitResetUserPassword, quickClearResetPass, copyTempPass,
   });
 }
 export { renderUsers };

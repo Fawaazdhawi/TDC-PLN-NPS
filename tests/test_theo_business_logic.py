@@ -2,9 +2,9 @@
 Test Suite: Validasi Logika Bisnis & Deduplikasi Modul Theo
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
 
-Menguji:
-1. Kalkulasi Masa Berlaku (3 atau 5 Tahun) & Status Sertifikasi (AKTIF, WARNING, EXPIRED)
-2. Normalisasi & Algoritma Anti-Duplikat 4 Parameter: [Nama + NID + Judul + Tahun]
+Menguji (memanggil fungsi layanan & endpoint produksi nyata):
+1. Kalkulasi Masa Berlaku (0=Selamanya, 3, atau 5 Tahun) & Status Sertifikasi (AKTIF, WARNING, EXPIRED, ALWAYS_ACTIVE)
+2. Normalisasi & Algoritma Anti-Duplikat 4 Parameter via layanan import produksi (`/api/import/excel?dry_run=true`)
 3. Validasi Format Template Excel Baku (10 Kolom Header Wajib Mas Risanto)
 4. Validasi Email Korporat Wajib (NOT NULL)
 5. Verifikasi Endpoint Template Excel & Health Check melalui FastAPI TestClient
@@ -22,16 +22,50 @@ from datetime import date, timedelta
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tests._isolated_env  # noqa: F401,E402 — WAJIB sebelum import main: isolasi DB & SMTP dari produksi
 
-from openpyxl import load_workbook
-from fastapi.testclient import TestClient
-from main import app
-from models.sertifikasi import Sertifikasi
-from controllers.master_controller import EMAIL_REGEX
+from openpyxl import Workbook, load_workbook  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from main import app  # noqa: E402
+from models.sertifikasi import Sertifikasi  # noqa: E402
+from controllers.master_controller import EMAIL_REGEX  # noqa: E402
+from services.sertifikasi_service import calculate_expiry_and_status  # noqa: E402
 
 client = TestClient(app)
 
 
+def _login_headers(nid: str, password: str = "pln12345") -> dict:
+    res = client.post("/api/auth/login", json={"username_nid": nid, "password": password})
+    assert res.status_code == 200, f"Login gagal untuk {nid}: {res.text}"
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+def _build_xlsx_bytes(rows) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.append([
+        "NID",
+        "Nama_Pegawai",
+        "Email_Korporat",
+        "Kode_Jabatan",
+        "Kategori_Data",
+        "Kode_Sertifikasi",
+        "Nomor_Sertifikat",
+        "Judul_Sertifikasi_Atau_Pelatihan",
+        "Tahun",
+        "Tanggal_Terbit_Atau_Mulai",
+    ])
+    for row in rows:
+        ws.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 class TestTheoBusinessLogic(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.admin_headers = _login_headers("8810001A")
+        cls.staff_headers = _login_headers("9210002B")
 
     def test_01_hitung_status_aktif(self):
         """Sertifikat dengan sisa > 60 hari wajib berstatus 'AKTIF' (Hijau)"""
@@ -52,31 +86,91 @@ class TestTheoBusinessLogic(unittest.TestCase):
         self.assertEqual(status, "EXPIRED", f"Status harus EXPIRED, diperoleh {status}")
 
     def test_04_validasi_durasi_master_sertifikasi(self):
-        """Masa berlaku sertifikasi hanya boleh 3 atau 5 tahun"""
-        valid_durations = {3, 5}
-        self.assertIn(3, valid_durations)
-        self.assertIn(5, valid_durations)
-        self.assertNotIn(2, valid_durations)
-        self.assertNotIn(4, valid_durations)
+        """Layanan produksi memvalidasi masa berlaku 0 (Selamanya), 3, atau 5 tahun dan menolak 1, 2, 4, -1"""
+        # 1. Verifikasi kalkulasi layanan produksi calculate_expiry_and_status (0, 3, 5 tahun)
+        calc_perm = calculate_expiry_and_status("2026-06-15", 0)
+        self.assertIsNone(calc_perm["tgl_expired"])
+        self.assertIsNone(calc_perm["sisa_hari"])
+        self.assertEqual(calc_perm["status_masa_berlaku"], "ALWAYS_ACTIVE")
+        self.assertEqual(calc_perm["masa_berlaku_tahun"], 0)
+
+        calc_3 = calculate_expiry_and_status("2026-06-15", 3)
+        self.assertEqual(calc_3["tgl_expired"], "2029-06-15")
+        self.assertEqual(calc_3["masa_berlaku_tahun"], 3)
+
+        calc_5 = calculate_expiry_and_status("2026-06-15", 5)
+        self.assertEqual(calc_5["tgl_expired"], "2031-06-15")
+        self.assertEqual(calc_5["masa_berlaku_tahun"], 5)
+
+        # 2. Verifikasi validasi API Master Jenis Sertifikasi untuk durasi 0..5 dan nilai ilegal
+        for dur in (0, 3, 5):
+            kode = f"THEO-DUR-{dur}"
+            res_ok = client.post(
+                "/api/master-sertifikasi",
+                headers=self.admin_headers,
+                json={
+                    "kode_sertifikasi": kode,
+                    "nama_sertifikasi": f"Uji Durasi Valid {dur} Tahun",
+                    "masa_berlaku_tahun": dur,
+                    "deskripsi": "Uji layanan validasi durasi nyata",
+                },
+            )
+            self.assertIn(res_ok.status_code, (200, 201, 409), res_ok.text)
+            if res_ok.status_code in (200, 201):
+                self.assertEqual(res_ok.json()["data"]["masa_berlaku_tahun"], dur)
+
+        for bad_dur in (-1, 1, 2, 4, 6):
+            res_bad = client.post(
+                "/api/master-sertifikasi",
+                headers=self.admin_headers,
+                json={
+                    "kode_sertifikasi": f"THEO-BAD-{abs(bad_dur)}",
+                    "nama_sertifikasi": f"Uji Durasi Ilegal {bad_dur}",
+                    "masa_berlaku_tahun": bad_dur,
+                },
+            )
+            self.assertEqual(
+                res_bad.status_code,
+                400,
+                f"Durasi ilegal {bad_dur} tahun wajib ditolak HTTP 400, dapat {res_bad.status_code}: {res_bad.text}",
+            )
 
     def test_05_deduplikasi_4_parameter(self):
-        """Algoritma anti-duplikat mendeteksi kombinasi identik [Nama + NID + Judul + Tahun]"""
-        seen_keys = set()
-
-        def make_key(nama: str, nid: str, judul: str, tahun: int) -> str:
-            return f"{nama.strip().lower()}|{nid.strip().upper()}|{judul.strip().lower()}|{tahun}"
-
-        # Baris pertama
-        k1 = make_key("Budi Santoso", "9510004D", "Ahli K3 Umum", 2026)
-        seen_keys.add(k1)
-
-        # Baris kedua (variasi spasi dan huruf besar-kecil)
-        k2 = make_key("  BUDI SANTOSO  ", "9510004d", " ahli k3 umum ", 2026)
-        self.assertIn(k2, seen_keys, "Key kedua harus terdeteksi duplikat dari key pertama!")
-
-        # Baris ketiga (tahun berbeda)
-        k3 = make_key("Budi Santoso", "9510004D", "Ahli K3 Umum", 2025)
-        self.assertNotIn(k3, seen_keys, "Tahun berbeda tidak boleh dianggap duplikat!")
+        """Layanan import produksi mendeteksi duplikat case/whitespace-insensitive [NID + Nama + Judul + Tahun]"""
+        rows = [
+            [
+                "9510004D", "Budi Santoso", "budi.santoso@plnnusantarapower.co.id",
+                "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+                "THEO-DEDUP-2025-A", "Uji Dedup Layanan Nyata Theo", 2025, "2025-05-01",
+            ],
+            [
+                "9510004d", "  BUDI SANTOSO  ", "budi.santoso@plnnusantarapower.co.id",
+                "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+                "THEO-DEDUP-2025-B", "  uji dedup layanan nyata theo ", 2025, "2025-05-01",
+            ],
+            [
+                "9510004D", "Budi Santoso", "budi.santoso@plnnusantarapower.co.id",
+                "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+                "THEO-DEDUP-2024-C", "Uji Dedup Layanan Nyata Theo", 2024, "2024-05-01",
+            ],
+        ]
+        files = {
+            "file": (
+                "theo_dedup.xlsx",
+                _build_xlsx_bytes(rows),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        }
+        res = client.post("/api/import/excel?dry_run=true", files=files, headers=self.staff_headers)
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertTrue(body["dry_run"])
+        self.assertEqual(body["error_count"], 0, body.get("errors"))
+        self.assertEqual(body["skipped_duplicates_count"], 1, f"Baris kedua wajib terdeteksi duplikat: {body}")
+        self.assertEqual(body["rows"][1]["aksi"], "DUPLIKAT")
+        # Baris 1 (2025) dan baris 3 (2024) memiliki tahun berbeda -> keduanya non-duplikat
+        self.assertNotEqual(body["rows"][0]["aksi"], "DUPLIKAT")
+        self.assertNotEqual(body["rows"][2]["aksi"], "DUPLIKAT")
 
     def test_06_template_excel_baku_10_kolom(self):
         """Endpoint GET /api/import/template wajib menghasilkan 10 kolom baku sesuai spesifikasi Mas Risanto"""

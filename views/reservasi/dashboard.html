@@ -4,20 +4,15 @@
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, minimal-ui">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Dashboard Eksekutif & Persetujuan — Manajemen TDC</title>
     <meta name="description" content="Dashboard Eksekutif & Persetujuan Reservasi Ruangan TDC PT PLN NPS">
-    <link rel="shortcut icon" href="/assets/images/pln_logo.png" type="image/x-icon">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
-    <link href="/assets/css/materialdesignicons.min.css?v=__ASSET_VERSION__" rel="stylesheet">
-    <link href="/assets/css/vuetify.min.css?v=__ASSET_VERSION__" rel="stylesheet">
-    <link href="/assets/css/styles.css?v=__ASSET_VERSION__" rel="stylesheet">
-    <link href="/assets/css/quill.core.css?v=__ASSET_VERSION__" rel="stylesheet">
-    <link href="/assets/css/quill.snow.css?v=__ASSET_VERSION__" rel="stylesheet">
-    <link href="/assets/css/quill.bubble.css?v=__ASSET_VERSION__" rel="stylesheet">
+    <meta name="tdc-base-path" content="__BASE_PATH__">
+    <link rel="shortcut icon" href="__BASE_PATH__/assets/images/pln_logo.png" type="image/x-icon">
+    <link href="__BASE_PATH__/assets/vendor/fonts.css?v=__ASSET_VERSION__" rel="stylesheet">
+    <link href="__BASE_PATH__/assets/css/materialdesignicons.min.css?v=__ASSET_VERSION__" rel="stylesheet">
+    <link href="__BASE_PATH__/assets/css/vuetify.min.css?v=__ASSET_VERSION__" rel="stylesheet">
+    <link href="__BASE_PATH__/assets/css/styles.css?v=__ASSET_VERSION__" rel="stylesheet">
     <script>
         (function() {
             try {
@@ -1850,7 +1845,7 @@
             font-variant-numeric: tabular-nums;
         }
     </style>
-    <link href="/assets/css/tdc_copilot.css?v=__ASSET_VERSION__" rel="stylesheet">
+    <link href="__BASE_PATH__/assets/css/tdc_copilot.css?v=__ASSET_VERSION__" rel="stylesheet">
 </head>
 
 <body>
@@ -1858,7 +1853,7 @@
     <div class="preloader">
         <div class="loader">
             <div class="loader-logo">
-                <img src="/assets/images/1767688832_5122e646fbcc5a637f54.png" alt="Preloader" width="64" style="margin-top: 5px;">
+                <img src="__BASE_PATH__/assets/images/1767688832_5122e646fbcc5a637f54.png" alt="Preloader" width="64" style="margin-top: 5px;">
             </div>
             <div class="spinner">
                 <div class="spinner-container">
@@ -1883,7 +1878,7 @@
             <v-navigation-drawer v-model="sidebarMenu" app :mini-variant="toggleMini" mini-variant-width="64" width="236" class="ctrl-sidebar" dark>
                 <div class="ctrl-brand">
                     <div class="ctrl-brand-left">
-                        <img src="/assets/images/pln_logo.png" alt="Logo PLN" class="ctrl-brand-logo" />
+                        <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" class="ctrl-brand-logo" />
                         <div class="ctrl-brand-text" v-if="!toggleMini">
                             <div class="ctrl-brand-title">Manajemen TDC</div>
                             <div class="ctrl-brand-sub">PT PLN NPS &middot; DIVISI TDC</div>
@@ -2076,19 +2071,19 @@
                 <v-spacer></v-spacer>
 
                 <!-- DUAL PORTAL SSO QUICK SWITCHERS -->
-                <a href="/" class="ctrl-top-btn d-none d-md-inline-flex" style="text-decoration: none;" title="Portal Publik Reservasi">
+                <a href="__BASE_PATH__/" class="ctrl-top-btn d-none d-md-inline-flex" style="text-decoration: none;" title="Portal Publik Reservasi">
                     <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-web</v-icon>
                     <span>Portal</span>
                 </a>
-                <a href="/monitoring" class="ctrl-top-btn d-none d-sm-inline-flex" style="text-decoration: none; border-color: var(--pln-blue);" title="Buka Dashboard Monitoring Sertifikat (SSO)">
+                <a href="__BASE_PATH__/monitoring" class="ctrl-top-btn d-none d-sm-inline-flex" style="text-decoration: none; border-color: var(--pln-blue);" title="Buka Dashboard Monitoring Sertifikat (SSO)">
                     <v-icon x-small :color="$vuetify.theme.dark ? '#FFD200' : '#005A9C'">mdi-certificate-outline</v-icon>
                     <span>Monitoring</span>
                 </a>
 
-                <!-- LIVE CLOCK -->
+                <!-- LIVE CLOCK (diperbarui independen di luar reaktivitas Vue) -->
                 <div class="ctrl-top-clock d-none d-md-inline-flex align-center">
                     <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'" class="mr-1">mdi-clock-outline</v-icon>
-                    <span>{{ currentLiveTime || 'WIB' }}</span>
+                    <span id="ctrlLiveClockText">WIB</span>
                 </div>
 
                 <!-- SERVER SYNC PILL -->
@@ -2190,6 +2185,9 @@
                             </v-btn>
                             <v-btn v-if="currentView === 'backup' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="createBackupNow()" :loading="backingUp">
                                 <v-icon left x-small>mdi-database-plus</v-icon> Buat Backup Baru
+                            </v-btn>
+                            <v-btn v-if="currentView === 'backup' && canManageMaster" height="32" small class="ctrl-btn-outline" @click="downloadBackupStream()" :loading="backingUpStream">
+                                <v-icon left x-small>mdi-download</v-icon> Unduh Snapshot Langsung
                             </v-btn>
                             <v-btn height="32" small class="ctrl-btn-outline" @click="manualRefresh" :disabled="isRefreshing || jadwalBridgeLoading">
                                 <v-icon left x-small :class="{ 'mdi-spin': isRefreshing || jadwalBridgeLoading }">mdi-refresh</v-icon> Segarkan
@@ -2582,7 +2580,7 @@
                                                     </a>
                                                 </div>
                                                 <div class="item-pic-meta" v-if="item.agenda_pic_kontak && item.agenda_pic_kontak !== '-'">
-                                                    <a :href="'https://wa.me/' + cleanPhone(item.agenda_pic_kontak)" target="_blank" style="text-decoration: none; color: var(--ok-green); font-weight: 600;">
+                                                    <a :href="'https://wa.me/' + cleanPhone(item.agenda_pic_kontak)" target="_blank" rel="noopener noreferrer" style="text-decoration: none; color: var(--ok-green); font-weight: 600;">
                                                         WA {{ item.agenda_pic_kontak }}
                                                     </a>
                                                 </div>
@@ -3060,7 +3058,7 @@
                                             <div class="prs-qr-frame">
                                                 <img
                                                     v-if="presensiAgendaInfo.presensi_token"
-                                                    :src="'/api/reservasi/presensi/' + presensiAgendaInfo.agenda_id + '/qr.png?v=' + presensiQrBust"
+                                                    :src="assetUrl('/api/reservasi/presensi/' + presensiAgendaInfo.agenda_id + '/qr.png?v=' + presensiQrBust)"
                                                     :alt="'QR Code Presensi ' + presensiAgendaInfo.agenda_kode"
                                                 >
                                                 <v-icon v-else large color="grey">mdi-qrcode-remove</v-icon>
@@ -3317,7 +3315,7 @@
                                     <span class="ctrl-status-pill is-info ctrl-mono">{{ filteredJadwalBridge.length }} jadwal</span>
                                 </div>
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
-                                    <a href="/monitoring" class="ctrl-top-btn" style="text-decoration: none;">
+                                    <a href="__BASE_PATH__/monitoring" class="ctrl-top-btn" style="text-decoration: none;">
                                         <v-icon x-small color="#005A9C">mdi-open-in-new</v-icon> Lihat di Portal Monitoring
                                     </a>
                                     <v-btn small height="30" class="ctrl-btn-outline" @click="loadJadwalBridge" :loading="jadwalBridgeLoading">
@@ -3480,7 +3478,7 @@
                                 <div class="ctrl-room-card fill-height d-flex flex-column">
                                     <div style="position: relative; height: 148px; background: var(--bg-subtle); border-bottom: 1px solid var(--border-color); overflow: hidden;">
                                         <img
-                                            :src="r.room_gambar || '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg'"
+                                            :src="assetUrl(r.room_gambar || '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg')"
                                             :alt="r.room_nama"
                                             style="width: 100%; height: 100%; object-fit: cover; display: block;"
                                             loading="lazy"
@@ -3562,7 +3560,7 @@
                         <v-row v-else dense>
                             <v-col cols="12" sm="6" md="4" v-for="s in slideshowList" :key="s.slideshow_id" class="pa-2">
                                 <div class="ctrl-room-card fill-height d-flex flex-column">
-                                    <v-img :src="s.image_slide && (s.image_slide.startsWith('/') ? s.image_slide : '/' + s.image_slide)" height="175" style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-color);">
+                                    <v-img :src="assetUrl(s.image_slide)" height="175" style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-color);">
                                         <template v-slot:placeholder>
                                             <v-row class="fill-height ma-0" align="center" justify="center">
                                                 <v-icon large color="grey">mdi-image</v-icon>
@@ -4440,7 +4438,7 @@
                                     <span class="ctrl-status-pill is-muted ctrl-mono">{{ item.file_size }}</span>
                                 </template>
                                 <template v-slot:item.actions="{ item }">
-                                    <v-btn small height="28" class="ctrl-btn-primary" :href="item.download_url" target="_blank">
+                                    <v-btn small height="28" class="ctrl-btn-primary" @click="downloadBackupFile(item)">
                                         <v-icon x-small left>mdi-download</v-icon> Unduh File
                                     </v-btn>
                                 </template>
@@ -4851,7 +4849,7 @@
                             <div class="d-flex align-start flex-wrap" style="gap: 12px;">
                                 <div style="width: 150px; height: 96px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border-color); flex-shrink: 0; background: var(--bg-card);">
                                     <img
-                                        :src="roomImagePreview || roomForm.room_gambar || '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg'"
+                                        :src="roomImagePreview || assetUrl(roomForm.room_gambar || '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg')"
                                         alt="Preview Foto Ruangan"
                                         style="width: 100%; height: 100%; object-fit: cover; display: block;"
                                     />
@@ -4906,7 +4904,7 @@
                     <v-card-text class="pt-5 pb-2">
                         <div v-if="slideImagePreview || slideForm.image_slide" class="mb-3 rounded" style="height: 155px; overflow: hidden; border: 1px solid var(--border-color); background: var(--bg-subtle);">
                             <img
-                                :src="slideImagePreview || (slideForm.image_slide.startsWith('/') ? slideForm.image_slide : '/' + slideForm.image_slide)"
+                                :src="slideImagePreview || assetUrl(slideForm.image_slide)"
                                 alt="Pratinjau Slide"
                                 style="width: 100%; height: 100%; object-fit: cover; display: block;"
                             />
@@ -5065,7 +5063,7 @@
                             </v-col>
                         </v-row>
                         <v-text-field v-model="userForm.catatan_skenario" label="Catatan Peran / Skenario (Opsional)" outlined dense class="mb-2"></v-text-field>
-                        <v-text-field v-model="userForm.password" :label="userForm.user_id ? 'Kata Sandi Baru (Kosongkan jika tidak diganti)' : 'Kata Sandi (min. 6 karakter) *'" type="password" outlined dense class="mb-2"></v-text-field>
+                        <v-text-field v-model="userForm.password" :label="userForm.user_id ? 'Kata Sandi Baru (Kosongkan jika tidak diganti)' : 'Kata Sandi (min. 8 karakter) *'" type="password" outlined dense class="mb-2"></v-text-field>
                         <div v-if="userForm.user_id" class="d-flex flex-wrap align-center" style="gap: 16px;">
                             <v-switch v-model="userForm.can_approve_reservasi" :true-value="1" :false-value="0" label="Approve Reservasi" color="#005A9C" inset dense class="mt-0"></v-switch>
                             <v-switch v-model="userForm.can_manage_master" :true-value="1" :false-value="0" label="Kelola Master &amp; Sistem" color="#B45309" inset dense class="mt-0"></v-switch>
@@ -5296,7 +5294,7 @@
                             <div class="prs-display-qr">
                                 <img
                                     v-if="presensiAgendaInfo.presensi_token"
-                                    :src="'/api/reservasi/presensi/' + presensiAgendaInfo.agenda_id + '/qr.png?v=' + presensiQrBust"
+                                    :src="assetUrl('/api/reservasi/presensi/' + presensiAgendaInfo.agenda_id + '/qr.png?v=' + presensiQrBust)"
                                     alt="QR Code Presensi Layar Penuh"
                                 >
                             </div>
@@ -5482,39 +5480,31 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="/assets/js/vue.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vuetify.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/axios.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/main.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/quill.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vue-quill-editor.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vuejs-paginate.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vue-masonry-plugin-window.js?v=__ASSET_VERSION__"></script>
-    <script src="/assets/js/anime.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/Chart.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/vue-chartjs.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
-    <script src="/assets/js/dayjs.min.js?v=__ASSET_VERSION__"></script>
-    <script src="/assets/js/dayjs-locale-id.js?v=__ASSET_VERSION__"></script>
-    <script src="/assets/js/pusher.min.js?v=__ASSET_VERSION__"></script>
+    <script>
+        window.__BASE_PATH__ = (function () {
+            var m = document.querySelector('meta[name="tdc-base-path"]');
+            var v = (m && m.getAttribute('content')) || '';
+            if (!v || v === '/' || v === '__BASE_PATH__') return '';
+            v = String(v).replace(/\/+$/, '');
+            return v.charAt(0) === '/' ? v : ('/' + v);
+        })();
+    </script>
+    <script src="__BASE_PATH__/assets/js/vue.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/vuetify.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/axios.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/vendor/purify.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/main.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/Chart.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/vue-chartjs.min.js?v=__ASSET_VERSION__" type="text/javascript"></script>
+    <script src="__BASE_PATH__/assets/js/dayjs.min.js?v=__ASSET_VERSION__"></script>
+    <script src="__BASE_PATH__/assets/js/dayjs-locale-id.js?v=__ASSET_VERSION__"></script>
 
     <script>
         dayjs.locale('id');
         dayjs().locale('id').format();
-
-        var pusherKey = '';
-        var channel = { bind: function() {} };
-        if (pusherKey) {
-            Pusher.logToConsole = false;
-            var pusher = new Pusher(pusherKey, { cluster: 'ap1' });
-            channel = pusher.subscribe('my-channel');
-        }
     </script>
 
     <script>
-        Vue.use(VueQuillEditor);
-        var VueMasonryPlugin = window["vue-masonry-plugin"].VueMasonryPlugin;
-        Vue.use(VueMasonryPlugin);
-        Vue.component('paginate', VuejsPaginate);
 
         var storedDarkTheme = localStorage.getItem('dark_theme');
         var initialDarkTheme = storedDarkTheme !== null
@@ -5655,6 +5645,7 @@
     </script>
 
     <script>
+        if (window.__BASE_PATH__) axios.defaults.baseURL = window.__BASE_PATH__;
         axios.defaults.withCredentials = true;
         axios.interceptors.request.use(function(config) {
             const method = String((config && config.method) || 'GET').toUpperCase();
@@ -5917,7 +5908,7 @@
                 _lastOAuthPopupTs: 0,
                 testEmailDialog: false,
                 testEmailMode: 'smtp',
-                testEmailTarget: 'theopinem05@gmail.com',
+                testEmailTarget: '',
                 testEmailLoading: false,
                 testEmailMessage: '',
                 testEmailSuccess: null,
@@ -5952,6 +5943,7 @@
                 backupList: [],
                 backupLoading: false,
                 backingUp: false,
+                backingUpStream: false,
 
                 // Agenda Master State
                 agendaList: [],
@@ -6253,10 +6245,14 @@
                 },
                 pagePreviewHtml() {
                     const raw = String((this.pageForm && this.pageForm.page_body) || '');
-                    return raw
-                        .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-                        .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-                        .replace(/javascript\s*:/gi, '');
+                    if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                        return window.DOMPurify.sanitize(raw, {
+                            ALLOWED_TAGS: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'],
+                            ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'],
+                            ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|\/[^/])/i
+                        });
+                    }
+                    return raw.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
                 },
                 filteredUserList() {
                     const q = (this.userSearch || '').toLowerCase().trim();
@@ -6408,11 +6404,14 @@
             mounted() {
                 this.syncThemeFromStorage();
                 this.initPlnGridCanvas();
-                this.updateLiveTime();
-                setInterval(() => this.updateLiveTime(), 1000);
+                this.updateSyncStatusText();
+                this._syncStatusTimer = setInterval(() => {
+                    if (!document.hidden) this.updateSyncStatusText();
+                }, 30000);
                 window.addEventListener('pagehide', () => {
                     this.stopWsHeartbeat();
                     if (this._wsPollTimer) clearInterval(this._wsPollTimer);
+                    if (this._syncStatusTimer) clearInterval(this._syncStatusTimer);
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
@@ -6436,6 +6435,8 @@
                     let lastActiveAt = performance.now();
                     let ripples = [];
                     let dirty = true;
+                    let rafId = null;
+                    let scheduleFrame = () => {};
                     const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
                     const bgCanvas = document.createElement('canvas');
@@ -6640,16 +6641,35 @@
                         draw();
                     };
 
+                    const loop = () => {
+                        rafId = null;
+                        if (document.hidden) return;
+                        const now = performance.now();
+                        const needsRippleAnim = !reduced && ripples.length > 0;
+                        const isWarm = !reduced && (now - lastActiveAt) < 1200;
+                        if (dirty || needsRippleAnim || isWarm) {
+                            dirty = false;
+                            draw();
+                            if (needsRippleAnim || isWarm) {
+                                scheduleFrame();
+                            }
+                        }
+                    };
+                    scheduleFrame = () => {
+                        if (rafId !== null || document.hidden) return;
+                        rafId = requestAnimationFrame(loop);
+                    };
+
                     const onPointerMove = (e) => {
                         if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
                             mx = e.clientX;
                             my = e.clientY;
                             lastActiveAt = performance.now();
                             dirty = true;
+                            scheduleFrame();
                         }
                     };
-                    window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
-                    window.addEventListener('mousemove', onPointerMove, { passive: true, capture: true });
+                    window.addEventListener(window.PointerEvent ? 'pointermove' : 'mousemove', onPointerMove, { passive: true, capture: true });
                     window.addEventListener('pointerdown', (e) => {
                         if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
                             mx = e.clientX;
@@ -6661,33 +6681,31 @@
                             if (ripples.length > 6) ripples.shift();
                         }
                         dirty = true;
+                        scheduleFrame();
                     }, { passive: true, capture: true });
                     document.addEventListener('mouseleave', () => {
                         mx = -9999;
                         my = -9999;
                         dirty = true;
+                        scheduleFrame();
                     });
                     window.addEventListener('blur', () => {
                         mx = -9999;
                         my = -9999;
                         dirty = true;
+                        scheduleFrame();
+                    });
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.hidden && rafId !== null) {
+                            cancelAnimationFrame(rafId);
+                            rafId = null;
+                        } else if (!document.hidden) {
+                            dirty = true;
+                            scheduleFrame();
+                        }
                     });
                     window.addEventListener('resize', resize);
                     resize();
-
-                    const loop = () => {
-                        requestAnimationFrame(loop);
-                        if (document.hidden) return;
-                        const now = performance.now();
-                        const needsRippleAnim = !reduced && ripples.length > 0;
-                        if (dirty || needsRippleAnim) {
-                            dirty = false;
-                            draw();
-                        } else if (!reduced && (now - lastActiveAt) < 1200) {
-                            draw();
-                        }
-                    };
-                    requestAnimationFrame(loop);
                 },
                 syncThemeFromStorage() {
                     const storedDark = localStorage.getItem('dark_theme');
@@ -6960,13 +6978,13 @@
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
-                    window.location.href = '/';
+                    window.location.href = (window.__BASE_PATH__ || '') + '/';
                 },
                 goToMonitoring() {
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
-                    window.location.href = '/monitoring';
+                    window.location.href = (window.__BASE_PATH__ || '') + '/monitoring';
                 },
                 doLogout() {
                     const executeLogout = () => {
@@ -6976,8 +6994,13 @@
                             localStorage.removeItem('user');
                             sessionStorage.removeItem('tdc_ai_api_key');
                             localStorage.removeItem('tdc_ai_api_key');
+                            Object.keys(sessionStorage).forEach((k) => {
+                                if (k && k.startsWith('pln_tdc_gemini_api_key_')) {
+                                    sessionStorage.removeItem(k);
+                                }
+                            });
                             Object.keys(localStorage).forEach((k) => {
-                                if (k && k.startsWith('tdc_ai_chat_v1:') && k !== 'tdc_ai_chat_v1:guest') {
+                                if (k && ((k.startsWith('tdc_ai_chat_v1:') && k !== 'tdc_ai_chat_v1:guest') || k.startsWith('pln_tdc_gemini_api_key_'))) {
                                     localStorage.removeItem(k);
                                 }
                             });
@@ -6985,7 +7008,7 @@
                         delete axios.defaults.headers.common['Authorization'];
                         window.dispatchEvent(new CustomEvent('tdc-auth-changed', { detail: { action: 'logout' } }));
                         axios.post('/auth/logout').finally(() => {
-                            window.location.href = '/';
+                            window.location.href = (window.__BASE_PATH__ || '') + '/';
                         });
                     };
                     if (typeof window.showPreloader === 'function') {
@@ -7349,6 +7372,15 @@
                     if (e.currentTarget && e.currentTarget.releasePointerCapture) {
                         try { e.currentTarget.releasePointerCapture(e.pointerId); } catch (_err) {}
                     }
+                },
+                assetUrl(u) {
+                    const s = String(u || '').trim();
+                    if (!s) return '';
+                    if (/^(https?:|data:|blob:)/i.test(s)) return s;
+                    const bp = String(window.__BASE_PATH__ || '').replace(/\/+$/, '');
+                    if (!bp) return s;
+                    const normalized = s.startsWith('/') ? s : ('/' + s);
+                    return (normalized === bp || normalized.startsWith(bp + '/')) ? normalized : (bp + normalized);
                 },
                 openRoomDialog(item) {
                     this.roomImageFile = null;
@@ -7726,12 +7758,12 @@
                         return;
                     }
                     const isEdit = !!this.userForm.user_id;
-                    if (!isEdit && (!this.userForm.password || this.userForm.password.length < 6)) {
-                        this.showNotification('Kata sandi akun baru minimal 6 karakter.', '#DC2626', 'mdi-alert');
+                    if (!isEdit && (!this.userForm.password || this.userForm.password.length < 8)) {
+                        this.showNotification('Kata sandi akun baru minimal 8 karakter.', '#DC2626', 'mdi-alert');
                         return;
                     }
-                    if (isEdit && this.userForm.password && this.userForm.password.length < 6) {
-                        this.showNotification('Kata sandi baru minimal 6 karakter.', '#DC2626', 'mdi-alert');
+                    if (isEdit && this.userForm.password && this.userForm.password.length < 8) {
+                        this.showNotification('Kata sandi baru minimal 8 karakter.', '#DC2626', 'mdi-alert');
                         return;
                     }
                     this.userSubmitting = true;
@@ -8024,8 +8056,8 @@
                         this.showNotification('Kata sandi saat ini wajib diisi.', '#DC2626', 'mdi-alert');
                         return;
                     }
-                    if (!this.changePwdForm.new_password || this.changePwdForm.new_password.length < 6) {
-                        this.showNotification('Kata sandi baru minimal 6 karakter.', '#DC2626', 'mdi-alert');
+                    if (!this.changePwdForm.new_password || this.changePwdForm.new_password.length < 8) {
+                        this.showNotification('Kata sandi baru minimal 8 karakter.', '#DC2626', 'mdi-alert');
                         return;
                     }
                     if (this.changePwdForm.new_password !== this.changePwdForm.confirm_password) {
@@ -8057,10 +8089,7 @@
                         })
                         .catch(err => {
                             this.changePwdLoading = false;
-                            const msg = (err.response && err.response.data && err.response.data.detail) 
-                                ? err.response.data.detail 
-                                : ((err.response && err.response.data && err.response.data.message) ? err.response.data.message : 'Gagal memperbarui kata sandi.');
-                            this.showNotification(msg, '#DC2626', 'mdi-alert');
+                            this.showNotification(this.extractApiError(err, 'Gagal memperbarui kata sandi.'), '#DC2626', 'mdi-alert');
                         });
                 },
                 loadEmailLogs() {
@@ -8094,7 +8123,7 @@
                     const defaultSender = effectiveMode === 'google_oauth'
                         ? (this.emailOAuthStatus && this.emailOAuthStatus.email)
                         : this.settingsForm.smtp_user;
-                    this.testEmailTarget = (this.currentUser && this.currentUser.email) || defaultSender || 'theopinem05@gmail.com';
+                    this.testEmailTarget = (this.currentUser && this.currentUser.email) || defaultSender || '';
                     this.testEmailMessage = '';
                     this.testEmailSuccess = null;
                     this.testEmailDialog = true;
@@ -8159,17 +8188,88 @@
                         })
                         .catch(err => {
                             this.backingUp = false;
-                            this.showNotification('Gagal membuat cadangan database: ' + (err.response?.data?.message || err.message), '#DC2626', 'mdi-alert');
+                            this.showNotification('Gagal membuat cadangan database: ' + this.extractApiError(err, 'Terjadi kesalahan'), '#DC2626', 'mdi-alert');
+                        });
+                },
+                downloadBackupStream() {
+                    this.backingUpStream = true;
+                    this.showNotification('Menyiapkan snapshot database (streaming POST)...', '#005A9C', 'mdi-database-arrow-down');
+                    axios.post('/api/backup/run', {}, { responseType: 'blob' })
+                        .then(res => {
+                            this.backingUpStream = false;
+                            const blob = new Blob([res.data], { type: 'application/json' });
+                            const url = window.URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            const disp = (res.headers && res.headers['content-disposition']) || '';
+                            const m = /filename="?([^";\n]+)"?/i.exec(disp);
+                            link.href = url;
+                            link.download = (m && m[1]) ? m[1] : 'tdc_reservasi_snapshot.json';
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            window.URL.revokeObjectURL(url);
+                        })
+                        .catch(err => {
+                            this.backingUpStream = false;
+                            this.showNotification('Gagal mengunduh snapshot database: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                downloadBackupFile(item) {
+                    if (!item || !item.download_url) return;
+                    axios.get(item.download_url, { responseType: 'blob' })
+                        .then(res => {
+                            const blob = new Blob([res.data], { type: 'application/json' });
+                            const url = window.URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download = item.file_name || 'tdc_reservasi_snapshot.json';
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            window.URL.revokeObjectURL(url);
+                        })
+                        .catch(err => {
+                            this.showNotification('Gagal mengunduh berkas cadangan: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
 
-                // --- AGENDA MANAGEMENT METHODS ---
+                // --- AGENDA MANAGEMENT METHODS (SHARED IN-FLIGHT DEDUP) ---
+                _fetchAgendaShared(silent = false) {
+                    if (this._agendaFetchPromise) {
+                        return this._agendaFetchPromise;
+                    }
+                    if (silent !== true) {
+                        this.agendaLoading = true;
+                        this.approvalLoading = true;
+                    }
+                    this._agendaFetchPromise = axios.get('/api/agenda?limit=200')
+                        .then(res => {
+                            this.agendaLoading = false;
+                            this.approvalLoading = false;
+                            if (res.data && res.data.status) {
+                                const rows = res.data.data || [];
+                                this.agendaList = rows;
+                                this.approvalList = rows.map(item => ({
+                                    ...item,
+                                    loadingApprove: false,
+                                    loadingReject: false
+                                }));
+                                this.countPending = this.approvalCounts.pending;
+                                this.countApproved = this.approvalCounts.approved;
+                                this.countRejected = this.approvalCounts.rejected;
+                            }
+                        })
+                        .catch(() => {
+                            this.agendaLoading = false;
+                            this.approvalLoading = false;
+                        })
+                        .finally(() => {
+                            this._agendaFetchPromise = null;
+                        });
+                    return this._agendaFetchPromise;
+                },
                 loadAgendaData(silent = false) {
-                    if (silent !== true) this.agendaLoading = true;
-                    axios.get('/api/agenda').then(res => {
-                        this.agendaLoading = false;
-                        if (res.data.status) this.agendaList = res.data.data || [];
-                    }).catch(() => { this.agendaLoading = false; });
+                    return this._fetchAgendaShared(silent);
                 },
                 openAgendaDialog(item) {
                     if (item) {
@@ -8448,21 +8548,24 @@
                         if (payload.authenticated && u) {
                             const rRole = String(u.reservasi_role || u.monitoring_role || u.role || 'viewer').toLowerCase();
                             const canAccess = Boolean(u.can_access_dashboard) || ['admin', 'staff', 'manajemen'].includes(rRole) || Boolean(u.can_approve_reservasi);
+                            const bp = window.__BASE_PATH__ || '';
                             if (!canAccess) {
                                 sessionStorage.setItem('tdc_flash_error', 'Akses Ditolak! Control Room khusus untuk Administrator, Staff Operator, atau Manajemen TDC.');
-                                window.location.href = '/?denied=admin';
+                                window.location.href = bp + '/?denied=admin';
                                 return;
                             }
                             this.currentUser = u;
                             this.initAuthenticatedDashboard();
                         } else {
+                            const bp = window.__BASE_PATH__ || '';
                             sessionStorage.setItem('tdc_flash_error', 'Silakan login dengan akun Operator / Manajemen / Admin untuk mengakses Dashboard.');
-                            window.location.href = '/?auth=login&redirect=/dashboard';
+                            window.location.href = bp + '/?auth=login&redirect=/dashboard';
                         }
                     })
                     .catch(() => {
+                        const bp = window.__BASE_PATH__ || '';
                         sessionStorage.setItem('tdc_flash_error', 'Sesi login telah berakhir. Silakan login kembali.');
-                        window.location.href = '/?auth=login&redirect=/dashboard';
+                        window.location.href = bp + '/?auth=login&redirect=/dashboard';
                     });
                 },
                 refreshAllData() {
@@ -8515,22 +8618,7 @@
                         .catch(() => {});
                 },
                 loadAdminApprovals(silent = false) {
-                    if (silent !== true) this.approvalLoading = true;
-                    axios.get('/api/agenda?limit=1000')
-                        .then(res => {
-                            this.approvalLoading = false;
-                            if (res.data.status) {
-                                this.approvalList = (res.data.data || []).map(item => ({
-                                    ...item,
-                                    loadingApprove: false,
-                                    loadingReject: false
-                                }));
-                                this.countPending = this.approvalCounts.pending;
-                                this.countApproved = this.approvalCounts.approved;
-                                this.countRejected = this.approvalCounts.rejected;
-                            }
-                        })
-                        .catch(() => { this.approvalLoading = false; });
+                    return this._fetchAgendaShared(silent);
                 },
 
                 // --- REAL-TIME WEBSOCKET INTEGRATION ---
@@ -8540,7 +8628,8 @@
                     }
                     const loc = window.location;
                     const wsProto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
-                    const wsUrl = `${wsProto}//${loc.host}/ws`;
+                    const basePath = (window.__BASE_PATH__ || '').replace(/\/+$/, '');
+                    const wsUrl = `${wsProto}//${loc.host}${basePath}/ws`;
 
                     try {
                         this.ws = new WebSocket(wsUrl);
@@ -8593,15 +8682,13 @@
                     if (this._wsPollTimer) return;
                     this._wsPollTimer = setInterval(() => {
                         if (document.hidden) return;
-                        this.loadAdminApprovals(true);
+                        this._fetchAgendaShared(true);
                         this.getDashboard(true);
                         if (this.currentView === 'bridge') this.loadJadwalBridge(true);
-                        else if (this.currentView === 'agenda') this.loadAgendaData(true);
-                        else if (this.currentView === 'presensi') {
-                            this.loadAgendaData(true);
-                            if (this.presensiActiveAgendaId) this.loadPresensiRekap(true);
+                        else if (this.currentView === 'presensi' && this.presensiActiveAgendaId) {
+                            this.loadPresensiRekap(true);
                         }
-                    }, 20000);
+                    }, 90000);
                 },
                 startWsHeartbeat() {
                     this.stopWsHeartbeat();
@@ -9000,14 +9087,14 @@
                                     '</div>' +
                                     '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>' +
                                     '</body></html>';
-                                const win = window.open('', '_blank', 'width=840,height=980');
+                                const blobUrl = window.URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+                                const win = window.open(blobUrl, '_blank', 'noopener,noreferrer,width=840,height=980');
                                 if (!win) {
+                                    window.URL.revokeObjectURL(blobUrl);
                                     this.showNotification('Popup cetak diblokir browser. Izinkan popup untuk mencetak Door Sign.', '#B45309', 'mdi-alert');
                                     return;
                                 }
-                                win.document.open();
-                                win.document.write(html);
-                                win.document.close();
+                                setTimeout(() => { try { window.URL.revokeObjectURL(blobUrl); } catch (_e) {} }, 60000);
                             };
                             reader.readAsDataURL(res.data);
                         })
@@ -9227,7 +9314,35 @@
                 }
             }
         });
+
+        // Independent 1-second WIB Clock DOM Updater (F-37: terisolasi dari reaktivitas root Vue 550 KB)
+        (function initIsolatedControlRoomClock() {
+            var clockOpts = {
+                timeZone: 'Asia/Jakarta',
+                weekday: 'short',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            };
+            function tickClock() {
+                if (typeof document !== 'undefined' && document.hidden) return;
+                var el = document.getElementById('ctrlLiveClockText');
+                if (el) el.textContent = new Date().toLocaleString('id-ID', clockOpts) + ' WIB';
+            }
+            tickClock();
+            var timer = setInterval(tickClock, 1000);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) tickClock();
+            });
+            window.addEventListener('pagehide', function () {
+                clearInterval(timer);
+            });
+        })();
     </script>
-    <script defer src="/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
+    <script defer src="__BASE_PATH__/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
 </body>
 </html>

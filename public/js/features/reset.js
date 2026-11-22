@@ -101,11 +101,7 @@ async function runRestoreBaseline() {
   });
 }
 
-export function goToResetZone() {
-  activateView('zonaUji');
-}
-
 export function initReset() {
   registerView('zonaUji', renderResetZone);
-  registerActions({ reloadResetZone: () => renderResetZone(), openResetData, runResetData, openRestoreBaseline, runRestoreBaseline, goToResetZone });
+  registerActions({ reloadResetZone: () => renderResetZone(), openResetData, runResetData, openRestoreBaseline, runRestoreBaseline });
 }

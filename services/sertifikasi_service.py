@@ -12,9 +12,12 @@ FASE 3 (hardening):
 - Dashboard memakai agregasi GROUP BY di database.
 """
 
+import logging
 import re
 from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional, Tuple
+
+logger = logging.getLogger("tdc.sertifikasi")
 
 from fastapi import HTTPException, status
 
@@ -105,7 +108,7 @@ def calculate_expiry_and_status(
 
 def _db_error(exc: Exception, view: str = "SertifikasiModalView") -> HTTPException:
     """Error database TIDAK ditelan diam-diam: API mengembalikan 503 terstruktur (bukan sukses palsu)."""
-    print(f"[DB] Operasi database gagal: {exc!r}")
+    logger.error("Operasi database gagal: %r", exc)
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={
@@ -763,11 +766,13 @@ def list_riwayat_by_sertifikasi(id_sertifikasi: int) -> List[Dict[str, Any]]:
 
 def query_riwayat(
     id_pegawai: Optional[int] = None,
+    q: Optional[str] = None,
     page: int = 1,
     limit: int = 50,
     db: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Query riwayat sertifikasi dengan pagination server-side (`default=50, max=200`)."""
+    from sqlalchemy import or_
     from models import RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi
     own_db = db is None
     page = max(1, int(page or 1))
@@ -775,17 +780,27 @@ def query_riwayat(
     try:
         db = db if db is not None else _session()
         try:
-            q = (
+            q_stmt = (
                 db.query(RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi)
                 .join(Pegawai, RiwayatSertifikasi.id_pegawai == Pegawai.id_pegawai)
                 .outerjoin(MasterJenisSertifikasi, RiwayatSertifikasi.id_jenis_sertifikasi == MasterJenisSertifikasi.id_jenis_sertifikasi)
                 .filter(Pegawai.deleted_at.is_(None))
             )
             if id_pegawai is not None:
-                q = q.filter(RiwayatSertifikasi.id_pegawai == int(id_pegawai))
-            total = q.count()
+                q_stmt = q_stmt.filter(RiwayatSertifikasi.id_pegawai == int(id_pegawai))
+            if q and q.strip():
+                like = f"%{escape_like(q.strip())}%"
+                q_stmt = q_stmt.filter(
+                    or_(
+                        Pegawai.nama_lengkap.ilike(like, escape="\\"),
+                        Pegawai.nid.ilike(like, escape="\\"),
+                        RiwayatSertifikasi.judul_sertifikasi_lama.ilike(like, escape="\\"),
+                        RiwayatSertifikasi.nomor_sertifikat_lama.ilike(like, escape="\\"),
+                    )
+                )
+            total = q_stmt.count()
             rows = (
-                q.order_by(RiwayatSertifikasi.id_riwayat.desc())
+                q_stmt.order_by(RiwayatSertifikasi.id_riwayat.desc())
                 .offset((page - 1) * eff_limit)
                 .limit(eff_limit)
                 .all()

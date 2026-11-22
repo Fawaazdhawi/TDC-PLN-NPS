@@ -3,7 +3,7 @@ import { api, filenameFromDisposition } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
-import { syncData } from '../core/data.js';
+import { syncData, mapSertifikasi } from '../core/data.js';
 import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { paginate, pagerHtml, emptyRow } from '../ui/table.js';
@@ -12,6 +12,7 @@ import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate, addYears, todayWib, parseDateOnly } from '../utils/date.js';
 import { buildFileName } from '../utils/filename.js';
+import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { stagedFile, clearStaged, downloadItem } from './pdf.js';
 
 const active = () => state.sertifikasi.filter((s) => !s.is_history);
@@ -66,32 +67,32 @@ function renderKpi() {
     }
   });
   const noPdf = rows.filter((s) => !s.has_pdf).length;
+  const hasMore = Boolean(state.pagination?.sertifikasi?.has_more);
+  const ds = hasMore && state.dashboard ? state.dashboard : null;
+  const sc = ds?.status_counts;
+  const totalSert = ds ? (ds.total_sertifikasi ?? rows.length) : rows.length;
+  const aktifCnt = sc ? (sc.AKTIF ?? c.AKTIF) : c.AKTIF;
+  const warnCnt = sc ? (sc.WARNING ?? c.WARNING) : c.WARNING;
+  const expCnt = sc ? (sc.EXPIRED ?? c.EXPIRED) : c.EXPIRED;
   el.innerHTML = [
-    ['', 'Total Sertifikasi', rows.length],
-    ['aktif', `<span class="dot-indicator aktif"></span> Aktif${c.ALWAYS_ACTIVE ? ` (${c.ALWAYS_ACTIVE} Tetap)` : ''}`, c.AKTIF],
-    [c.WARNING ? 'warn' : '', '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60h', c.WARNING],
-    [c.EXPIRED ? 'danger' : '', '<span class="dot-indicator danger"></span> Expired', c.EXPIRED],
-    [noPdf ? 'warn' : '', 'Belum Ada Scan PDF', noPdf],
+    ['', 'Total Sertifikasi', totalSert],
+    ['aktif', `<span class="dot-indicator aktif"></span> Aktif${!sc && c.ALWAYS_ACTIVE ? ` (${c.ALWAYS_ACTIVE} Tetap)` : ''}`, aktifCnt],
+    [warnCnt ? 'warn' : '', '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60h', warnCnt],
+    [expCnt ? 'danger' : '', '<span class="dot-indicator danger"></span> Expired', expCnt],
+    [noPdf ? 'warn' : '', hasMore ? 'Belum Ada Scan (Hal. Ini)' : 'Belum Ada Scan PDF', noPdf],
   ].map(([cls, label, num]) => `<div class="kpi ${cls}"><div class="label">${label}</div><div class="num">${num}</div></div>`).join('');
 }
 
-export function renderSertTable() {
-  const tbl = byId('sertTable');
-  if (!tbl) return;
-  renderKpi();
-  const all = active();
-  refreshSelect('sertUnitFilter', [...new Set([...all.map((s) => s.unit), ...state.pegawai.map((p) => p.unit)].filter(Boolean))].sort(), 'Semua unit kerja');
-  refreshSelect('sertResourceFilter', [...new Set(all.map((s) => s.resource_code).filter(Boolean))].sort(), 'Semua resource code');
-  refreshSelect('sertJenisFilter', [...new Set(all.map((s) => s.provider).filter(Boolean))].sort(), 'Semua lembaga');
-  refreshSelect('sertYearFilter', [...new Set(all.map((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear()).filter(Boolean))].sort((a, b) => b - a), 'Semua tahun terbit');
-  refreshSelect('sertJudulFilter', [...new Set(all.map((s) => s.judul))].sort(), 'Semua judul');
-  const chip = byId('sertRangeChip');
-  if (chip) { chip.hidden = !state.sertRange; chip.textContent = state.sertRange ? `Sisa ${state.sertRange.label} ✕` : ''; }
-  const rows = filteredSertifikasi();
-  const pg = paginate(rows, state.page.sert);
-  state.page.sert = pg.page;
-  const canEdit = canManage();
-  const admin = isAdmin();
+let sertReqSeq = 0;
+
+function mergeSertCache(mapped) {
+  if (!mapped.length) return;
+  const existing = new Set(state.sertifikasi.map((x) => x.id));
+  const extra = mapped.filter((x) => !existing.has(x.id));
+  if (extra.length) state.sertifikasi.push(...extra);
+}
+
+function paintSertRows(tbl, pg, canEdit, admin, hasAnyData) {
   tbl.classList.toggle('sel-mode', state.selMode);
   const allChecked = pg.items.length > 0 && pg.items.every((s) => state.selected.has(s.id));
   tbl.innerHTML = `<thead><tr>
@@ -117,9 +118,81 @@ export function renderSertTable() {
         <button class="icon-btn pdf ${s.has_pdf ? '' : 'no-pdf'}" title="${s.has_pdf ? 'Pratinjau / unduh PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button>
         ${!s.has_pdf ? `<button class="icon-btn" title="Cari arsip di Katalog FTP Synology (82.989 berkas)" aria-label="Cari di FTP" data-action="cariArsipFtp" data-id="${esc(s.id)}">${ICON.search}</button>` : ''}
         <button class="icon-btn danger" title="Hapus (Admin)" aria-label="Hapus" data-action="hapusSertifikasi" data-id="${esc(s.id)}" ${admin ? '' : 'hidden'}>${ICON.trash}</button>
-      </td></tr>`).join('') : emptyRow(10, all.length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada data sertifikasi. Tambahkan lewat tombol "Sertifikat Baru" atau menu Bulk Import.')}</tbody>`;
+      </td></tr>`).join('') : emptyRow(10, hasAnyData ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada data sertifikasi. Tambahkan lewat tombol "Sertifikat Baru" atau menu Bulk Import.')}</tbody>`;
   byId('sertPager').innerHTML = pagerHtml('sert', pg);
   updateSelectionUi();
+}
+
+export async function renderSertTable() {
+  const tbl = byId('sertTable');
+  if (!tbl) return;
+  renderKpi();
+  const all = active();
+  const dashUnits = (state.dashboard?.per_unit || []).map((u) => u.unit_kerja);
+  const dashRc = (state.dashboard?.per_resource_code || []).map((r) => r.resource_code);
+  refreshSelect('sertUnitFilter', [...new Set([...all.map((s) => s.unit), ...state.pegawai.map((p) => p.unit), ...dashUnits].filter(Boolean))].sort(), 'Semua unit kerja');
+  refreshSelect('sertResourceFilter', [...new Set([...all.map((s) => s.resource_code), ...dashRc].filter(Boolean))].sort(), 'Semua resource code');
+  refreshSelect('sertJenisFilter', [...new Set(all.map((s) => s.provider).filter(Boolean))].sort(), 'Semua lembaga');
+  refreshSelect('sertYearFilter', [...new Set(all.map((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear()).filter(Boolean))].sort((a, b) => b - a), 'Semua tahun terbit');
+  refreshSelect('sertJudulFilter', [...new Set(all.map((s) => s.judul))].sort(), 'Semua judul');
+  const chip = byId('sertRangeChip');
+  if (chip) { chip.hidden = !state.sertRange; chip.textContent = state.sertRange ? `Sisa ${state.sertRange.label} ✕` : ''; }
+
+  const canEdit = canManage();
+  const admin = isAdmin();
+  const hasMoreServer = Boolean(state.pagination?.sertifikasi?.has_more);
+  const curPage = Math.max(1, state.page.sert || 1);
+  const q = (byId('sertSearch')?.value || '').trim();
+  const unit = byId('sertUnitFilter')?.value || '';
+  const st = byId('sertStatusFilter')?.value || '';
+  const resCode = byId('sertResourceFilter')?.value || '';
+  const lembaga = byId('sertJenisFilter')?.value || '';
+  const year = byId('sertYearFilter')?.value || '';
+  const judul = byId('sertJudulFilter')?.value || '';
+  const sortKey = byId('sertSort')?.value || 'sisa';
+  const hasServerFilter = Boolean(q || unit || st || resCode || year || state.sertRange || sortKey !== 'sisa');
+
+  if (hasMoreServer || curPage > 1 || (hasMoreServer && hasServerFilter)) {
+    const reqId = ++sertReqSeq;
+    const sortMap = { sisa: ['tgl_expired', 'asc'], terbaru: ['tgl_terbit', 'desc'], nama: ['nama', 'asc'], judul: ['judul', 'asc'] };
+    const [sortField, orderDir] = sortMap[sortKey] || ['tgl_expired', 'asc'];
+    const params = new URLSearchParams({ page: String(curPage), limit: '50', sort: sortField, order: orderDir });
+    if (q) params.set('q', q);
+    if (unit) params.set('unit_kerja', unit);
+    if (st) params.set('status_masa_berlaku', st);
+    if (resCode) params.set('resource_code', resCode);
+    if (year) params.set('tahun', year);
+    if (state.sertRange) {
+      params.set('sisa_min', String(state.sertRange.min));
+      params.set('sisa_max', String(state.sertRange.max));
+    }
+    try {
+      const res = await api.get(`/api/sertifikasi?${params.toString()}`);
+      if (reqId !== sertReqSeq) return;
+      let items = (res.data || []).map(mapSertifikasi);
+      mergeSertCache(items);
+      if (lembaga) items = items.filter((s) => s.provider === lembaga);
+      if (judul) items = items.filter((s) => s.judul === judul);
+      const total = Number(res.total || 0);
+      const limit = Number(res.limit || 50);
+      const page = Number(res.page || curPage);
+      const pages = Number(res.pages || Math.max(1, Math.ceil(total / limit)));
+      state.page.sert = page;
+      paintSertRows(tbl, {
+        page, pages, total, items,
+        from: total ? (page - 1) * limit + 1 : 0,
+        to: Math.min(page * limit, total),
+      }, canEdit, admin, total > 0 || all.length > 0);
+      return;
+    } catch (_err) {
+      if (reqId !== sertReqSeq) return;
+    }
+  }
+
+  const rows = filteredSertifikasi();
+  const pg = paginate(rows, curPage);
+  state.page.sert = pg.page;
+  paintSertRows(tbl, pg, canEdit, admin, all.length > 0);
 }
 
 function updateSelectionUi() {
@@ -576,7 +649,12 @@ async function unduhTerpilih(btn) {
 }
 
 async function exportExcel() {
-  if (!window.XLSX) return toast.err('Pustaka Excel belum termuat. Periksa koneksi lalu coba lagi.');
+  let XLSX;
+  try {
+    XLSX = await ensureXlsx();
+  } catch (e) {
+    return toast.err(e?.message || 'Pustaka Excel belum termuat. Periksa koneksi lalu coba lagi.');
+  }
   const isSelectedMode = state.selected.size > 0;
   const rows = isSelectedMode ? active().filter((s) => state.selected.has(s.id)) : filteredSertifikasi();
   if (!rows.length) return toast.info('Tidak ada data untuk diekspor dengan filter saat ini.');
@@ -647,14 +725,14 @@ async function exportExcel() {
     'Kepatuhan (%)': u.Total ? Number(((u.Aktif / u.Total) * 100).toFixed(1)) : 0,
   }));
 
-  const wb = window.XLSX.utils.book_new();
+  const wb = XLSX.utils.book_new();
   // Sheet 1 WAJIB Data_Sertifikasi agar saat dibuka langsung menampilkan data pegawai & sertifikasi (siap di-import kembali)
-  window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(detail), 'Data_Sertifikasi');
-  window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(certManagerRows), 'Manifest_Cert_Manager_v3');
-  window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(ringkas), 'Ringkasan_Unit');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detail), 'Data_Sertifikasi');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(certManagerRows), 'Manifest_Cert_Manager_v3');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ringkas), 'Ringkasan_Unit');
 
   const filePrefix = isSelectedMode ? 'Export_Terpilih_Sertifikasi_TDC' : 'Laporan_Sertifikasi_TDC';
-  window.XLSX.writeFile(wb, `${filePrefix}_${toIsoDate(todayWib())}.xlsx`);
+  XLSX.writeFile(wb, `${filePrefix}_${toIsoDate(todayWib())}.xlsx`);
 
   // Jika user menekan "Export terpilih", unduh juga berkas PDF dari item yang dipilih (dapat Excel + PDF sekaligus)
   if (isSelectedMode) {

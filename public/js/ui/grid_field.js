@@ -32,6 +32,8 @@ export function initPlnGridCanvas() {
   let lastActiveAt = performance.now();
   let ripples = [];
   let dirty = true;
+  let rafId = null;
+  let scheduleFrame = () => {};
 
   const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   let reduced = Boolean(motionQuery && motionQuery.matches);
@@ -39,6 +41,7 @@ export function initPlnGridCanvas() {
     motionQuery.addEventListener('change', (ev) => {
       reduced = Boolean(ev.matches);
       dirty = true;
+      scheduleFrame();
     });
   }
 
@@ -248,17 +251,37 @@ export function initPlnGridCanvas() {
     draw();
   };
 
+  const loop = () => {
+    rafId = null;
+    if (document.hidden) return;
+    const now = performance.now();
+    const needsRippleAnim = !reduced && ripples.length > 0;
+    const isWarm = !reduced && (now - lastActiveAt) < 1200;
+    if (dirty || needsRippleAnim || isWarm) {
+      dirty = false;
+      draw();
+      if (needsRippleAnim || isWarm) {
+        scheduleFrame();
+      }
+    }
+  };
+
+  scheduleFrame = () => {
+    if (rafId !== null || document.hidden) return;
+    rafId = requestAnimationFrame(loop);
+  };
+
   const onPointerMove = (e) => {
     if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
       mx = e.clientX;
       my = e.clientY;
       lastActiveAt = performance.now();
       dirty = true;
+      scheduleFrame();
     }
   };
 
-  window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
-  window.addEventListener('mousemove', onPointerMove, { passive: true, capture: true });
+  window.addEventListener(window.PointerEvent ? 'pointermove' : 'mousemove', onPointerMove, { passive: true, capture: true });
   window.addEventListener('pointerdown', (e) => {
     if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
       mx = e.clientX;
@@ -270,17 +293,29 @@ export function initPlnGridCanvas() {
       if (ripples.length > 6) ripples.shift();
     }
     dirty = true;
+    scheduleFrame();
   }, { passive: true, capture: true });
 
   document.addEventListener('mouseleave', () => {
     mx = -9999;
     my = -9999;
     dirty = true;
+    scheduleFrame();
   });
   window.addEventListener('blur', () => {
     mx = -9999;
     my = -9999;
     dirty = true;
+    scheduleFrame();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    } else if (!document.hidden) {
+      dirty = true;
+      scheduleFrame();
+    }
   });
   window.addEventListener('resize', resize);
 
@@ -292,18 +327,4 @@ export function initPlnGridCanvas() {
   }
 
   resize();
-
-  const loop = () => {
-    requestAnimationFrame(loop);
-    if (document.hidden) return;
-    const now = performance.now();
-    const needsRippleAnim = !reduced && ripples.length > 0;
-    if (dirty || needsRippleAnim) {
-      dirty = false;
-      draw();
-    } else if (!reduced && (now - lastActiveAt) < 1200) {
-      draw();
-    }
-  };
-  requestAnimationFrame(loop);
 }

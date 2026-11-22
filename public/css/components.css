@@ -1350,7 +1350,7 @@ tbody tr:hover td, tr:hover td {
   position: fixed;
   inset: 0;
   background-color: #072440;
-  background-image: url('/public/img/bg_login.jpg');
+  background-image: url('../img/bg_login.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -1380,7 +1380,7 @@ tbody tr:hover td, tr:hover td {
 }
 [data-theme="dark"] .login-wrap {
   background-color: #050C17;
-  background-image: url('/public/img/bg_login.jpg');
+  background-image: url('../img/bg_login.jpg');
   background-size: cover;
   background-position: center;
 }

@@ -20,10 +20,13 @@ email HANYA dikirim ke alamat yang ada di daftar itu (termasuk CC). Sertifikat l
 """
 
 import contextvars
+import logging
 import os
 import re
 import smtplib
 import time
+
+logger = logging.getLogger("tdc.email")
 from abc import ABC, abstractmethod
 from datetime import date, timedelta
 from email.message import Message
@@ -297,7 +300,7 @@ def app_base_url() -> str:
     return raw.rstrip("/")
 
 
-EMAIL_OUTBOX_DIR = os.path.join("storage", "email_outbox")
+EMAIL_OUTBOX_DIR = os.getenv("EMAIL_OUTBOX_DIR", "").strip() or os.path.join("storage", "email_outbox")
 try:
     os.makedirs(EMAIL_OUTBOX_DIR, exist_ok=True)
     _probe = os.path.join(EMAIL_OUTBOX_DIR, ".probe")
@@ -1142,7 +1145,7 @@ def run_daily_email_reminder_scan(
     try:
         kpi = update_kpi_snapshot()
     except Exception as exc:  # snapshot bersifat pelengkap
-        print(f"[CRON] Snapshot KPI gagal: {exc!r}")
+        logger.warning("Cron snapshot KPI gagal: %r", exc)
     return {
         "scan_timestamp": now_wib().strftime("%Y-%m-%d %H:%M:%S WIB"),
         "schedule_mode": mode,

@@ -17,20 +17,29 @@ Pembagian Router Controller (Terintegrasi Dafa & Theo):
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 import json
+import logging
 import os
+import re
 import secrets
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlparse
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from config.database import get_db, test_db_connection
+from config.database import engine, get_db, test_db_connection
+from config.observability import (
+    RequestIdMiddleware,
+    configure_logging,
+    init_sentry,
+    mount_prometheus_metrics,
+)
 from config.paths import PUBLIC_TDC_DIR
 from config.settings import is_strict_env, settings, validate_startup_settings
 from controllers.auth_controller import router as auth_router, tdc_auth_router
@@ -55,10 +64,37 @@ from controllers.ai_copilot_controller import router as ai_copilot_router
 from services.rbac_middleware import require_any_authenticated
 from services.reservasi.realtime import realtime_manager
 
+configure_logging()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    configure_logging()
+    validate_startup_settings()
+    init_sentry()
+    try:
+        realtime_manager.set_loop(asyncio.get_running_loop())
+    except Exception:
+        pass
+    logging.getLogger("tdc.app").info("Portal Terpadu TDC siap melayani (APP_ENV=%s)", settings.app_env)
+    try:
+        yield
+    finally:
+        try:
+            await realtime_manager.shutdown()
+        except Exception:
+            pass
+        try:
+            engine.dispose()
+        except Exception:
+            pass
+
+
 app = FastAPI(
     title="Portal Terpadu Divisi TDC — PT PLN Nusantara Power Services",
     version="3.0.0-TERPADU",
     root_path=settings.app_root_path,
+    lifespan=lifespan,
     description="Gateway Terpadu Manajemen TDC (Reservasi Ruangan) & Sistem Monitoring Sertifikat/Pelatihan dengan SSO & Dual-Role RBAC."
 )
 
@@ -108,6 +144,46 @@ class _ConditionalProxyHeadersMiddleware:
         await self.app(scope, receive, send)
 
 
+class _SubpathRootMiddleware:
+    """
+    ASGI wrapper untuk `APP_ROOT_PATH` (mis. `/tdc` di intranet PLN) dan alias `/api/v1/` (ENT-24):
+    - Jika request masuk membawa prefix `APP_ROOT_PATH`, strip prefix dari `scope['path']`
+      dan set `scope['root_path']` agar HTML, aset statis, API, dan WebSocket `/ws` identik.
+    - Alias `/api/v1/*` di-rewrite secara transparan ke `/api/*` di level ASGI.
+    """
+
+    def __init__(self, app_asgi):
+        self.app = app_asgi
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") in ("http", "websocket"):
+            path = scope.get("path") or ""
+            raw_path = scope.get("raw_path")
+            new_scope = None
+            prefix = settings.app_root_path
+            if prefix and (path == prefix or path.startswith(prefix + "/")):
+                new_scope = dict(scope)
+                path = path[len(prefix):] or "/"
+                new_scope["path"] = path
+                # Strip prefix sudah dilakukan di path; reset root_path agar Starlette Mount(StaticFiles) tidak mismatch.
+                new_scope["root_path"] = ""
+                if isinstance(raw_path, (bytes, bytearray)):
+                    b_prefix = prefix.encode("utf-8")
+                    if raw_path == b_prefix or raw_path.startswith(b_prefix + b"/"):
+                        raw_path = raw_path[len(b_prefix):] or b"/"
+                        new_scope["raw_path"] = raw_path
+            if path.startswith("/api/v1/"):
+                if new_scope is None:
+                    new_scope = dict(scope)
+                new_scope["path"] = "/api/" + path[len("/api/v1/"):]
+                if isinstance(raw_path, (bytes, bytearray)) and raw_path.startswith(b"/api/v1/"):
+                    new_scope["raw_path"] = b"/api/" + raw_path[len(b"/api/v1/"):]
+            if new_scope is not None:
+                await self.app(new_scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
@@ -117,6 +193,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-AI-Provider", "X-AI-API-Key", "X-AI-Model", "X-AI-Base-URL"],
 )
 app.add_middleware(_ConditionalProxyHeadersMiddleware)
+app.add_middleware(_SubpathRootMiddleware)
 
 # ==============================================================================
 # REGISTRASI ROUTER TERPADU (MONITORING + MANAJEMEN TDC)
@@ -201,14 +278,13 @@ def serve_room_image(filename: str, db: Session = Depends(get_db)):
     return _serve_uploaded_media("rooms", filename, db)
 
 
-# Mount folder statis Monitoring & Manajemen TDC
+# Mount folder statis Monitoring & Manajemen TDC (hanya mount aktif: /public & /assets)
 pub_dir = os.path.join(BASE_DIR, "public")
 if os.path.exists(pub_dir):
     app.mount("/public", StaticFiles(directory=pub_dir), name="public")
-for _tdc_sub in ("assets", "images", "img", "css", "exports"):
-    _tdc_path = os.path.join(PUBLIC_TDC_DIR, _tdc_sub)
-    if os.path.exists(_tdc_path):
-        app.mount(f"/{_tdc_sub}", StaticFiles(directory=_tdc_path), name=f"tdc_{_tdc_sub}")
+_tdc_assets_path = os.path.join(PUBLIC_TDC_DIR, "assets")
+if os.path.exists(_tdc_assets_path):
+    app.mount("/assets", StaticFiles(directory=_tdc_assets_path), name="tdc_assets")
 storage_dir = os.path.join(BASE_DIR, "storage")
 
 
@@ -233,7 +309,7 @@ async def security_headers(request: Request, call_next):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+            "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
         )
     elif path.startswith("/presensi/"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
@@ -241,9 +317,9 @@ async def security_headers(request: Request, call_next):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
             "img-src 'self' data: blob:; "
-            "font-src 'self' https://fonts.gstatic.com data:; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "script-src 'self' 'unsafe-inline'; "
+            "font-src 'self' data:; "
+            "style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; "
             "connect-src 'self'; "
             "object-src 'none'; "
             "base-uri 'self'; "
@@ -257,8 +333,8 @@ async def security_headers(request: Request, call_next):
             "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
             "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
         )
-    elif path.startswith("/api/"):
-        # Data API bersifat pribadi: jangan pernah di-cache oleh CDN/browser bersama
+    elif path.startswith("/api/") or path in ("/livez", "/readyz", "/metrics"):
+        # Data API & probes bersifat dinamis/pribadi: jangan pernah di-cache oleh CDN/browser bersama
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'")
     elif path.startswith("/public/js/"):
@@ -270,26 +346,29 @@ async def security_headers(request: Request, call_next):
     elif path.startswith("/assets/"):
         if request.query_params.get("v"):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-        elif "/images/" in path or "/fonts/" in path or "/webfonts/" in path:
+        elif "/images/" in path or "/fonts/" in path or "/webfonts/" in path or "/vendor/" in path:
             response.headers["Cache-Control"] = "public, max-age=604800, stale-while-revalidate=86400"
         else:
             response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
     elif path.startswith("/images/"):
         response.headers.setdefault("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400")
     elif path.startswith("/public/"):
-        response.headers["Cache-Control"] = "public, max-age=86400"
-    elif path in ("/", "/index.html", "/monitoring", "/monitoring/index.html", "/reservasi", "/dashboard"):
-        response.headers["Cache-Control"] = "no-cache"
+        if request.query_params.get("v"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=86400"
+    elif path in ("/", "/index.html", "/monitoring", "/monitoring/", "/monitoring/index.html", "/reservasi", "/about", "/services", "/contact", "/today"):
+        response.headers.setdefault("Cache-Control", "no-cache")
 
     if "Content-Security-Policy" not in response.headers and not path.startswith(("/api/", "/public/", "/assets/", "/images/", "/storage/")):
         if path in ("/monitoring", "/monitoring/", "/monitoring/index.html", "/index.html"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
                 "img-src 'self' data: blob:; "
-                "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
-                "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; "
-                "worker-src 'self' blob: https://cdnjs.cloudflare.com; "
+                "font-src 'self' data:; "
+                "style-src 'self' 'unsafe-inline'; "
+                "script-src 'self'; "
+                "worker-src 'self' blob:; "
                 "connect-src 'self' ws: wss:; "
                 "frame-src 'self' blob:; "
                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
@@ -309,10 +388,10 @@ async def security_headers(request: Request, call_next):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
                 "img-src 'self' data: blob:; "
-                "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; "
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; "
-                "worker-src 'self' blob: https://cdnjs.cloudflare.com; "
+                "font-src 'self' data:; "
+                "style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+                "worker-src 'self' blob:; "
                 "connect-src 'self' ws: wss:; "
                 "frame-src 'self' blob: https://maps.google.com https://www.google.com; "
                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
@@ -320,11 +399,13 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+app.add_middleware(RequestIdMiddleware)
+mount_prometheus_metrics(app)
+
+
 @app.exception_handler(Exception)
 async def global_unhandled_exception_handler(request: Request, exc: Exception):
-    import logging
     import uuid
-    from fastapi.responses import JSONResponse
     err_id = uuid.uuid4().hex[:10]
     logging.getLogger("tdc.app").exception("Unhandled error [%s] on %s %s", err_id, request.method, request.url.path)
     is_prod = is_strict_env()
@@ -333,7 +414,9 @@ async def global_unhandled_exception_handler(request: Request, exc: Exception):
         if is_prod
         else f"Terjadi kesalahan internal server ({type(exc).__name__}, ref: {err_id})."
     )
-    return JSONResponse(status_code=500, content={"detail": msg, "error_id": err_id})
+    req_id = getattr(getattr(request, "state", None), "request_id", None)
+    headers = {"X-Request-ID": req_id} if req_id else None
+    return JSONResponse(status_code=500, content={"detail": msg, "error_id": err_id}, headers=headers)
 
 
 @app.get("/storage/sertifikat/{file_path:path}")
@@ -352,23 +435,6 @@ def serve_local_certificate(file_path: str, current_user: Dict[str, Any] = Depen
         if not own_nid or not os.path.basename(full).upper().startswith(own_nid + "_"):
             raise HTTPException(status_code=403, detail="Akses ditolak.")
     return FileResponse(full, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
-
-
-@app.on_event("startup")
-async def _bind_realtime_loop():
-    validate_startup_settings()
-    try:
-        realtime_manager.set_loop(asyncio.get_running_loop())
-    except Exception:
-        pass
-
-
-@app.on_event("shutdown")
-async def _shutdown_realtime():
-    try:
-        await realtime_manager.shutdown()
-    except Exception:
-        pass
 
 
 def _is_ws_origin_allowed(websocket: WebSocket) -> bool:
@@ -493,81 +559,167 @@ async def websocket_endpoint(websocket: WebSocket):
         await realtime_manager.disconnect(websocket)
 
 
+def _check_redis_readiness() -> Optional[bool]:
+    if not settings.redis_url:
+        return None
+    try:
+        import redis  # type: ignore
+
+        client = redis.from_url(settings.redis_url, socket_timeout=1.5, socket_connect_timeout=1.5)
+        try:
+            return bool(client.ping())
+        finally:
+            client.close()
+    except Exception:
+        return False
+
+
+def _check_storage_readiness() -> Optional[bool]:
+    mode = settings.storage_backend
+    if mode in ("", "database", "database_bytea"):
+        return None
+    try:
+        from services.storage_backend import get_storage_backend
+
+        if mode in ("local_fs", "local_filesystem_nas"):
+            nas_dir = settings.storage_nas_dir
+            if not nas_dir or not os.path.isdir(nas_dir):
+                return False
+            return os.access(nas_dir, os.R_OK | os.W_OK)
+        adapter = get_storage_backend()
+        if mode in ("s3", "s3_compatible"):
+            if adapter.name != "s3_compatible":
+                return False
+            adapter._s3.head_bucket(Bucket=adapter.bucket)
+            return True
+        return adapter.name != "database_bytea"
+    except Exception:
+        return False
+
+
+@app.get("/livez", tags=["Health"], summary="Liveness Probe (Ringan Tanpa I/O)")
+def liveness_probe():
+    return JSONResponse(
+        status_code=200,
+        content={"status": "alive"},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/readyz", tags=["Health"], summary="Readiness Probe (DB, Redis & Storage — HTTP 503 bila Unhealthy)")
+def readiness_probe():
+    db_status = test_db_connection()
+    db_ok = bool(db_status.get("connected"))
+    checks: Dict[str, Any] = {"database": db_ok}
+
+    redis_ok = _check_redis_readiness()
+    if redis_ok is not None:
+        checks["redis"] = redis_ok
+
+    storage_ok = _check_storage_readiness()
+    if storage_ok is not None:
+        checks["storage"] = storage_ok
+
+    all_ok = db_ok and (redis_ok is not False) and (storage_ok is not False)
+    return JSONResponse(
+        status_code=200 if all_ok else 503,
+        content={"status": "ready" if all_ok else "not_ready", "checks": checks},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @app.get("/api/health")
 def health_check():
     db_status = test_db_connection()
     connected = bool(db_status.get("connected"))
-    return {
+    payload = {
         "status": "ok" if connected else "degraded",
         "service": "Portal Terpadu PLN NPS Divisi TDC",
         "actors": ["admin", "staff", "manajemen", "viewer"],
         "database": {"connected": connected},
     }
+    return JSONResponse(
+        status_code=200 if connected else 503,
+        content=payload,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
-_ASSET_VER_CACHE: Dict[str, Any] = {"sig": None, "ver": ""}
+_ASSET_VER_CACHE: Dict[str, Any] = {"ver": ""}
 
 
-def _asset_version() -> str:
-    """Versi aset untuk cache-busting: commit Vercel bila ada, atau cache SHA1 berbasis mtime_ns+size."""
+def _compute_asset_version() -> str:
+    """Hitung versi aset sekali saat startup (hentikan os.walk+os.stat per request)."""
     sha = settings.vercel_git_commit_sha
     if sha:
         return sha[:10]
     import hashlib
 
-    files_meta = []
+    h = hashlib.sha1()
     for base, sub in (
         (pub_dir, "css"),
         (pub_dir, "js"),
         (PUBLIC_TDC_DIR, "assets/css"),
         (PUBLIC_TDC_DIR, "assets/js"),
+        (PUBLIC_TDC_DIR, "assets/vendor"),
     ):
         root = os.path.join(base, sub)
+        if not os.path.exists(root):
+            continue
         for dirpath, _dirs, files in sorted(os.walk(root)):
             for name in sorted(files):
                 fpath = os.path.join(dirpath, name)
                 try:
                     st = os.stat(fpath)
-                    files_meta.append((fpath, st.st_mtime_ns, st.st_size))
+                    h.update(f"{fpath}:{st.st_mtime_ns}:{st.st_size}".encode("utf-8"))
                 except OSError:
                     pass
-    sig = tuple(files_meta)
-    if _ASSET_VER_CACHE["sig"] == sig and _ASSET_VER_CACHE["ver"]:
-        return _ASSET_VER_CACHE["ver"]
-    h = hashlib.sha1()
-    for fpath, _, _ in files_meta:
-        try:
-            with open(fpath, "rb") as fh:
-                h.update(fh.read())
-        except OSError:
-            pass
-    ver = h.hexdigest()[:10]
-    _ASSET_VER_CACHE["sig"] = sig
-    _ASSET_VER_CACHE["ver"] = ver
-    return ver
+    return h.hexdigest()[:10] or "v1"
+
+
+def _asset_version() -> str:
+    """Mengembalikan versi aset yang di-cache sekali saat startup."""
+    if not _ASSET_VER_CACHE["ver"]:
+        _ASSET_VER_CACHE["ver"] = _compute_asset_version()
+    return _ASSET_VER_CACHE["ver"]
+
+
+def _base_path(request: Optional[Request] = None) -> str:
+    bp = settings.app_root_path
+    if not bp and request is not None:
+        bp = str(request.scope.get("root_path") or "").rstrip("/")
+    if not bp or bp == "/":
+        return ""
+    return bp if bp.startswith("/") else f"/{bp}"
 
 
 ASSET_VERSION = _asset_version()
-_INDEX_CACHE: Dict[str, Tuple[int, str, str]] = {}
+_INDEX_CACHE: Dict[str, Tuple[int, str, str, str]] = {}
 
 
-def _render_cached_template(cache_key: str, fpath: str) -> str:
+def _render_cached_template(cache_key: str, fpath: str, base_path: str = "") -> str:
     ver = _asset_version()
+    bp = (base_path or "").rstrip("/")
+    full_key = f"{cache_key}:{bp}"
+    cached = _INDEX_CACHE.get(full_key)
+    if cached and is_strict_env() and cached[1] == ver and cached[2] == bp:
+        return cached[3]
     try:
         mtime_ns = os.stat(fpath).st_mtime_ns
     except OSError:
         mtime_ns = 0
-    cached = _INDEX_CACHE.get(cache_key)
-    if cached and cached[0] == mtime_ns and cached[1] == ver:
-        return cached[2]
+    if cached and cached[0] == mtime_ns and cached[1] == ver and cached[2] == bp:
+        return cached[3]
     with open(fpath, "r", encoding="utf-8") as f:
         rendered = f.read().replace("__ASSET_VERSION__", ver)
-    _INDEX_CACHE[cache_key] = (mtime_ns, ver, rendered)
+    # Hindari menimpa referensi JS `window.__BASE_PATH__` maupun literal pembanding `'__BASE_PATH__'`
+    rendered = re.sub(r"(?<!\.)(?<!')__BASE_PATH__(?!')", lambda _m: bp, rendered)
+    _INDEX_CACHE[full_key] = (mtime_ns, ver, bp, rendered)
     return rendered
 
 
-def _render_index() -> str:
-    return _render_cached_template("monitoring_index", os.path.join(BASE_DIR, "views", "index.html"))
+def _render_index(base_path: str = "") -> str:
+    return _render_cached_template("monitoring_index", os.path.join(BASE_DIR, "views", "index.html"), base_path=base_path)
 
 
 def _image(*names: str, media: str = "image/png"):
@@ -580,7 +732,7 @@ def _image(*names: str, media: str = "image/png"):
 
 @app.get("/pln_logo.png", include_in_schema=False)
 def serve_pln_logo():
-    return _image("public/img/pln_logo.png", "public/pln_logo.png", "pln_logo.png")
+    return _image("public/img/pln_logo.png")
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -590,11 +742,11 @@ def serve_favicon():
 
 @app.get("/bg_login.jpg", include_in_schema=False)
 def serve_bg_login():
-    return _image("public/img/bg_login.jpg", "public/bg_login.jpg", media="image/jpeg")
+    return _image("public/img/bg_login.jpg", media="image/jpeg")
 
 
-def _read_tdc_view(name: str) -> str:
-    return _render_cached_template(f"reservasi:{name}", os.path.join(BASE_DIR, "views", "reservasi", name))
+def _read_tdc_view(name: str, base_path: str = "") -> str:
+    return _render_cached_template(f"reservasi:{name}", os.path.join(BASE_DIR, "views", "reservasi", name), base_path=base_path)
 
 
 @app.get("/", include_in_schema=False)
@@ -603,12 +755,59 @@ def _read_tdc_view(name: str) -> str:
 @app.get("/services", include_in_schema=False)
 @app.get("/contact", include_in_schema=False)
 @app.get("/today", include_in_schema=False)
-def serve_tdc_public_portal():
+def serve_tdc_public_portal(request: Request):
     """Halaman utama terpadu: Portal Manajemen TDC (Hallmark UI)."""
     try:
-        return HTMLResponse(content=_read_tdc_view("index.html"))
+        return HTMLResponse(content=_read_tdc_view("index.html", base_path=_base_path(request)))
     except FileNotFoundError:
         return HTMLResponse("<h1>Portal Manajemen TDC</h1><p>views/reservasi/index.html tidak ditemukan.</p>", status_code=500)
+
+
+_JINJA_VIEWS_DIR = os.path.join(BASE_DIR, "views")
+_JINJA_ENV = None
+
+
+def _get_jinja_env():
+    global _JINJA_ENV
+    if _JINJA_ENV is None:
+        import jinja2
+        _JINJA_ENV = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(_JINJA_VIEWS_DIR),
+            autoescape=jinja2.select_autoescape(["html", "xml"]),
+            auto_reload=not is_strict_env(),
+        )
+    return _JINJA_ENV
+
+
+def _has_dashboard_page_access(request: Request) -> bool:
+    """Server-side guard untuk /dashboard: wajib terautentikasi & punya kapabilitas dashboard."""
+    from services.auth_service import decode_access_token, is_token_jti_revoked
+    from services.rbac_middleware import resolve_live_account_and_reservasi
+
+    tok = ""
+    auth_hdr = (request.headers.get("authorization") or "").strip()
+    if auth_hdr.lower().startswith("bearer "):
+        tok = auth_hdr[7:].strip()
+    if not tok:
+        tok = (request.cookies.get("access_token") or "").strip()
+    if not tok:
+        return False
+    try:
+        payload = decode_access_token(tok)
+    except Exception:
+        return False
+    if not payload or not payload.get("pv") or is_token_jti_revoked(payload.get("jti")):
+        return False
+    try:
+        live = resolve_live_account_and_reservasi(payload)
+    except Exception:
+        return False
+    if not live or not live.get("is_active"):
+        return False
+    live_pv = live.get("pv") or ""
+    if live_pv and payload.get("pv") != live_pv:
+        return False
+    return bool(live.get("can_access_dashboard"))
 
 
 @app.get("/dashboard", include_in_schema=False)
@@ -619,10 +818,13 @@ def serve_tdc_public_portal():
 @app.get("/pages", include_in_schema=False)
 @app.get("/settings", include_in_schema=False)
 @app.get("/backup", include_in_schema=False)
-def serve_tdc_control_room():
-    """Dashboard Operasional & Control Room Manajemen TDC."""
+def serve_tdc_control_room(request: Request):
+    """Dashboard Operasional & Control Room Manajemen TDC (dilindungi guard auth server-side)."""
+    bp = _base_path(request)
+    if not _has_dashboard_page_access(request):
+        return RedirectResponse(url=f"{bp}/?login=1", status_code=302, headers={"Cache-Control": "no-store"})
     try:
-        return HTMLResponse(content=_read_tdc_view("dashboard.html"))
+        return HTMLResponse(content=_read_tdc_view("dashboard.html", base_path=bp), headers={"Cache-Control": "no-store"})
     except FileNotFoundError:
         return HTMLResponse("<h1>Control Room TDC</h1><p>views/reservasi/dashboard.html tidak ditemukan.</p>", status_code=500)
 
@@ -712,10 +914,10 @@ def serve_oauth_popup_result(nonce: str = ""):
 @app.get("/monitoring", include_in_schema=False)
 @app.get("/monitoring/index.html", include_in_schema=False)
 @app.get("/index.html", include_in_schema=False)
-def serve_frontend():
+def serve_frontend(request: Request):
     """Website Monitoring Sertifikat & Pelatihan (UI Asli Utuh) — aset modular di /public."""
     try:
-        return HTMLResponse(content=_render_index())
+        return HTMLResponse(content=_render_index(base_path=_base_path(request)))
     except FileNotFoundError:
         return HTMLResponse("<h1>PLN NPS TDC Monitoring System</h1><p>views/index.html tidak ditemukan.</p>", status_code=500)
 
@@ -723,7 +925,6 @@ def serve_frontend():
 # ==============================================================================
 # PORTAL PUBLIK VERIFIKASI QR CODE SERTIFIKAT PELATIHAN EKSTERNAL (TANPA LOGIN)
 # ==============================================================================
-_VERIFY_RATE_BUCKET: dict = {}
 
 
 def _check_verify_rate_limit(request: Request, limit: int = 90, window_sec: int = 60) -> None:
@@ -743,21 +944,19 @@ def _check_verify_rate_limit(request: Request, limit: int = 90, window_sec: int 
 @app.get("/sertifikat/verifikasi/{token}", response_class=HTMLResponse, include_in_schema=False)
 def serve_verify_certificate_page(token: str, request: Request, db: Session = Depends(get_db)):
     """Halaman publik verifikasi keaslian sertifikat resmi PT PLN Nusantara Power Services."""
-    import jinja2
     from services import sertifikat_eksternal_service as svc
 
     _check_verify_rate_limit(request)
     data = svc.get_certificate_verification_data(db, token)
-    tpl_path = os.path.join(BASE_DIR, "views", "verify_certificate.html")
-    jinja_env = jinja2.Environment(autoescape=jinja2.select_autoescape(["html", "xml"]))
-    with open(tpl_path, "r", encoding="utf-8") as f:
-        tpl = jinja_env.from_string(f.read())
+    tpl = _get_jinja_env().get_template("verify_certificate.html")
 
+    bp = _base_path(request)
     if data:
         html = tpl.render(
             is_valid=True,
             is_revoked=bool(data.get("is_revoked")),
             cert=data,
+            base_path=bp,
             page_title=f"Verifikasi Sertifikat - {data.get('nama_peserta', '')}",
         )
     else:
@@ -765,6 +964,7 @@ def serve_verify_certificate_page(token: str, request: Request, db: Session = De
             is_valid=False,
             is_revoked=False,
             cert={},
+            base_path=bp,
             page_title="Sertifikat Tidak Ditemukan",
         )
     return HTMLResponse(content=html)
@@ -830,4 +1030,7 @@ def serve_verify_certificate_preview_png(token: str, request: Request, db: Sessi
             "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
+
+
+# End of route & middleware setup — /api/v1/* dan APP_ROOT_PATH ditangani _SubpathRootMiddleware.
 

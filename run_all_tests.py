@@ -115,8 +115,20 @@ def main():
     # 26. Wave 5: Upload Security (413/Magic/ZIP-Bomb/MediaBox), Cached PDF + ETag, WriteOnly Exports, Pagination, N+1, Heatmap & O(log N) FTP
     run_command("WAVE 5 PERF, UPLOAD & EXPORT: Upload 413/Bombs, Cached PDF/ETag, Formula-Safe WriteOnly, N+1 <=3, Heatmap & FTP Index", f'"{py}" -m unittest tests/test_wave5_perf_upload_export.py')
 
+    # 27. Wave 6: Frontend Security (DOMPurify, CSP Scoping, Iframe Sandbox, BYOK sessionStorage, Guard /dashboard, Jinja2 Cache)
+    run_command("WAVE 6 FRONTEND SECURITY: DOMPurify, CSP Scoping, Iframe Sandbox, BYOK, Guard /dashboard & Jinja2 Cache", f'"{py}" -m unittest tests/test_wave6_frontend_security.py')
+
+    # 28. Wave 7: Finalisasi Frontend, Runtime, Aset, Intranet Air-Gap, Vercel & Subpath APP_ROOT_PATH + /api/v1/
+    run_command("WAVE 7 PERF, DEPLOY & SUBPATH: No-403 Storm, Decoupled Filter/Debounce, Lazy ES, Asset Cleanup, Air-Gap Vendor & /tdc + /api/v1/", f'"{py}" -m unittest tests/test_wave7_perf_deploy_subpath.py')
+
+    # 29. Wave 8: Container Hardening, Observability (/livez, /readyz, JSON Log, X-Request-ID), CLI Hardening & Git Hygiene
+    run_command("WAVE 8 OPS & OBSERVABILITY: Multi-Stage Non-Root Docker, Probes 503, JSON Log, X-Request-ID, CLI Guards & Git Hygiene", f'"{py}" -m unittest tests/test_wave8_deploy_observability_cli.py')
+
+    # 30. Wave 9: Hermetic Regression Suite (Security, Enterprise Adapters, Alembic 0004, Subpath & /api/v1/)
+    run_command("WAVE 9 FINALIZATION REGRESSION: Hermetic Isolation, RBAC, SSRF, nh3, CSRF, 413, Atomic RL, Alembic 0004 & /tdc + /api/v1/", f'"{py}" -m unittest tests/test_finalization_security_enterprise.py')
+
     print("\n" + "*" * 80)
-    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 5 TELAH LULUS 100%!")
+    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 9 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
     print("*" * 80 + "\n")
 

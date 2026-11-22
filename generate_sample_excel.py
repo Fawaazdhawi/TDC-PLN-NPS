@@ -1,9 +1,10 @@
-import io
+import os
+import sys
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-def generate_sample_excel():
+def generate_sample_excel(output_path: str = ""):
     wb = Workbook()
     
     # =========================================================================
@@ -218,8 +219,13 @@ def generate_sample_excel():
     ws_guide.column_dimensions['B'].width = 28
     ws_guide.column_dimensions['C'].width = 85
 
-    wb.save("CONTOH_IMPORT_MASSAL_TDC_PLN.xlsx")
-    print("Sukses membuat berkas CONTOH_IMPORT_MASSAL_TDC_PLN.xlsx!")
+    target = (output_path or "").strip() or os.path.join("data_uji", "CONTOH_IMPORT_MASSAL_TDC_PLN.xlsx")
+    parent = os.path.dirname(target)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    wb.save(target)
+    print(f"Sukses membuat berkas {target}!")
 
 if __name__ == "__main__":
-    generate_sample_excel()
+    out_arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    generate_sample_excel(out_arg)

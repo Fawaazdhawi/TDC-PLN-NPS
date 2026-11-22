@@ -7,7 +7,9 @@
 *.sqlite
 *.m4a
 *.zip
+data/uji/
 data_uji/
+synology_ftp_catalog.json
 tests/
 scratch/
 storage/

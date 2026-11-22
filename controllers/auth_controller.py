@@ -279,8 +279,15 @@ def get_session_status(
     response: Response,
     current_user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
 ) -> Dict[str, Any]:
+    allow_dir = bool((not is_strict_env()) or settings.allow_public_account_directory)
     if not current_user:
-        return {"status": True, "authenticated": False, "user": None, "data": None}
+        return {
+            "status": True,
+            "authenticated": False,
+            "user": None,
+            "data": None,
+            "allow_public_account_directory": allow_dir,
+        }
     csrf_tok = (request.cookies.get("pln_csrf_token") or "").strip()
     if not csrf_tok:
         csrf_tok = secrets.token_urlsafe(32)
@@ -299,6 +306,7 @@ def get_session_status(
         "csrf_token": csrf_tok,
         "user": current_user,
         "data": current_user,
+        "allow_public_account_directory": allow_dir,
     }
 
 

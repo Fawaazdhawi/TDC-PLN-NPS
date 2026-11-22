@@ -1,0 +1,54 @@
+{
+  "root": "/FTP-TDC_WDC/sertifikat",
+  "scanned_at": "2026-11-22T00:00:00Z",
+  "total_folders": 4,
+  "total_files": 6,
+  "tree": {
+    "/FTP-TDC_WDC/sertifikat/Sertifikat Ketenagalistrikan/2025/DJK": {
+      "files": [
+        {
+          "name": "9510004D_Budi_Santoso_SKT-KIT-01_2025.pdf",
+          "path": "/FTP-TDC_WDC/sertifikat/Sertifikat Ketenagalistrikan/2025/DJK/9510004D_Budi_Santoso_SKT-KIT-01_2025.pdf",
+          "size": 184320
+        },
+        {
+          "name": "9210002B_Sekar_Ayu_Ningrum_Pengoperasian_Generator_2022.pdf",
+          "path": "/FTP-TDC_WDC/sertifikat/Sertifikat Ketenagalistrikan/2025/DJK/9210002B_Sekar_Ayu_Ningrum_Pengoperasian_Generator_2022.pdf",
+          "size": 212400
+        }
+      ]
+    },
+    "/FTP-TDC_WDC/sertifikat/Sertifikat K3/2025/Kemnaker": {
+      "files": [
+        {
+          "name": "9510004D_Budi_Santoso_Ahli_K3_Umum_2025.pdf",
+          "path": "/FTP-TDC_WDC/sertifikat/Sertifikat K3/2025/Kemnaker/9510004D_Budi_Santoso_Ahli_K3_Umum_2025.pdf",
+          "size": 195100
+        },
+        {
+          "name": "8810001A_Ahmad_Dafa_Salam_Ahli_K3_Listrik_2026.pdf",
+          "path": "/FTP-TDC_WDC/sertifikat/Sertifikat K3/2025/Kemnaker/8810001A_Ahmad_Dafa_Salam_Ahli_K3_Listrik_2026.pdf",
+          "size": 204800
+        }
+      ]
+    },
+    "/FTP-TDC_WDC/sertifikat/Sertifikat BNSP/2024/LSP": {
+      "files": [
+        {
+          "name": "8510003C_Hendra_Wijaya_Asesor_Kompetensi_BNSP_2024.pdf",
+          "path": "/FTP-TDC_WDC/sertifikat/Sertifikat BNSP/2024/LSP/8510003C_Hendra_Wijaya_Asesor_Kompetensi_BNSP_2024.pdf",
+          "size": 176500
+        }
+      ]
+    },
+    "/FTP-TDC_WDC/sertifikat/Sertifikat Akademi (Diklat & Pelatihan)/2026": {
+      "files": [
+        {
+          "name": "9210002B_Sekar_Ayu_Ningrum_Diklat_Manajemen_TDC_2026.pdf",
+          "path": "/FTP-TDC_WDC/sertifikat/Sertifikat Akademi (Diklat & Pelatihan)/2026/9210002B_Sekar_Ayu_Ningrum_Diklat_Manajemen_TDC_2026.pdf",
+          "size": 152000
+        }
+      ]
+    }
+  }
+}

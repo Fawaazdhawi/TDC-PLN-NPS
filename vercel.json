@@ -11,17 +11,35 @@
         "includeFiles": [
           "services/assets/**",
           "views/**",
+          "data/baseline_demo_snapshot.json.gz",
           "public/img/**",
-          "frontend_tdc_public/**"
+          "frontend_tdc_public/assets/images/tdc_logo.png"
         ]
       }
     },
     {
       "src": "public/**",
       "use": "@vercel/static"
+    },
+    {
+      "src": "frontend_tdc_public/assets/**",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
+    {
+      "src": "/public/(js|css|img)/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": {
+        "cache-control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
+    },
     {
       "src": "/public/js/(.*)",
       "headers": {
@@ -33,6 +51,33 @@
       "src": "/public/(css|img)/(.*)",
       "headers": {
         "cache-control": "public, max-age=86400"
+      },
+      "continue": true
+    },
+    {
+      "src": "/assets/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": {
+        "cache-control": "public, max-age=31536000, immutable"
+      },
+      "dest": "/frontend_tdc_public/assets/$1"
+    },
+    {
+      "src": "/assets/(.*)",
+      "headers": {
+        "cache-control": "public, max-age=86400, stale-while-revalidate=86400"
+      },
+      "dest": "/frontend_tdc_public/assets/$1"
+    },
+    {
+      "src": "^/(|reservasi|about|services|contact|today|monitoring|monitoring/.*|index\\.html)$",
+      "headers": {
+        "cache-control": "no-cache"
       },
       "continue": true
     },

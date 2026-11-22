@@ -3,11 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="tdc-base-path" content="{{ base_path | default('') }}">
   <title>{{ page_title }} - PT PLN Nusantara Power Services</title>
-  <link rel="icon" type="image/png" href="/public/img/favicon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/png" href="{{ base_path | default('') }}/public/img/favicon.png">
+  <link rel="stylesheet" href="{{ base_path | default('') }}/assets/vendor/fonts.css">
   <style>
     :root {
       --pln-navy: #0a2540;
@@ -584,8 +583,8 @@
   <!-- Top Brand Navigation -->
   <header class="top-header">
     <div class="header-container">
-      <a href="/" class="brand-wrap">
-        <img src="/pln_logo.png" alt="Logo PT PLN Nusantara Power Services" class="brand-logo" onerror="this.src='/public/img/pln_logo.png'">
+      <a href="{{ base_path | default('') }}/" class="brand-wrap">
+        <img src="{{ base_path | default('') }}/pln_logo.png" alt="Logo PT PLN Nusantara Power Services" class="brand-logo">
         <div class="brand-text">
           <h1>PT PLN Nusantara Power Services</h1>
           <p>Training &amp; Development Center (TDC) · Portal Verifikasi</p>
@@ -782,8 +781,8 @@
         </div>
 
         <!-- Visual Image Preview -->
-        <div class="preview-img-wrap" onclick="openZoomModal()">
-          <img src="/verify/cert/{{ cert.qr_token }}/preview.png" alt="Pratinjau Sertifikat {{ cert.nama_peserta }}" id="certImgPreview" loading="lazy">
+        <div class="preview-img-wrap" id="certPreviewWrap">
+          <img src="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/preview.png" alt="Pratinjau Sertifikat {{ cert.nama_peserta }}" id="certImgPreview" loading="lazy">
         </div>
 
         <!-- Tombol Aksi Utama -->
@@ -793,22 +792,22 @@
         </div>
         {% else %}
         <div class="action-bar">
-          <a href="/verify/cert/{{ cert.qr_token }}/download" class="btn btn-primary btn-full">
+          <a href="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/download" class="btn btn-primary btn-full">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             Unduh Sertifikat PDF Resmi
           </a>
-          <button type="button" class="btn btn-outline" style="flex:1;" onclick="copyVerifyUrl()">
+          <button type="button" class="btn btn-outline" style="flex:1;" id="btnCopyVerifyUrl">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
             Salin Tautan
           </button>
-          <button type="button" class="btn btn-outline" style="flex:1;" onclick="window.print()">
+          <button type="button" class="btn btn-outline" style="flex:1;" id="btnPrintVerify">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
             Cetak
           </button>
         </div>
 
         <div style="margin-top:14px;text-align:center;">
-          <a href="/verify/cert/{{ cert.qr_token }}/pdf" target="_blank" style="font-size:0.8rem;color:var(--pln-blue);text-decoration:none;font-weight:600;">
+          <a href="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/pdf" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;color:var(--pln-blue);text-decoration:none;font-weight:600;">
             Buka Dokumen PDF di Tab Baru &rarr;
           </a>
         </div>
@@ -818,8 +817,8 @@
     </div>
 
     <!-- Modal Zoom Preview Image -->
-    <div id="zoomModal" class="zoom-overlay" onclick="closeZoomModal()">
-      <img src="/verify/cert/{{ cert.qr_token }}/preview.png" alt="Sertifikat Zoom">
+    <div id="zoomModal" class="zoom-overlay">
+      <img src="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/preview.png" alt="Sertifikat Zoom">
     </div>
 
     {% else %}
@@ -838,7 +837,7 @@
         Pastikan Anda memindai kode QR asli dari sertifikat fisik/digital resmi yang diterbitkan oleh <b>Divisi Training &amp; Development Center (TDC)</b>.
       </p>
       <div style="display:flex;gap:12px;justify-content:center;">
-        <a href="/" class="btn btn-outline">Kembali ke Beranda</a>
+        <a href="{{ base_path | default('') }}/" class="btn btn-outline">Kembali ke Beranda</a>
       </div>
     </div>
     {% endif %}
@@ -856,57 +855,7 @@
     </p>
   </footer>
 
-  <script>
-    function copyText(text, msg) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => showToast(msg || 'Berhasil disalin!'));
-      } else {
-        const t = document.createElement('textarea');
-        t.value = text;
-        document.body.appendChild(t);
-        t.select();
-        document.execCommand('copy');
-        t.remove();
-        showToast(msg || 'Berhasil disalin!');
-      }
-    }
-
-    function copyVerifyUrl() {
-      copyText(window.location.href, 'Tautan verifikasi sertifikat berhasil disalin ke clipboard!');
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById('toastMsg');
-      if (!el) return;
-      el.textContent = msg;
-      el.style.display = 'block';
-      setTimeout(() => {
-        el.style.display = 'none';
-      }, 2500);
-    }
-
-    function openZoomModal() {
-      const m = document.getElementById('zoomModal');
-      if (m) m.style.display = 'flex';
-    }
-
-    function closeZoomModal() {
-      const m = document.getElementById('zoomModal');
-      if (m) m.style.display = 'none';
-    }
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeZoomModal();
-    });
-
-    document.addEventListener('DOMContentLoaded', () => {
-      document.querySelectorAll('.copy-cert-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          copyText(btn.getAttribute('data-copy-text') || '', btn.getAttribute('data-copy-msg') || 'Berhasil disalin!');
-        });
-      });
-    });
-  </script>
+  <script defer src="{{ base_path | default('') }}/public/js/verify_certificate.js"></script>
 </body>
 </html>
 

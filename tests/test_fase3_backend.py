@@ -344,7 +344,10 @@ class TestFase3(unittest.TestCase):
         self.assertTrue(h["database"]["connected"])
         self.assertNotIn("schema_version", h["database"])
         self.assertNotIn("mode", h["database"])
-        self.assertIn("gzip", client.get("/api/health", headers={"Accept-Encoding": "gzip"}).headers.get("content-encoding", "gzip"))
+        # Uji GZipMiddleware pada payload >= 1024 byte tanpa fallback tautologis
+        r_gz = client.get("/monitoring", headers={"Accept-Encoding": "gzip"})
+        self.assertEqual(r_gz.status_code, 200)
+        self.assertEqual(r_gz.headers.get("content-encoding", "").lower(), "gzip")
 
     def test_14_migrasi_dari_skema_lama_base64(self):
         """Database produksi lama (PDF base64 di dokumen_sertifikasi) dimigrasikan ke tabel dokumen BYTEA."""
@@ -410,40 +413,52 @@ class TestFase3(unittest.TestCase):
         self.assertEqual(perm_item["status_masa_berlaku"], "ALWAYS_ACTIVE")
         self.assertEqual(perm_item["masa_berlaku_tahun"], 0)
 
-        # 4) Uji berkas nyata Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx & PDF-nya
-        dummy_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data_uji", "Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx")
-        if os.path.exists(dummy_path):
-            with open(dummy_path, "rb") as fp:
-                dummy_bytes = fp.read()
-            r_dry = client.post(
-                "/api/import/excel?dry_run=true",
-                files={"file": ("Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx", dummy_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
-                headers=self.staff,
-            )
-            self.assertEqual(r_dry.status_code, 200, r_dry.text)
-            self.assertEqual(r_dry.json()["error_count"], 0, r_dry.json())
-            self.assertEqual(r_dry.json()["inserted_count"], 5, r_dry.json())
+        # 4) Uji batch 5 baris Always Active + unggah 5 PDF berdasarkan nama berkas secara hermetic (tanpa silent skip)
+        batch_rows = [
+            ["9924001A", "Ahmad Dafa Salam", "ahmad.dafa@contoh.co.id", "JBT-TDC-01", "SERTIFIKASI", "SKK-TETAP-00",
+             "PERM-BATCH-01", "Sertifikasi Kompetensi Asesor Kompetensi Ketenagalistrikan Tetap", y, f"{y}-02-10", "SELAMANYA", "-"],
+            ["9924002B", "Muhammad Fawwaz Dhawi", "fawwaz.dhawi@contoh.co.id", "JBT-TDC-02", "SERTIFIKASI", "SKK-TETAP-00",
+             "PERM-BATCH-02", "Sertifikasi Kompetensi Instruktur Ahli Pembangkitan Tetap", y, f"{y}-03-11", "SELAMANYA", "-"],
+            ["9924003C", "Theo Kawalisa Pinem", "theo.pinem@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKK-TETAP-00",
+             "PERM-BATCH-03", "Sertifikasi Insinyur Profesional Madya IPM Ketenagalistrikan", y, f"{y}-04-12", "SELAMANYA", "-"],
+            ["9926001A", "Hendra Wijaya Tetap", "hendra.tetap@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKK-TETAP-00",
+             "PERM-BATCH-04", "Sertifikasi Kompetensi Dasar Operasi Pembangkit Thermal", y, f"{y}-05-13", "SELAMANYA", "-"],
+            ["9926013M", "Rizky Firmansyah Tetap", "rizky.tetap@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKK-TETAP-00",
+             "PERM-BATCH-05", "Sertifikasi Lead Auditor ISO 45001 Sistem Manajemen K3", y, f"{y}-06-14", "SELAMANYA", "-"],
+        ]
+        batch_bytes = _xlsx(batch_rows, head=head_ext)
+        r_dry = client.post(
+            "/api/import/excel?dry_run=true",
+            files={"file": ("Always_Active_Hermetic.xlsx", batch_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+            headers=self.staff,
+        )
+        self.assertEqual(r_dry.status_code, 200, r_dry.text)
+        self.assertEqual(r_dry.json()["error_count"], 0, r_dry.json())
+        self.assertEqual(r_dry.json()["inserted_count"], 5, r_dry.json())
 
-            r_commit = client.post(
-                "/api/import/excel?dry_run=false",
-                files={"file": ("Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx", dummy_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
-                headers=self.staff,
-            )
-            self.assertEqual(r_commit.status_code, 200, r_commit.text)
-            self.assertEqual(r_commit.json()["error_count"], 0, r_commit.json())
-            self.assertEqual(r_commit.json()["inserted_count"], 5, r_commit.json())
+        r_commit = client.post(
+            "/api/import/excel?dry_run=false",
+            files={"file": ("Always_Active_Hermetic.xlsx", batch_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+            headers=self.staff,
+        )
+        self.assertEqual(r_commit.status_code, 200, r_commit.text)
+        self.assertEqual(r_commit.json()["error_count"], 0, r_commit.json())
+        self.assertEqual(r_commit.json()["inserted_count"], 5, r_commit.json())
 
-            pdf_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data_uji", "05_pdf_always_active_selamanya")
-            if os.path.isdir(pdf_dir):
-                for fname in sorted(os.listdir(pdf_dir)):
-                    if fname.endswith(".pdf"):
-                        with open(os.path.join(pdf_dir, fname), "rb") as pfp:
-                            up_res = client.post(
-                                "/api/dokumen/unggah-berdasarkan-nama?timpa=true",
-                                headers=self.staff,
-                                files={"file": (fname, pfp.read(), "application/pdf")},
-                            )
-                        self.assertEqual(up_res.status_code, 200, f"Gagal cocokkan {fname}: {up_res.text}")
+        pdf_names = [
+            "9924001A_Ahmad_Dafa_Salam_Sertifikasi_Kompetensi_Asesor_Kompetensi_Ketenagalistrikan_Tetap.pdf",
+            "9924002B_Muhammad_Fawwaz_Dhawi_Sertifikasi_Kompetensi_Instruktur_Ahli_Pembangkitan_Tetap.pdf",
+            "9924003C_Theo_Kawalisa_Pinem_Sertifikasi_Insinyur_Profesional_Madya_IPM_Ketenagalistrikan.pdf",
+            "9926001A_Hendra_Wijaya_Tetap_Sertifikasi_Kompetensi_Dasar_Operasi_Pembangkit_Thermal.pdf",
+            "9926013M_Rizky_Firmansyah_Tetap_Sertifikasi_Lead_Auditor_ISO_45001_Sistem_Manajemen_K3.pdf",
+        ]
+        for idx, fname in enumerate(pdf_names, start=1):
+            up_res = client.post(
+                "/api/dokumen/unggah-berdasarkan-nama?timpa=true",
+                headers=self.staff,
+                files={"file": (fname, _small_pdf(f"always-active-{idx}"), "application/pdf")},
+            )
+            self.assertEqual(up_res.status_code, 200, f"Gagal cocokkan {fname}: {up_res.text}")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,9 @@ import { fmtDateTime } from '../utils/date.js';
 import { emptyRow, pagerHtml } from '../ui/table.js';
 
 let sertAuditPage = 1;
+const actorsCache = new Map();
+let lastDashFeedQueryKey = '';
+let lastDashFeedAt = 0;
 
 const ACTION_MAP = {
   // --- Modul Sertifikasi & Pelatihan ---
@@ -81,14 +84,18 @@ export function actorCell(l) {
   </div>`;
 }
 
-/** Mengambil daftar aktor unik per modul. */
-export async function fetchActors(modul = '') {
+/** Mengambil daftar aktor unik per modul (di-cache agar filter tidak memicu request berulang). */
+export async function fetchActors(modul = '', force = false) {
+  const key = modul || '__all__';
+  if (!force && actorsCache.has(key)) return actorsCache.get(key);
   try {
     const url = modul ? `/api/audit-log/actors?modul=${encodeURIComponent(modul)}` : '/api/audit-log/actors';
     const res = await api.get(url);
-    return (res && res.data) || [];
+    const list = (res && res.data) || [];
+    actorsCache.set(key, list);
+    return list;
   } catch (e) {
-    return [];
+    return actorsCache.get(key) || [];
   }
 }
 
@@ -184,20 +191,28 @@ export async function renderAuditSertifikasiView() {
 // ==============================================================================
 // 2. DASHBOARD ACTIVITY FEED (MONITORING SERTIFIKAT & PELATIHAN)
 // ==============================================================================
-export async function loadDashboardActivityFeed() {
+export async function loadDashboardActivityFeed(force = false) {
   const tbl = byId('dashActivityTable');
   if (!tbl) return;
-
-  const actors = await fetchActors('sertifikasi');
-  fillActorSelect('dashAuditUserFilter', actors);
 
   const nid = byId('dashAuditUserFilter')?.value || '';
   const aksi = byId('dashAuditActionFilter')?.value || '';
   const q = byId('dashAuditSearch')?.value.trim() || '';
+  const queryKey = `${nid}|${aksi}|${q}`;
+  const now = Date.now();
+  if (!force && queryKey === lastDashFeedQueryKey && (now - lastDashFeedAt) < 10000 && tbl.tBodies.length) {
+    return;
+  }
+  lastDashFeedQueryKey = queryKey;
+  lastDashFeedAt = now;
+
+  const actors = await fetchActors('sertifikasi');
+  fillActorSelect('dashAuditUserFilter', actors);
 
   try {
     const params = new URLSearchParams({
       page: '1',
+      limit: '10',
       page_size: '10',
       modul: 'sertifikasi'
     });
@@ -237,17 +252,20 @@ export function gotoSertAuditPage(page) {
   renderAuditSertifikasiView();
 }
 
+function reloadSertAudit() {
+  sertAuditPage = 1;
+  fetchActors('sertifikasi', true).catch(() => null);
+  renderAuditSertifikasiView();
+}
+
 export function initAudit() {
   registerView('auditLogSertifikasi', renderAuditSertifikasiView);
   registerView('auditLog', renderAuditSertifikasiView);
 
   registerActions({
-    reloadSertAudit: () => {
-      sertAuditPage = 1;
-      renderAuditSertifikasiView();
-    },
+    reloadSertAudit,
     filterDashAudit: () => {
-      loadDashboardActivityFeed();
+      loadDashboardActivityFeed(true);
     },
   });
 }

@@ -1,53 +1,95 @@
 # Temporary Office / OS files
 ~$*
+~$*.docx
 .DS_Store
 Thumbs.db
 Desktop.ini
 
-# Node / Python / PHP / Env secrets
+# Node / Python / Env secrets & caches
 node_modules/
 vendor/
 __pycache__/
 *.pyc
+.pytest_cache/
 .venv/
-.venv
 venv/
 .env
+.env*
+!.env.example
 dist/
 *.log
 scratch/
-
-# Large media & audio recordings (kept locally, not in git repo)
-Diskusi Ke-dua.m4a
-Diskusi Ke-dua.zip
-*.m4a
-
-# Zip packages (already inside repo as markdown & assets)
-Paket_AGY_Theo.zip
-Paket_AGY_Fawwaz.zip
-
-# File Excel SDM Internal PLN Ellipse (Jangan di-push ke GitHub publik demi privasi data pegawai)
-Data Master SDM April (Ellipse 30 04 2026).xlsx
-Sampel_Import_Asli_PLN_TDC.xlsx
-*.sqlite
-storage/
-*Copy.xlsx
-* - Copy.xlsx
-
-
-*Copy.xlsx
-* - Copy.xlsx
-~$*
 .vercel
-.env*
-!.env.example
-writable/
+.impeccable/
 
-# Data uji hasil scripts/generate_data_uji.py (bisa dibuat ulang kapan saja)
+# Local Databases & Runtime Storage
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+storage/
+writable/
+public/img/rooms/*
+frontend_tdc_public/assets/images/rooms/*
+images/rooms/*
+
+# Test / E2E / Handoff Outputs
 data_uji/
 data/uji/
-.impeccable/
-# Keluaran uji E2E Playwright
 e2e_out/
 _handoff/
 Dokumentasi_Uji/
+*Copy.xlsx
+* - Copy.xlsx
+
+# Large Media, Presentations, Archives & Non-Code Docs (kept locally, not tracked in Git)
+*.m4a
+*.zip
+*.pdf
+*.docx
+*.pptx
+*.drawio
+/synology_ftp_catalog.json
+/Pesan_WA_*.txt
+/transkrip_diskusi_lengkap.txt
+/diagram_aset/
+/Template desain sertifikat.png
+/refrensi ui.png
+/extracted_p13.png
+/BG login page.jpg
+/bg_login.jpg
+/pln_logo.png
+/CONTOH_IMPORT_MASSAL_TDC_PLN.xlsx
+/Dummy_Sertifikasi_Always_Active_Selamanya_TDC.xlsx
+/dummy_peserta_eksternal_10_data.csv
+/dummy_peserta_eksternal_10_data.xlsx
+/Data Master SDM April (Ellipse 30 04 2026).xlsx
+/Sampel_Import_Asli_PLN_TDC.xlsx
+
+# Legacy Internal Docs, Drafts, Research & Presentation Artifacts (kept locally, not tracked in Git)
+/# 🛠️ BLUEPRINT IMPLEMENTASI $0-BUDGET.md
+/00_KONTEKS_LENGKAP_TIM_AGY_PLN_NPS.md
+/ARCHITECTURE_PRESENTASI_FINAL.md
+/BLUEPRINT PENGEMBANGAN TAHAP LANJUT.md
+/Blueprint_Tracking_MVC_PLN_NPS.md
+/CRASH_COURSE_CONTEKAN_PRESENTASI_*.md
+/DOSSIER_*.md
+/ENTERPRISE_ARCHITECTURE_ROADMAP.md
+/FINALIZATION_PLAN.md
+/GRAND_PLAN_NEXT_CHAT.md
+/LAPORAN AUDIT*.md
+/NOTULENSI_*.md
+/PANDUAN_*.md
+/PERBANDINGAN_*.md
+/PLAN_FASE5_*.md
+/Presentasi_Final_Slide_Deck_Interaktif.html
+/Rancang_Bangun_Monitoring_Sertifikasi_PLN_NPS.md
+/SYNOLOGY_FTP_CATALOG_SUMMARY.md
+/TUTORIAL_GIT_KOLABORASI_TIM_AGY.md
+/erd_diagram.svg
+/generate_final_presentation.py
+/research_audit.md
+/research_enterprise.md
+/use_case_diagram.svg
+/frontend_tdc_public/previews/

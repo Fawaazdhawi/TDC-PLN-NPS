@@ -15,7 +15,8 @@ PUBLIC_TDC_DIR = os.path.join(ROOT_DIR, "frontend_tdc_public")
 
 
 def _resolve_writable_dir() -> str:
-    candidate = os.path.join(ROOT_DIR, "writable")
+    env_dir = os.getenv("WRITABLE_DIR", "").strip()
+    candidate = os.path.abspath(env_dir) if env_dir else os.path.join(ROOT_DIR, "writable")
     try:
         os.makedirs(candidate, exist_ok=True)
         probe = os.path.join(candidate, ".write_test")

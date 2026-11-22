@@ -11,6 +11,25 @@ const TOKEN_KEY = 'pln_tdc_token';
 let onUnauthorized = () => {};
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
+export function getBasePath() {
+  try {
+    const raw = (typeof window !== 'undefined' && window.__BASE_PATH__)
+      || (typeof document !== 'undefined' && document.querySelector('meta[name="tdc-base-path"]')?.getAttribute('content'))
+      || '';
+    const cleaned = String(raw).trim().replace(/\/+$/, '');
+    if (!cleaned || cleaned === '/' || cleaned === '__BASE_PATH__') return '';
+    return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+  } catch { return ''; }
+}
+
+export function apiUrl(path) {
+  const p = String(path || '');
+  if (!p.startsWith('/')) return p;
+  const bp = getBasePath();
+  if (!bp || p === bp || p.startsWith(`${bp}/`)) return p;
+  return `${bp}${p}`;
+}
+
 export function getCsrfToken() {
   try {
     const m = document.cookie.match(/(?:^|;\s*)pln_csrf_token=([^;]+)/);
@@ -62,7 +81,7 @@ async function once(method, url, { body, form, timeout = 30000, headers = {} } =
   if (form) payload = form;
   else if (body !== undefined) { h.set('Content-Type', 'application/json'); payload = JSON.stringify(body); }
   try {
-    return await fetch(url, { method, headers: h, body: payload, signal: ctrl.signal, credentials: 'same-origin' });
+    return await fetch(apiUrl(url), { method, headers: h, body: payload, signal: ctrl.signal, credentials: 'same-origin' });
   } finally {
     clearTimeout(timer);
   }
@@ -70,21 +89,22 @@ async function once(method, url, { body, form, timeout = 30000, headers = {} } =
 
 /**
  * request(method, url, opts) → objek JSON (atau Response bila opts.raw).
- * Melempar ApiError berisi pesan yang siap ditampilkan.
+ * Satu retry backoff terbatas untuk GET pada error jaringan / 502-504 (tidak digandakan di data.js).
  */
 export async function request(method, url, opts = {}) {
-  const attempts = method === 'GET' ? 2 : 1;
+  const maxRetries = method === 'GET' ? Math.min(1, Math.max(0, opts.retries ?? 1)) : 0;
+  const attempts = 1 + maxRetries;
   let res;
   for (let i = 0; i < attempts; i += 1) {
     try {
       res = await once(method, url, opts);
       if (method === 'GET' && (res.status === 502 || res.status === 503 || res.status === 504) && i < attempts - 1) {
-        await new Promise((r) => setTimeout(r, 900));
+        await new Promise((r) => setTimeout(r, Math.min(1200, 600 * (i + 1))));
         continue;
       }
       break;
     } catch (err) {
-      if (i < attempts - 1) { await new Promise((r) => setTimeout(r, 900)); continue; }
+      if (i < attempts - 1) { await new Promise((r) => setTimeout(r, Math.min(1200, 600 * (i + 1)))); continue; }
       const msg = err && err.name === 'AbortError'
         ? 'Server terlalu lama merespons. Periksa koneksi lalu coba lagi.'
         : 'Server tidak dapat dihubungi. Periksa koneksi internet.';

@@ -6,38 +6,32 @@
 <title>Monitoring Sertifikasi · PLN NPS TDC</title>
 <meta name="description" content="Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (TDC)">
 <meta name="theme-color" content="#072440">
-<link rel="icon" type="image/png" href="/public/img/favicon.png?v=__ASSET_VERSION__">
-<script>
-  (function () { try { var t = localStorage.getItem('pln_theme'); if (!t && localStorage.getItem('dark_theme') !== null) t = localStorage.getItem('dark_theme') === 'true' ? 'dark' : 'light'; if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {} })();
-</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/public/css/tokens.css?v=__ASSET_VERSION__">
-<link rel="stylesheet" href="/public/css/components.css?v=__ASSET_VERSION__">
-<link rel="stylesheet" href="/public/css/theme-control-room.css?v=__ASSET_VERSION__">
-<link rel="stylesheet" href="/public/css/app.css?v=__ASSET_VERSION__">
-<link rel="stylesheet" href="/public/css/responsive.css?v=__ASSET_VERSION__">
-<link rel="stylesheet" href="/assets/css/tdc_copilot.css?v=__ASSET_VERSION__">
-<link rel="modulepreload" href="/public/js/core/actions.js">
-<link rel="modulepreload" href="/public/js/core/api.js">
-<link rel="modulepreload" href="/public/js/core/data.js">
-<link rel="modulepreload" href="/public/js/core/session.js">
-<link rel="modulepreload" href="/public/js/core/store.js">
-<link rel="modulepreload" href="/public/js/ui/modal.js">
-<link rel="modulepreload" href="/public/js/ui/toast.js">
-<link rel="modulepreload" href="/public/js/ui/charts.js">
-<link rel="modulepreload" href="/public/js/ui/table.js">
-<link rel="modulepreload" href="/public/js/ui/icons.js">
-<link rel="modulepreload" href="/public/js/ui/grid_field.js">
-<link rel="modulepreload" href="/public/js/utils/html.js">
-<link rel="modulepreload" href="/public/js/utils/date.js">
-<link rel="modulepreload" href="/public/js/utils/filename.js">
-<link rel="modulepreload" href="/public/js/features/dashboard.js">
-<link rel="modulepreload" href="/public/js/features/audit.js">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="module" src="/public/js/main.js?v=__ASSET_VERSION__"></script>
-<script defer src="/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
+<meta name="tdc-base-path" content="__BASE_PATH__">
+<link rel="icon" type="image/png" href="__BASE_PATH__/public/img/favicon.png?v=__ASSET_VERSION__">
+<script src="__BASE_PATH__/public/js/core/theme-init.js?v=__ASSET_VERSION__"></script>
+<link rel="stylesheet" href="__BASE_PATH__/assets/vendor/fonts.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="__BASE_PATH__/public/css/tokens.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="__BASE_PATH__/public/css/components.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="__BASE_PATH__/public/css/theme-control-room.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="__BASE_PATH__/public/css/app.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="__BASE_PATH__/public/css/responsive.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="__BASE_PATH__/assets/css/tdc_copilot.css?v=__ASSET_VERSION__">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/core/actions.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/core/api.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/core/data.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/core/session.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/core/store.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/ui/modal.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/ui/toast.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/ui/charts.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/ui/table.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/ui/icons.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/ui/grid_field.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/utils/html.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/utils/date.js">
+<link rel="modulepreload" href="__BASE_PATH__/public/js/utils/filename.js">
+<script type="module" src="__BASE_PATH__/public/js/main.js?v=__ASSET_VERSION__"></script>
+<script defer src="__BASE_PATH__/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
 </head>
 <body>
 <noscript><div class="callout danger noscript">Aplikasi ini membutuhkan JavaScript. Aktifkan JavaScript di browser Anda.</div></noscript>
@@ -51,7 +45,7 @@
 <main class="login-wrap" id="loginScreen">
   <div class="login-card">
     <div class="login-brand">
-      <img src="/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" width="36" height="36">
+      <img src="__BASE_PATH__/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" width="36" height="36">
       <div><div class="lb-title">PLN NPS TDC</div><div class="lb-sub">Sistem Monitoring Sertifikasi &amp; Pelatihan</div></div>
     </div>
     <h2>Masuk ke Sistem</h2>
@@ -74,7 +68,7 @@
   <aside class="sidebar" id="appSidebar" aria-label="Navigasi utama">
     <div class="brand">
       <div class="brand-left">
-        <img src="/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" class="logo-img" width="28" height="28">
+        <img src="__BASE_PATH__/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" class="logo-img" width="28" height="28">
         <div class="brand-text"><h1>PLN NPS · TDC</h1><p>Operations Console</p></div>
       </div>
       <button type="button" class="sidebar-toggle-btn" data-action="toggleSidebar" title="Kecilkan / lebarkan sidebar" aria-label="Kecilkan atau lebarkan sidebar">
@@ -138,7 +132,7 @@
       <div class="p-role-row">
         <span class="p-role" id="sbUserRole">-</span>
       </div>
-      <a href="/" class="sb-portal-link" title="Buka Portal Manajemen TDC &amp; Reservasi Ruangan">
+      <a href="__BASE_PATH__/" class="sb-portal-link" title="Buka Portal Manajemen TDC &amp; Reservasi Ruangan">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path><path d="M14 9h3"></path><path d="M14 13h3"></path></svg>
         <span class="p-text">Manajemen TDC</span></a>
       <button type="button" data-action="doLogout" title="Keluar dari akun">
@@ -267,8 +261,8 @@
           <div class="workbench-sheet">
             <div class="workbench-head">
               <div class="toolbar flush">
-                <input type="search" id="mainTableSearch" placeholder="Cari nama / NID / judul sertifikat..." data-input="renderDashboard" aria-label="Cari">
-                <select id="mainTableStatusFilter" data-change="renderDashboard" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+                <input type="search" id="mainTableSearch" placeholder="Cari nama / NID / judul sertifikat..." data-input="filterMainDetailTable" data-debounce="250" aria-label="Cari">
+                <select id="mainTableStatusFilter" data-change="filterMainDetailTable" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
               </div>
             </div>
             <div class="table-scroll-container flush"><table id="mainDetailTable"></table></div>
@@ -400,8 +394,8 @@
           <div class="workbench-sheet">
             <div class="workbench-head">
               <div class="toolbar flush">
-                <input type="search" id="manajemenTableSearch" placeholder="Cari nama / NID / judul..." data-input="renderManajemen" aria-label="Cari">
-                <select id="manajemenTableStatusFilter" data-change="renderManajemen" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
+                <input type="search" id="manajemenTableSearch" placeholder="Cari nama / NID / judul..." data-input="filterManajemenDetailTable" data-debounce="250" aria-label="Cari">
+                <select id="manajemenTableStatusFilter" data-change="filterManajemenDetailTable" aria-label="Filter status"><option value="">Semua status</option><option value="AKTIF">Aktif</option><option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option><option value="WARNING">Akan expired</option><option value="EXPIRED">Expired</option></select>
               </div>
             </div>
             <div class="table-scroll-container flush"><table id="manajemenDetailTable"></table></div>
@@ -430,7 +424,7 @@
         <div class="workbench-sheet">
           <div class="workbench-head stack">
             <div class="toolbar toolbar-main flush">
-              <input type="search" id="sertSearch" placeholder="Cari nama pegawai, NID, judul sertifikat, nomor, resource code..." data-input="renderSertTable" aria-label="Cari sertifikasi" style="flex:1;min-width:220px;">
+              <input type="search" id="sertSearch" placeholder="Cari nama pegawai, NID, judul sertifikat, nomor, resource code..." data-input="renderSertTable" data-debounce="250" aria-label="Cari sertifikasi" style="flex:1;min-width:220px;">
               <select id="sertUnitFilter" data-change="renderSertTable" aria-label="Filter unit kerja">
                 <option value="">Semua unit kerja</option>
               </select>
@@ -488,7 +482,7 @@
         <div class="workbench-sheet">
           <div class="workbench-head stack">
             <div class="toolbar flush">
-              <input type="search" id="latSearch" placeholder="Cari nama / NID / judul pelatihan..." data-input="renderLatTable" aria-label="Cari pelatihan" style="flex:1;min-width:220px;">
+              <input type="search" id="latSearch" placeholder="Cari nama / NID / judul pelatihan..." data-input="renderLatTable" data-debounce="250" aria-label="Cari pelatihan" style="flex:1;min-width:220px;">
               <select id="latUnitFilter" data-change="renderLatTable" aria-label="Filter unit kerja"><option value="">Semua unit kerja</option></select>
               <select id="latYearFilter" data-change="renderLatTable" aria-label="Filter tahun"><option value="">Semua tahun</option></select>
               <button type="button" class="btn btn-outline btn-sm" data-action="exportLatExcel">Export Excel</button>
@@ -517,7 +511,7 @@
         </div>
         <div class="workbench-sheet">
           <div class="workbench-head">
-            <div class="toolbar flush" style="width:100%;"><input type="search" id="histSearch" placeholder="Cari nama pegawai, NID, atau judul sertifikat lama..." data-input="renderHistory" aria-label="Cari riwayat" style="flex:1;max-width:460px;"></div>
+            <div class="toolbar flush" style="width:100%;"><input type="search" id="histSearch" placeholder="Cari nama pegawai, NID, atau judul sertifikat lama..." data-input="renderHistory" data-debounce="250" aria-label="Cari riwayat" style="flex:1;max-width:460px;"></div>
           </div>
           <div class="table-scroll-container flush"><table id="histSertTable"></table></div>
           <div id="histPager"></div>
@@ -552,7 +546,7 @@
           <div class="workbench-sheet">
             <div class="workbench-head stack">
               <div class="toolbar flush">
-                <input type="search" id="extSearch" placeholder="Cari nama peserta / no. sertifikat / instansi / judul..." data-input="filterExtCertificates" aria-label="Cari sertifikat eksternal" style="flex:1;min-width:240px;">
+                <input type="search" id="extSearch" placeholder="Cari nama peserta / no. sertifikat / instansi / judul..." data-input="filterExtCertificates" data-debounce="250" aria-label="Cari sertifikat eksternal" style="flex:1;min-width:240px;">
                 <select id="extJudulFilter" data-change="filterExtCertificates" aria-label="Filter judul pelatihan">
                   <option value="">Semua Judul Pelatihan</option>
                 </select>
@@ -1128,7 +1122,7 @@
         <div class="workbench-sheet">
           <div class="workbench-head stack">
             <div class="toolbar flush">
-              <input type="search" id="pegSearch" placeholder="Cari nama / NID / email korporat / unit..." data-input="renderPegTable" aria-label="Cari pegawai" style="flex:1;min-width:220px;">
+              <input type="search" id="pegSearch" placeholder="Cari nama / NID / email korporat / unit..." data-input="renderPegTable" data-debounce="250" aria-label="Cari pegawai" style="flex:1;min-width:220px;">
               <select id="pegUnitFilter" data-change="renderPegTable" aria-label="Filter unit"><option value="">Semua unit</option></select>
               <button type="button" class="btn btn-outline manage-only" data-action="openEllipseSyncModal">Sinkronisasi Mutasi SDM (Ellipse / GSheets)</button>
               <button type="button" class="btn btn-primary manage-only" data-action="openPegawaiForm">+ Tambah pegawai</button>
@@ -1363,7 +1357,7 @@
               <button type="button" class="btn btn-primary btn-sm" data-action="openJabatanForm">+ Kode jabatan</button>
             </div>
             <div class="workbench-subbar">
-              <input type="search" id="kodeSearch" placeholder="Cari kode, nama jabatan, atau divisi..." data-input="renderKode" aria-label="Cari kode jabatan">
+              <input type="search" id="kodeSearch" placeholder="Cari kode, nama jabatan, atau divisi..." data-input="renderKode" data-debounce="250" aria-label="Cari kode jabatan">
             </div>
             <div class="table-scroll-container flush"><table id="kodeMasterTable"></table></div>
           </div>
@@ -1389,7 +1383,7 @@
         <div class="workbench-sheet">
           <div class="workbench-head">
             <div class="toolbar flush" style="flex:1;">
-              <input type="search" id="userSearch" placeholder="Cari nama pengguna atau NID..." data-input="renderUsers" aria-label="Cari user" style="flex:1;max-width:360px;">
+              <input type="search" id="userSearch" placeholder="Cari nama pengguna atau NID..." data-input="renderUsers" data-debounce="250" aria-label="Cari user" style="flex:1;max-width:360px;">
               <select id="userRoleFilter" data-change="renderUsers" aria-label="Filter role"><option value="">Semua role akses</option><option value="admin">Admin TDC</option><option value="staff">Staff TDC</option><option value="manajemen">Manajemen</option><option value="viewer">Viewer</option></select>
             </div>
             <button type="button" class="btn btn-primary" data-action="openCreateUser">+ Buat akun baru</button>

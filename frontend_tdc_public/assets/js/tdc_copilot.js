@@ -54,8 +54,31 @@
         },
     };
 
+    function getBasePath() {
+        try {
+            const raw = window.__BASE_PATH__ || document.querySelector('meta[name="tdc-base-path"]')?.getAttribute('content') || '';
+            const cleaned = String(raw).trim().replace(/\/+$/, '');
+            if (!cleaned || cleaned === '/' || cleaned === '__BASE_PATH__') return '';
+            return cleaned.startsWith('/') ? cleaned : '/' + cleaned;
+        } catch (_e) {
+            return '';
+        }
+    }
+
+    function apiPath(path) {
+        const p = String(path || '');
+        if (!p.startsWith('/')) return p;
+        const bp = getBasePath();
+        if (!bp || p === bp || p.startsWith(bp + '/')) return p;
+        return bp + p;
+    }
+
     function detectPortal() {
-        const p = (window.location.pathname || '/').toLowerCase();
+        const bp = getBasePath();
+        let p = (window.location.pathname || '/').toLowerCase();
+        if (bp && p.startsWith(bp.toLowerCase())) {
+            p = p.slice(bp.length) || '/';
+        }
         if (p.startsWith('/dashboard')) return 'dashboard';
         if (p.startsWith('/monitoring')) return 'monitoring';
         return 'reservasi';
@@ -725,7 +748,7 @@
 
     async function refreshStatus() {
         try {
-            const resp = await fetch('/api/ai/status', { credentials: 'same-origin', headers: buildHeaders(false) });
+            const resp = await fetch(apiPath('/api/ai/status'), { credentials: 'same-origin', headers: buildHeaders(false) });
             if (!resp.ok) return;
             const data = await resp.json();
             updateStatusUI(data);
@@ -764,7 +787,9 @@
             if (window.innerWidth <= 640) togglePanel(false);
             return;
         }
-        window.location.href = action.url || '/';
+        const rawUrl = String(action.url || '/').trim();
+        const safeRel = /^\/(?!\/)/.test(rawUrl) ? rawUrl : '/';
+        window.location.href = apiPath(safeRel);
     }
 
     function refreshPortalAfterMutation(actionType) {
@@ -1001,7 +1026,7 @@
             btnOk.disabled = true;
             btnCancel.disabled = true;
             try {
-                const resp = await fetch('/api/ai/agent/confirm', {
+                const resp = await fetch(apiPath('/api/ai/agent/confirm'), {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: buildHeaders(true),
@@ -1203,7 +1228,7 @@
                 .slice(-MAX_UI_HISTORY)
                 .map((m) => ({ role: m.role, content: m.content }));
 
-            const resp = await fetch('/api/ai/chat', {
+            const resp = await fetch(apiPath('/api/ai/chat'), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: buildHeaders(true),
@@ -1600,7 +1625,7 @@
         setStatusAlert.className = 'tdc-cop-alert';
         setStatusAlert.textContent = 'Menguji konektivitas ke provider...';
         try {
-            const resp = await fetch('/api/ai/test-connection', {
+            const resp = await fetch(apiPath('/api/ai/test-connection'), {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: buildHeaders(true),
@@ -1677,7 +1702,7 @@
             seedWelcomeMessage(false);
         }
         state.status = null;
-        refreshStatus();
+        if (state.isOpen) refreshStatus();
     }
 
     window.addEventListener('storage', (e) => {
@@ -1706,11 +1731,10 @@
         clearChat: () => seedWelcomeMessage(true),
     };
 
-    // Init
+    // Init (status dimuat lazy saat widget Copilot dibuka untuk menghemat request awal)
     updateWindowActionIcons();
     syncUnifiedComposer();
     loadChatHistoryForUser(state.activeUserKey);
-    refreshStatus();
     if (localStorage.getItem(STORAGE_KEYS.open) === '1') {
         togglePanel(true);
     }
