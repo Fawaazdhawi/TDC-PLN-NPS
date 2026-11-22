@@ -4624,20 +4624,31 @@
             margin-top: 2px;
         }
 
+        .v-application ol.hm-flow-pills,
+        ol.hm-flow-pills {
+            padding: 0 !important;
+            padding-left: 0 !important;
+            margin: 0 !important;
+        }
+
         .hm-flow-pills {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 8px;
             list-style: none;
-            padding: 0;
-            margin: 0;
+            width: 100%;
+            flex: 1 1 auto;
         }
 
         .hm-flow-pill {
-            padding: 9px 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 12px 11px;
             border: 1px solid var(--color-rule);
             border-radius: 6px;
             background: var(--color-paper);
+            min-width: 0;
         }
 
         .hm-flow-pill__step {
@@ -5792,57 +5803,55 @@
 
                                 <!-- Right: Live Telemetry & Compact 4-Step Flow -->
                                 <article class="hm-bevel-panel hm-ops-card">
-                                    <div>
-                                        <div class="d-flex align-center justify-space-between flex-wrap mb-2" style="gap: 8px;">
-                                            <div>
-                                                <div class="hm-mono-tag">OPERASIONAL &amp; ALUR RESERVASI</div>
-                                                <h3 class="hm-tile__h" style="margin: 2px 0 0; font-size: 16.5px;">
-                                                    Status Hari Ini &amp; 4 Langkah Cepat
-                                                </h3>
-                                            </div>
-                                            <button type="button" class="hm-dir-action" @click="setView('agenda')">
-                                                Agenda &amp; Kalender &rarr;
-                                            </button>
+                                    <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
+                                        <div>
+                                            <div class="hm-mono-tag">OPERASIONAL &amp; ALUR RESERVASI</div>
+                                            <h3 class="hm-tile__h" style="margin: 2px 0 0; font-size: 16.5px;">
+                                                Status Hari Ini &amp; 4 Langkah Cepat
+                                            </h3>
                                         </div>
-
-                                        <div class="hm-ops-metrics mb-3">
-                                            <div>
-                                                <div class="hm-ops-metric__val">{{ todayAgendas.length }}</div>
-                                                <div class="hm-ops-metric__lbl">Agenda Hari Ini</div>
-                                            </div>
-                                            <div>
-                                                <div class="hm-ops-metric__val">{{ dataRoom.length || 12 }}</div>
-                                                <div class="hm-ops-metric__lbl">Unit Fasilitas</div>
-                                            </div>
-                                            <div>
-                                                <div class="hm-ops-metric__val">30 mnt</div>
-                                                <div class="hm-ops-metric__lbl">Interval Presisi</div>
-                                            </div>
-                                        </div>
-
-                                        <ol class="hm-flow-pills">
-                                            <li class="hm-flow-pill">
-                                                <div class="hm-flow-pill__step">01</div>
-                                                <div class="hm-flow-pill__title">Pilih Ruang</div>
-                                                <div class="hm-flow-pill__sub">10–58 peserta</div>
-                                            </li>
-                                            <li class="hm-flow-pill">
-                                                <div class="hm-flow-pill__step">02</div>
-                                                <div class="hm-flow-pill__title">Cek Slot</div>
-                                                <div class="hm-flow-pill__sub">08:00–16:00 WIB</div>
-                                            </li>
-                                            <li class="hm-flow-pill">
-                                                <div class="hm-flow-pill__step">03</div>
-                                                <div class="hm-flow-pill__title">Isi Form</div>
-                                                <div class="hm-flow-pill__sub">Acara, PIC &amp; WA</div>
-                                            </li>
-                                            <li class="hm-flow-pill">
-                                                <div class="hm-flow-pill__step">04</div>
-                                                <div class="hm-flow-pill__title">Konfirmasi</div>
-                                                <div class="hm-flow-pill__sub">Kode REV- / Email</div>
-                                            </li>
-                                        </ol>
+                                        <button type="button" class="hm-dir-action" @click="setView('agenda')">
+                                            Agenda &amp; Kalender &rarr;
+                                        </button>
                                     </div>
+
+                                    <div class="hm-ops-metrics">
+                                        <div>
+                                            <div class="hm-ops-metric__val">{{ todayAgendas.length }}</div>
+                                            <div class="hm-ops-metric__lbl">Agenda Hari Ini</div>
+                                        </div>
+                                        <div>
+                                            <div class="hm-ops-metric__val">{{ dataRoom.length || 12 }}</div>
+                                            <div class="hm-ops-metric__lbl">Unit Fasilitas</div>
+                                        </div>
+                                        <div>
+                                            <div class="hm-ops-metric__val">30 mnt</div>
+                                            <div class="hm-ops-metric__lbl">Interval Presisi</div>
+                                        </div>
+                                    </div>
+
+                                    <ol class="hm-flow-pills">
+                                        <li class="hm-flow-pill">
+                                            <div class="hm-flow-pill__step">01</div>
+                                            <div class="hm-flow-pill__title">Pilih Ruang</div>
+                                            <div class="hm-flow-pill__sub">10–58 peserta</div>
+                                        </li>
+                                        <li class="hm-flow-pill">
+                                            <div class="hm-flow-pill__step">02</div>
+                                            <div class="hm-flow-pill__title">Cek Slot</div>
+                                            <div class="hm-flow-pill__sub">08:00–16:00 WIB</div>
+                                        </li>
+                                        <li class="hm-flow-pill">
+                                            <div class="hm-flow-pill__step">03</div>
+                                            <div class="hm-flow-pill__title">Isi Form</div>
+                                            <div class="hm-flow-pill__sub">Acara, PIC &amp; WA</div>
+                                        </li>
+                                        <li class="hm-flow-pill">
+                                            <div class="hm-flow-pill__step">04</div>
+                                            <div class="hm-flow-pill__title">Konfirmasi</div>
+                                            <div class="hm-flow-pill__sub">Kode REV- / Email</div>
+                                        </li>
+                                    </ol>
                                 </article>
                             </div>
                         </div>
