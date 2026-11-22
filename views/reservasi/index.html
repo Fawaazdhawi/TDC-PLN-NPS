@@ -54,8 +54,10 @@
             --color-pln-gold-bright: #FFD200;
             --color-pln-gold-ink: #072440;
             --color-ok: #0D7A52;
+            --color-ok-text: #065F46;
             --color-ok-wash: #E6F7EF;
             --color-warn: #B45309;
+            --color-warn-text: #9A3412;
             --color-grid: rgba(0, 90, 156, 0.052);
             --color-grid-2: rgba(0, 90, 156, 0.115);
 
@@ -78,7 +80,7 @@
             --shadow-card: 0 3px 12px -4px rgba(7, 36, 64, 0.09);
             --shadow-key: 0 3px 0 0 var(--color-key-edge), 0 6px 12px -4px rgba(7, 36, 64, 0.12);
             --shadow-key-accent: 0 3px 0 0 var(--color-accent-edge), 0 8px 16px -4px rgba(0, 90, 156, 0.32);
-            --shadow-key-gold: 0 3px 0 0 #B38F00, 0 8px 16px -4px rgba(255, 204, 0, 0.25);
+            --shadow-key-gold: 0 3px 0 0 #B38F00, 0 8px 16px -4px rgba(7, 36, 64, 0.16);
         }
 
         html[data-theme="dark"],
@@ -106,7 +108,10 @@
             --color-accent-wash: rgba(56, 189, 248, 0.14);
             --color-accent-ink: #072440;
             --color-ok: #34D399;
+            --color-ok-text: #6EE7B7;
             --color-ok-wash: rgba(16, 185, 129, 0.14);
+            --color-warn: #FBBF24;
+            --color-warn-text: #FCD34D;
             --color-grid: rgba(56, 189, 248, 0.045);
             --color-grid-2: rgba(56, 189, 248, 0.105);
 
@@ -1486,7 +1491,7 @@
         }
 
         .theme--light .hm-tile {
-            border-top: 3px solid rgba(0, 90, 156, 0.42);
+            border-top: 1px solid #9DB7D4;
         }
 
         .hm-bevel-panel:hover {
@@ -1621,10 +1626,9 @@
 
         /* Quick Slot Finder Widget */
         .hm-finder {
-            padding: 16px;
+            padding: 14px 16px;
             background: #F5F9FF;
-            border: 1px solid #AFC7E2;
-            border-left: 4px solid #005A9C;
+            border: 1px solid #9DB7D4;
             border-radius: var(--cut) 4px var(--cut) 4px;
             box-shadow: var(--shadow-card);
         }
@@ -1632,7 +1636,6 @@
         .theme--dark .hm-finder {
             background: rgba(16, 29, 51, 0.94);
             border-color: var(--color-rule-2);
-            border-left: 4px solid #38BDF8;
         }
 
         .hm-finder__row {
@@ -2079,6 +2082,11 @@
         .hm-room-mini-list {
             display: grid;
             gap: 7px;
+            align-content: start;
+            max-height: 174px;
+            overflow-y: auto;
+            overscroll-behavior-y: contain;
+            padding-right: 4px;
         }
 
         .hm-room-mini-item {
@@ -2781,7 +2789,7 @@
 
         .hm-dim-cell__k {
             font-family: var(--font-mono);
-            font-size: 10.5px;
+            font-size: 11px;
             letter-spacing: 0.08em;
             text-transform: uppercase;
             color: var(--color-muted);
@@ -2947,7 +2955,7 @@
 
         .hm-spec-tag {
             font-family: var(--font-mono);
-            font-size: 10.5px;
+            font-size: 11px;
             padding: 2px 7px;
             border: 1px solid var(--color-rule-2);
             color: var(--color-ink-2);
@@ -3188,18 +3196,16 @@
         /* VIEW 3: LAYANAN & KATALOG RUANGAN (BLUE SKINNED SPEC CARDS)    */
         /* ============================================================== */
         .hm-filter-console {
-            padding: 16px 18px;
+            padding: 14px 16px;
             border: 1px solid var(--color-rule-2);
-            border-left: 4px solid var(--color-accent);
             border-radius: 6px;
             background: #E5EFFA;
             box-shadow: var(--shadow-card);
-            margin-bottom: 24px;
+            margin-bottom: 18px;
         }
 
         .theme--dark .hm-filter-console {
             background: var(--color-paper-2);
-            border-left-color: #38BDF8;
         }
 
         .hm-filter-console__top {
@@ -3328,7 +3334,7 @@
 
         .hm-spec-card__capunit {
             font-family: var(--font-mono);
-            font-size: 10.5px;
+            font-size: 11px;
             text-transform: uppercase;
             color: var(--color-muted);
             margin-left: 5px;
@@ -3433,10 +3439,17 @@
             border-bottom: 2px solid #38BDF8;
         }
 
-        .theme--dark .hm-spec-card__code {
+        .hm-spec-card__overlay .hm-spec-card__code {
+            color: #FFD200;
+            background: rgba(7, 36, 64, 0.92);
+            border-color: rgba(255, 210, 0, 0.45);
+        }
+
+        .theme--dark .hm-spec-card__code,
+        .theme--dark .hm-spec-card__overlay .hm-spec-card__code {
             color: #38BDF8;
-            background: rgba(56, 189, 248, 0.14);
-            border-color: rgba(56, 189, 248, 0.35);
+            background: rgba(7, 20, 38, 0.92);
+            border-color: rgba(56, 189, 248, 0.45);
         }
 
         .theme--dark .hm-spec-card__loc {
@@ -3593,19 +3606,17 @@
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
-            gap: 12px 16px;
-            padding: 14px 18px;
+            gap: 10px 14px;
+            padding: 12px 14px;
             border: 1px solid var(--color-rule-2);
-            border-left: 4px solid var(--color-accent);
             border-radius: 6px;
             background: #E5EFFA;
             box-shadow: var(--shadow-card);
-            margin-bottom: 18px;
+            margin-bottom: 14px;
         }
 
         .theme--dark .hm-wb-telemetry {
             background: var(--color-surface);
-            border-left-color: #38BDF8;
         }
 
         .hm-wb-split {
@@ -3784,13 +3795,34 @@
             display: flex;
             align-items: center;
             flex-wrap: wrap;
-            gap: 14px;
-            padding: 10px 16px;
+            gap: 6px;
+            padding: 9px 12px;
             border-top: 1px solid var(--color-rule);
             background: var(--color-paper-2);
             font-family: var(--font-mono);
             font-size: 11px;
             color: var(--color-ink-2);
+        }
+
+        .hm-cal-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid var(--color-rule);
+            background: var(--color-surface);
+            color: var(--color-ink-2);
+            font-size: 11px;
+            line-height: 1.3;
+            white-space: nowrap;
+        }
+
+        .hm-cal-pill__dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            flex-shrink: 0;
         }
 
         .theme--light .hm-cal-surface .v-calendar,
@@ -4300,6 +4332,671 @@
             }
         }
 
+        /* ============================================================== */
+        /* REDESIGN UI V1 — COMPACT, VISUAL-FIRST & MODERN WEB GUIDANCE   */
+        /* ============================================================== */
+        .hm-visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        /* Compact Hero & Sub-Page Openers */
+        .hm-hero {
+            padding: clamp(18px, 2.4vw, 30px) 0 clamp(22px, 3vw, 34px);
+        }
+
+        .hm-hero__title {
+            font-size: clamp(1.95rem, 3.5vw, 3.25rem);
+        }
+
+        .hm-hero__lead {
+            margin: 12px 0 16px;
+            font-size: clamp(0.95rem, 1.1vw, 1.05rem);
+        }
+
+        .hm-hero__cta {
+            margin-bottom: 16px;
+        }
+
+        .hm-dims {
+            margin-top: 16px;
+            gap: 16px;
+        }
+
+        .hm-subhero--compact {
+            padding: 16px 0 14px;
+        }
+
+        .hm-subhero--compact .hm-subhero__meta {
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+        }
+
+        .hm-subhero--compact .hm-subhero__title {
+            font-size: clamp(1.45rem, 2.4vw, 2.05rem);
+            margin-bottom: 4px;
+        }
+
+        .hm-subhero--compact .hm-subhero__lead {
+            font-size: 13.5px;
+            line-height: 1.5;
+        }
+
+        /* Native CSS Scroll-Snap Hero Carousel */
+        .hm-stage__frame {
+            aspect-ratio: 16 / 10;
+            min-height: 320px;
+        }
+
+        .hm-stage-track {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-snap-type: x mandatory;
+            overscroll-behavior-x: contain;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .hm-stage-track::-webkit-scrollbar {
+            display: none;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            .hm-stage-track {
+                scroll-behavior: smooth;
+            }
+        }
+
+        .hm-stage-slide {
+            flex: 0 0 100%;
+            width: 100%;
+            height: 100%;
+            scroll-snap-align: center;
+            position: relative;
+        }
+
+        .hm-stage-slide img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .hm-stage__nav {
+            min-width: 36px;
+            min-height: 36px;
+            touch-action: manipulation;
+        }
+
+        .hm-stage__dots {
+            gap: 2px;
+        }
+
+        .hm-stage__dot {
+            min-width: 28px;
+            min-height: 24px;
+            padding: 9px 3px;
+            width: 28px;
+            height: 24px;
+            border-radius: 0;
+            background-color: transparent;
+            background-clip: content-box;
+            position: relative;
+            touch-action: manipulation;
+        }
+
+        .hm-stage__dot::before {
+            content: "";
+            display: block;
+            width: 100%;
+            height: 6px;
+            border-radius: 99px;
+            background: var(--color-rule-2);
+            transition: background-color var(--dur-short) var(--ease-out);
+        }
+
+        .hm-stage__dot[aria-current="true"] {
+            width: 40px;
+            background: transparent;
+        }
+
+        .hm-stage__dot[aria-current="true"]::before {
+            background: var(--color-accent);
+            outline: 1px solid var(--color-accent);
+            outline-offset: 1px;
+        }
+
+        /* Band 2: 4-Card Visual Facility Showcase Strip (Home) */
+        .hm-section--compact {
+            padding: clamp(24px, 3.2vw, 40px) 0;
+        }
+
+        .hm-section--compact .hm-section__head {
+            margin-bottom: 16px;
+        }
+
+        .hm-showcase-strip {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .hm-showcase-card {
+            display: flex;
+            flex-direction: column;
+            background: var(--color-surface);
+            border: 1px solid var(--color-rule-2);
+            border-radius: 10px 4px 10px 4px;
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+            transition: border-color var(--dur-micro), transform var(--dur-micro);
+        }
+
+        .hm-showcase-card:hover {
+            border-color: var(--color-accent);
+            transform: translateY(-2px);
+        }
+
+        .hm-showcase-card__media {
+            position: relative;
+            aspect-ratio: 16 / 10;
+            overflow: hidden;
+            background: var(--color-graphite);
+            border-bottom: 1px solid var(--color-rule);
+        }
+
+        .hm-showcase-card__media img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .hm-showcase-card__tag {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            background: rgba(7, 36, 64, 0.88);
+            color: #FFD200;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid rgba(255, 210, 0, 0.4);
+        }
+
+        .hm-showcase-card__body {
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1 1 auto;
+        }
+
+        .hm-showcase-card__title {
+            margin: 0;
+            font-family: var(--font-display);
+            font-size: 15px;
+            font-weight: 700;
+            line-height: 1.25;
+            color: var(--color-ink);
+        }
+
+        .hm-showcase-card__desc {
+            margin: 0;
+            font-size: 12.5px;
+            line-height: 1.45;
+            color: var(--color-ink-2);
+        }
+
+        .hm-showcase-card__action {
+            margin-top: auto;
+            padding-top: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            border: none;
+            background: transparent;
+            padding-inline: 0;
+            font-family: var(--font-display);
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--color-accent);
+            cursor: pointer;
+            text-align: left;
+        }
+
+        .hm-showcase-card__action:hover {
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+
+        /* Compact 2-Column Operational Explorer + 4-Step Flow */
+        .hm-ops-strip {
+            margin-top: 16px;
+            display: grid;
+            grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+            gap: 14px;
+        }
+
+        .hm-ops-card {
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .hm-ops-metrics {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            padding: 10px 12px;
+            border: 1px solid var(--color-rule);
+            border-radius: 6px;
+            background: var(--color-paper);
+        }
+
+        .hm-ops-metric__val {
+            font-family: var(--font-arch);
+            font-size: 20px;
+            font-weight: 800;
+            line-height: 1.1;
+            color: var(--color-accent);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .hm-ops-metric__lbl {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--color-muted);
+            margin-top: 2px;
+        }
+
+        .hm-flow-pills {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .hm-flow-pill {
+            padding: 9px 10px;
+            border: 1px solid var(--color-rule);
+            border-radius: 6px;
+            background: var(--color-paper);
+        }
+
+        .hm-flow-pill__step {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--color-accent);
+        }
+
+        .hm-flow-pill__title {
+            font-family: var(--font-display);
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--color-ink);
+            margin-top: 2px;
+        }
+
+        .hm-flow-pill__sub {
+            font-size: 11.5px;
+            color: var(--color-muted);
+            line-height: 1.35;
+            margin-top: 2px;
+        }
+
+        /* Size-Aware Container Queries for Visual Cluster & Room Cards */
+        .hm-cluster-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .hm-cluster-wrap {
+            container-type: inline-size;
+        }
+
+        .hm-cluster-card {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            border: 1px solid var(--color-rule-2);
+            border-radius: 8px;
+            background: var(--color-surface);
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+            transition: border-color var(--dur-micro);
+        }
+
+        .hm-cluster-card:hover {
+            border-color: var(--color-accent);
+        }
+
+        .hm-cluster-card__media {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            overflow: hidden;
+            background: var(--color-graphite);
+            flex-shrink: 0;
+        }
+
+        .hm-cluster-card__media img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .hm-cluster-card__body {
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1 1 auto;
+        }
+
+        @media (min-width: 768px) {
+            .hm-cluster-card {
+                flex-direction: row;
+                align-items: stretch;
+            }
+
+            .hm-cluster-card__media {
+                width: 175px;
+                aspect-ratio: auto;
+                min-height: 135px;
+            }
+        }
+
+        @supports (container-type: inline-size) {
+            @media (min-width: 768px) {
+                .hm-cluster-card {
+                    flex-direction: column;
+                }
+
+                .hm-cluster-card__media {
+                    width: 100%;
+                    min-height: 0;
+                    aspect-ratio: 16 / 9;
+                }
+            }
+
+            @container (min-width: 440px) {
+                .hm-cluster-card {
+                    flex-direction: row;
+                    align-items: stretch;
+                }
+
+                .hm-cluster-card__media {
+                    width: 185px;
+                    aspect-ratio: auto;
+                    min-height: 140px;
+                }
+            }
+        }
+
+        /* Visual Header for Room Spec Cards (Services Catalog) */
+        .hm-spec-card-wrap {
+            container-type: inline-size;
+            display: flex;
+        }
+
+        .hm-spec-card-wrap .hm-spec-card {
+            width: 100%;
+        }
+
+        .hm-spec-card__media {
+            position: relative;
+            aspect-ratio: 16 / 7;
+            max-height: 124px;
+            overflow: hidden;
+            background: #072440;
+            border-bottom: 1px solid var(--color-rule-2);
+        }
+
+        .hm-spec-card__media img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            transition: transform 400ms var(--ease-out);
+        }
+
+        .hm-spec-card:hover .hm-spec-card__media img {
+            transform: scale(1.03);
+        }
+
+        .hm-spec-card__overlay {
+            position: absolute;
+            inset: 8px 10px auto 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        .hm-spec-card__locpill {
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: rgba(7, 36, 64, 0.88);
+            color: #F1F5F9;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 600;
+            max-width: 62%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+
+        .hm-spec-card__body {
+            padding: 13px 15px;
+            gap: 10px;
+        }
+
+        .hm-spec-card__caprow {
+            padding: 8px 11px;
+        }
+
+        .hm-amenity-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        .hm-amenity-pill {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            padding: 2px 7px;
+            border-radius: 4px;
+            border: 1px solid var(--color-rule);
+            background: var(--color-paper);
+            color: var(--color-ink-2);
+        }
+
+        /* WCAG AA Semantic Status Contrast Fixes */
+        .hm-status-ok-text {
+            color: var(--color-ok-text) !important;
+        }
+
+        .hm-status-warn-text {
+            color: var(--color-warn-text) !important;
+        }
+
+        /* Native Accessible <details> Disclosure Accordions (No headings in summary) */
+        .hm-accordion-group {
+            display: grid;
+            gap: 10px;
+        }
+
+        .hm-details {
+            border: 1px solid var(--color-rule-2);
+            border-radius: 8px;
+            background: var(--color-surface);
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+        }
+
+        .hm-details > summary {
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 13px 16px;
+            cursor: pointer;
+            font-family: var(--font-display);
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--color-ink);
+            background: var(--color-paper-2);
+            user-select: none;
+        }
+
+        .hm-details > summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .hm-details__summary-main {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .hm-details__summary-main::before {
+            content: "";
+            inline-size: 14px;
+            block-size: 14px;
+            flex-shrink: 0;
+            background-color: var(--color-accent);
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") no-repeat center / contain;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z'/%3E%3C/svg%3E") no-repeat center / contain;
+            rotate: -90deg;
+        }
+
+        .hm-details[open] > summary .hm-details__summary-main::before {
+            rotate: 0deg;
+        }
+
+        .hm-details__summary-meta {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--color-muted);
+        }
+
+        .hm-details__body {
+            padding: 14px 16px;
+            border-top: 1px solid var(--color-rule);
+        }
+
+        .hm-details::details-content {
+            interpolate-size: allow-keywords;
+            overflow: clip;
+            contain: layout;
+        }
+
+        .hm-details:not([open])::details-content {
+            block-size: 0;
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            .hm-details__summary-main::before {
+                transition: rotate 0.2s var(--ease-out);
+            }
+
+            .hm-details::details-content {
+                transition: block-size 0.26s ease-in-out, content-visibility 0.26s ease-in-out allow-discrete, display 0.26s ease-in-out allow-discrete;
+            }
+        }
+
+        /* Compact Partner Strip & Matrix Bar */
+        .hm-partner-ledger--compact {
+            grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+            gap: 10px;
+        }
+
+        .hm-partner-ledger--compact .hm-partner-cell {
+            min-height: 82px;
+            padding: 12px 14px;
+            border-radius: 8px;
+        }
+
+        .hm-partner-ledger--compact .hm-partner-cell__logo {
+            max-height: 50px;
+        }
+
+        .hm-matrix-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px 14px;
+            padding: 10px 14px;
+            border: 1px solid var(--color-rule-2);
+            border-radius: 6px;
+            background: var(--color-surface);
+            margin-bottom: 12px;
+        }
+
+        .hm-matrix-bar.is-selecting {
+            background: var(--color-accent-wash);
+            border-color: var(--color-accent);
+        }
+
+        @media (max-width: 980px) {
+            .hm-showcase-strip {
+                display: flex;
+                overflow-x: auto;
+                scroll-snap-type: x mandatory;
+                overscroll-behavior-x: contain;
+                padding-bottom: 6px;
+            }
+
+            .hm-showcase-card {
+                flex: 0 0 min(78%, 290px);
+                scroll-snap-align: start;
+            }
+
+            .hm-ops-strip,
+            .hm-cluster-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .hm-flow-pills {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 600px) {
+            .hm-stage__frame {
+                min-height: 210px;
+            }
+
+            .hm-ops-metrics {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
         @media (prefers-reduced-motion: reduce) {
 
             *,
@@ -4775,10 +5472,15 @@
                     </div>
 
                     <div class="pa-5">
+                        <div class="mb-4"
+                            style="border: 1px solid var(--color-rule-2); border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; background: #072440;">
+                            <img :src="getRoomPhoto(selectedRoomDetail)" :alt="selectedRoomDetail.room_nama"
+                                style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                        </div>
                         <div class="d-flex align-center justify-space-between pa-3 mb-4"
                             style="border: 1px solid var(--color-rule); border-radius: 6px; background: var(--color-paper);">
                             <div>
-                                <div class="caption grey--text">Kapasitas Maksimal</div>
+                                <div class="caption hm-muted">Kapasitas Maksimal</div>
                                 <div class="subtitle-1 font-weight-bold"
                                     style="color: var(--color-ink); font-family: var(--font-arch);">
                                     {{ selectedRoomDetail.room_kapasitas }} PESERTA
@@ -4789,7 +5491,7 @@
                             </v-chip>
                         </div>
 
-                        <div class="mb-5">
+                        <div class="mb-4">
                             <div class="caption font-weight-bold mb-1"
                                 style="color: var(--color-muted); font-family: var(--font-display);">
                                 FASILITAS STANDAR RUANGAN
@@ -4824,7 +5526,7 @@
 
                         <div v-else class="mb-5">
                             <div v-for="ag in selectedRoomTodayAgenda" :key="ag.id" class="pa-3 mb-2"
-                                style="border: 1px solid var(--color-rule); border-left: 3px solid var(--color-accent); border-radius: 6px; background: var(--color-paper);">
+                                style="border: 1px solid var(--color-rule); border-radius: 6px; background: var(--color-paper);">
                                 <div class="d-flex align-center justify-space-between mb-1">
                                     <span class="hm-mono-code font-weight-bold" style="color: var(--color-accent);">
                                         {{ (ag.waktu || '08:00').substring(0, 5) }} – {{ (ag.waktu_selesai ||
@@ -4856,18 +5558,17 @@
             <!-- MAIN CONTENT -->
             <v-main>
                 <!-- =========================================================== -->
-                <!-- VIEW 1: HOME — HALLMARK OPSI A (COBALT) + OPSI C (BLUEPRINT)-->
+                <!-- VIEW 1: HOME — COMPACT BLUEPRINT + VISUAL FACILITY SHOWCASE -->
                 <!-- =========================================================== -->
                 <div v-show="activeView === 'home'">
-                    <!-- BAND 1: BLUEPRINT HERO + QUICK SLOT FINDER + ENLARGED AUTO-SLIDE STAGE -->
+                    <!-- BAND 1: COMPACT HERO + QUICK SLOT FINDER + SCROLL-SNAP PHOTO SHOWCASE -->
                     <section class="hm-hero">
                         <div class="hm-container hm-hero__grid">
                             <div>
                                 <h1 class="hm-hero__title">Ruang kelas, workshop, dan simulator dalam satu jadwal.</h1>
                                 <p class="hm-hero__lead">
-                                    Periksa kekosongan jadwal dengan interval per 30 menit pada {{ dataRoom.length || 12
-                                    }} fasilitas Training Development Center PT PLN NPS dan ajukan pemesanan dalam satu
-                                    alur terintegrasi.
+                                    Periksa ketersediaan slot per 30 menit pada {{ dataRoom.length || 12 }} fasilitas
+                                    TDC PT PLN NPS dan ajukan reservasi dalam satu alur.
                                 </p>
 
                                 <div class="hm-hero__cta">
@@ -4877,14 +5578,14 @@
                                     </button>
                                     <button type="button" class="hm-key hm-key--gold hm-key--lg"
                                         @click="modalTrackOpen">
-                                        Lacak Status Pengajuan
+                                        Lacak Status
                                     </button>
                                     <button type="button" class="hm-key hm-key--lg" @click="setView('matrix')">
-                                        Matriks Slot Harian
+                                        Matriks Slot
                                     </button>
                                 </div>
 
-                                <!-- Live Quick Slot Finder (Wired ke events & dataRoom real-time) -->
+                                <!-- Live Quick Slot Finder -->
                                 <div class="hm-finder" aria-label="Pencari Slot Ruangan Instan">
                                     <div class="hm-finder__row">
                                         <div class="hm-field">
@@ -4907,7 +5608,7 @@
                                         </div>
                                         <button type="button" class="hm-key hm-key--primary"
                                             @click="openMatrixFromFinder">
-                                            Buka Matriks
+                                            Cek Matriks
                                         </button>
                                     </div>
                                     <div class="hm-finder__results">
@@ -4934,7 +5635,7 @@
                                     </div>
                                 </div>
 
-                                <!-- Blueprint 45-degree Architectural Dimension Strings (Data Nyata) -->
+                                <!-- Blueprint Dimension Strings -->
                                 <div class="hm-dims">
                                     <div>
                                         <div class="hm-dim__val">{{ dataRoom.length || 12 }} UNIT</div>
@@ -4949,265 +5650,224 @@
                                     <div>
                                         <div class="hm-dim__val">08–17 WIB</div>
                                         <div class="hm-dim__line"></div>
-                                        <div class="hm-dim__lbl">Interval Slot per 30 Menit</div>
+                                        <div class="hm-dim__lbl">Presisi Slot per 30 Menit</div>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Stage Kanan: Real Data Enlarged Auto-Slide Gallery (4.5s) -->
-                            <div class="hm-stage hm-bevel-panel" @mouseenter="pauseHeroAuto"
+                            <!-- Stage Kanan: Scroll-Snap Photographic Showcase Carousel -->
+                            <section class="hm-stage hm-bevel-panel" aria-roledescription="carousel"
+                                aria-label="Galeri Visual Fasilitas TDC" @mouseenter="pauseHeroAuto"
                                 @mouseleave="resumeHeroAuto">
-                                <div class="hm-stage__frame" v-if="activeHeroSlide">
-                                    <img :src="activeHeroSlide.image_slide" :alt="activeHeroSlide.title_slide"
-                                        :style="(activeHeroSlide.image_slide || '').includes('c0e60479ffceec077111') ? 'object-position: center 22%;' : ''" />
-                                    <span class="hm-stage__badge">FIG. 0{{ heroSlideIdx + 1 }} · TDC PLN NPS</span>
-                                    <span class="hm-stage__counter">0{{ heroSlideIdx + 1 }} / 0{{ heroSlideList.length
-                                        }}</span>
+                                <div class="hm-stage__frame" v-if="heroSlideList.length">
                                     <button v-if="heroSlideList.length > 1" type="button"
                                         class="hm-stage__nav hm-stage__nav--prev" @click="prevHeroSlide"
-                                        aria-label="Slide Sebelumnya" title="Slide Sebelumnya">
+                                        aria-label="Slide sebelumnya" title="Slide Sebelumnya">
                                         <v-icon small dark>mdi-chevron-left</v-icon>
                                     </button>
                                     <button v-if="heroSlideList.length > 1" type="button"
                                         class="hm-stage__nav hm-stage__nav--next" @click="nextHeroSlide(true)"
-                                        aria-label="Slide Berikutnya" title="Slide Berikutnya">
+                                        aria-label="Slide berikutnya" title="Slide Berikutnya">
                                         <v-icon small dark>mdi-chevron-right</v-icon>
                                     </button>
+
+                                    <div class="hm-stage-track" ref="heroTrack" tabindex="0" role="group"
+                                        aria-label="Daftar Slide Fasilitas" @scroll.passive="onHeroCarouselScroll">
+                                        <div v-for="(sl, sIdx) in heroSlideList" :key="'hslide-' + (sl.slideshow_id || sIdx)"
+                                            class="hm-stage-slide" role="group" aria-roledescription="slide"
+                                            :aria-label="(sIdx + 1) + ' dari ' + heroSlideList.length">
+                                            <img :src="sl.image_slide" :alt="sl.title_slide"
+                                                :loading="sIdx === 0 ? 'eager' : 'lazy'" decoding="async"
+                                                :style="(sl.image_slide || '').includes('c0e60479ffceec077111') ? 'object-position: center 22%;' : ''" />
+                                        </div>
+                                    </div>
+
+                                    <span class="hm-stage__badge" v-if="activeHeroSlide">FIG. 0{{ heroSlideIdx + 1 }} · TDC PLN NPS</span>
+                                    <span class="hm-stage__counter" v-if="activeHeroSlide">0{{ heroSlideIdx + 1 }} / 0{{ heroSlideList.length }}</span>
                                     <div class="hm-stage__progress" aria-hidden="true" v-if="heroSlideList.length > 1">
                                         <div class="hm-stage__progress-fill" ref="heroProgressFill" style="width: 0%;">
                                         </div>
                                     </div>
                                 </div>
+
+                                <p class="hm-visually-hidden" role="status" aria-live="polite">{{ heroSlideAnnouncement }}</p>
+
                                 <div class="hm-stage__caption" v-if="activeHeroSlide">
                                     <div style="min-width: 0;">
                                         <div class="hm-stage__title">{{ activeHeroSlide.title_slide }}</div>
                                         <div class="hm-stage__sub">{{ (activeHeroSlide.deskripsi_slide ||
-                                            '').substring(0, 110) }}</div>
+                                            '').substring(0, 100) }}</div>
                                     </div>
-                                    <div class="hm-stage__dots" role="tablist" aria-label="Pilih Dokumentasi Fasilitas">
+                                    <nav class="hm-stage__dots" aria-label="Pilih slide fasilitas">
                                         <button v-for="(sl, sIdx) in heroSlideList" :key="'dot-' + sIdx" type="button"
                                             class="hm-stage__dot"
                                             :aria-current="heroSlideIdx === sIdx ? 'true' : 'false'"
+                                            :aria-label="'Slide ' + (sIdx + 1) + ': ' + sl.title_slide"
                                             :title="sl.title_slide" @click="selectHeroSlide(sIdx)"></button>
-                                    </div>
+                                    </nav>
                                 </div>
-                            </div>
+                            </section>
                         </div>
                     </section>
 
-                    <!-- BAND 2: ASYMMETRIC BENTO GRID (OPSI A) -->
-                    <section class="hm-section" id="fasilitas">
+                    <!-- BAND 2: COMPACT VISUAL FACILITY SHOWCASE + OPERATIONAL EXPLORER -->
+                    <section class="hm-section hm-section--compact" id="fasilitas">
                         <div class="hm-container">
                             <div class="hm-section__head">
                                 <div>
-                                    <h2 class="hm-section__title">Fasilitas terukur di tiga lantai.</h2>
-                                    <p class="hm-section__lead">
-                                        Setiap ruangan memiliki kapasitas pasti, peruntukan pelatihan spesifik, dan
-                                        sinkronisasi langsung dengan agenda resmi Divisi TDC.
+                                    <h2 class="hm-section__title" style="font-size: clamp(1.35rem, 2.3vw, 1.95rem);">
+                                        Ekosistem Fasilitas &amp; Akses Cepat
+                                    </h2>
+                                    <p class="hm-section__lead" style="font-size: 14px; margin-top: 4px;">
+                                        Empat klaster pelatihan visual di tiga lantai gedung TDC — klik kartu untuk langsung menyaring katalog atau jadwal.
                                     </p>
                                 </div>
-                                <button type="button" class="hm-key" @click="setView('services')">
-                                    Eksplorasi {{ dataRoom.length || 12 }} Ruangan &rarr;
+                                <button type="button" class="hm-key hm-key--sm" @click="setView('services')">
+                                    Katalog {{ dataRoom.length || 12 }} Ruangan &rarr;
                                 </button>
                             </div>
 
-                            <div class="hm-bento">
-                                <!-- Wide Tile 1 -->
-                                <article class="hm-bevel-panel hm-tile hm-tile--wide">
-                                    <div>
-                                        <div class="hm-tile__media">
-                                            <img loading="lazy" decoding="async"
-                                                src="/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg"
-                                                alt="Ruang Auditorium dan Kelas Pelatihan TDC" />
-                                        </div>
-                                        <h3 class="hm-tile__h">Ruang Auditorium &amp; Kelas Eksekutif</h3>
-                                        <p class="hm-tile__p">
-                                            Mendukung seminar teknis ketenagalistrikan, sertifikasi kompetensi, dan
-                                            rapat koordinasi lintas unit hingga {{ maxRoomCapacity }} peserta per sesi.
-                                        </p>
+                            <!-- 4-Card Visual Facility Showcase (Horizontal Snap Track on Mobile) -->
+                            <div class="hm-showcase-strip" aria-label="Galeri 4 Klaster Fasilitas TDC">
+                                <article class="hm-showcase-card" v-for="(pillar, pIdx) in diptychPillars"
+                                    :key="'show-' + pillar.id">
+                                    <div class="hm-showcase-card__media">
+                                        <img loading="lazy" decoding="async" :src="pillar.image" :alt="pillar.title"
+                                            :style="pillar.portrait ? 'object-position: center 22%;' : ''" />
+                                        <span class="hm-showcase-card__tag">0{{ pIdx + 1 }} · KLASTER</span>
                                     </div>
-                                    <span class="hm-tile__link" @click="setView('services')">Buka Katalog &amp; Filter
-                                        Ruangan &rarr;</span>
+                                    <div class="hm-showcase-card__body">
+                                        <h3 class="hm-showcase-card__title">{{ pillar.title.replace(/^0\d\s*·\s*/, '') }}</h3>
+                                        <p class="hm-showcase-card__desc">{{ pillar.desc }}</p>
+                                        <button type="button" class="hm-showcase-card__action"
+                                            @click="openPillarTarget(pillar)">
+                                            {{ pillar.ctaLabel }} &rarr;
+                                        </button>
+                                    </div>
                                 </article>
+                            </div>
 
-                                <!-- Tall Tile 2: Floor Explorer + Detail Drawer trigger -->
-                                <article class="hm-bevel-panel hm-tile hm-tile--tall">
-                                    <img loading="lazy" decoding="async" class="hm-tile__hero-img"
-                                        src="/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
-                                        alt="Kompleks Training Development Center PT PLN NPS" />
-                                    <div class="hm-tile__body">
-                                        <div>
-                                            <div class="hm-big-num">{{ dataRoom.length || 12 }}</div>
-                                            <h3 class="hm-tile__h">Unit Ruangan &amp; Workshop Aktif</h3>
-                                            <p class="hm-tile__p">Pilih lantai di bawah dan klik ruangan mana pun untuk
-                                                meninjau jadwal hari ini melalui laci detail.</p>
-
-                                            <div class="hm-zone-tabs">
-                                                <button type="button" class="hm-zone-tab"
-                                                    :aria-pressed="activeZoneTab === 'all' ? 'true' : 'false'"
-                                                    @click="activeZoneTab = 'all'">Semua</button>
-                                                <button type="button" class="hm-zone-tab"
-                                                    :aria-pressed="activeZoneTab === '1' ? 'true' : 'false'"
-                                                    @click="activeZoneTab = '1'">Lantai 1</button>
-                                                <button type="button" class="hm-zone-tab"
-                                                    :aria-pressed="activeZoneTab === '2' ? 'true' : 'false'"
-                                                    @click="activeZoneTab = '2'">Lantai 2</button>
-                                                <button type="button" class="hm-zone-tab"
-                                                    :aria-pressed="activeZoneTab === '3' ? 'true' : 'false'"
-                                                    @click="activeZoneTab = '3'">Lantai 3</button>
+                            <!-- Compact 2-Column Floor Explorer + Telemetry & 4-Step Flow -->
+                            <div class="hm-ops-strip">
+                                <!-- Left: Quick Floor Room Explorer -->
+                                <article class="hm-bevel-panel hm-ops-card">
+                                    <div>
+                                        <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
+                                            <div>
+                                                <div class="hm-mono-tag">EKSPLORASI LANTAI // DETAIL RUANG</div>
+                                                <h3 class="hm-tile__h" style="margin: 2px 0 0; font-size: 16.5px;">
+                                                    Cek Jadwal Ruangan Hari Ini
+                                                </h3>
                                             </div>
+                                            <button type="button" class="hm-dir-action" @click="setView('services')">
+                                                Semua ({{ dataRoom.length || 12 }}) &rarr;
+                                            </button>
+                                        </div>
 
-                                            <div class="hm-room-mini-list">
-                                                <button v-for="rm in zoneFilteredRooms.slice(0, 4)"
-                                                    :key="'zrm-' + rm.room_id" type="button" class="hm-room-mini-item"
-                                                    @click="openRoomDrawer(rm)">
-                                                    <strong>{{ rm.room_nama }}</strong>
-                                                    <span>{{ rm.room_kapasitas }} kursi</span>
-                                                </button>
+                                        <div class="hm-zone-tabs">
+                                            <button type="button" class="hm-zone-tab"
+                                                :aria-pressed="activeZoneTab === 'all' ? 'true' : 'false'"
+                                                @click="activeZoneTab = 'all'">Semua</button>
+                                            <button type="button" class="hm-zone-tab"
+                                                :aria-pressed="activeZoneTab === '1' ? 'true' : 'false'"
+                                                @click="activeZoneTab = '1'">Lantai 1</button>
+                                            <button type="button" class="hm-zone-tab"
+                                                :aria-pressed="activeZoneTab === '2' ? 'true' : 'false'"
+                                                @click="activeZoneTab = '2'">Lantai 2</button>
+                                            <button type="button" class="hm-zone-tab"
+                                                :aria-pressed="activeZoneTab === '3' ? 'true' : 'false'"
+                                                @click="activeZoneTab = '3'">Lantai 3</button>
+                                        </div>
+
+                                        <div class="hm-room-mini-list">
+                                            <button v-for="rm in zoneFilteredRooms"
+                                                :key="'zrm-' + rm.room_id" type="button" class="hm-room-mini-item"
+                                                @click="openRoomDrawer(rm)">
+                                                <strong>{{ rm.room_nama }}</strong>
+                                                <span>{{ rm.room_kapasitas }} kursi</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </article>
+
+                                <!-- Right: Live Telemetry & Compact 4-Step Flow -->
+                                <article class="hm-bevel-panel hm-ops-card">
+                                    <div>
+                                        <div class="d-flex align-center justify-space-between flex-wrap mb-2" style="gap: 8px;">
+                                            <div>
+                                                <div class="hm-mono-tag">OPERASIONAL &amp; ALUR RESERVASI</div>
+                                                <h3 class="hm-tile__h" style="margin: 2px 0 0; font-size: 16.5px;">
+                                                    Status Hari Ini &amp; 4 Langkah Cepat
+                                                </h3>
+                                            </div>
+                                            <button type="button" class="hm-dir-action" @click="setView('agenda')">
+                                                Agenda &amp; Kalender &rarr;
+                                            </button>
+                                        </div>
+
+                                        <div class="hm-ops-metrics mb-3">
+                                            <div>
+                                                <div class="hm-ops-metric__val">{{ todayAgendas.length }}</div>
+                                                <div class="hm-ops-metric__lbl">Agenda Hari Ini</div>
+                                            </div>
+                                            <div>
+                                                <div class="hm-ops-metric__val">{{ dataRoom.length || 12 }}</div>
+                                                <div class="hm-ops-metric__lbl">Unit Fasilitas</div>
+                                            </div>
+                                            <div>
+                                                <div class="hm-ops-metric__val">30 mnt</div>
+                                                <div class="hm-ops-metric__lbl">Interval Presisi</div>
                                             </div>
                                         </div>
-                                        <span class="hm-tile__link" @click="setView('services')">Lihat seluruh {{
-                                            dataRoom.length || 12 }} ruangan &rarr;</span>
-                                    </div>
-                                </article>
 
-                                <!-- Half Tile A -->
-                                <article class="hm-bevel-panel hm-tile hm-tile--half-a">
-                                    <div>
-                                        <div class="hm-big-num">{{ todayAgendas.length }}</div>
-                                        <h3 class="hm-tile__h">Kegiatan Terjadwal Hari Ini</h3>
-                                        <p class="hm-tile__p">
-                                            Pantau agenda yang sedang berlangsung, akan datang, maupun riwayat kalender
-                                            bulanan secara langsung dari database TDC.
-                                        </p>
-                                    </div>
-                                    <span class="hm-tile__link" @click="setView('agenda')">Buka Agenda &amp; Kalender
-                                        &rarr;</span>
-                                </article>
-
-                                <!-- Half Tile B -->
-                                <article class="hm-bevel-panel hm-tile hm-tile--half-b">
-                                    <div>
-                                        <div class="hm-big-num">30 <span
-                                                style="font-size: 0.4em; letter-spacing: 0.05em; font-weight: 700; color: var(--color-ink-2); vertical-align: middle;">MENIT</span>
-                                        </div>
-                                        <h3 class="hm-tile__h">Interval Slot Presisi</h3>
-                                        <p class="hm-tile__p">
-                                            Proteksi otomatis per setengah jam mencegah tabrakan jadwal berulang antara
-                                            pengajuan pending dan disetujui.
-                                        </p>
-                                    </div>
-                                    <span class="hm-tile__link" @click="setView('matrix')">Uji di Matriks Slot
-                                        &rarr;</span>
-                                </article>
-
-                                <!-- Full Tile 5: Alur 4 Langkah -->
-                                <article class="hm-bevel-panel hm-tile hm-tile--full">
-                                    <div>
-                                        <div class="d-flex align-center justify-space-between flex-wrap"
-                                            style="gap: 10px;">
-                                            <h3 class="hm-tile__h" style="margin: 0;">Cara Reservasi Ruangan &amp; Alur
-                                                Persetujuan</h3>
-                                            <span class="hm-tile__link" style="margin-top: 0;"
-                                                @click="openBookingStepper(1)">Mulai Pengajuan Baru &rarr;</span>
-                                        </div>
-                                        <ol class="hm-steps-ol">
-                                            <li>
-                                                <h4>Pilih Ruangan</h4>
-                                                <p>Tentukan ruang kelas, workshop, atau simulator sesuai kapasitas 10
-                                                    hingga 58 peserta.</p>
+                                        <ol class="hm-flow-pills">
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">01</div>
+                                                <div class="hm-flow-pill__title">Pilih Ruang</div>
+                                                <div class="hm-flow-pill__sub">10–58 peserta</div>
                                             </li>
-                                            <li>
-                                                <h4>Cek Slot 30 Menit</h4>
-                                                <p>Pastikan rentang tanggal dan jam operasional (08:00–16:00 WIB) bebas
-                                                    bentrok.</p>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">02</div>
+                                                <div class="hm-flow-pill__title">Cek Slot</div>
+                                                <div class="hm-flow-pill__sub">08:00–16:00 WIB</div>
                                             </li>
-                                            <li>
-                                                <h4>Isi Form Acara</h4>
-                                                <p>Lengkapi judul kegiatan, nama PIC, NID, email konfirmasi, dan
-                                                    WhatsApp aktif.</p>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">03</div>
+                                                <div class="hm-flow-pill__title">Isi Form</div>
+                                                <div class="hm-flow-pill__sub">Acara, PIC &amp; WA</div>
                                             </li>
-                                            <li>
-                                                <h4>Konfirmasi Admin</h4>
-                                                <p>Pantau persetujuan melalui Kode Booking di halaman Lacak Status atau
-                                                    menu Reservasi Saya.</p>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">04</div>
+                                                <div class="hm-flow-pill__title">Konfirmasi</div>
+                                                <div class="hm-flow-pill__sub">Kode REV- / Email</div>
                                             </li>
                                         </ol>
                                     </div>
                                 </article>
                             </div>
-
-                            <!-- Compact 4-Pillar Interactive Fasilitas Strip (Merged from old Band 3, Zero Scroll Bloat) -->
-                            <div class="hm-bevel-panel hm-pillars-strip" id="pilar-fasilitas">
-                                <div>
-                                    <div class="d-flex align-center justify-space-between mb-2">
-                                        <span class="hm-mono-code font-weight-bold"
-                                            style="color: var(--color-accent);">EMPIRICAL PILLARS · TDC</span>
-                                        <span class="hm-mono-code" style="color: var(--color-muted);">4 KLASTER
-                                            FASILITAS</span>
-                                    </div>
-                                    <h3 class="hm-tile__h" style="margin-top: 0;">Empat Pilar Ekosistem Pelatihan</h3>
-                                    <div class="hm-pillars-tabs">
-                                        <button v-for="pillar in diptychPillars" :key="'pill-' + pillar.id"
-                                            type="button" class="hm-pillar-tab"
-                                            :class="{ 'is-active': activeChapter === pillar.id }"
-                                            @click="activeChapter = pillar.id">
-                                            <div class="hm-pillar-tab__title">{{ pillar.title }}</div>
-                                            <div class="caption mt-1"
-                                                style="color: var(--color-muted); line-height: 1.3;">{{
-                                                pillar.caption.split('·')[1] || pillar.ctaLabel }}</div>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div class="hm-pillar-preview" v-if="activePillarDetail">
-                                    <div class="hm-pillar-preview__img">
-                                        <img :src="activePillarDetail.image" :alt="activePillarDetail.title"
-                                            :style="activePillarDetail.portrait ? 'object-position: center 22%;' : ''" />
-                                    </div>
-                                    <div style="min-width: 0;">
-                                        <div class="hm-mono-code mb-1" style="color: var(--color-accent);">{{
-                                            activePillarDetail.caption }}</div>
-                                        <h4 class="hm-tile__h" style="font-size: 16.5px; margin: 0 0 6px;">{{
-                                            activePillarDetail.title }}</h4>
-                                        <p class="hm-tile__p" style="font-size: 13px; margin-bottom: 10px;">{{
-                                            activePillarDetail.desc }}</p>
-                                        <div class="d-flex flex-wrap" style="gap: 8px;">
-                                            <button type="button" class="hm-key hm-key--sm hm-key--primary"
-                                                @click="setView(activePillarDetail.targetView)">
-                                                {{ activePillarDetail.ctaLabel }} &rarr;
-                                            </button>
-                                            <button type="button" class="hm-key hm-key--sm" @click="setView('about')">
-                                                Profil &amp; Kurikulum
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
                     </section>
 
-                    <!-- BAND 4: GRAPHITE LIVE MATRIX PREVIEW BAND (CONNECTED TO REAL matrixData) -->
-                    <section class="hm-graphite-band">
+                    <!-- BAND 3: COMPACT GRAPHITE LIVE MATRIX PREVIEW -->
+                    <section class="hm-graphite-band" style="padding: clamp(28px, 4vw, 46px) 0;">
                         <div class="hm-container">
-                            <div class="hm-section__head" style="margin-bottom: 12px;">
+                            <div class="hm-section__head" style="margin-bottom: 10px;">
                                 <div>
-                                    <h2 class="hm-section__title" style="color: var(--color-graphite-ink);">
+                                    <h2 class="hm-section__title" style="color: var(--color-graphite-ink); font-size: clamp(1.25rem, 2.2vw, 1.75rem);">
                                         Cuplikan Matriks Ketersediaan ({{ formatDate(matrixDate) }})
                                     </h2>
-                                    <p class="hm-section__lead" style="color: var(--color-graphite-muted);">
-                                        Klik slot hijau yang tersedia untuk membuka formulir pengajuan reservasi dengan
-                                        jam otomatis terisi.
+                                    <p class="hm-section__lead" style="color: var(--color-graphite-muted); font-size: 13.5px; margin-top: 3px;">
+                                        Klik slot hijau tersedia untuk langsung membuka formulir reservasi terisi otomatis.
                                     </p>
                                 </div>
                                 <div class="d-flex align-center flex-wrap" style="gap: 10px;">
-                                    <button type="button" class="hm-key hm-key--gold" @click="setView('matrix')">
+                                    <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="setView('matrix')">
                                         Buka Matriks Penuh &amp; Drag Select
                                     </button>
                                 </div>
                             </div>
 
-                            <div class="hm-matrix-shell">
+                            <div class="hm-matrix-shell" style="margin-top: 14px;">
                                 <table class="hm-matrix-table">
                                     <thead>
                                         <tr>
@@ -5220,7 +5880,7 @@
                                             <td>
                                                 {{ rm.room_nama }}
                                                 <span
-                                                    style="opacity: 0.7; font-family: var(--font-mono); font-size: 11px; margin-left: 4px;">
+                                                    style="opacity: 0.78; font-family: var(--font-mono); font-size: 11px; margin-left: 4px;">
                                                     ({{ rm.room_kapasitas }} org)
                                                 </span>
                                             </td>
@@ -5258,11 +5918,11 @@
                 </div>
 
                 <!-- ========================================== -->
-                <!-- VIEW 2: TENTANG KAMI (HALLMARK DOSSIER)    -->
+                <!-- VIEW 2: TENTANG KAMI (COMPACT VISUAL DOSSIER) -->
                 <!-- ========================================== -->
                 <div v-show="activeView === 'about'">
-                    <!-- Drafted Open-Paper Asymmetric Opener (7:5) -->
-                    <section class="hm-subhero">
+                    <!-- Compact Open-Paper Asymmetric Opener (7:5) -->
+                    <section class="hm-subhero hm-subhero--compact" style="padding: 22px 0 18px;">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
                                 <span class="hm-subhero__code">SEC-02 // PROFIL &amp; INFRASTRUKTUR DIVISI</span>
@@ -5271,39 +5931,34 @@
 
                             <div class="hm-subhero__grid">
                                 <div>
-                                    <h1 class="hm-subhero__title">
+                                    <h1 class="hm-subhero__title" style="font-size: clamp(1.6rem, 2.7vw, 2.3rem);">
                                         Training Development Center <span class="hm-subhero__title-accent">(TDC)</span>
                                     </h1>
-                                    <p class="hm-subhero__lead mb-3">
-                                        Pusat keunggulan pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara
-                                        Power Services. Dirancang khusus untuk memperkuat kesiapan tenaga teknik
-                                        menghadapi transformasi industri energi global.
+                                    <p class="hm-subhero__lead mb-2">
+                                        Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power
+                                        Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium,
+                                        dan LMS berbasis AI.
                                     </p>
-                                    <p class="hm-subhero__lead" style="font-size: 14px; color: var(--color-muted);">
-                                        Dilengkapi Simulator PLTU (CFB Boiler &amp; USC), Simulator PLTMG High Fidelity,
-                                        tiga bengkel kerja kejuruan (Mekanik, Listrik, Instrument), Ruang Kelas VIOLA
-                                        Virtual Reality, Auditorium, serta Learning Management System berbasis AI.
-                                    </p>
-                                    <div class="hm-subhero__actions">
-                                        <button type="button" class="hm-key hm-key--gold"
+                                    <div class="hm-subhero__actions" style="margin-top: 14px;">
+                                        <button type="button" class="hm-key hm-key--gold hm-key--sm"
                                             @click="openBrochure('about')">
-                                            <v-icon left small color="#072440">mdi-image-search-outline</v-icon>
-                                            Lihat Brosur Fasilitas Resmi
+                                            <v-icon left x-small color="#072440">mdi-image-search-outline</v-icon>
+                                            Brosur Fasilitas
                                         </button>
-                                        <button type="button" class="hm-key hm-key--primary"
+                                        <button type="button" class="hm-key hm-key--primary hm-key--sm"
                                             @click="setView('services')">
-                                            <v-icon left small dark>mdi-office-building</v-icon>
-                                            Katalog 12 Ruangan
+                                            <v-icon left x-small dark>mdi-office-building</v-icon>
+                                            Katalog {{ dataRoom.length || 12 }} Ruangan
                                         </button>
-                                        <button type="button" class="hm-key" @click="setView('contact')">
-                                            Kontak Pengelola <v-icon x-small right>mdi-arrow-right</v-icon>
+                                        <button type="button" class="hm-key hm-key--sm" @click="setView('contact')">
+                                            Kontak Pengelola &rarr;
                                         </button>
                                     </div>
                                 </div>
 
                                 <div>
                                     <div class="hm-cyanotype-frame">
-                                        <div class="hm-cyanotype-frame__inner">
+                                        <div class="hm-cyanotype-frame__inner" style="aspect-ratio: 16 / 9;">
                                             <img loading="lazy" decoding="async"
                                                 src="/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
                                                 alt="Fasilitas Training Development Center PT PLN NPS"
@@ -5319,234 +5974,204 @@
                         </div>
                     </section>
 
-                    <div class="hm-container py-8">
+                    <div class="hm-container py-5">
                         <!-- 45-deg Dimension Metrics Ruler -->
-                        <section class="mb-10" aria-label="Standar Mutu dan Kapabilitas TDC">
+                        <section class="mb-7" aria-label="Standar Mutu dan Kapabilitas TDC">
                             <div class="hm-dim-strip">
-                                <div class="hm-dim-cell">
+                                <div class="hm-dim-cell" style="padding: 13px 16px;">
                                     <div class="hm-dim-cell__k">METRIC // 01</div>
                                     <div class="hm-dim-cell__v">100+</div>
-                                    <div class="hm-dim-cell__sub">Mitra Industri &amp; BUMN Terlayani (Happy Customer)
-                                    </div>
+                                    <div class="hm-dim-cell__sub">Mitra Industri &amp; BUMN Terlayani</div>
                                 </div>
-                                <div class="hm-dim-cell">
+                                <div class="hm-dim-cell" style="padding: 13px 16px;">
                                     <div class="hm-dim-cell__k">METRIC // 02</div>
                                     <div class="hm-dim-cell__v">200+</div>
-                                    <div class="hm-dim-cell__sub">Silabus Modul Teknik &amp; Manajerial Terstandar</div>
+                                    <div class="hm-dim-cell__sub">Silabus Modul Teknik &amp; Manajerial</div>
                                 </div>
-                                <div class="hm-dim-cell">
+                                <div class="hm-dim-cell" style="padding: 13px 16px;">
                                     <div class="hm-dim-cell__k">METRIC // 03</div>
                                     <div class="hm-dim-cell__v">100+</div>
-                                    <div class="hm-dim-cell__sub">Instruktur &amp; Praktisi Ahli Tersertifikasi</div>
+                                    <div class="hm-dim-cell__sub">Instruktur &amp; Praktisi Tersertifikasi</div>
                                 </div>
-                                <div class="hm-dim-cell">
+                                <div class="hm-dim-cell" style="padding: 13px 16px;">
                                     <div class="hm-dim-cell__k">METRIC // 04</div>
-                                    <div class="hm-dim-cell__v">ISO / K3</div>
-                                    <div class="hm-dim-cell__sub">Akreditasi Standar Keselamatan &amp; Certified
-                                        Personnel</div>
+                                    <div class="hm-dim-cell__v">Certified</div>
+                                    <div class="hm-dim-cell__sub">Personnel &amp; Standards — SDM Lulusan &amp; Tenaga Teknik Berkualifikasi</div>
                                 </div>
                             </div>
                         </section>
 
-                        <!-- Ekosistem Fasilitas (Ruled Numbered Directory Rows) -->
-                        <section class="mb-12" aria-label="Ekosistem Fasilitas Unggulan">
-                            <div class="hm-sec-head">
+                        <!-- Visual Facility Cluster Dossier (Photo-Backed + Container Queries) -->
+                        <section class="mb-7" aria-label="Ekosistem Fasilitas Unggulan">
+                            <div class="hm-sec-head" style="margin-bottom: 14px; padding-bottom: 10px;">
                                 <div>
-                                    <div class="hm-mono-tag">DOSSIER // INFRASTRUKTUR PELATIHAN</div>
-                                    <h2 class="hm-sec-head__title">5 Klaster Fasilitas Utama TDC</h2>
+                                    <div class="hm-mono-tag">DOSSIER // INFRASTRUKTUR VISUAL</div>
+                                    <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
+                                        Klaster Fasilitas Utama TDC
+                                    </h2>
                                 </div>
                                 <div class="hm-seg-bar" role="group" aria-label="Filter Klaster Fasilitas">
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="aboutFacilityTab === 'all' ? 'true' : 'false'"
-                                        @click="aboutFacilityTab = 'all'">Semua Klaster (5)</button>
+                                        @click="aboutFacilityTab = 'all'">Semua (4)</button>
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="aboutFacilityTab === 'simulator' ? 'true' : 'false'"
                                         @click="aboutFacilityTab = 'simulator'">Simulator</button>
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="aboutFacilityTab === 'workshop' ? 'true' : 'false'"
-                                        @click="aboutFacilityTab = 'workshop'">Workshop Praktikum</button>
+                                        @click="aboutFacilityTab = 'workshop'">Workshop</button>
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="aboutFacilityTab === 'digital' ? 'true' : 'false'"
-                                        @click="aboutFacilityTab = 'digital'">VIOLA VR, Auditorium &amp; Perpus</button>
+                                        @click="aboutFacilityTab = 'digital'">Auditorium, VIOLA &amp; Perpus</button>
                                 </div>
                             </div>
 
-                            <div class="hm-dir-list">
+                            <div class="hm-cluster-grid">
                                 <!-- 01 Simulator -->
-                                <div class="hm-dir-row"
+                                <div class="hm-cluster-wrap"
                                     v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'simulator'">
-                                    <div class="hm-dir-row__idx">
-                                        01 / SIM
-                                        <span>LT. 3</span>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__title">Ruang Simulator PLTU &amp; PLTMG</div>
-                                        <div class="hm-dir-row__loc">HIGH FIDELITY CONTROL SIMULATION</div>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__desc">
-                                            Ruang Simulator PLTU (CFB Boiler &amp; Ultra Super Critical) dan Ruang
-                                            Simulator PLTMG untuk simulasi operasi normal, start-up, shutdown, hingga
-                                            skenario tanggap darurat real-time.
+                                    <article class="hm-cluster-card">
+                                        <div class="hm-cluster-card__media">
+                                            <img loading="lazy" decoding="async"
+                                                src="/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg"
+                                                alt="Ruang Simulator PLTU dan PLTMG TDC" />
                                         </div>
-                                        <div class="hm-dir-row__specs">
-                                            <span class="hm-spec-tag">CFB BOILER</span>
-                                            <span class="hm-spec-tag">USC STEAM PLANT</span>
-                                            <span class="hm-spec-tag">PLTMG CONTROL</span>
+                                        <div class="hm-cluster-card__body">
+                                            <div class="d-flex align-center justify-space-between">
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">01 / SIM · LT. 3</span>
+                                            </div>
+                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Ruang Simulator PLTU &amp; PLTMG</h3>
+                                            <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
+                                                Simulasi operasi normal, start-up, shutdown, dan tanggap darurat CFB Boiler, USC, dan PLTMG.
+                                            </p>
+                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
+                                                <span class="hm-spec-tag">CFB BOILER</span>
+                                                <span class="hm-spec-tag">USC STEAM</span>
+                                                <span class="hm-spec-tag">PLTMG</span>
+                                            </div>
+                                            <div class="mt-auto pt-1">
+                                                <button type="button" class="hm-dir-action"
+                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'simulator'; setView('services');">
+                                                    Cek Simulator &rarr;
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div>
-                                        <button type="button" class="hm-dir-action"
-                                            @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'simulator'; setView('services');">
-                                            Cek Ruangan <v-icon x-small right
-                                                style="color: currentColor;">mdi-arrow-right</v-icon>
-                                        </button>
-                                    </div>
+                                    </article>
                                 </div>
 
                                 <!-- 02 Workshop -->
-                                <div class="hm-dir-row"
+                                <div class="hm-cluster-wrap"
                                     v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'workshop'">
-                                    <div class="hm-dir-row__idx">
-                                        02 / WKS
-                                        <span>LT. 1</span>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__title">Workshop Praktikum Kejuruan</div>
-                                        <div class="hm-dir-row__loc">HANDS-ON MAINTENANCE BAY</div>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__desc">
-                                            Terdiri atas Workshop Listrik (proteksi kelistrikan, motor, trafo), Workshop
-                                            Instrument (kalibrasi sensor, transmitter, valve), dan Workshop Mekanik
-                                            (alignment, pompa, turbin, kompresor).
+                                    <article class="hm-cluster-card">
+                                        <div class="hm-cluster-card__media">
+                                            <img loading="lazy" decoding="async"
+                                                src="/images/carousels/1767836510_c0e60479ffceec077111.jpg"
+                                                alt="Workshop Praktikum Listrik, Instrumen, dan Mekanik TDC"
+                                                style="object-position: center 22%;" />
                                         </div>
-                                        <div class="hm-dir-row__specs">
-                                            <span class="hm-spec-tag">LISTRIK</span>
-                                            <span class="hm-spec-tag">INSTRUMEN</span>
-                                            <span class="hm-spec-tag">MEKANIK &amp; TURBIN</span>
+                                        <div class="hm-cluster-card__body">
+                                            <div class="d-flex align-center justify-space-between">
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">02 / WKS · LT. 1</span>
+                                            </div>
+                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Workshop Praktikum Kejuruan</h3>
+                                            <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
+                                                Bengkel / Ruang Workshop Listrik (proteksi, motor), Instrumen (kalibrasi sensor/valve), dan Mekanik (turbin, pompa).
+                                            </p>
+                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
+                                                <span class="hm-spec-tag">LISTRIK</span>
+                                                <span class="hm-spec-tag">INSTRUMEN</span>
+                                                <span class="hm-spec-tag">MEKANIK</span>
+                                            </div>
+                                            <div class="mt-auto pt-1">
+                                                <button type="button" class="hm-dir-action"
+                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'workshop'; setView('services');">
+                                                    Cek Workshop &rarr;
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div>
-                                        <button type="button" class="hm-dir-action"
-                                            @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'workshop'; setView('services');">
-                                            Cek Ruangan <v-icon x-small right
-                                                style="color: currentColor;">mdi-arrow-right</v-icon>
-                                        </button>
-                                    </div>
+                                    </article>
                                 </div>
 
-                                <!-- 03 Classroom & VIOLA -->
-                                <div class="hm-dir-row"
+                                <!-- 03 Auditorium, Kelas & VIOLA VR + AI LMS -->
+                                <div class="hm-cluster-wrap"
                                     v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'digital'">
-                                    <div class="hm-dir-row__idx">
-                                        03 / VRL
-                                        <span>LT. 2–3</span>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__title">Ruang Kelas &amp; Lab Digital VIOLA</div>
-                                        <div class="hm-dir-row__loc">VIRTUAL REALITY &amp; AI LMS</div>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__desc">
-                                            Ruang Kelas VIOLA (Virtual Interactive Object &amp; Learning Activity)
-                                            berbasis Virtual Reality untuk simulasi interaktif 3D Assembly &amp;
-                                            Disassembly serta ekosistem LMS Self-Learning berbasis AI.
+                                    <article class="hm-cluster-card">
+                                        <div class="hm-cluster-card__media">
+                                            <img loading="lazy" decoding="async"
+                                                src="/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg"
+                                                alt="Auditorium dan Ruang Kelas Pelatihan TDC" />
                                         </div>
-                                        <div class="hm-dir-row__specs">
-                                            <span class="hm-spec-tag">VR 3D ASSEMBLY</span>
-                                            <span class="hm-spec-tag">VIDEO 360&deg;</span>
-                                            <span class="hm-spec-tag">POWER LEARNING LMS</span>
+                                        <div class="hm-cluster-card__body">
+                                            <div class="d-flex align-center justify-space-between">
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">03 / AUD &amp; CLS · LT. 2–3</span>
+                                            </div>
+                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Auditorium, Kelas &amp; VIOLA VR</h3>
+                                            <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
+                                                Auditorium 58 kursi, Ruang Kelas Lantai 2–3, Lab Bahasa, Lab VR VIOLA 3D, serta AI LMS (Self Learning - Power Learning).
+                                            </p>
+                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
+                                                <span class="hm-spec-tag">58 KURSI</span>
+                                                <span class="hm-spec-tag">VIOLA VR 3D</span>
+                                                <span class="hm-spec-tag">AI LMS (POWER LEARNING)</span>
+                                            </div>
+                                            <div class="mt-auto pt-1">
+                                                <button type="button" class="hm-dir-action"
+                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'classroom'; setView('services');">
+                                                    Cek Kelas &amp; Auditorium &rarr;
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div>
-                                        <button type="button" class="hm-dir-action"
-                                            @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'classroom'; setView('services');">
-                                            Cek Ruangan <v-icon x-small right
-                                                style="color: currentColor;">mdi-arrow-right</v-icon>
-                                        </button>
-                                    </div>
+                                    </article>
                                 </div>
 
-                                <!-- 04 Auditorium -->
-                                <div class="hm-dir-row"
+                                <!-- 04 Perpustakaan Fisik & E-Library -->
+                                <div class="hm-cluster-wrap"
                                     v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'digital'">
-                                    <div class="hm-dir-row__idx">
-                                        04 / AUD
-                                        <span>LT. 2</span>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__title">Ruang Auditorium Utama</div>
-                                        <div class="hm-dir-row__loc">SEMINAR &amp; RAPAT KORPORAT</div>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__desc">
-                                            Auditorium berkapasitas besar hingga 58 peserta, dilengkapi panggung
-                                            presentasi, sistem tata suara konferensi, serta proyektor resolusi tinggi
-                                            untuk seminar teknis, asesmen, dan pertemuan manajerial.
+                                    <article class="hm-cluster-card">
+                                        <div class="hm-cluster-card__media">
+                                            <img loading="lazy" decoding="async"
+                                                src="/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
+                                                alt="Perpustakaan Fisik dan E-Library Training Development Center" />
                                         </div>
-                                        <div class="hm-dir-row__specs">
-                                            <span class="hm-spec-tag">KAPASITAS 58 KURSI</span>
-                                            <span class="hm-spec-tag">AUDIO KONFERENSI</span>
-                                            <span class="hm-spec-tag">DUAL DISPLAY</span>
+                                        <div class="hm-cluster-card__body">
+                                            <div class="d-flex align-center justify-space-between">
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">04 / LIB · TDC HQ</span>
+                                            </div>
+                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Perpustakaan Fisik &amp; E-Library</h3>
+                                            <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
+                                                Menyediakan Perpustakaan Fisik dengan referensi teknis pembangkitan dan manual book peralatan industri, serta E-Library bagi peserta diklat.
+                                            </p>
+                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
+                                                <span class="hm-spec-tag">REFERENSI TEKNIS</span>
+                                                <span class="hm-spec-tag">MANUAL PERALATAN INDUSTRI</span>
+                                                <span class="hm-spec-tag">E-LIBRARY</span>
+                                            </div>
+                                            <div class="mt-auto pt-1">
+                                                <button type="button" class="hm-dir-action" @click="openBookingStepper(1)">
+                                                    Ajukan Reservasi &rarr;
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div>
-                                        <button type="button" class="hm-dir-action"
-                                            @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'classroom'; setView('services');">
-                                            Cek Ruangan <v-icon x-small right
-                                                style="color: currentColor;">mdi-arrow-right</v-icon>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- 05 Perpustakaan -->
-                                <div class="hm-dir-row"
-                                    v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'digital'">
-                                    <div class="hm-dir-row__idx">
-                                        05 / LIB
-                                        <span>TDC HQ</span>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__title">Perpustakaan Teknik &amp; E-Library</div>
-                                        <div class="hm-dir-row__loc">TECHNICAL ARCHIVE &amp; RESEARCH</div>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dir-row__desc">
-                                            Menyediakan Perpustakaan Fisik dengan ribuan referensi standar pembangkitan,
-                                            manual book peralatan industri, serta Perpustakaan Digital (E-Library) yang
-                                            fleksibel bagi studi mandiri peserta diklat.
-                                        </div>
-                                        <div class="hm-dir-row__specs">
-                                            <span class="hm-spec-tag">MANUAL BOOK OEM</span>
-                                            <span class="hm-spec-tag">E-LIBRARY PORTAL</span>
-                                            <span class="hm-spec-tag">STUDI MANDIRI</span>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <button type="button" class="hm-dir-action" @click="openBookingStepper(1)">
-                                            Reservasi <v-icon x-small right
-                                                style="color: currentColor;">mdi-arrow-right</v-icon>
-                                        </button>
-                                    </div>
+                                    </article>
                                 </div>
                             </div>
                         </section>
 
-                        <!-- Katalog Kurikulum (2-Col Ruled Ledger Split + Live Search) -->
-                        <section class="mb-12" aria-label="Katalog Program dan Modul Pelatihan">
-                            <div class="hm-sec-head">
+                        <!-- Katalog Kurikulum (Searchable <details> Disclosure Panels) -->
+                        <section class="mb-7" aria-label="Katalog Program dan Modul Pelatihan">
+                            <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 10px;">
                                 <div>
                                     <div class="hm-mono-tag">INDEX // SILABUS PROGRAM PELATIHAN</div>
-                                    <h2 class="hm-sec-head__title">Kurikulum Teknis &amp; Manajerial TDC</h2>
+                                    <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
+                                        Kurikulum Teknis &amp; Manajerial TDC
+                                    </h2>
                                 </div>
                                 <span class="hm-mono-tag">
-                                    MENAMPILKAN {{ filteredTechCurriculums.length + filteredNonTechCurriculums.length }}
-                                    MODUL AKTIF
+                                    {{ filteredTechCurriculums.length + filteredNonTechCurriculums.length }} MODUL AKTIF
                                 </span>
                             </div>
 
-                            <div class="hm-console-bar">
+                            <div class="hm-console-bar" style="padding: 10px 12px; margin-bottom: 12px;">
                                 <div class="hm-console-input-wrap">
                                     <v-icon small class="hm-console-input-wrap__icon">mdi-magnify</v-icon>
                                     <input type="text" class="hm-console-input" v-model="aboutCurriculumSearch"
@@ -5563,56 +6188,60 @@
                                 </div>
                             </div>
 
-                            <div class="hm-register-split">
-                                <div class="hm-register-col">
-                                    <div class="hm-register-col__head">
-                                        <span>CLUSTER A // PELATIHAN TEKNIS PEMBANGKITAN</span>
-                                        <span>{{ filteredTechCurriculums.length }} MODUL</span>
-                                    </div>
-                                    <div v-if="filteredTechCurriculums.length">
-                                        <div class="hm-register-item" v-for="(item, idx) in filteredTechCurriculums"
-                                            :key="'ctec-'+idx">
-                                            <span class="hm-register-item__code">T-{{ String(idx + 1).padStart(2, '0')
-                                                }}</span>
-                                            <span>{{ item }}</span>
+                            <div class="hm-accordion-group">
+                                <details class="hm-details" open>
+                                    <summary>
+                                        <span class="hm-details__summary-main">Cluster A — Pelatihan Teknis Pembangkitan</span>
+                                        <span class="hm-details__summary-meta">{{ filteredTechCurriculums.length }} MODUL</span>
+                                    </summary>
+                                    <div class="hm-details__body" style="padding: 0;">
+                                        <div v-if="filteredTechCurriculums.length">
+                                            <div class="hm-register-item" v-for="(item, idx) in filteredTechCurriculums"
+                                                :key="'ctec-'+idx">
+                                                <span class="hm-register-item__code">T-{{ String(idx + 1).padStart(2, '0') }}</span>
+                                                <span>{{ item }}</span>
+                                            </div>
+                                        </div>
+                                        <div v-else class="pa-4 caption hm-muted">
+                                            Tidak ada modul teknis yang cocok dengan kata kunci pencarian.
                                         </div>
                                     </div>
-                                    <div v-else class="pa-5 caption hm-muted">
-                                        Tidak ada modul teknis yang cocok dengan kata kunci pencarian.
-                                    </div>
-                                </div>
+                                </details>
 
-                                <div class="hm-register-col">
-                                    <div class="hm-register-col__head">
-                                        <span>CLUSTER B // K3, KEUANGAN &amp; TATA KELOLA</span>
-                                        <span>{{ filteredNonTechCurriculums.length }} MODUL</span>
-                                    </div>
-                                    <div v-if="filteredNonTechCurriculums.length">
-                                        <div class="hm-register-item" v-for="(item, idx) in filteredNonTechCurriculums"
-                                            :key="'cntec-'+idx">
-                                            <span class="hm-register-item__code">M-{{ String(idx + 1).padStart(2, '0')
-                                                }}</span>
-                                            <span>{{ item }}</span>
+                                <details class="hm-details" :open="Boolean(aboutCurriculumSearch && aboutCurriculumSearch.trim())">
+                                    <summary>
+                                        <span class="hm-details__summary-main">Cluster B — K3, Keuangan, Administrasi &amp; SCM</span>
+                                        <span class="hm-details__summary-meta">{{ filteredNonTechCurriculums.length }} MODUL</span>
+                                    </summary>
+                                    <div class="hm-details__body" style="padding: 0;">
+                                        <div v-if="filteredNonTechCurriculums.length">
+                                            <div class="hm-register-item" v-for="(item, idx) in filteredNonTechCurriculums"
+                                                :key="'cntec-'+idx">
+                                                <span class="hm-register-item__code">M-{{ String(idx + 1).padStart(2, '0') }}</span>
+                                                <span>{{ item }}</span>
+                                            </div>
+                                        </div>
+                                        <div v-else class="pa-4 caption hm-muted">
+                                            Tidak ada modul manajerial yang cocok dengan kata kunci pencarian.
                                         </div>
                                     </div>
-                                    <div v-else class="pa-5 caption hm-muted">
-                                        Tidak ada modul manajerial yang cocok dengan kata kunci pencarian.
-                                    </div>
-                                </div>
+                                </details>
                             </div>
                         </section>
 
-                        <!-- Jejaring Mitra Strategis (4-Column Typographic Ledger Grid) -->
-                        <section class="mb-10" aria-label="Mitra dan Entitas Industri Terpercaya">
-                            <div class="hm-sec-head">
+                        <!-- Jejaring Mitra Strategis (Compact 7-Entity Strip) -->
+                        <section class="mb-4" aria-label="Mitra dan Entitas Industri Terpercaya">
+                            <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 8px;">
                                 <div>
                                     <div class="hm-mono-tag">NETWORK // MITRA &amp; CUSTOMER RESMI</div>
-                                    <h2 class="hm-sec-head__title">Entitas Industri Pengguna Layanan TDC</h2>
+                                    <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
+                                        Entitas Industri Pengguna Layanan TDC
+                                    </h2>
                                 </div>
                                 <span class="hm-mono-tag">07 ENTITAS TERVERIFIKASI</span>
                             </div>
 
-                            <div class="hm-partner-ledger">
+                            <div class="hm-partner-ledger hm-partner-ledger--compact">
                                 <div class="hm-partner-cell" title="PT Petrokimia Gresik">
                                     <img src="/assets/images/partners/petrokimia.png?v=2" alt="Petrokimia Gresik - Solusi Agroindustri" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
@@ -5636,41 +6265,18 @@
                                 </div>
                             </div>
                         </section>
-
-                        <!-- Bottom Action Strip -->
-                        <div class="hm-cta-strip">
-                            <div>
-                                <div class="hm-mono-tag mb-1">TINDAK LANJUT // RESERVASI &amp; KONFIRMASI</div>
-                                <div class="text-subtitle-1 font-weight-bold hm-ink"
-                                    style="font-family: var(--font-display);">
-                                    Siap menjadwalkan pelatihan atau pemakaian ruang workshop TDC?
-                                </div>
-                            </div>
-                            <div class="d-flex flex-wrap" style="gap: 8px;">
-                                <button type="button" class="hm-key hm-key--gold" @click="openBookingStepper(1)">
-                                    <v-icon left small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
-                                </button>
-                                <button type="button" class="hm-key hm-key--primary" @click="setView('services')">
-                                    <v-icon left small dark>mdi-office-building</v-icon> Katalog Ruangan
-                                </button>
-                                <button type="button" class="hm-key" @click="setView('matrix')">
-                                    Matriks Slot
-                                </button>
-                            </div>
-                        </div>
                     </div>
                 </div>
 
                 <!-- ========================================== -->
-                <!-- VIEW 3: LAYANAN & KATALOG RUANGAN          -->
+                <!-- VIEW 3: LAYANAN & KATALOG RUANGAN (VISUAL COMPACT) -->
                 <!-- ========================================== -->
                 <div v-show="activeView === 'services'">
                     <!-- Compact Open-Paper Opener -->
-                    <section class="hm-subhero">
+                    <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">SEC-03 // KATALOG FASILITAS &amp; STANDAR
-                                    OPERASIONAL</span>
+                                <span class="hm-subhero__code">SEC-03 // KATALOG FASILITAS &amp; STANDAR OPERASIONAL</span>
                                 <span class="hm-mono-tag">MENAMPILKAN {{ filteredRooms.length }} DARI {{ dataRoom.length
                                     || 12 }} RUANGAN TERDAFTAR</span>
                             </div>
@@ -5682,25 +6288,23 @@
                                             || 12 }} Ruangan TDC</span>
                                     </h1>
                                     <p class="hm-subhero__lead">
-                                        Jelajahi spesifikasi teknis seluruh auditorium, laboratorium, ruang kelas, dan
-                                        bengkel praktikum (workshop), tinjau agenda hari ini, lalu ajukan peminjaman
-                                        langsung sesuai prosedur K3 &amp; 5S.
+                                        Jelajahi spesifikasi tiap ruangan, cek agenda hari ini pada foto kartu, lalu pesan sesuai prosedur K3 &amp; 5S.
                                     </p>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
-                                    <button type="button" class="hm-key hm-key--gold" @click="openBookingStepper(1)">
-                                        <v-icon left small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
+                                    <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
+                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
                                     </button>
-                                    <button type="button" class="hm-key" @click="setView('matrix')">
-                                        Matriks Slot Hari Ini <v-icon x-small right>mdi-arrow-right</v-icon>
+                                    <button type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
+                                        Matriks Slot Hari Ini &rarr;
                                     </button>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <div class="hm-container py-8">
-                        <!-- Unified Sunken Filter Console (Index-First) -->
+                    <div class="hm-container py-5">
+                        <!-- Unified Sunken Filter Console -->
                         <section class="hm-filter-console" aria-label="Filter Katalog Ruangan">
                             <div class="hm-filter-console__top">
                                 <div class="hm-console-input-wrap">
@@ -5773,59 +6377,59 @@
                             </div>
                         </section>
 
-                        <!-- Technical Spec-Card Grid -->
-                        <section class="mb-12" aria-label="Daftar Spesifikasi Ruangan">
+                        <!-- Visual Photo-Backed Spec-Card Grid -->
+                        <section class="mb-7" aria-label="Daftar Spesifikasi Ruangan">
+                            <h2 class="hm-visually-hidden">Daftar Spesifikasi Ruangan TDC</h2>
                             <div class="hm-spec-grid" v-if="filteredRooms.length > 0">
-                                <article class="hm-spec-card" v-for="rm in filteredRooms" :key="rm.room_id">
-                                    <div class="hm-spec-card__top">
-                                        <span class="hm-spec-card__code">TDC-{{ String(rm.room_id).padStart(3, '0')
-                                            }}</span>
-                                        <span class="hm-spec-card__loc">{{ rm.room_lokasi || 'Gedung TDC PLN NPS'
-                                            }}</span>
-                                    </div>
-
-                                    <div class="hm-spec-card__body">
-                                        <div class="d-flex align-start justify-space-between" style="gap: 10px;">
-                                            <h3 class="hm-spec-card__title">{{ rm.room_nama }}</h3>
-                                            <v-icon size="20" style="color: var(--color-accent); flex-shrink: 0;">{{
-                                                getRoomIcon(rm.room_nama) }}</v-icon>
-                                        </div>
-
-                                        <div class="hm-spec-card__caprow">
-                                            <div>
-                                                <span class="hm-spec-card__capnum">{{ rm.room_kapasitas }}</span>
-                                                <span class="hm-spec-card__capunit">Peserta</span>
+                                <div class="hm-spec-card-wrap" v-for="rm in filteredRooms" :key="rm.room_id">
+                                    <article class="hm-spec-card">
+                                        <div class="hm-spec-card__media">
+                                            <img loading="lazy" decoding="async" :src="getRoomPhoto(rm)"
+                                                :alt="rm.room_nama"
+                                                :style="getRoomPhoto(rm).includes('c0e60479ffceec077111') ? 'object-position: center 22%;' : ''" />
+                                            <div class="hm-spec-card__overlay">
+                                                <span class="hm-spec-card__code">TDC-{{ String(rm.room_id).padStart(3, '0') }}</span>
+                                                <span class="hm-spec-card__locpill">{{ rm.room_lokasi || 'Gedung TDC' }}</span>
                                             </div>
-                                            <span class="hm-status-line"
-                                                :style="{ color: countRoomTodayAgendas(rm) > 0 ? '#D97706' : '#16A34A' }">
-                                                <span class="hm-status-dot"
-                                                    :class="countRoomTodayAgendas(rm) > 0 ? 'hm-status-dot--busy' : 'hm-status-dot--ok'"></span>
-                                                {{ countRoomTodayAgendas(rm) > 0 ? (countRoomTodayAgendas(rm) + ' Agenda') : 'Tersedia' }}
-                                            </span>
                                         </div>
 
-                                        <div class="hm-spec-card__meta">
-                                            <strong>Kelengkapan:</strong> AC, Proyektor / Display HD, Sound System,
-                                            Papan Tulis, Wi-Fi PLN, Kelistrikan Meja.
+                                        <div class="hm-spec-card__body">
+                                            <div class="d-flex align-start justify-space-between" style="gap: 8px;">
+                                                <h3 class="hm-spec-card__title" style="font-size: 16px;">{{ rm.room_nama }}</h3>
+                                                <v-icon size="19" style="color: var(--color-accent); flex-shrink: 0;">{{
+                                                    getRoomIcon(rm.room_nama) }}</v-icon>
+                                            </div>
+
+                                            <div class="hm-spec-card__caprow">
+                                                <div>
+                                                    <span class="hm-spec-card__capnum" style="font-size: 21px;">{{ rm.room_kapasitas }}</span>
+                                                    <span class="hm-spec-card__capunit">Peserta</span>
+                                                </div>
+                                                <span class="hm-status-line"
+                                                    :class="countRoomTodayAgendas(rm) > 0 ? 'hm-status-warn-text' : 'hm-status-ok-text'">
+                                                    <span class="hm-status-dot"
+                                                        :class="countRoomTodayAgendas(rm) > 0 ? 'hm-status-dot--busy' : 'hm-status-dot--ok'"></span>
+                                                    {{ countRoomTodayAgendas(rm) > 0 ? (countRoomTodayAgendas(rm) + ' Agenda') : 'Tersedia' }}
+                                                </span>
+                                            </div>
+
+                                            <div class="hm-amenity-row" aria-label="Kelengkapan standar">
+                                                <span v-for="am in getRoomAmenities(rm)" :key="rm.room_id + '-' + am"
+                                                    class="hm-amenity-pill">{{ am }}</span>
+                                            </div>
                                         </div>
 
-                                        <div class="d-flex align-center justify-space-between hm-mono-tag"
-                                            style="margin-top: auto;">
-                                            <span>STATUS: AKTIF &amp; SIAP PAKAI</span>
-                                            <span>#{{ rm.room_id }}</span>
+                                        <div class="hm-spec-card__foot">
+                                            <button type="button" class="hm-spec-btn" @click="openRoomDrawer(rm)">
+                                                <v-icon x-small left>mdi-calendar-text-outline</v-icon> Detail &amp; Jadwal
+                                            </button>
+                                            <button type="button" class="hm-spec-btn hm-spec-btn--primary"
+                                                @click="selectRoomAndBook(rm)">
+                                                <v-icon x-small left>mdi-calendar-plus</v-icon> Pesan
+                                            </button>
                                         </div>
-                                    </div>
-
-                                    <div class="hm-spec-card__foot">
-                                        <button type="button" class="hm-spec-btn" @click="openRoomDrawer(rm)">
-                                            <v-icon x-small left>mdi-calendar-text-outline</v-icon> Detail &amp; Jadwal
-                                        </button>
-                                        <button type="button" class="hm-spec-btn hm-spec-btn--primary"
-                                            @click="selectRoomAndBook(rm)">
-                                            <v-icon x-small left>mdi-calendar-plus</v-icon> Pesan Ruangan
-                                        </button>
-                                    </div>
-                                </article>
+                                    </article>
+                                </div>
                             </div>
 
                             <div v-else class="pa-8 text-center"
@@ -5843,105 +6447,93 @@
                             </div>
                         </section>
 
-                        <!-- Interactive Horizontal SOP Ruler -->
-                        <section class="mb-10" aria-label="Prosedur dan Alur Peminjaman Fasilitas TDC">
-                            <div class="hm-sec-head">
-                                <div>
-                                    <div class="hm-mono-tag">SOP // ALUR PEMINJAMAN FASILITAS</div>
-                                    <h2 class="hm-sec-head__title">4 Tahap Standar Peminjaman Ruangan TDC</h2>
-                                </div>
-                                <button type="button" class="hm-key hm-key--gold hm-key--sm"
-                                    @click="openBookingStepper(1)">
-                                    <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Mulai Tahap 1
-                                    Sekarang
-                                </button>
-                            </div>
-
-                            <div class="hm-sop-track" role="tablist" aria-label="Tahapan Prosedur Peminjaman">
-                                <button type="button" v-for="(sop, idx) in sopSteps" :key="'sop-'+idx"
-                                    class="hm-sop-node" :class="{ 'is-active': serviceSopStep === idx }"
-                                    :aria-selected="serviceSopStep === idx ? 'true' : 'false'"
-                                    @click="serviceSopStep = idx">
-                                    <div class="d-flex align-center justify-space-between hm-sop-node__num">
-                                        <span>TAHAP 0{{ idx + 1 }}</span>
-                                        <v-icon x-small
-                                            :style="{ color: serviceSopStep === idx ? 'var(--color-accent)' : 'var(--color-muted)' }">{{
-                                            sop.icon }}</v-icon>
+                        <!-- Collapsible Native <details> Accordions: SOP 4 Tahap & K3/5S -->
+                        <section class="hm-accordion-group" aria-label="Prosedur Peminjaman dan Tata Tertib K3">
+                            <details class="hm-details">
+                                <summary>
+                                    <span class="hm-details__summary-main">SOP // 4 Tahap Standar Peminjaman Ruangan TDC</span>
+                                    <span class="hm-details__summary-meta">KLIK UNTUK BUKA</span>
+                                </summary>
+                                <div class="hm-details__body">
+                                    <div class="hm-sop-track" role="tablist" aria-label="Tahapan Prosedur Peminjaman">
+                                        <button type="button" v-for="(sop, idx) in sopSteps" :key="'sop-'+idx"
+                                            class="hm-sop-node" :class="{ 'is-active': serviceSopStep === idx }"
+                                            :aria-selected="serviceSopStep === idx ? 'true' : 'false'"
+                                            @click="serviceSopStep = idx">
+                                            <div class="d-flex align-center justify-space-between hm-sop-node__num">
+                                                <span>TAHAP 0{{ idx + 1 }}</span>
+                                                <v-icon x-small
+                                                    :style="{ color: serviceSopStep === idx ? 'var(--color-accent)' : 'var(--color-muted)' }">{{
+                                                    sop.icon }}</v-icon>
+                                            </div>
+                                            <div class="hm-sop-node__title">{{ sop.title }}</div>
+                                            <div class="hm-sop-node__sum">{{ sop.summary }}</div>
+                                        </button>
                                     </div>
-                                    <div class="hm-sop-node__title">{{ sop.title }}</div>
-                                    <div class="hm-sop-node__sum">{{ sop.summary }}</div>
-                                </button>
-                            </div>
-                            <div class="hm-sop-detail-bar" v-if="sopSteps[serviceSopStep]">
-                                <div class="d-flex align-center" style="gap: 10px;">
-                                    <span class="hm-mono-tag" style="color: var(--color-accent);">CATATAN TAHAP 0{{
-                                        serviceSopStep + 1 }} //</span>
-                                    <span class="text-body-2 font-weight-medium hm-ink">{{
-                                        sopSteps[serviceSopStep].detail }}</span>
+                                    <div class="hm-sop-detail-bar" v-if="sopSteps[serviceSopStep]">
+                                        <div class="d-flex align-center" style="gap: 10px;">
+                                            <span class="hm-mono-tag" style="color: var(--color-accent);">CATATAN TAHAP 0{{
+                                                serviceSopStep + 1 }} //</span>
+                                            <span class="text-body-2 font-weight-medium hm-ink">{{
+                                                sopSteps[serviceSopStep].detail }}</span>
+                                        </div>
+                                        <button type="button" class="hm-dir-action" @click="openBookingStepper(1)">
+                                            Ajukan Sekarang &rarr;
+                                        </button>
+                                    </div>
                                 </div>
-                                <button type="button" class="hm-dir-action" @click="openBookingStepper(1)">
-                                    Ajukan Sekarang <v-icon x-small right
-                                        style="color: currentColor;">mdi-arrow-right</v-icon>
-                                </button>
-                            </div>
-                        </section>
+                            </details>
 
-                        <!-- 2-Column Numbered K3 & 5S Compliance Register -->
-                        <section aria-label="Tata Tertib K3 dan 5S Penggunaan Fasilitas">
-                            <div class="hm-sec-head">
-                                <div>
-                                    <div class="hm-mono-tag">REGULASI // STANDAR K3 &amp; 5S</div>
-                                    <h2 class="hm-sec-head__title">Tata Tertib Penggunaan Fasilitas TDC</h2>
+                            <details class="hm-details">
+                                <summary>
+                                    <span class="hm-details__summary-main">REGULASI // Tata Tertib K3 &amp; 5S Penggunaan Fasilitas</span>
+                                    <span class="hm-details__summary-meta">6 ATURAN WAJIB</span>
+                                </summary>
+                                <div class="hm-details__body" style="padding: 0;">
+                                    <div class="hm-k3-grid" style="border-top: none; border-left: none;">
+                                        <div class="hm-k3-cell">
+                                            <span class="hm-k3-cell__idx">01</span>
+                                            <span><strong>Budaya K3 &amp; No Smoking:</strong> Dilarang keras merokok di seluruh
+                                                area gedung, lorong, dan fasilitas workshop praktikum TDC.</span>
+                                        </div>
+                                        <div class="hm-k3-cell">
+                                            <span class="hm-k3-cell__idx">02</span>
+                                            <span><strong>Efisiensi Energi Listrik:</strong> Wajib mematikan unit AC, proyektor,
+                                                mik wireless, dan lampu penerangan saat meninggalkan ruangan.</span>
+                                        </div>
+                                        <div class="hm-k3-cell">
+                                            <span class="hm-k3-cell__idx">03</span>
+                                            <span><strong>Tanggung Jawab Sarana:</strong> Pemohon bertanggung jawab penuh atas
+                                                keutuhan proyektor, mik wireless, simulator, dan mebelair selama acara.</span>
+                                        </div>
+                                        <div class="hm-k3-cell">
+                                            <span class="hm-k3-cell__idx">04</span>
+                                            <span><strong>Pemberitahuan Pembatalan:</strong> Pembatalan atau pergeseran jadwal
+                                                wajib dikonfirmasi ke Sekretariat TDC minimal 12 jam sebelum mulai.</span>
+                                        </div>
+                                        <div class="hm-k3-cell">
+                                            <span class="hm-k3-cell__idx">05</span>
+                                            <span><strong>Kerapian Layout (5S):</strong> Kembalikan susunan meja, kursi, dan
+                                                papan tulis ke konfigurasi standar setelah kegiatan berakhir.</span>
+                                        </div>
+                                        <div class="hm-k3-cell">
+                                            <span class="hm-k3-cell__idx">06</span>
+                                            <span><strong>Konsumsi &amp; Sampah:</strong> Sampah sisa konsumsi atau kotak snack
+                                                wajib dibuang pada tempat sampah terpilah (Organik/Anorganik).</span>
+                                        </div>
+                                    </div>
                                 </div>
-                                <span class="hm-mono-tag">WAJIB DIPATUHI SELURUH PEMOHON</span>
-                            </div>
-
-                            <div class="hm-k3-grid">
-                                <div class="hm-k3-cell">
-                                    <span class="hm-k3-cell__idx">01</span>
-                                    <span><strong>Budaya K3 &amp; No Smoking:</strong> Dilarang keras merokok di seluruh
-                                        area gedung, lorong, dan fasilitas workshop praktikum TDC.</span>
-                                </div>
-                                <div class="hm-k3-cell">
-                                    <span class="hm-k3-cell__idx">02</span>
-                                    <span><strong>Efisiensi Energi Listrik:</strong> Wajib mematikan unit pendingin
-                                        udara (AC), proyektor, mik wireless, dan lampu penerangan saat meninggalkan
-                                        ruangan.</span>
-                                </div>
-                                <div class="hm-k3-cell">
-                                    <span class="hm-k3-cell__idx">03</span>
-                                    <span><strong>Tanggung Jawab Sarana:</strong> Pemohon bertanggung jawab penuh atas
-                                        keutuhan perangkat proyektor, mik wireless, komputer simulator, dan mebelair
-                                        selama acara.</span>
-                                </div>
-                                <div class="hm-k3-cell">
-                                    <span class="hm-k3-cell__idx">04</span>
-                                    <span><strong>Pemberitahuan Pembatalan:</strong> Pembatalan atau pergeseran jadwal
-                                        wajib dikonfirmasi ke Sekretariat TDC selambat-lambatnya 12 jam sebelum jadwal
-                                        dimulai.</span>
-                                </div>
-                                <div class="hm-k3-cell">
-                                    <span class="hm-k3-cell__idx">05</span>
-                                    <span><strong>Kerapian Layout (5S):</strong> Kembalikan susunan meja, kursi, dan
-                                        papan tulis ke konfigurasi standar setelah kegiatan berakhir.</span>
-                                </div>
-                                <div class="hm-k3-cell">
-                                    <span class="hm-k3-cell__idx">06</span>
-                                    <span><strong>Konsumsi &amp; Sampah:</strong> Sampah sisa konsumsi atau kotak snack
-                                        wajib dibuang pada tempat sampah yang telah dipisahkan
-                                        (Organik/Anorganik).</span>
-                                </div>
-                            </div>
+                            </details>
                         </section>
                     </div>
                 </div>
 
                 <!-- ========================================== -->
-                <!-- VIEW 4: AGENDA HARI INI (WORKBENCH CONSOLE)-->
+                <!-- VIEW 4: AGENDA HARI INI (COMPACT WORKBENCH)-->
                 <!-- ========================================== -->
                 <div v-show="activeView === 'agenda'">
-                    <!-- Open-Paper Workbench Opener -->
-                    <section class="hm-subhero">
+                    <!-- Compact Workbench Opener -->
+                    <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
                                 <span class="hm-subhero__code">SEC-04 // AGENDA HARIAN &amp; KALENDER KEGIATAN</span>
@@ -5958,23 +6550,22 @@
                                         Agenda Harian &amp; <span class="hm-subhero__title-accent">Kalender TDC</span>
                                     </h1>
                                     <p class="hm-subhero__lead">
-                                        Pantau linimasa pelatihan teknis, rapat operasional, serta jadwal pemakaian
-                                        seluruh ruangan TDC secara real-time dalam satu workbench terpadu.
+                                        Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time.
                                     </p>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
-                                    <button type="button" class="hm-key hm-key--gold" @click="openBookingStepper(1)">
-                                        <v-icon left small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
+                                    <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
+                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
                                     </button>
-                                    <button type="button" class="hm-key" @click="setView('matrix')">
-                                        Matriks Slot 08–16 <v-icon x-small right>mdi-arrow-right</v-icon>
+                                    <button type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
+                                        Matriks Slot 08–16 &rarr;
                                     </button>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <div class="hm-container py-8">
+                    <div class="hm-container py-5">
                         <!-- Single Unified Telemetry + Filter + Mode Command Bar -->
                         <section class="hm-wb-telemetry" aria-label="Kendali Agenda dan Mode Tampilan"
                             style="gap: 10px 10px; padding: 12px 14px;">
@@ -6187,11 +6778,11 @@
                                                 style="font-size: 14px; line-height: 1.35;">
                                                 {{ item.name }}
                                             </div>
-                                            <div class="hm-mono-tag mt-1" style="color: var(--color-accent);">
+                                            <div class="hm-mono-tag mt-1" style="color: var(--color-accent); text-transform: none;">
                                                 {{ item.places || 'Ruangan TDC' }} &bull; PIC: {{ item.person || '-' }}
-                                                <span v-if="item.jenis_agenda === 0" style="color: #D97706;"> &bull;
+                                                <span v-if="item.jenis_agenda === 0" class="hm-status-warn-text"> &bull;
                                                     MENUNGGU VERIFIKASI</span>
-                                                <span v-else-if="item.jenis_agenda === 2" style="color: #DC2626;">
+                                                <span v-else-if="item.jenis_agenda === 2" style="color: #B91C1C;">
                                                     &bull; DITOLAK</span>
                                             </div>
                                             <div class="caption hm-muted mt-1" v-if="item.details"
@@ -6292,60 +6883,21 @@
                                     </v-calendar>
                                 </v-sheet>
 
-                                <div class="hm-cal-legend">
-                                    <span class="font-weight-bold">WARNA RUANGAN (DISETUJUI):</span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #005A9C; display: inline-block; border-radius: 2px;"></span>
-                                        Workshop Instrument
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #0D7A52; display: inline-block; border-radius: 2px;"></span>
-                                        Workshop Listrik
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #C05621; display: inline-block; border-radius: 2px;"></span>
-                                        Workshop Mekanik
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #B83280; display: inline-block; border-radius: 2px;"></span>
-                                        Auditorium
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #0E7490; display: inline-block; border-radius: 2px;"></span>
-                                        Simulator PLTU
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #B91C1C; display: inline-block; border-radius: 2px;"></span>
-                                        Simulator PLTMG
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #4C51BF; display: inline-block; border-radius: 2px;"></span>
-                                        Ruang 202
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #1D4ED8; display: inline-block; border-radius: 2px;"></span>
-                                        Ruang 301
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #7C3AED; display: inline-block; border-radius: 2px;"></span>
-                                        Ruang 302
-                                    </span>
-                                    <span class="d-inline-flex align-center" style="gap: 5px;">
-                                        <span
-                                            style="width: 10px; height: 10px; background: #047857; display: inline-block; border-radius: 2px;"></span>
-                                        Lab Bahasa
-                                    </span>
-                                    <span class="ml-auto">Hanya reservasi berstatus <b>Disetujui</b> yang tampil di
-                                        kalender</span>
+                                <div class="hm-cal-legend" aria-label="Legenda 12 warna ruangan standar TDC">
+                                    <span class="font-weight-bold mr-1">WARNA RUANGAN:</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #005A9C;"></span>Workshop Instrument</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #0D7A52;"></span>Workshop Listrik</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #C05621;"></span>Workshop Mekanik</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #B83280;"></span>Auditorium</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #0E7490;"></span>Simulator PLTU</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #B91C1C;"></span>Simulator PLTMG</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #475569;"></span>Ruang 201</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #4C51BF;"></span>Ruang 202</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #2563EB;"></span>Ruang 203</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #1D4ED8;"></span>Ruang 301</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #7C3AED;"></span>Ruang 302</span>
+                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #047857;"></span>Lab Bahasa</span>
+                                    <span class="ml-auto hm-muted">Hanya status <b>Disetujui</b></span>
                                 </div>
                             </section>
                         </div>
@@ -6357,8 +6909,8 @@
                 <!-- VIEW 5: MATRIKS KETERSEDIAAN SLOT RUANGAN  -->
                 <!-- ========================================== -->
                 <div v-show="activeView === 'matrix'">
-                    <!-- Open-Paper Switchboard Opener -->
-                    <section class="hm-subhero">
+                    <!-- Compact Switchboard Opener -->
+                    <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
                                 <span class="hm-subhero__code">SEC-05 // SWITCHBOARD KETERSEDIAAN JAM OPERASIONAL</span>
@@ -6374,94 +6926,84 @@
                                         Matriks Slot <span class="hm-subhero__title-accent">08:00–16:00 WIB</span>
                                     </h1>
                                     <p class="hm-subhero__lead">
-                                        Pantau pemakaian per jam seluruh fasilitas TDC secara real-time. Klik satu slot
-                                        atau seret (drag) rentang jam kosong untuk langsung mengisi formulir peminjaman.
+                                        Klik satu slot kosong atau seret (drag) rentang jam untuk langsung mengisi formulir peminjaman.
                                     </p>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
-                                    <button type="button" class="hm-key hm-key--gold" @click="openBookingStepper(1)">
-                                        <v-icon left small color="#072440">mdi-calendar-plus</v-icon> Reservasi Manual
+                                    <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
+                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Reservasi Manual
                                     </button>
-                                    <button type="button" class="hm-key" @click="setView('agenda')">
-                                        Agenda Hari Ini <v-icon x-small right>mdi-arrow-right</v-icon>
+                                    <button type="button" class="hm-key hm-key--sm" @click="setView('agenda')">
+                                        Agenda Hari Ini &rarr;
                                     </button>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <div class="hm-container py-8">
-                        <!-- Unified Switchboard Command Bar -->
-                        <section class="hm-matrix-cmd" aria-label="Kendali Matriks Slot Ruangan">
-                            <div class="hm-seg-bar" role="group" aria-label="Filter Lantai Matriks">
-                                <button type="button" class="hm-seg-btn"
-                                    :aria-pressed="matrixFloorFilter === 'all' ? 'true' : 'false'"
-                                    @click="matrixFloorFilter = 'all'">Semua Lantai</button>
-                                <button type="button" class="hm-seg-btn"
-                                    :aria-pressed="matrixFloorFilter === '1' ? 'true' : 'false'"
-                                    @click="matrixFloorFilter = '1'">Lt. 1</button>
-                                <button type="button" class="hm-seg-btn"
-                                    :aria-pressed="matrixFloorFilter === '2' ? 'true' : 'false'"
-                                    @click="matrixFloorFilter = '2'">Lt. 2</button>
-                                <button type="button" class="hm-seg-btn"
-                                    :aria-pressed="matrixFloorFilter === '3' ? 'true' : 'false'"
-                                    @click="matrixFloorFilter = '3'">Lt. 3</button>
-                            </div>
-
-                            <div class="d-flex align-center flex-wrap" style="gap: 8px;">
-                                <label class="hm-mono-tag" for="matrix-date-input">TANGGAL:</label>
-                                <input id="matrix-date-input" type="date" class="hm-date-native" v-model="matrixDate"
-                                    @change="loadRoomMatrix" aria-label="Tanggal pengecekan matriks slot" />
-                                <button type="button" class="hm-key hm-key--primary hm-key--sm" @click="loadRoomMatrix"
-                                    :disabled="matrixLoading">
-                                    <v-icon left x-small dark>mdi-refresh</v-icon> Segarkan
-                                </button>
-                            </div>
-                        </section>
-
-                        <!-- Fixed-Height HUD Guide / Active Drag Strip (Zero Layout Shift) -->
-                        <div class="hm-matrix-hud" :class="{ 'is-selecting': Boolean(matrixDragSelectionSummary) }">
+                    <div class="hm-container py-5">
+                        <!-- Unified Single Switchboard Bar (Command + Inline Legend / Active Drag HUD) -->
+                        <section class="hm-matrix-bar" :class="{ 'is-selecting': Boolean(matrixDragSelectionSummary) }"
+                            aria-label="Kendali Matriks Slot Ruangan">
                             <template v-if="matrixDragSelectionSummary">
                                 <div class="d-flex align-center flex-wrap" style="gap: 10px;">
-                                    <span class="hm-mono-tag" style="color: var(--color-accent);">RENTANG DIPILIH
-                                        //</span>
+                                    <span class="hm-mono-tag" style="color: var(--color-accent);">RENTANG DIPILIH //</span>
                                     <strong class="hm-ink" style="font-size: 14px;">
                                         {{ matrixDragSelectionSummary.roomName }} &bull; {{
                                         matrixDragSelectionSummary.startTime }} – {{ matrixDragSelectionSummary.endTime
                                         }} WIB ({{ formatDate(matrixDate) }})
                                     </strong>
                                 </div>
-                                <span class="hm-mono-tag" style="color: var(--color-accent);">LEPAS KLIK UNTUK MEMBUKA
-                                    FORM RESERVASI &rarr;</span>
+                                <span class="hm-mono-tag" style="color: var(--color-accent);">LEPAS KLIK UNTUK MEMBUKA FORM RESERVASI &rarr;</span>
                             </template>
                             <template v-else>
-                                <div class="d-flex align-center flex-wrap" style="gap: 14px; font-size: 12px;">
-                                    <span class="hm-mono-tag">KETERANGAN:</span>
-                                    <span class="d-inline-flex align-center hm-ink-2" style="gap: 6px;">
-                                        <span class="swatch-free"
-                                            style="width: 12px; height: 12px; border-radius: 2px; display: inline-block;"></span>
-                                        Kosong (Klik / Drag)
-                                    </span>
-                                    <span class="d-inline-flex align-center hm-ink-2" style="gap: 6px;">
-                                        <span class="swatch-busy"
-                                            style="width: 12px; height: 12px; border-radius: 2px; display: inline-block;"></span>
-                                        Terisi (Disetujui)
-                                    </span>
-                                    <span class="d-inline-flex align-center hm-ink-2" style="gap: 6px;">
-                                        <span class="swatch-pending"
-                                            style="width: 12px; height: 12px; border-radius: 2px; display: inline-block;"></span>
-                                        Pending Approval
-                                    </span>
-                                    <span class="d-inline-flex align-center hm-ink-2" style="gap: 6px;">
-                                        <span class="swatch-drag"
-                                            style="width: 12px; height: 12px; border-radius: 2px; display: inline-block;"></span>
-                                        Dipilih
-                                    </span>
+                                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                                    <div class="hm-seg-bar" role="group" aria-label="Filter Lantai Matriks">
+                                        <button type="button" class="hm-seg-btn"
+                                            :aria-pressed="matrixFloorFilter === 'all' ? 'true' : 'false'"
+                                            @click="matrixFloorFilter = 'all'">Semua Lantai</button>
+                                        <button type="button" class="hm-seg-btn"
+                                            :aria-pressed="matrixFloorFilter === '1' ? 'true' : 'false'"
+                                            @click="matrixFloorFilter = '1'">Lt. 1</button>
+                                        <button type="button" class="hm-seg-btn"
+                                            :aria-pressed="matrixFloorFilter === '2' ? 'true' : 'false'"
+                                            @click="matrixFloorFilter = '2'">Lt. 2</button>
+                                        <button type="button" class="hm-seg-btn"
+                                            :aria-pressed="matrixFloorFilter === '3' ? 'true' : 'false'"
+                                            @click="matrixFloorFilter = '3'">Lt. 3</button>
+                                    </div>
+
+                                    <div class="d-flex align-center flex-wrap" style="gap: 10px; font-size: 11.5px;">
+                                        <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
+                                            <span class="swatch-free" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
+                                            Kosong
+                                        </span>
+                                        <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
+                                            <span class="swatch-busy" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
+                                            Terisi
+                                        </span>
+                                        <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
+                                            <span class="swatch-pending" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
+                                            Pending
+                                        </span>
+                                        <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
+                                            <span class="swatch-drag" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
+                                            Dipilih
+                                        </span>
+                                    </div>
                                 </div>
-                                <span class="hm-mono-tag">DRAG-TO-SELECT AKTIF &bull; PENANDA BIRU = JAM WIB SAAT
-                                    INI</span>
+
+                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                    <label class="hm-mono-tag" for="matrix-date-input">TGL:</label>
+                                    <input id="matrix-date-input" type="date" class="hm-date-native" v-model="matrixDate"
+                                        @change="loadRoomMatrix" aria-label="Tanggal pengecekan matriks slot" />
+                                    <button type="button" class="hm-key hm-key--primary hm-key--sm" @click="loadRoomMatrix"
+                                        :disabled="matrixLoading">
+                                        <v-icon left x-small dark>mdi-refresh</v-icon> Segarkan
+                                    </button>
+                                </div>
                             </template>
-                        </div>
+                        </section>
 
                         <!-- Blueprint Switchboard Table -->
                         <div class="hm-switchboard-wrap">
@@ -6529,11 +7071,11 @@
 
 
                 <!-- ========================================== -->
-                <!-- VIEW 6: KONTAK KAMI (DISPATCH & TITLEBLOCK)-->
+                <!-- VIEW 6: KONTAK KAMI (COMPACT DISPATCH)     -->
                 <!-- ========================================== -->
                 <div v-show="activeView === 'contact'">
-                    <!-- Open-Paper Dispatch Opener -->
-                    <section class="hm-subhero">
+                    <!-- Compact Dispatch Opener -->
+                    <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
                                 <span class="hm-subhero__code">SEC-06 // SEKRETARIAT &amp; PUSAT BANTUAN RESMI</span>
@@ -6541,7 +7083,7 @@
                                     <span class="hm-status-dot"
                                         :class="isSekretariatOpenNow ? 'hm-status-dot--ok' : 'hm-status-dot--off'"></span>
                                     <span class="hm-mono-tag"
-                                        :style="{ color: isSekretariatOpenNow ? '#16A34A' : 'var(--color-muted)' }">
+                                        :class="isSekretariatOpenNow ? 'hm-status-ok-text' : ''">
                                         {{ isSekretariatOpenNow ? 'SEKRETARIAT BUKA (WIB)' : 'DI LUAR JAM LAYANAN (07:30–16:30 WIB)' }}
                                     </span>
                                 </div>
@@ -6553,49 +7095,47 @@
                                         Hubungi Sekretariat <span class="hm-subhero__title-accent">Divisi TDC</span>
                                     </h1>
                                     <p class="hm-subhero__lead">
-                                        Koordinasi langsung penjadwalan pelatihan, permohonan simulator/workshop,
-                                        konfirmasi ulang jadwal, serta informasi kemitraan PT PLN Nusantara Power
-                                        Services.
+                                        Koordinasi penjadwalan pelatihan, simulator/workshop, serta informasi kemitraan PT PLN NPS.
                                     </p>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
-                                    <a class="hm-key hm-key--gold"
+                                    <a class="hm-key hm-key--gold hm-key--sm"
                                         href="https://wa.me/6281234869737?text=Halo%20Sekretariat%20TDC%20PLN%20NPS,%20saya%20ingin%20bertanya%20mengenai%20reservasi%20ruangan"
                                         target="_blank" rel="noopener noreferrer">
-                                        <v-icon left small color="#072440">mdi-whatsapp</v-icon> WhatsApp Sekretariat
+                                        <v-icon left x-small color="#072440">mdi-whatsapp</v-icon> WhatsApp Sekretariat
                                     </a>
-                                    <button type="button" class="hm-key" @click="setView('services')">
-                                        Katalog Ruangan <v-icon x-small right>mdi-arrow-right</v-icon>
+                                    <button type="button" class="hm-key hm-key--sm" @click="openBrochure('contact')">
+                                        Brosur HD
+                                    </button>
+                                    <button type="button" class="hm-key hm-key--sm" @click="setView('services')">
+                                        Katalog Ruangan &rarr;
                                     </button>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <div class="hm-container py-8">
+                    <div class="hm-container py-5">
                         <!-- Split Workspace: Dispatch Directory (5 cols) + Blueprint Title-Block Form (7 cols) -->
                         <div class="hm-dispatch-split">
                             <!-- Left Column: Ruled Dispatch Directory -->
                             <aside class="hm-dispatch-dir" aria-label="Direktori Kontak Resmi TDC">
-                                <div class="hm-dispatch-dir__head">
+                                <div class="hm-dispatch-dir__head" style="padding: 12px 16px;">
                                     <div>
                                         <div class="hm-mono-tag">DIRECTORY // SALURAN RESMI</div>
                                         <div class="font-weight-bold hm-ink"
-                                            style="font-family: var(--font-display); font-size: 16px;">
+                                            style="font-family: var(--font-display); font-size: 15.5px;">
                                             Sekretariat &amp; Lokasi Kantor
                                         </div>
                                     </div>
-                                    <button type="button" class="hm-dir-action" @click="openBrochure('contact')">
-                                        Brosur HD
-                                    </button>
                                 </div>
 
                                 <!-- PIC WhatsApp -->
-                                <div class="hm-dispatch-row">
+                                <div class="hm-dispatch-row" style="padding: 12px 16px;">
                                     <div class="hm-dispatch-row__k">01 // CONTACT PERSON &amp; PIC RESERVASI</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
-                                        <div class="hm-dispatch-row__v hm-mono-num"
-                                            style="font-size: 17px; color: #15803D;">
+                                        <div class="hm-dispatch-row__v hm-mono-num hm-status-ok-text"
+                                            style="font-size: 16px;">
                                             0812 3486 9737
                                         </div>
                                         <div class="d-flex" style="gap: 6px;">
@@ -6607,8 +7147,7 @@
                                             <a class="hm-dir-action" style="padding: 5px 10px;"
                                                 href="https://wa.me/6281234869737" target="_blank"
                                                 rel="noopener noreferrer">
-                                                Chat WA <v-icon x-small right
-                                                    style="color: currentColor;">mdi-arrow-right</v-icon>
+                                                Chat WA &rarr;
                                             </a>
                                         </div>
                                     </div>
@@ -6618,7 +7157,7 @@
                                 </div>
 
                                 <!-- Email Resmi -->
-                                <div class="hm-dispatch-row">
+                                <div class="hm-dispatch-row" style="padding: 12px 16px;">
                                     <div class="hm-dispatch-row__k">02 // ALAMAT EMAIL RESMI</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <span class="hm-dispatch-row__v hm-mono-num"
@@ -6636,7 +7175,7 @@
                                 </div>
 
                                 <!-- Head Office -->
-                                <div class="hm-dispatch-row">
+                                <div class="hm-dispatch-row" style="padding: 12px 16px;">
                                     <div class="d-flex align-center justify-space-between">
                                         <span class="hm-dispatch-row__k">03 // HEAD OFFICE &amp; GEDUNG TDC</span>
                                         <button type="button" class="hm-seg-btn"
@@ -6645,37 +7184,27 @@
                                             Salin
                                         </button>
                                     </div>
-                                    <div class="hm-dispatch-row__v" style="font-size: 13.5px; margin-top: 4px;">
-                                        Jl. Raya Bandara Juanda No. 17, Desa Semambung, Kec. Gedangan, Kabupaten
-                                        Sidoarjo, Jawa Timur 61254
+                                    <div class="hm-dispatch-row__v" style="font-size: 13px; margin-top: 4px;">
+                                        Jl. Raya Bandara Juanda No. 17, Semambung, Gedangan, Sidoarjo, Jawa Timur 61254
                                     </div>
                                     <div class="hm-dispatch-row__sub hm-mono-num">
                                         TELP: 031-8548391 / 031-8557909 &bull; FAX: 031-85483060
                                     </div>
                                 </div>
 
-                                <!-- Representative Office -->
-                                <div class="hm-dispatch-row">
-                                    <div class="hm-dispatch-row__k">04 // REPRESENTATIVE OFFICE (JAKARTA)</div>
-                                    <div class="hm-dispatch-row__v" style="font-size: 13.5px;">
+                                <!-- Representative & Hours -->
+                                <div class="hm-dispatch-row" style="padding: 12px 16px;">
+                                    <div class="hm-dispatch-row__k">04 // JAKARTA OFFICE &amp; JAM LAYANAN</div>
+                                    <div class="hm-dispatch-row__v" style="font-size: 13px;">
                                         Jl. Tebet Utara IV No. 6A, Tebet Timur - Jakarta Selatan 12810
                                     </div>
-                                </div>
-
-                                <!-- Jam Layanan & Situs -->
-                                <div class="hm-dispatch-row">
-                                    <div class="hm-dispatch-row__k">05 // JAM LAYANAN &amp; KANAL DIGITAL</div>
-                                    <div class="hm-dispatch-row__v" style="font-size: 13.5px;">
-                                        Senin – Jumat : 07.30 – 16.30 WIB
-                                    </div>
                                     <div class="hm-dispatch-row__sub d-flex align-center justify-space-between flex-wrap"
-                                        style="gap: 8px;">
-                                        <span>Sabtu, Minggu &amp; Libur Nasional: Tutup</span>
+                                        style="gap: 8px; margin-top: 6px;">
+                                        <span>Senin – Jumat: 07.30 – 16.30 WIB</span>
                                         <span>
                                             Web: <a href="https://www.pln-npservices.com" target="_blank"
                                                 rel="noopener noreferrer"
                                                 style="color: var(--color-accent); font-weight: 700;">pln-npservices.com</a>
-                                            &bull; @pln-npservices
                                         </span>
                                     </div>
                                 </div>
@@ -6683,11 +7212,11 @@
 
                             <!-- Right Column: Blueprint Title-Block Inquiry Form -->
                             <section class="hm-titleblock" aria-label="Formulir Bantuan Reservasi TDC">
-                                <div class="hm-titleblock__head">
+                                <div class="hm-titleblock__head" style="padding: 12px 16px;">
                                     <div>
                                         <div class="hm-mono-tag">DISPATCH TICKET // HELPDESK SEKRETARIAT</div>
                                         <h2 class="font-weight-bold hm-ink mb-0"
-                                            style="font-family: var(--font-display); font-size: 18px;">
+                                            style="font-family: var(--font-display); font-size: 16.5px;">
                                             Kirim Pesan / Konsultasi Pemakaian Fasilitas
                                         </h2>
                                     </div>
@@ -6704,83 +7233,68 @@
                                         </div>
 
                                         <div class="hm-tb-cell">
-                                            <label class="hm-tb-cell__label" for="hm-c-kontak">02 / NOMOR WHATSAPP
-                                                *</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-kontak">02 / NOMOR WHATSAPP *</label>
                                             <input id="hm-c-kontak" type="text" class="hm-tb-input hm-mono-num"
                                                 v-model="contactForm.kontak" placeholder="08xxxxxxxxxx" required />
                                         </div>
 
                                         <div class="hm-tb-cell">
-                                            <label class="hm-tb-cell__label" for="hm-c-email">03 / EMAIL PEMOHON
-                                                (OPSIONAL)</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-email">03 / EMAIL PEMOHON (OPSIONAL)</label>
                                             <input id="hm-c-email" type="email" class="hm-tb-input"
                                                 v-model="contactForm.email" placeholder="nama@pln-npservices.com" />
                                         </div>
 
                                         <div class="hm-tb-cell">
-                                            <label class="hm-tb-cell__label" for="hm-c-unit">04 / UNIT KERJA /
-                                                INSTANSI</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-unit">04 / UNIT KERJA / INSTANSI</label>
                                             <input id="hm-c-unit" type="text" class="hm-tb-input"
                                                 v-model="contactForm.unit"
                                                 placeholder="Unit Pembangkitan Gresik / Eksternal" />
                                         </div>
 
                                         <div class="hm-tb-cell hm-tb-cell--full">
-                                            <label class="hm-tb-cell__label" for="hm-c-subjek">05 / KATEGORI
-                                                PERTANYAAN</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-subjek">05 / KATEGORI PERTANYAAN</label>
                                             <select id="hm-c-subjek" class="hm-tb-input" v-model="contactForm.subjek">
-                                                <option value="Pertanyaan Reservasi Ruangan">Pertanyaan Reservasi
-                                                    Ruangan</option>
-                                                <option value="Permohonan Fasilitas Simulator &amp; Workshop">Permohonan
-                                                    Fasilitas Simulator &amp; Workshop</option>
-                                                <option value="Konfirmasi / Reschedule Jadwal">Konfirmasi / Reschedule
-                                                    Jadwal</option>
-                                                <option value="Kerjasama Program Pelatihan Diklat">Kerjasama Program
-                                                    Pelatihan Diklat</option>
+                                                <option value="Pertanyaan Reservasi Ruangan">Pertanyaan Reservasi Ruangan</option>
+                                                <option value="Permohonan Fasilitas Simulator &amp; Workshop">Permohonan Fasilitas Simulator &amp; Workshop</option>
+                                                <option value="Konfirmasi / Reschedule Jadwal">Konfirmasi / Reschedule Jadwal</option>
+                                                <option value="Kerjasama Program Pelatihan Diklat">Kerjasama Program Pelatihan Diklat</option>
                                                 <option value="Lainnya">Lainnya</option>
                                             </select>
                                         </div>
 
                                         <div class="hm-tb-cell hm-tb-cell--full">
-                                            <label class="hm-tb-cell__label" for="hm-c-pesan">06 / ISI PESAN / KEBUTUHAN
-                                                ACARA *</label>
-                                            <textarea id="hm-c-pesan" class="hm-tb-input" rows="4"
+                                            <label class="hm-tb-cell__label" for="hm-c-pesan">06 / ISI PESAN / KEBUTUHAN ACARA *</label>
+                                            <textarea id="hm-c-pesan" class="hm-tb-input" rows="3"
                                                 v-model="contactForm.pesan"
                                                 placeholder="Tuliskan pertanyaan, rencana jadwal, perkiraan jumlah peserta, atau kebutuhan alat khusus..."
                                                 required></textarea>
                                         </div>
                                     </div>
 
-                                    <div class="hm-titleblock__foot">
+                                    <div class="hm-titleblock__foot" style="padding: 12px 16px;">
                                         <div class="hm-mono-tag">
-                                            <span v-if="contactSuccess" style="color: #16A34A; font-weight: 700;">
+                                            <span v-if="contactSuccess" class="hm-status-ok-text font-weight-bold">
                                                 &check; PESAN TERKIRIM KE SEKRETARIAT TDC
                                             </span>
                                             <span v-else>* WAJIB DIISI &bull; RESPONS VIA WHATSAPP ATAU EMAIL</span>
                                         </div>
-                                        <div class="d-flex flex-wrap" style="gap: 8px;">
-                                            <button type="button" class="hm-key hm-key--sm"
-                                                @click="openBrochure('contact')">
-                                                Lihat Brosur HD
-                                            </button>
-                                            <button type="submit" class="hm-key hm-key--primary"
-                                                :disabled="contactLoading">
-                                                <v-icon left small dark>mdi-send</v-icon>
-                                                {{ contactLoading ? 'Mengirim...' : 'Kirim Pesan ke Helpdesk' }}
-                                            </button>
-                                        </div>
+                                        <button type="submit" class="hm-key hm-key--primary hm-key--sm"
+                                            :disabled="contactLoading">
+                                            <v-icon left x-small dark>mdi-send</v-icon>
+                                            {{ contactLoading ? 'Mengirim...' : 'Kirim Pesan ke Helpdesk' }}
+                                        </button>
                                     </div>
                                 </form>
                             </section>
                         </div>
 
-                        <!-- Blueprint Framed Interactive Map -->
-                        <section class="hm-map-frame" aria-label="Peta Lokasi Gedung TDC PLN NPS">
+                        <!-- Compact Blueprint Framed Interactive Map -->
+                        <section class="hm-map-frame" style="margin-top: 16px;" aria-label="Peta Lokasi Gedung TDC PLN NPS">
                             <div class="hm-map-frame__head">
                                 <div>
                                     <div class="hm-mono-tag">KOORDINAT LOKASI // -7.37826, 112.73752</div>
                                     <div class="font-weight-bold hm-ink"
-                                        style="font-family: var(--font-display); font-size: 16px;">
+                                        style="font-family: var(--font-display); font-size: 15px;">
                                         Gedung Training Development Center — Kawasan Bandara Juanda, Sidoarjo
                                     </div>
                                 </div>
@@ -6792,17 +7306,12 @@
                             </div>
 
                             <div
-                                style="position: relative; width: 100%; height: 320px; border: 1px solid var(--color-rule); overflow: hidden; background: var(--color-paper-2);">
+                                style="position: relative; width: 100%; height: 240px; border: 1px solid var(--color-rule); overflow: hidden; background: var(--color-paper-2);">
                                 <div
-                                    style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; z-index: 1;">
-                                    <v-icon size="32" style="color: var(--color-accent);"
-                                        class="mb-2">mdi-map-marker-radius</v-icon>
-                                    <div class="hm-mono-tag" style="color: var(--color-accent);">GPS // -7.3782603,
-                                        112.7375232</div>
-                                    <div class="font-weight-bold hm-ink mt-1" style="font-size: 14px;">Jl. Raya Bandara
-                                        Juanda No. 17, Semambung, Gedangan, Sidoarjo 61254</div>
-                                    <div class="caption hm-muted mt-1">Peta interaktif Google Maps dimuat otomatis saat
-                                        koneksi eksternal tersedia.</div>
+                                    style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; z-index: 1;">
+                                    <v-icon size="28" style="color: var(--color-accent);" class="mb-1">mdi-map-marker-radius</v-icon>
+                                    <div class="hm-mono-tag" style="color: var(--color-accent);">GPS // -7.3782603, 112.7375232</div>
+                                    <div class="font-weight-bold hm-ink mt-1" style="font-size: 13.5px;">Jl. Raya Bandara Juanda No. 17, Semambung, Gedangan, Sidoarjo 61254</div>
                                 </div>
                                 <iframe title="Peta Lokasi TDC PLN NPS" width="100%" height="100%" loading="eager"
                                     frameborder="0" scrolling="no" marginheight="0" marginwidth="0"
@@ -8683,16 +9192,18 @@
                 'Pelatihan K3 Pembangkitan (Keselamatan & Kesehatan Kerja)',
                 'Pelatihan Keuangan Pembangkit (Power Plant Finance)',
                 'Pelatihan Administrasi & Umum',
-                'Pelatihan Supply Chain Management (SCM)',
-                'Kepemimpinan & Tata Kelola Operasional (Operations Governance)'
+                'Pelatihan Supply Chain Management (SCM)'
             ],
             matrixFloorFilter: 'all',
             liveNowMinute: 0,
             autofillActive: false,
             heroSlideIdx: 0,
             heroSlideProgress: 0,
+            heroSlideAnnouncement: '',
             heroAutoPaused: false,
             _heroAutoTimer: null,
+            _heroScrollLockUntil: 0,
+            _heroScrollRaf: null,
             _wsPollTimer: null,
             finderDate: _hmGetLocalToday(),
             finderStart: '09:00',
@@ -8762,7 +9273,7 @@
                 },
                 {
                     id: 'ch4',
-                    title: '04 · Tata Kelola & Matriks Presisi',
+                    title: '04 · Sistem Reservasi & Matriks Presisi',
                     desc: 'Penjadwalan transparan dengan validasi bentrok slot hingga presisi 30 menit dan persetujuan terstruktur oleh Sekretariat TDC.',
                     image: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
                     caption: 'FIG. 04 · Ekosistem Pembelajaran Divisi TDC PT PLN NPS',
@@ -9363,6 +9874,75 @@
             resumeHeroAuto() {
                 this.heroAutoPaused = false;
             },
+            getRoomPhoto(room) {
+                const name = String((room && room.room_nama) || '').toLowerCase();
+                if (name.includes('simulator')) {
+                    return '/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg';
+                }
+                if (name.includes('workshop')) {
+                    return '/images/carousels/1767836510_c0e60479ffceec077111.jpg';
+                }
+                if (name.includes('auditorium') || name.includes('ruang') || name.includes('lab') || name.includes('kelas')) {
+                    return '/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg';
+                }
+                return '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg';
+            },
+            getRoomAmenities(room) {
+                const name = String((room && room.room_nama) || '').toLowerCase();
+                if (name.includes('simulator')) {
+                    return ['Simulator DCS', 'Display HD', 'Wi-Fi PLN'];
+                }
+                if (name.includes('workshop')) {
+                    return ['Bengkel Praktik K3', 'Alat Uji', 'Wi-Fi PLN'];
+                }
+                if (name.includes('auditorium')) {
+                    return ['Audio Konferensi', 'Dual Display', 'Wi-Fi PLN'];
+                }
+                return ['AC & Proyektor', 'Papan Tulis', 'Wi-Fi PLN'];
+            },
+            openPillarTarget(pillar) {
+                if (!pillar) return;
+                if (pillar.id === 'ch1') {
+                    this.serviceFloorFilter = 'all';
+                    this.serviceTypeFilter = 'simulator';
+                } else if (pillar.id === 'ch2') {
+                    this.serviceFloorFilter = 'all';
+                    this.serviceTypeFilter = 'workshop';
+                } else if (pillar.id === 'ch3') {
+                    this.serviceFloorFilter = 'all';
+                    this.serviceTypeFilter = 'classroom';
+                }
+                this.setView(pillar.targetView || 'services');
+            },
+            syncHeroCarouselScroll(idx) {
+                const track = this.$refs && this.$refs.heroTrack;
+                if (!track) return;
+                const targetX = Math.max(0, Number(idx) || 0) * track.clientWidth;
+                const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                this._heroScrollLockUntil = performance.now() + 550;
+                if (typeof track.scrollTo === 'function') {
+                    track.scrollTo({ left: targetX, behavior: reduced ? 'auto' : 'smooth' });
+                } else {
+                    track.scrollLeft = targetX;
+                }
+            },
+            onHeroCarouselScroll() {
+                const track = this.$refs && this.$refs.heroTrack;
+                if (!track || this._heroScrollRaf) return;
+                this._heroScrollRaf = requestAnimationFrame(() => {
+                    this._heroScrollRaf = null;
+                    if (performance.now() < (this._heroScrollLockUntil || 0)) return;
+                    const w = track.clientWidth || 1;
+                    const idx = Math.round(track.scrollLeft / w);
+                    const list = this.heroSlideList || [];
+                    if (idx >= 0 && idx < list.length && idx !== this.heroSlideIdx) {
+                        this.heroSlideIdx = idx;
+                        this._heroSlideElapsed = 0;
+                        this._setHeroProgressDom(0);
+                        this.heroSlideAnnouncement = `Slide ${idx + 1} dari ${list.length}: ${(list[idx] && list[idx].title_slide) || ''}`;
+                    }
+                });
+            },
             selectHeroSlide(idx) {
                 const list = this.heroSlideList || [];
                 if (!list.length) return;
@@ -9370,22 +9950,30 @@
                 this.heroSlideIdx = safeIdx;
                 this._heroSlideElapsed = 0;
                 this._setHeroProgressDom(0);
+                this.syncHeroCarouselScroll(safeIdx);
+                this.heroSlideAnnouncement = `Slide ${safeIdx + 1} dari ${list.length}: ${(list[safeIdx] && list[safeIdx].title_slide) || ''}`;
             },
             nextHeroSlide(resetProgress) {
                 const list = this.heroSlideList || [];
                 if (list.length <= 1) return;
-                this.heroSlideIdx = (this.heroSlideIdx + 1) % list.length;
+                const nextIdx = (this.heroSlideIdx + 1) % list.length;
+                this.heroSlideIdx = nextIdx;
+                this.syncHeroCarouselScroll(nextIdx);
                 if (resetProgress !== false) {
                     this._heroSlideElapsed = 0;
                     this._setHeroProgressDom(0);
+                    this.heroSlideAnnouncement = `Slide ${nextIdx + 1} dari ${list.length}: ${(list[nextIdx] && list[nextIdx].title_slide) || ''}`;
                 }
             },
             prevHeroSlide() {
                 const list = this.heroSlideList || [];
                 if (list.length <= 1) return;
-                this.heroSlideIdx = (this.heroSlideIdx - 1 + list.length) % list.length;
+                const prevIdx = (this.heroSlideIdx - 1 + list.length) % list.length;
+                this.heroSlideIdx = prevIdx;
                 this._heroSlideElapsed = 0;
                 this._setHeroProgressDom(0);
+                this.syncHeroCarouselScroll(prevIdx);
+                this.heroSlideAnnouncement = `Slide ${prevIdx + 1} dari ${list.length}: ${(list[prevIdx] && list[prevIdx].title_slide) || ''}`;
             },
             isCurrentWibHour(h) {
                 const hourNum = parseInt(String(h).split(':')[0], 10);

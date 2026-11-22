@@ -1,9 +1,21 @@
 # Project Progress & Continuity Log
 
-- **Project:** Program 1 - Terpadu (`/home/dapp/Projects/Program_1_Terpadu` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1 - Terpadu`)
-- **Last Updated:** 2026-11-15 18:22:00
-- **Current Status:** COMPLETED
-- **Current Objective:** Penambahan tombol `Dapatkan API Key` (`https://aistudio.google.com/api-keys`) pada pengaturan provider & BYOK API Key di TDC Copilot AI maupun Control Room, verifikasi lokal + push ke GitHub & Vercel Production.
+- **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
+- **Last Updated:** 2026-11-22 10:03:00
+- **Current Status:** COMPLETED (UI Redesign V1 di-merge ke `main`, terverifikasi penuh, & siap push GitHub -> Vercel Production)
+- **Current Objective:** Menggabungkan UI Redesign V1 portal non-dashboard Manajemen TDC ke folder utama, verifikasi penuh, push ke `origin/main` GitHub, dan verifikasi deployment Vercel Production + Neon DB.
+
+## 0. Integrasi Manajemen TDC Redesign UI V1 (`2026-11-22`)
+- [x] **Implementasi ke Folder Utama ([`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html)):**
+  - **Beranda (`home`):** Hero lebih ringkas + native CSS scroll-snap carousel (`.hm-stage-track`), 4 kartu Visual Facility Showcase (klaster ke-4 `04 · Sistem Reservasi & Matriks Presisi`), mini-scroll `zoneFilteredRooms` (`max-height: 174px`, `overflow-y: auto`), dan Cuplikan Matriks ringkas.
+  - **Tentang Kami (`about`):** Opener 7:5 + foto cyanotype, 4 metrik ringkas (`METRIC // 04` `Certified — Personnel & Standards`), 4 klaster fasilitas bergambar `@container` selaras pamflet resmi (`Bengkel / Ruang Workshop`, `AI LMS (Self Learning - Power Learning)` di klaster Auditorium/Kelas/VIOLA VR, `Perpustakaan Fisik & E-Library` peralatan industri), Kurikulum `<details>` (`T-01`–`T-07` & `M-01`–`M-04`), dan strip 7 logo mitra kompak.
+  - **Layanan (`services`):** Compact subhero, kartu ruangan bergambar klaster + overlay badge kontras tinggi + 3 badge kelengkapan ringkas + foto di Room Detail Drawer, serta SOP 4 Tahap & K3/5S dalam `<details>` accordion.
+  - **Agenda & Kalender (`agenda`):** Compact subhero + strip pill legenda permanen 12 warna ruangan standar (`ROOM_COLOR_MAP`, termasuk `Ruang 201` dan `Ruang 203`).
+  - **Slot Ruangan (`matrix`) & Kontak Kami (`contact`):** Compact subhero, switchboard bar 1 baris, direktori & form rapat, dan frame peta `240px`.
+
+---
+
+# Historical Log
 
 ## 1. Completed Work & Changes Made
 - [x] **Tombol "Dapatkan API Key" Google AI Studio pada Pengaturan Provider & BYOK Copilot (`2026-11-15 18:22`):**
