@@ -121,9 +121,14 @@ class TestMonitoringBackupAndCalendarApi(unittest.TestCase):
 
         disp = client.get("/api/display/agenda").json()["data"]
         by_name = {d["name"]: d for d in disp}
-        self.assertEqual(by_name["Agenda UT-COL-PEND"]["color"], "#D97706")
-        self.assertEqual(by_name["Agenda UT-COL-REJ"]["color"], "#C81E1E")
+        # Portal jadwal publik hanya menampilkan agenda berstatus Disetujui (jenis_agenda == 1)
+        self.assertNotIn("Agenda UT-COL-PEND", by_name)
+        self.assertNotIn("Agenda UT-COL-REJ", by_name)
+        self.assertIn("Agenda UT-COL-APPR", by_name)
+        self.assertEqual(by_name["Agenda UT-COL-APPR"]["jenis_agenda"], 1)
         self.assertNotIn(by_name["Agenda UT-COL-APPR"]["color"], ("#D97706", "#C81E1E", "#854D0E", "#9A3412"))
+        for row in disp:
+            self.assertEqual(row["jenis_agenda"], 1)
 
         m1 = client.get("/api/agenda/matrix?tgl=2033-04-10").json()
         m2 = client.get("/api/agenda/matrix?target_date=2033-04-10").json()

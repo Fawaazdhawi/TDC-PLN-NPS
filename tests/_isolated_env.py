@@ -38,7 +38,9 @@ os.environ["DATABASE_URL"] = _test_url
 os.environ["APP_ENV"] = "test"
 os.environ["VERCEL_ENV"] = ""
 os.environ["JWT_SECRET_KEY"] = "test-only-jwt-secret-key-tidak-dipakai-di-produksi-0123456789"
+os.environ["APP_ENCRYPTION_KEY"] = "test-only-app-encryption-key-0123456789abcdef"
 os.environ["CRON_SECRET"] = "test-only-cron-secret"
+os.environ.setdefault("OMNIROUTE_BASE_URL", "http://127.0.0.1:20129/v1")
 for _key in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "GITHUB_STORAGE_PAT",
              "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "EMAIL_RECIPIENT_ALLOWLIST"):
     os.environ[_key] = ""

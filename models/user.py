@@ -7,7 +7,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 
 import bcrypt
 from sqlalchemy import Column, Integer, String, SmallInteger, DateTime, Enum, ForeignKey, func
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 from config.database import Base
 from config.timeutil import iso_utc
 
@@ -15,16 +15,21 @@ from config.timeutil import iso_utc
 class User(Base):
     __tablename__ = "users"
 
-    id_user = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_user = Column(Integer, primary_key=True, autoincrement=True)
     id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), unique=True, nullable=False)
     username_nid = Column(String(30), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(Enum("admin", "staff", "manajemen", "viewer", name="user_role_enum"), default="viewer", nullable=False)
     is_active = Column(SmallInteger, default=1, nullable=False)
     last_login = Column(DateTime, nullable=True)
+    deleted_at = Column(DateTime, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
 
     pegawai = relationship("Pegawai", back_populates="user")
+
+    @validates("username_nid")
+    def _normalize_username_nid(self, _key, value):
+        return value.strip().upper() if isinstance(value, str) else value
 
     def verify_password(self, plain_password: str) -> bool:
         try:

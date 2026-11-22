@@ -1008,6 +1008,167 @@ class TestSertifikatEksternal(unittest.TestCase):
                 {"thinkingLevel": "minimal"},
             )
 
+    def test_22_qr_code_with_tdc_logo_and_layout_toggle(self):
+        import io
+        from unittest.mock import patch
+        from PIL import Image
+        import services.sertifikat_eksternal_service as svc
+
+        url = "https://pln-nps-monitoring-tdc.vercel.app/verify/cert/TEST_QR_LOGO_TDC_2026"
+        png_logo = svc.generate_qr_code_image_bytes(url, with_logo=True)
+        png_plain = svc.generate_qr_code_image_bytes(url, with_logo=False)
+
+        self.assertTrue(png_logo.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertTrue(png_plain.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertNotEqual(png_logo, png_plain, "QR berlogo TDC harus berbeda dari QR polos")
+
+        im_logo = Image.open(io.BytesIO(png_logo)).convert("RGB")
+        im_plain = Image.open(io.BytesIO(png_plain)).convert("RGB")
+        self.assertEqual(im_logo.size, im_plain.size)
+
+        # Pastikan area tengah mengandung piksel berwarna non-grayscale (logo TDC PLN)
+        w, h = im_logo.size
+        center_crop = im_logo.crop((int(w * 0.36), int(h * 0.36), int(w * 0.64), int(h * 0.64)))
+        raw_rgb = center_crop.tobytes()
+        colored_pixels = sum(
+            1
+            for i in range(0, len(raw_rgb), 3)
+            if max(
+                abs(raw_rgb[i] - raw_rgb[i + 1]),
+                abs(raw_rgb[i + 1] - raw_rgb[i + 2]),
+                abs(raw_rgb[i] - raw_rgb[i + 2]),
+            ) > 20
+        )
+        self.assertGreater(colored_pixels, 20, "Logo TDC PLN harus tersemat di bagian tengah QR Code")
+
+        # Uji fallback aman bila file logo tidak ditemukan
+        with patch.object(svc, "_load_tdc_qr_logo_rgba", return_value=None):
+            png_fallback = svc.generate_qr_code_image_bytes(url, with_logo=True)
+            self.assertEqual(png_fallback, png_plain)
+
+        # Pastikan PDF dengan qr_with_logo=True dan qr_with_logo=False keduanya valid
+        pdf_with_logo = svc.generate_certificate_pdf({
+            "nomor_sertifikat": "901/TDC/PLN-NPS/XI/2026",
+            "nama_peserta": "PESERTA QR LOGO",
+            "instansi": "PT PLN NPS",
+            "judul_pelatihan": "UJI QR BERLOGO TDC",
+            "tgl_terbit": "2026-11-22",
+            "qr_token": "TEST_QR_LOGO_PDF_1",
+            "layout_override": {"qr_with_logo": True},
+        })
+        pdf_plain_qr = svc.generate_certificate_pdf({
+            "nomor_sertifikat": "902/TDC/PLN-NPS/XI/2026",
+            "nama_peserta": "PESERTA QR POLOS",
+            "instansi": "PT PLN NPS",
+            "judul_pelatihan": "UJI QR POLOS",
+            "tgl_terbit": "2026-11-22",
+            "qr_token": "TEST_QR_LOGO_PDF_2",
+            "layout_override": {"qr_with_logo": False},
+        })
+        self.assertTrue(pdf_with_logo.startswith(b"%PDF-"))
+        self.assertTrue(pdf_plain_qr.startswith(b"%PDF-"))
+
+    def test_23_bulk_generate_custom_signer_default_meta(self):
+        res_bulk = self.client.post(
+            "/api/sertifikat-eksternal/bulk-generate",
+            json={
+                "rows": [
+                    {"nama_peserta": "Peserta Signer Default", "instansi": "PT Mitra Energi"},
+                    {
+                        "nama_peserta": "Peserta Signer Row Override",
+                        "instansi": "PT Mitra Energi",
+                        "nama_penandatangan": "BUDI OVERRIDE",
+                        "jabatan_penandatangan": "VP Learning Center",
+                    },
+                ],
+                "default_meta": {
+                    "judul_pelatihan": "Pelatihan K3 Pembangkitan Batch 2026",
+                    "tgl_pelaksanaan": "20-22 November 2026",
+                    "tgl_terbit": "2026-11-22",
+                    "instansi": "Eksternal",
+                    "masa_berlaku_tahun": 2,
+                    "nama_penandatangan": "ANDI PRATAMA",
+                    "jabatan_penandatangan": "VP Human Capital & TDC",
+                },
+            },
+            headers=self.headers,
+        )
+        self.assertEqual(res_bulk.status_code, 200, res_bulk.text)
+        result = res_bulk.json()["result"]
+        self.assertEqual(result["total_berhasil"], 2)
+        created_items = result["items"]
+        by_name = {c["nama_peserta"]: c for c in created_items}
+
+        try:
+            self.assertEqual(by_name["Peserta Signer Default"]["nama_penandatangan"], "ANDI PRATAMA")
+            self.assertEqual(by_name["Peserta Signer Default"]["jabatan_penandatangan"], "VP Human Capital & TDC")
+            self.assertEqual(by_name["Peserta Signer Row Override"]["nama_penandatangan"], "BUDI OVERRIDE")
+            self.assertEqual(by_name["Peserta Signer Row Override"]["jabatan_penandatangan"], "VP Learning Center")
+        finally:
+            for item in created_items:
+                self.client.delete(
+                    f"/api/sertifikat-eksternal/{item['id_sertifikat_eksternal']}",
+                    headers=self.headers,
+                )
+
+    def test_24_template_catalog_category_upload_and_meta_update(self):
+        import io
+        from PIL import Image
+
+        img = Image.new("RGB", (800, 566), color=(248, 250, 252))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        png_bytes = buf.getvalue()
+
+        res_up = self.client.post(
+            "/api/sertifikat-eksternal/template-desain/upload",
+            files={"file": ("k3_tpl.png", png_bytes, "image/png")},
+            data={
+                "nama_template": "Template K3 Pembangkit 2026",
+                "kategori_template": "K3 & Keselamatan",
+                "catatan": "Khusus pelatihan keselamatan kerja",
+            },
+            headers=self.headers,
+        )
+        self.assertEqual(res_up.status_code, 200, res_up.text)
+        up_data = res_up.json()["data"]
+        tpl_id = up_data["id_template"]
+        self.assertEqual(up_data["kategori_template"], "K3 & Keselamatan")
+
+        try:
+            # Cek daftar template & daftar kategori dinamis
+            res_list = self.client.get("/api/sertifikat-eksternal/template-desain/list", headers=self.headers)
+            self.assertEqual(res_list.status_code, 200, res_list.text)
+            body = res_list.json()
+            self.assertIn("categories", body)
+            self.assertIn("K3 & Keselamatan", body["categories"])
+            found = next((t for t in body["data"] if t["id_template"] == tpl_id), None)
+            self.assertIsNotNone(found)
+            self.assertEqual(found["kategori_template"], "K3 & Keselamatan")
+
+            # Perbarui metadata & kategori kustom via PATCH .../meta
+            res_meta = self.client.patch(
+                f"/api/sertifikat-eksternal/template-desain/{tpl_id}/meta",
+                json={
+                    "nama_template": "Template Operasi Pembangkit Khusus",
+                    "kategori_template": "Operasi Pembangkit",
+                    "catatan": "Diperbarui ke kategori kustom",
+                },
+                headers=self.headers,
+            )
+            self.assertEqual(res_meta.status_code, 200, res_meta.text)
+            self.assertEqual(res_meta.json()["data"]["kategori_template"], "Operasi Pembangkit")
+
+            res_list2 = self.client.get("/api/sertifikat-eksternal/template-desain/list", headers=self.headers)
+            body2 = res_list2.json()
+            self.assertIn("Operasi Pembangkit", body2["categories"])
+            found2 = next((t for t in body2["data"] if t["id_template"] == tpl_id), None)
+            self.assertEqual(found2["nama_template"], "Template Operasi Pembangkit Khusus")
+            self.assertEqual(found2["kategori_template"], "Operasi Pembangkit")
+        finally:
+            self.client.delete(f"/api/sertifikat-eksternal/template-desain/{tpl_id}", headers=self.headers)
+            self.client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=self.headers)
+
 
 if __name__ == "__main__":
     unittest.main()

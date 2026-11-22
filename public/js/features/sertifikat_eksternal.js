@@ -19,11 +19,25 @@ import { ICON, svgIcon } from '../ui/icons.js';
 import { esc, byId, $$ } from '../utils/html.js';
 import { fmtDate, todayWib, toIsoDate } from '../utils/date.js';
 
+const DEFAULT_TEMPLATE_CATEGORIES = [
+  'Umum / Korporat',
+  'K3 & Keselamatan',
+  'Pelatihan Teknis',
+  'Kompetensi & Sertifikasi',
+  'Kepemimpinan',
+];
+
 let extState = {
   items: [],
   kpi: { total_sertifikat: 0, total_peserta: 0, total_instansi: 0, total_aktif: 0 },
   filterOptions: { judul: [], instansi: [] },
   templateOptions: [],
+  templateCategories: [...DEFAULT_TEMPLATE_CATEGORIES],
+  gallerySearch: '',
+  galleryCategory: 'ALL',
+  pickerTarget: 'single',
+  pickerSearch: '',
+  pickerCategory: 'ALL',
   page: 1,
   perPage: 15,
   totalPages: 1,
@@ -31,6 +45,29 @@ let extState = {
   parsedBulkRows: [],
   bulkFilename: '',
 };
+
+const templateThumbCache = new Map();
+
+function clearTemplateThumbCache() {
+  for (const url of templateThumbCache.values()) {
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }
+  templateThumbCache.clear();
+}
+
+async function getTemplateThumbObjectUrl(idTemplate) {
+  const key = String(idTemplate || 0);
+  if (templateThumbCache.has(key)) {
+    return templateThumbCache.get(key);
+  }
+  const reqUrl = Number(idTemplate) > 0
+    ? `/api/sertifikat-eksternal/template-desain/${Number(idTemplate)}/preview-image?t=${Date.now()}`
+    : `/api/sertifikat-eksternal/template-desain/0/preview-image?t=${Date.now()}`;
+  const blob = await api.blob(reqUrl);
+  const objUrl = URL.createObjectURL(blob);
+  templateThumbCache.set(key, objUrl);
+  return objUrl;
+}
 
 let previewBlobUrl = null;
 
@@ -471,6 +508,17 @@ export function initSertifikatEksternal() {
   if (singleTplSel) {
     singleTplSel.addEventListener('change', updateSingleTemplateMeta);
   }
+  const bulkTplSel = byId('bulkDefaultTemplateId');
+  if (bulkTplSel) {
+    bulkTplSel.addEventListener('change', updateBulkTemplateMeta);
+  }
+  const gallerySearchInp = byId('tplGallerySearch');
+  if (gallerySearchInp) {
+    gallerySearchInp.addEventListener('input', () => {
+      extState.gallerySearch = gallerySearchInp.value || '';
+      renderTemplateGalleryGrid();
+    });
+  }
 
   registerActions({
     switchGenMenu,
@@ -506,11 +554,19 @@ export function initSertifikatEksternal() {
     clearPickedTemplate,
     pickSampleFile,
     clearPickedSample,
+    onTplUploadCategoryChange,
     submitUploadTemplate,
     resetTemplateToDefault,
     deleteActiveTemplate,
     zoomActiveTemplate,
     refreshTemplateGallery,
+    setTemplateGalleryCategory,
+    openEditTemplateMetaModal,
+    onEditTplMetaCategoryChange,
+    submitEditTemplateMeta,
+    openTemplateCatalogPicker,
+    setTemplatePickerCategory,
+    selectTemplateFromCatalogPicker,
     zoomSpecificTemplate,
     activateSpecificTemplate,
     deleteSpecificTemplate,
@@ -1168,6 +1224,8 @@ async function handleBulkGenerate() {
     instansi: (byId('bulkDefaultInstansi')?.value || 'Eksternal').trim(),
     masa_berlaku_tahun: parseInt(byId('bulkDefaultMasa')?.value || '0', 10),
     kota_terbit: 'Surabaya',
+    nama_penandatangan: (byId('bulkDefaultSignerNama')?.value || 'WILLY SISKA').trim() || 'WILLY SISKA',
+    jabatan_penandatangan: (byId('bulkDefaultSignerJabatan')?.value || 'Director Human Capital').trim() || 'Director Human Capital',
     id_template: bulkIdTpl,
     base_url: window.location.origin,
   };
@@ -1698,11 +1756,31 @@ function clearPickedTemplate() {
 
   if (promptBox) promptBox.style.display = 'block';
   if (previewBox) previewBox.style.display = 'none';
-  if (thumbImg) thumbImg.src = '';
+  if (thumbImg) thumbImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   if (btnSubmit) btnSubmit.disabled = true;
   if (btnCancel) btnCancel.style.display = 'none';
 
   clearPickedSample();
+}
+
+function onTplUploadCategoryChange() {
+  const sel = byId('tplInputKategori');
+  const customInp = byId('tplInputKategoriCustom');
+  if (!sel || !customInp) return;
+  const isCustom = sel.value === '__custom__';
+  customInp.style.display = isCustom ? 'block' : 'none';
+  if (isCustom) customInp.focus();
+}
+
+function resolveUploadCategoryValue() {
+  const sel = byId('tplInputKategori');
+  const customInp = byId('tplInputKategoriCustom');
+  if (!sel) return 'Umum / Korporat';
+  if (sel.value === '__custom__') {
+    const c = (customInp?.value || '').trim();
+    return c || 'Umum / Korporat';
+  }
+  return (sel.value || 'Umum / Korporat').trim() || 'Umum / Korporat';
 }
 
 async function submitUploadTemplate() {
@@ -1718,6 +1796,15 @@ async function submitUploadTemplate() {
     if (inputNama) inputNama.focus();
     return;
   }
+
+  const selKategori = byId('tplInputKategori');
+  const customKategoriInp = byId('tplInputKategoriCustom');
+  if (selKategori && selKategori.value === '__custom__' && !(customKategoriInp?.value || '').trim()) {
+    toast.err('Masukkan nama kategori kustom atau pilih salah satu kategori yang tersedia.', 'Kategori Kosong');
+    if (customKategoriInp) customKategoriInp.focus();
+    return;
+  }
+  const kategoriTemplate = resolveUploadCategoryValue();
 
   const inputCatatan = byId('tplInputCatatan');
   const catatan = inputCatatan ? inputCatatan.value.trim() : '';
@@ -1746,6 +1833,7 @@ async function submitUploadTemplate() {
       formData.append('sample_file', pickedSampleFile);
     }
     formData.append('nama_template', nama);
+    formData.append('kategori_template', kategoriTemplate);
     formData.append('catatan', catatan);
     if (personalKey) {
       formData.append('gemini_api_key', personalKey);
@@ -1757,8 +1845,14 @@ async function submitUploadTemplate() {
 
     clearPickedTemplate();
     clearPickedSample();
+    clearTemplateThumbCache();
     if (inputNama) inputNama.value = '';
     if (inputCatatan) inputCatatan.value = '';
+    if (selKategori) selKategori.value = 'Umum / Korporat';
+    if (customKategoriInp) {
+      customKategoriInp.value = '';
+      customKategoriInp.style.display = 'none';
+    }
 
     await loadTemplateDesainInfo();
     await loadTemplateOptions();
@@ -1840,10 +1934,37 @@ async function zoomActiveTemplate() {
   }
 }
 
+function getTemplateCategoryLabel(tpl) {
+  return ((tpl && tpl.kategori_template) || 'Umum / Korporat').trim() || 'Umum / Korporat';
+}
+
+function syncUploadCategoryDropdown() {
+  const sel = byId('tplInputKategori');
+  if (!sel) return;
+  const prev = sel.value || 'Umum / Korporat';
+  const cats = extState.templateCategories && extState.templateCategories.length
+    ? extState.templateCategories
+    : DEFAULT_TEMPLATE_CATEGORIES;
+  sel.innerHTML = cats
+    .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)
+    .join('') + '<option value="__custom__">+ Tambah Kategori Kustom...</option>';
+  if (Array.from(sel.options).some((o) => o.value === prev)) {
+    sel.value = prev;
+  } else {
+    sel.value = cats[0] || 'Umum / Korporat';
+  }
+  onTplUploadCategoryChange();
+}
+
 async function loadTemplateOptions() {
   try {
     const res = await api.get('/api/sertifikat-eksternal/template-desain/list');
     extState.templateOptions = res.data || [];
+    const serverCats = Array.isArray(res.categories) && res.categories.length
+      ? res.categories
+      : DEFAULT_TEMPLATE_CATEGORIES;
+    extState.templateCategories = serverCats;
+    syncUploadCategoryDropdown();
     renderTemplateSelects();
     renderTemplateGalleryGrid();
   } catch (err) {
@@ -1861,9 +1982,9 @@ function renderTemplateSelects() {
     let html = '<option value="">Gunakan Template Aktif / Default Sistem</option>';
     for (const t of options) {
       const activeMark = t.is_active ? ' (Aktif)' : '';
-      const customMark = t.is_custom ? ' [Kustom]' : ' [Standar Bawaan]';
+      const catMark = ` · ${getTemplateCategoryLabel(t)}`;
       const val = (t.id_template !== undefined && t.id_template !== null) ? String(t.id_template) : '';
-      html += `<option value="${val}">${esc(t.nama_template)}${customMark}${activeMark}</option>`;
+      html += `<option value="${val}">${esc(t.nama_template)}${esc(catMark)}${activeMark}</option>`;
     }
     sel.innerHTML = html;
     if (currentVal !== undefined && currentVal !== null && currentVal !== '' && Array.from(sel.options).some(o => o.value === currentVal)) {
@@ -1874,71 +1995,170 @@ function renderTemplateSelects() {
   updateSelect('genSingleTemplateId');
   updateSelect('bulkDefaultTemplateId');
   updateSingleTemplateMeta();
+  updateBulkTemplateMeta();
+}
+
+function _renderTemplateMiniSelection(selectId, previewId, metaId) {
+  const sel = byId(selectId);
+  const previewEl = byId(previewId);
+  const metaEl = byId(metaId);
+  const val = sel?.value;
+  const options = extState.templateOptions || [];
+  const chosen = (val !== undefined && val !== null && val !== '')
+    ? options.find((t) => String(t.id_template) === String(val))
+    : options.find((t) => t.is_active) || options[0] || null;
+
+  if (previewEl) {
+    if (!chosen) {
+      previewEl.hidden = true;
+      previewEl.innerHTML = '';
+    } else {
+      const idNum = Number(chosen.id_template || 0);
+      const isDefaultAuto = !val;
+      const catLabel = getTemplateCategoryLabel(chosen);
+      previewEl.hidden = false;
+      previewEl.innerHTML = `
+        <div class="tpl-mini-thumb-wrap">
+          <img data-mini-tpl-id="${idNum}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="${esc(chosen.nama_template)}">
+        </div>
+        <div class="tpl-mini-info">
+          <div class="tpl-mini-title" title="${esc(chosen.nama_template)}">${esc(chosen.nama_template)}</div>
+          <div class="tpl-mini-sub">
+            <span class="tpl-pill tpl-pill-cat">${esc(catLabel)}</span>
+            ${isDefaultAuto ? '<span class="tpl-pill tpl-pill-info">Otomatis (Aktif)</span>' : '<span class="tpl-pill tpl-pill-active">Dipilih</span>'}
+            <span>${chosen.lebar_px || 2400}×${chosen.tinggi_px || 1697} px</span>
+          </div>
+        </div>
+      `;
+      const imgEl = previewEl.querySelector('img[data-mini-tpl-id]');
+      if (imgEl) {
+        getTemplateThumbObjectUrl(idNum)
+          .then((objUrl) => {
+            if (imgEl && imgEl.isConnected && imgEl.getAttribute('data-mini-tpl-id') === String(idNum)) {
+              imgEl.src = objUrl;
+            }
+          })
+          .catch(() => {
+            if (imgEl) imgEl.style.opacity = '0.35';
+          });
+      }
+    }
+  }
+
+  if (!metaEl) return;
+  if (!chosen) {
+    metaEl.textContent = 'Mengikuti desain aktif sistem.';
+    return;
+  }
+  const adjustLink = chosen.is_custom && canManage()
+    ? `<a href="javascript:void(0)" class="inline-svg-gap text-accent-info" data-action="openLayoutAdjusterModal" data-id="${chosen.id_template}" data-nama="${esc(chosen.nama_template)}" style="margin-left:6px;font-weight:600;text-decoration:underline;">${ICON.sliders}<span>Atur Tata Letak</span></a>`
+    : '';
+  if (!val) {
+    metaEl.innerHTML = `<span class="inline-svg-gap text-accent-info" style="font-weight:600;">${ICON.checkCircle}<span>Mengikuti template aktif:</span></span> ${esc(chosen.nama_template)} (${chosen.is_custom ? 'Kustom' : 'Standar Bawaan'}) ${adjustLink}`;
+  } else {
+    metaEl.innerHTML = `<span class="inline-svg-gap text-accent-ok" style="font-weight:600;">${ICON.checkCircle}<span>Desain Terpilih:</span></span> ${esc(chosen.nama_template)} (${chosen.is_custom ? 'Kustom' : 'Standar Bawaan'}) · ${chosen.ukuran_formatted || ''} ${adjustLink}`;
+  }
 }
 
 function updateSingleTemplateMeta() {
-  const metaEl = byId('genSingleTemplateMeta');
-  if (!metaEl) return;
-  const sel = byId('genSingleTemplateId');
-  const val = sel?.value;
-  const options = extState.templateOptions || [];
+  _renderTemplateMiniSelection('genSingleTemplateId', 'genSingleTemplatePreview', 'genSingleTemplateMeta');
+}
 
-  if (val === undefined || val === null || val === '') {
-    const activeTpl = options.find(t => t.is_active);
-    if (activeTpl) {
-      metaEl.innerHTML = `<span class="inline-svg-gap text-accent-info" style="font-weight:600;">${ICON.checkCircle}<span>Mengikuti template aktif:</span></span> ${esc(activeTpl.nama_template)} (${activeTpl.is_custom ? 'Kustom' : 'Standar Bawaan'}, ${activeTpl.lebar_px || 2400}×${activeTpl.tinggi_px || 1697} px) ${activeTpl.is_custom && canManage() ? `<a href="javascript:void(0)" class="inline-svg-gap text-accent-info" data-action="openLayoutAdjusterModal" data-id="${activeTpl.id_template}" data-nama="${esc(activeTpl.nama_template)}" style="margin-left:6px;font-weight:600;text-decoration:underline;">${ICON.sliders}<span>Atur Tata Letak</span></a>` : ''}`;
-    } else {
-      metaEl.textContent = 'Mengikuti desain aktif sistem.';
+function updateBulkTemplateMeta() {
+  _renderTemplateMiniSelection('bulkDefaultTemplateId', 'bulkDefaultTemplatePreview', 'bulkDefaultTemplateMeta');
+}
+
+function setTemplateGalleryCategory(el) {
+  extState.galleryCategory = el?.dataset?.category || 'ALL';
+  renderTemplateGalleryGrid();
+}
+
+function _filterTemplatesForCatalog(templates, category, searchQuery) {
+  const q = String(searchQuery || '').trim().toLowerCase();
+  const cat = String(category || 'ALL').trim();
+  return (templates || []).filter((tpl) => {
+    const tplCat = getTemplateCategoryLabel(tpl);
+    if (cat && cat !== 'ALL' && tplCat.toLowerCase() !== cat.toLowerCase()) {
+      return false;
     }
-  } else {
-    const chosen = options.find(t => String(t.id_template) === String(val));
-    if (chosen) {
-      metaEl.innerHTML = `<span class="inline-svg-gap text-accent-ok" style="font-weight:600;">${ICON.checkCircle}<span>Desain Terpilih:</span></span> ${esc(chosen.nama_template)} (${chosen.is_custom ? 'Kustom' : 'Standar Bawaan'}) · ${chosen.ukuran_formatted || ''} ${chosen.is_custom && canManage() ? `<a href="javascript:void(0)" class="inline-svg-gap text-accent-info" data-action="openLayoutAdjusterModal" data-id="${chosen.id_template}" data-nama="${esc(chosen.nama_template)}" style="margin-left:6px;font-weight:600;text-decoration:underline;">${ICON.sliders}<span>Atur Tata Letak</span></a>` : ''}`;
-    } else {
-      metaEl.textContent = '';
-    }
+    if (!q) return true;
+    const hay = `${tpl.nama_template || ''} ${tplCat} ${tpl.file_name || ''} ${tpl.catatan || ''} ${tpl.uploaded_by_name || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+}
+
+function _renderCategoryChips(containerId, templates, activeCategory, actionName) {
+  const chipsEl = byId(containerId);
+  if (!chipsEl) return;
+  const counts = new Map();
+  for (const t of templates || []) {
+    const c = getTemplateCategoryLabel(t);
+    counts.set(c, (counts.get(c) || 0) + 1);
   }
+  const allCats = Array.from(new Set([
+    ...(extState.templateCategories || DEFAULT_TEMPLATE_CATEGORIES),
+    ...Array.from(counts.keys()),
+  ]));
+
+  const chips = [
+    `<button type="button" class="tpl-cat-chip${activeCategory === 'ALL' ? ' is-active' : ''}" data-action="${actionName}" data-category="ALL">Semua (${(templates || []).length})</button>`,
+    ...allCats.map((cat) => {
+      const cnt = counts.get(cat) || 0;
+      const isAct = activeCategory !== 'ALL' && activeCategory.toLowerCase() === cat.toLowerCase();
+      return `<button type="button" class="tpl-cat-chip${isAct ? ' is-active' : ''}" data-action="${actionName}" data-category="${esc(cat)}">${esc(cat)} (${cnt})</button>`;
+    }),
+  ];
+  chipsEl.innerHTML = chips.join('');
 }
 
 function renderTemplateGalleryGrid() {
   const container = byId('tplGalleryGrid');
   if (!container) return;
 
-  for (const oldUrl of galleryBlobUrls) {
-    try { URL.revokeObjectURL(oldUrl); } catch (_) {}
-  }
-  galleryBlobUrls = [];
-
   const templates = extState.templateOptions || [];
+  _renderCategoryChips('tplGalleryCategoryChips', templates, extState.galleryCategory, 'setTemplateGalleryCategory');
+
+  const filtered = _filterTemplatesForCatalog(templates, extState.galleryCategory, extState.gallerySearch);
+  const countEl = byId('tplGalleryCount');
+  if (countEl) {
+    countEl.textContent = `Menampilkan ${filtered.length} dari ${templates.length} template`;
+  }
+
   if (templates.length === 0) {
     container.innerHTML = `<div class="muted" style="padding:20px;text-align:center;grid-column:1/-1;">Belum ada riwayat template desain tersimpan.</div>`;
     return;
   }
 
-  container.innerHTML = templates.map((tpl) => {
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="muted" style="padding:24px;text-align:center;grid-column:1/-1;">Tidak ada template yang cocok dengan pencarian atau filter kategori saat ini.</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map((tpl) => {
     const isAct = Boolean(tpl.is_active);
     const isCust = Boolean(tpl.is_custom || (tpl.id_template && Number(tpl.id_template) > 0));
-    const previewUrl = tpl.id_template
-      ? `/api/sertifikat-eksternal/template-desain/${tpl.id_template}/preview-image?t=${Date.now()}`
-      : `/api/sertifikat-eksternal/template-desain/preview-image?t=${Date.now()}`;
+    const idNum = Number(tpl.id_template || 0);
+    const catLabel = getTemplateCategoryLabel(tpl);
 
     const badgeActive = isAct
       ? `<span class="tpl-pill tpl-pill-active">${ICON.star}<span>Aktif Digunakan</span></span>`
       : `<span class="tpl-pill tpl-pill-neutral">Tersimpan</span>`;
 
     const badgeType = isCust
-      ? `<span class="tpl-pill tpl-pill-info">Kustom Unggahan</span>`
+      ? `<span class="tpl-pill tpl-pill-info">Kustom</span>`
       : `<span class="tpl-pill tpl-pill-warn">Standar Bawaan</span>`;
 
+    const badgeCat = `<span class="tpl-pill tpl-pill-cat">${esc(catLabel)}</span>`;
+
     const badgeLayout = tpl.has_custom_layout
-      ? `<span class="tpl-pill tpl-pill-warn" title="Tata letak teks dipelajari dari sampel sertifikat">${ICON.sparkles}<span>Tata Letak Kustom</span></span>`
+      ? `<span class="tpl-pill tpl-pill-warn" title="Tata letak teks kustom aktif">${ICON.sparkles}<span>Tata Letak</span></span>`
       : '';
 
     return `
       <div class="template-card tpl-gallery-card${isAct ? ' is-active' : ''}">
         <div class="tpl-gallery-thumb">
-          <img class="tpl-gallery-thumb" data-preview-url="${esc(previewUrl)}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="${esc(tpl.nama_template)}" style="width:100%;height:100%;object-fit:contain;display:block;border-bottom:0;">
-          <div style="position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap;">
+          <img class="tpl-gallery-thumb" data-thumb-id="${idNum}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="${esc(tpl.nama_template)}" style="width:100%;height:100%;object-fit:contain;display:block;border-bottom:0;">
+          <div style="position:absolute;top:8px;left:8px;right:8px;display:flex;gap:4px;flex-wrap:wrap;">
             ${badgeActive}
             ${badgeType}
             ${badgeLayout}
@@ -1946,7 +2166,10 @@ function renderTemplateGalleryGrid() {
         </div>
         <div style="padding:14px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
           <div>
-            <h4 class="tpl-gallery-title">${esc(tpl.nama_template)}</h4>
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <h4 class="tpl-gallery-title" style="margin:0;">${esc(tpl.nama_template)}</h4>
+              ${badgeCat}
+            </div>
             <div class="tpl-gallery-meta">
               <div>Berkas: <code style="font-size:11px;">${esc(tpl.file_name || '-')}</code></div>
               <div>Dimensi: <b>${tpl.lebar_px || 2400} × ${tpl.tinggi_px || 1697} px</b> (${tpl.ukuran_formatted || '-'})</div>
@@ -1955,20 +2178,23 @@ function renderTemplateGalleryGrid() {
             </div>
           </div>
           <div class="tpl-gallery-actions">
-            <button type="button" class="btn btn-outline btn-sm inline-svg-gap" title="Lihat Ukuran Penuh" data-action="zoomSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
+            <button type="button" class="btn btn-outline btn-sm inline-svg-gap" title="Lihat Ukuran Penuh" data-action="zoomSpecificTemplate" data-id="${idNum}" data-nama="${esc(tpl.nama_template)}">
               ${ICON.search}<span>Zoom</span>
             </button>
-            ${isCust ? `
+            ${isCust && canManage() ? `
+              <button type="button" class="btn btn-outline btn-sm inline-svg-gap" title="Edit Nama, Kategori, atau Catatan Template" data-action="openEditTemplateMetaModal" data-id="${tpl.id_template}">
+                <span>Edit Info</span>
+              </button>
               <button type="button" class="btn btn-outline btn-sm btn-info-outline inline-svg-gap" title="Sesuaikan Tata Letak Teks Template" data-action="openLayoutAdjusterModal" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}">
                 ${ICON.sliders}<span>Atur Letak</span>
               </button>
             ` : ''}
-            ${!isAct ? `
-              <button type="button" class="btn btn-primary btn-sm inline-svg-gap" title="Jadikan template aktif utama sistem" data-action="activateSpecificTemplate" data-id="${tpl.id_template || 0}" data-nama="${esc(tpl.nama_template)}">
+            ${!isAct && canManage() ? `
+              <button type="button" class="btn btn-primary btn-sm inline-svg-gap" title="Jadikan template aktif utama sistem" data-action="activateSpecificTemplate" data-id="${idNum}" data-nama="${esc(tpl.nama_template)}">
                 ${ICON.star}<span>Jadikan Aktif</span>
               </button>
             ` : ''}
-            ${isCust ? `
+            ${isCust && canManage() ? `
               <button type="button" class="btn btn-outline btn-sm btn-delete-tpl btn-danger-soft inline-svg-gap" title="Hapus template kustom ini dari riwayat agar hemat ruang data" data-action="deleteSpecificTemplate" data-id="${tpl.id_template}" data-nama="${esc(tpl.nama_template)}">
                 ${ICON.trash}<span>Hapus</span>
               </button>
@@ -1979,18 +2205,241 @@ function renderTemplateGalleryGrid() {
     `;
   }).join('');
 
-  container.querySelectorAll('img.tpl-gallery-thumb[data-preview-url]').forEach(async (imgEl) => {
-    const reqUrl = imgEl.getAttribute('data-preview-url');
-    if (!reqUrl) return;
-    try {
-      const blob = await api.blob(reqUrl);
-      const objUrl = URL.createObjectURL(blob);
-      galleryBlobUrls.push(objUrl);
-      imgEl.src = objUrl;
-    } catch (_) {
-      imgEl.style.opacity = '0.35';
-    }
+  container.querySelectorAll('img[data-thumb-id]').forEach((imgEl) => {
+    const idNum = Number(imgEl.getAttribute('data-thumb-id') || 0);
+    getTemplateThumbObjectUrl(idNum)
+      .then((objUrl) => {
+        if (imgEl.isConnected) imgEl.src = objUrl;
+      })
+      .catch(() => {
+        imgEl.style.opacity = '0.35';
+      });
   });
+}
+
+function onEditTplMetaCategoryChange() {
+  const sel = byId('editTplMetaKategori');
+  const inp = byId('editTplMetaKategoriCustom');
+  if (!sel || !inp) return;
+  const isCustom = sel.value === '__custom__';
+  inp.style.display = isCustom ? 'block' : 'none';
+  if (isCustom) inp.focus();
+}
+
+function openEditTemplateMetaModal(el) {
+  const id = Number(el?.dataset?.id || 0);
+  if (!id) return;
+  const tpl = (extState.templateOptions || []).find((t) => Number(t.id_template) === id);
+  if (!tpl) return;
+
+  const currentCat = getTemplateCategoryLabel(tpl);
+  const cats = Array.from(new Set([...(extState.templateCategories || DEFAULT_TEMPLATE_CATEGORIES), currentCat]));
+  const catOptionsHtml = cats
+    .map((c) => `<option value="${esc(c)}"${c.toLowerCase() === currentCat.toLowerCase() ? ' selected' : ''}>${esc(c)}</option>`)
+    .join('') + '<option value="__custom__">+ Kategori Kustom Baru...</option>';
+
+  openModal(`
+    <div style="padding:4px 2px;">
+      <input type="hidden" id="editTplMetaId" value="${id}">
+      <div class="field-block" style="margin-bottom:12px;">
+        <label for="editTplMetaNama" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Nama Versi / Desain Template</label>
+        <input type="text" id="editTplMetaNama" class="cert-input-control" value="${esc(tpl.nama_template || '')}" maxlength="200" autocomplete="off">
+      </div>
+      <div class="field-block" style="margin-bottom:12px;">
+        <label for="editTplMetaKategori" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Kategori Katalog</label>
+        <select id="editTplMetaKategori" class="cert-input-control" data-change="onEditTplMetaCategoryChange">
+          ${catOptionsHtml}
+        </select>
+        <input type="text" id="editTplMetaKategoriCustom" class="cert-input-control" placeholder="Masukkan nama kategori kustom..." maxlength="80" style="margin-top:8px;display:none;" autocomplete="off">
+      </div>
+      <div class="field-block" style="margin-bottom:16px;">
+        <label for="editTplMetaCatatan" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Catatan Perubahan (Opsional)</label>
+        <textarea id="editTplMetaCatatan" class="cert-input-control" rows="3">${esc(tpl.catatan || '')}</textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnSubmitEditTplMeta" data-action="submitEditTemplateMeta">Simpan Perubahan</button>
+      </div>
+    </div>
+  `, {
+    label: `Edit Info & Kategori Template`,
+  });
+}
+
+async function submitEditTemplateMeta() {
+  const id = Number(byId('editTplMetaId')?.value || 0);
+  if (!id) return;
+  const nama = (byId('editTplMetaNama')?.value || '').trim();
+  if (!nama) {
+    toast.err('Nama template tidak boleh kosong.', 'Validasi');
+    return;
+  }
+  const selCat = byId('editTplMetaKategori');
+  const customCat = byId('editTplMetaKategoriCustom');
+  let kategori = selCat ? selCat.value : 'Umum / Korporat';
+  if (kategori === '__custom__') {
+    kategori = (customCat?.value || '').trim();
+    if (!kategori) {
+      toast.err('Masukkan nama kategori kustom terlebih dahulu.', 'Validasi');
+      return;
+    }
+  }
+  const catatan = (byId('editTplMetaCatatan')?.value || '').trim();
+  const btn = byId('btnSubmitEditTplMeta');
+  if (btn) btn.disabled = true;
+
+  try {
+    await api.patch(`/api/sertifikat-eksternal/template-desain/${id}/meta`, {
+      nama_template: nama,
+      kategori_template: kategori,
+      catatan,
+    });
+    toast.ok('Informasi & kategori template berhasil diperbarui.', 'Tersimpan');
+    closeModal();
+    await loadTemplateDesainInfo();
+    await loadTemplateOptions();
+  } catch (err) {
+    toast.err(err.message, 'Gagal Memperbarui Template');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function openTemplateCatalogPicker(el) {
+  const target = el?.dataset?.target === 'bulk' ? 'bulk' : 'single';
+  extState.pickerTarget = target;
+  extState.pickerSearch = '';
+  extState.pickerCategory = 'ALL';
+
+  const targetSelId = target === 'bulk' ? 'bulkDefaultTemplateId' : 'genSingleTemplateId';
+  const currentSelectedVal = byId(targetSelId)?.value ?? '';
+
+  openModal(`
+    <div>
+      <div class="tpl-catalog-toolbar" style="margin-bottom:12px;">
+        <div class="tpl-catalog-search-row">
+          <div class="tpl-catalog-search-wrap" style="max-width:none;">
+            <span class="tpl-catalog-search-ico" aria-hidden="true">${ICON.search}</span>
+            <input type="search" id="tplPickerSearch" placeholder="Cari desain template berdasarkan nama, kategori, atau catatan..." autocomplete="off">
+          </div>
+          <div id="tplPickerCount" class="tpl-catalog-count"></div>
+        </div>
+        <div id="tplPickerCategoryChips" class="tpl-cat-chips"></div>
+      </div>
+      <div id="tplPickerGrid" class="tpl-picker-grid"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color);flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" data-action="selectTemplateFromCatalogPicker" data-id="">
+          Gunakan Template Aktif Sistem (Otomatis)
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="closeModal">Tutup</button>
+      </div>
+    </div>
+  `, {
+    wide: true,
+    label: `Pilih Template dari Katalog (${target === 'bulk' ? 'Upload Massal' : 'Input Satuan'})`,
+  });
+
+  const searchEl = byId('tplPickerSearch');
+  if (searchEl) {
+    searchEl.addEventListener('input', () => {
+      extState.pickerSearch = searchEl.value || '';
+      renderTemplateCatalogPickerGrid(currentSelectedVal);
+    });
+  }
+  renderTemplateCatalogPickerGrid(currentSelectedVal);
+}
+
+function setTemplatePickerCategory(el) {
+  extState.pickerCategory = el?.dataset?.category || 'ALL';
+  const targetSelId = extState.pickerTarget === 'bulk' ? 'bulkDefaultTemplateId' : 'genSingleTemplateId';
+  const currentSelectedVal = byId(targetSelId)?.value ?? '';
+  renderTemplateCatalogPickerGrid(currentSelectedVal);
+}
+
+function renderTemplateCatalogPickerGrid(selectedVal = '') {
+  const grid = byId('tplPickerGrid');
+  if (!grid) return;
+
+  const templates = extState.templateOptions || [];
+  _renderCategoryChips('tplPickerCategoryChips', templates, extState.pickerCategory, 'setTemplatePickerCategory');
+  const filtered = _filterTemplatesForCatalog(templates, extState.pickerCategory, extState.pickerSearch);
+
+  const countEl = byId('tplPickerCount');
+  if (countEl) {
+    countEl.textContent = `${filtered.length} dari ${templates.length} desain`;
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="muted" style="padding:24px;text-align:center;grid-column:1/-1;">Tidak ada template yang cocok pada kategori ini.</div>`;
+    return;
+  }
+
+  const activeDefault = templates.find((t) => t.is_active);
+  grid.innerHTML = filtered.map((tpl) => {
+    const idNum = Number(tpl.id_template || 0);
+    const idStr = String(idNum);
+    const isSelected = selectedVal !== ''
+      ? String(selectedVal) === idStr
+      : Boolean(activeDefault && Number(activeDefault.id_template || 0) === idNum);
+    const catLabel = getTemplateCategoryLabel(tpl);
+
+    return `
+      <div class="tpl-picker-card${isSelected ? ' is-selected' : ''}" data-action="selectTemplateFromCatalogPicker" data-id="${idStr}">
+        <div class="tpl-gallery-thumb" style="aspect-ratio:1.414/1;">
+          <img data-picker-thumb-id="${idNum}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="${esc(tpl.nama_template)}" style="width:100%;height:100%;object-fit:contain;display:block;">
+          <div style="position:absolute;top:6px;left:6px;display:flex;gap:4px;flex-wrap:wrap;">
+            ${tpl.is_active ? `<span class="tpl-pill tpl-pill-active">${ICON.star}<span>Aktif</span></span>` : ''}
+            ${isSelected ? `<span class="tpl-pill tpl-pill-info">Terpilih</span>` : ''}
+          </div>
+        </div>
+        <div class="tpl-picker-card-body">
+          <div style="font-weight:600;font-size:13px;color:var(--text-heading);line-height:1.3;">${esc(tpl.nama_template)}</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+            <span class="tpl-pill tpl-pill-cat">${esc(catLabel)}</span>
+            <span class="muted" style="font-size:11px;">${tpl.lebar_px || 2400}×${tpl.tinggi_px || 1697} px</span>
+          </div>
+          ${tpl.catatan ? `<div class="muted" style="font-size:11px;line-height:1.35;">${esc(tpl.catatan)}</div>` : ''}
+          <div class="tpl-picker-card-foot">
+            <span class="muted" style="font-size:11px;">${tpl.is_custom ? 'Kustom' : 'Standar'}</span>
+            <span class="btn btn-primary btn-sm" style="pointer-events:none;">${isSelected ? 'Dipilih' : 'Pilih'}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('img[data-picker-thumb-id]').forEach((imgEl) => {
+    const idNum = Number(imgEl.getAttribute('data-picker-thumb-id') || 0);
+    getTemplateThumbObjectUrl(idNum)
+      .then((objUrl) => {
+        if (imgEl.isConnected) imgEl.src = objUrl;
+      })
+      .catch(() => {
+        imgEl.style.opacity = '0.35';
+      });
+  });
+}
+
+function selectTemplateFromCatalogPicker(el) {
+  const pickedId = el?.dataset?.id ?? '';
+  const targetSelId = extState.pickerTarget === 'bulk' ? 'bulkDefaultTemplateId' : 'genSingleTemplateId';
+  const sel = byId(targetSelId);
+  if (sel) {
+    sel.value = pickedId;
+    if (extState.pickerTarget === 'bulk') {
+      updateBulkTemplateMeta();
+    } else {
+      updateSingleTemplateMeta();
+    }
+  }
+  closeModal();
+  const chosen = pickedId !== ''
+    ? (extState.templateOptions || []).find((t) => String(t.id_template) === String(pickedId))
+    : null;
+  toast.ok(
+    chosen ? `Template "${chosen.nama_template}" dipilih.` : 'Template diatur mengikuti template aktif sistem.',
+    'Katalog Template'
+  );
 }
 
 async function zoomSpecificTemplate(el) {
@@ -2070,6 +2519,7 @@ async function deleteSpecificTemplate(el) {
   try {
     toast.info(`Menghapus template "${nama}"...`, 'Hapus Template');
     await api.del(`/api/sertifikat-eksternal/template-desain/${id}`);
+    clearTemplateThumbCache();
     toast.ok(`Template "${nama}" berhasil dihapus dari riwayat.`, 'Berhasil Dihapus');
     await loadTemplateDesainInfo();
     await loadTemplateOptions();
@@ -2079,9 +2529,10 @@ async function deleteSpecificTemplate(el) {
 }
 
 async function refreshTemplateGallery() {
-  toast.info('Memuat ulang galeri template...', 'Sinkronisasi');
+  toast.info('Memuat ulang katalog template...', 'Sinkronisasi');
+  clearTemplateThumbCache();
   await loadTemplateOptions();
-  toast.ok('Koleksi template berhasil diperbarui.', 'Selesai');
+  toast.ok('Katalog template berhasil diperbarui.', 'Selesai');
 }
 
 const DEFAULT_BASELINE_LAYOUT = {
@@ -2103,7 +2554,8 @@ const DEFAULT_BASELINE_LAYOUT = {
   show_signer: true,
   cover_signer_box: false,
   show_qr: true,
-  qr_code: { x: 75.0, y: 475.0, size: 62.0, show_caption: true, caption: 'Scan Verifikasi' },
+  qr_with_logo: true,
+  qr_code: { x: 75.0, y: 475.0, size: 62.0, show_caption: true, caption: 'Scan Verifikasi', with_logo: true },
 };
 
 let currentAdjusterTemplateId = null;
@@ -2374,6 +2826,10 @@ async function openLayoutAdjusterModal(el) {
                 <input type="checkbox" id="adj_show_qr" class="adj-input" ${cfg.show_qr !== false ? 'checked' : ''}>
                 <span>Tampilkan QR Code Verifikasi pada Sertifikat</span>
               </label>
+              <label class="adj-check-label" style="margin-bottom:8px;">
+                <input type="checkbox" id="adj_qr_with_logo" class="adj-input" ${(cfg.qr_with_logo ?? cfg.qr_code?.with_logo) !== false ? 'checked' : ''}>
+                <span>Sematkan Logo TDC PLN di tengah QR Code (ERROR_CORRECT_H · 30% toleransi)</span>
+              </label>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
                 <div>
                   <label class="adj-field-label">Posisi X (pt):</label>
@@ -2533,6 +2989,7 @@ function collectAdjusterLayoutFromForm() {
     show_signer: !!(byId('adj_show_signer')?.checked),
     cover_signer_box: !!(byId('adj_cover_box')?.checked),
     show_qr: !!(byId('adj_show_qr')?.checked),
+    qr_with_logo: byId('adj_qr_with_logo') ? !!(byId('adj_qr_with_logo').checked) : true,
     qr_code: {
       ...(base.qr_code || {}),
       x: getF('adj_qr_x', base.qr_code?.x ?? 75.0),
@@ -2540,6 +2997,7 @@ function collectAdjusterLayoutFromForm() {
       size: getF('adj_qr_size', base.qr_code?.size ?? 62.0),
       caption: getS('adj_qr_caption', base.qr_code?.caption ?? 'Scan Verifikasi'),
       show_caption: true,
+      with_logo: byId('adj_qr_with_logo') ? !!(byId('adj_qr_with_logo').checked) : true,
     },
   };
 }
@@ -2699,6 +3157,9 @@ async function resetLayoutToBaseline() {
 
   const chk = byId('adj_cover_box');
   if (chk) chk.checked = Boolean(cfg.cover_signer_box);
+
+  const chkQrLogo = byId('adj_qr_with_logo');
+  if (chkQrLogo) chkQrLogo.checked = (cfg.qr_with_logo ?? cfg.qr_code?.with_logo) !== false;
 
   triggerAdjusterDebounce(true);
   await loadTemplateOptions();

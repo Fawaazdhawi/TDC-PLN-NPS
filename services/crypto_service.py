@@ -25,24 +25,24 @@ _KEY_LOCK = threading.Lock()
 _CACHED_FERNET: Optional[tuple[str, Fernet]] = None
 
 
+from config.settings import is_strict_env, settings
+
+
 def _is_production() -> bool:
-    return (
-        os.getenv("VERCEL_ENV", "").lower() == "production"
-        or os.getenv("APP_ENV", "").lower() == "production"
-    )
+    return is_strict_env()
 
 
 def _derive_master_material() -> str:
-    env_key = os.getenv("APP_ENCRYPTION_KEY", "").strip()
+    env_key = settings.app_encryption_key
     if env_key:
         return "app:" + env_key
-    jwt_key = os.getenv("JWT_SECRET_KEY", "").strip()
-    if jwt_key:
-        return "jwt:" + jwt_key
     if _is_production():
         raise RuntimeError(
-            "APP_ENCRYPTION_KEY atau JWT_SECRET_KEY wajib diset di environment produksi."
+            "APP_ENCRYPTION_KEY wajib diset di environment staging/produksi."
         )
+    jwt_key = settings.jwt_secret_key
+    if jwt_key:
+        return "jwt:" + jwt_key
     root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     key_path = os.path.join(root_dir, "storage", ".local_dev_crypto.key")
     try:

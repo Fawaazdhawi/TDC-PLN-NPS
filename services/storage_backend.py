@@ -135,28 +135,62 @@ class S3CompatibleStorageAdapter(DocumentStorageAdapter):
 
 _STORAGE_LOCK = threading.Lock()
 _ACTIVE_STORAGE: Optional[DocumentStorageAdapter] = None
+_ACTIVE_STORAGE_SIG: Optional[tuple] = None
+
+
+def reset_storage_backend() -> None:
+    """Reset singleton cache (terutama untuk unit test saat env berubah)."""
+    global _ACTIVE_STORAGE, _ACTIVE_STORAGE_SIG
+    with _STORAGE_LOCK:
+        _ACTIVE_STORAGE = None
+        _ACTIVE_STORAGE_SIG = None
+
+
+def _build_storage_for_mode(mode: str) -> DocumentStorageAdapter:
+    from config.settings import settings
+
+    norm = (mode or "").strip().lower()
+    if norm in ("s3", "s3_compatible") and settings.s3_bucket:
+        try:
+            return S3CompatibleStorageAdapter(
+                bucket=settings.s3_bucket,
+                endpoint_url=settings.s3_endpoint_url,
+                region=settings.s3_region,
+            )
+        except Exception:
+            pass
+    elif norm in ("local_fs", "local_filesystem_nas") and settings.storage_nas_dir:
+        return LocalFilesystemStorageAdapter(settings.storage_nas_dir)
+    return DatabaseByteaStorageAdapter()
 
 
 def get_storage_backend() -> DocumentStorageAdapter:
-    global _ACTIVE_STORAGE
-    if _ACTIVE_STORAGE is not None:
+    global _ACTIVE_STORAGE, _ACTIVE_STORAGE_SIG
+    from config.settings import settings
+
+    sig = (
+        settings.storage_backend,
+        settings.storage_nas_dir,
+        settings.s3_bucket,
+        settings.s3_endpoint_url,
+        settings.s3_region,
+    )
+    if _ACTIVE_STORAGE is not None and _ACTIVE_STORAGE_SIG == sig:
         return _ACTIVE_STORAGE
     with _STORAGE_LOCK:
-        if _ACTIVE_STORAGE is not None:
+        if _ACTIVE_STORAGE is not None and _ACTIVE_STORAGE_SIG == sig:
             return _ACTIVE_STORAGE
-        mode = (os.getenv("STORAGE_BACKEND") or "database").strip().lower()
-        if mode == "s3" and os.getenv("S3_BUCKET"):
-            try:
-                _ACTIVE_STORAGE = S3CompatibleStorageAdapter(
-                    bucket=os.environ["S3_BUCKET"].strip(),
-                    endpoint_url=os.getenv("S3_ENDPOINT_URL"),
-                    region=os.getenv("S3_REGION", "ap-southeast-1"),
-                )
-                return _ACTIVE_STORAGE
-            except Exception:
-                pass
-        elif mode == "local_fs" and os.getenv("STORAGE_NAS_DIR"):
-            _ACTIVE_STORAGE = LocalFilesystemStorageAdapter(os.environ["STORAGE_NAS_DIR"].strip())
-            return _ACTIVE_STORAGE
-        _ACTIVE_STORAGE = DatabaseByteaStorageAdapter()
+        _ACTIVE_STORAGE = _build_storage_for_mode(settings.storage_backend)
+        _ACTIVE_STORAGE_SIG = sig
         return _ACTIVE_STORAGE
+
+
+def get_storage_backend_for_name(backend_name: Optional[str]) -> DocumentStorageAdapter:
+    """Mengembalikan adapter sesuai nama `storage_backend` pada baris DB (fallback legacy/aktif)."""
+    norm = (backend_name or "").strip().lower()
+    if norm in ("", "database", "database_bytea"):
+        return DatabaseByteaStorageAdapter()
+    active = get_storage_backend()
+    if norm == active.name:
+        return active
+    return _build_storage_for_mode(norm)

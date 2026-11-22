@@ -4,6 +4,7 @@
  */
 import { installDelegation, registerActions } from './core/actions.js';
 import { installModal } from './ui/modal.js';
+import { initPlnGridCanvas } from './ui/grid_field.js';
 import { initSession, restoreSession, renderCurrent } from './core/session.js';
 import { onDataChanged, state } from './core/store.js';
 import { installAutoSync } from './core/data.js';
@@ -27,6 +28,7 @@ import { byId } from './utils/html.js';
 const PAGERS = { sert: renderSertTable, lat: renderLatTable, peg: renderPegTable, riw: renderHistory, user: renderUsers };
 
 function boot() {
+  initPlnGridCanvas();
   installDelegation(document);
   installModal();
   initSession();

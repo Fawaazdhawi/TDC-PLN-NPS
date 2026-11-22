@@ -29,6 +29,16 @@ from typing import Any, Dict, List, Optional, Tuple
 from config.database import SessionLocal, init_database
 from config.timeutil import today_wib
 from services import ftp_catalog_service as ftp_svc
+from services.export_security import (
+    MAX_BULK_ZIP_BYTES,
+    MAX_BULK_ZIP_ITEMS,
+    MAX_EXPORT_ROWS,
+    make_write_only_cell,
+    sanitize_spreadsheet_row,
+)
+from services.upload_security import validate_spreadsheet_bytes
+
+MAX_AUDIT_INPUT_ROWS = 5000
 
 
 def _norm_text(s: Any) -> str:
@@ -143,14 +153,18 @@ def parse_audit_excel_bytes(file_bytes: bytes, filename: str = "audit.xlsx", def
     Membaca file Excel/CSV daftar personil unit (PLTU Tidore, MONEV SKTTK, atau Tagihan VO `DataVO_NPS2026.xlsx`).
     Mendukung workbook multi-sheet (misal sheet 'Data VO' + sheet 'Peserta').
     """
-    fname = (filename or "").lower()
+    detected_kind = validate_spreadsheet_bytes(
+        file_bytes,
+        filename=filename,
+        allowed_kinds=("xlsx", "csv"),
+    )
     rows_out: List[Dict[str, str]] = []
 
-    if fname.endswith(".csv"):
+    if detected_kind == "csv":
         text = file_bytes.decode("utf-8-sig", errors="replace")
         delim = ";" if text[:2048].count(";") > text[:2048].count(",") else ","
         matrix = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delim)]
-        return _extract_audit_rows_from_matrix(matrix, default_jenis=default_jenis)
+        return _extract_audit_rows_from_matrix(matrix, default_jenis=default_jenis)[:MAX_AUDIT_INPUT_ROWS]
 
     from openpyxl import load_workbook
     wb = load_workbook(filename=io.BytesIO(file_bytes), data_only=True, read_only=True)
@@ -160,10 +174,11 @@ def parse_audit_excel_bytes(file_bytes: bytes, filename: str = "audit.xlsx", def
         for sname in wb.sheetnames:
             if "vo" in sname.lower() and "peserta" not in sname.lower():
                 ws_vo = wb[sname]
-                vo_matrix = [list(r) for r in ws_vo.iter_rows(values_only=True)]
-                for r in vo_matrix[1:]:
-                    if not r:
+                for idx_vo, r in enumerate(ws_vo.iter_rows(values_only=True)):
+                    if idx_vo == 0 or not r:
                         continue
+                    if idx_vo > MAX_AUDIT_INPUT_ROWS:
+                        break
                     cells = [_norm_text(c) for c in r if _norm_text(c)]
                     if len(cells) >= 2:
                         vo_map[cells[0].upper()] = cells[1]
@@ -174,9 +189,16 @@ def parse_audit_excel_bytes(file_bytes: bytes, filename: str = "audit.xlsx", def
         target_sheets = [s for s in data_sheets if "peserta" in s.lower()] or data_sheets
         for sname in target_sheets:
             ws = wb[sname]
-            matrix = [list(r) for r in ws.iter_rows(values_only=True)]
+            matrix = []
+            for r in ws.iter_rows(values_only=True):
+                matrix.append(list(r))
+                if len(matrix) >= MAX_AUDIT_INPUT_ROWS + 20:
+                    break
             extracted = _extract_audit_rows_from_matrix(matrix, default_jenis=default_jenis, sheet_title=sname, vo_map=vo_map)
             rows_out.extend(extracted)
+            if len(rows_out) >= MAX_AUDIT_INPUT_ROWS:
+                rows_out = rows_out[:MAX_AUDIT_INPUT_ROWS]
+                break
     finally:
         wb.close()
 
@@ -288,8 +310,9 @@ def run_bulk_audit_check(
     dan 82.989 berkas Katalog Arsip FTP Synology.
     """
     init_database()
-    ftp_svc._ensure_index_loaded()
-    ftp_entries = ftp_svc._CACHED_ENTRIES or []
+    ftp_repo = ftp_svc.get_ftp_catalog_repository()
+    # Trigger lazy inverted-index build once up front
+    ftp_repo.get_summary()
     today = today_wib()
     current_year = today.year
 
@@ -309,8 +332,9 @@ def run_bulk_audit_check(
         }
 
     # Muat data Pegawai & Sertifikasi aktif dari DB sekali saja (batch in-memory join)
+    from collections import defaultdict
     from sqlalchemy.orm import joinedload
-    from models import Pegawai, Sertifikasi, Pelatihan
+    from models import Pegawai, Sertifikasi
 
     db = SessionLocal()
     try:
@@ -319,27 +343,24 @@ def run_bulk_audit_check(
             db.query(Sertifikasi)
             .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
             .options(joinedload(Sertifikasi.pegawai), joinedload(Sertifikasi.master_jenis))
-            .filter(Pegawai.deleted_at.is_(None))
-            .all()
-        )
-        all_lat = (
-            db.query(Pelatihan)
-            .join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
-            .options(joinedload(Pelatihan.pegawai))
-            .filter(Pegawai.deleted_at.is_(None))
+            .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None))
             .all()
         )
 
         peg_by_nid: Dict[str, Any] = {p.nid.upper(): p for p in all_pegawai if p.nid}
-        peg_by_name: List[Tuple[str, Any]] = [(p.nama_lengkap.lower(), p) for p in all_pegawai if p.nama_lengkap]
+        peg_exact_name: Dict[str, Any] = {}
+        peg_token_index: Dict[str, List[Tuple[str, Any]]] = defaultdict(list)
+        for p in all_pegawai:
+            if not p.nama_lengkap:
+                continue
+            pname_low = p.nama_lengkap.lower()
+            peg_exact_name.setdefault(pname_low, p)
+            for tok in re.findall(r"[a-z0-9]{2,}", pname_low):
+                peg_token_index[tok].append((pname_low, p))
 
         sert_by_peg: Dict[int, List[Any]] = {}
         for s in all_sert:
             sert_by_peg.setdefault(s.id_pegawai, []).append(s)
-
-        lat_by_peg: Dict[int, List[Any]] = {}
-        for l in all_lat:
-            lat_by_peg.setdefault(l.id_pegawai, []).append(l)
 
         audited_items: List[Dict[str, Any]] = []
         counts = {"ADA_AKTIF": 0, "HANYA_LISENSI_ATAU_BEDA": 0, "EXPIRED": 0, "TIDAK_ADA": 0}
@@ -351,14 +372,20 @@ def run_bulk_audit_check(
             in_unit = (cand.get("unit") or "").strip()
             in_vo = (cand.get("kegiatan_vo") or in_jenis or "Rekap_Audit_TDC").strip()
 
-            # 1. Cari Pegawai di DB
+            # 1. Cari Pegawai di DB via hash map NID / token index nama (menggantikan O(N) linear scan)
             matched_peg = peg_by_nid.get(in_nid) if in_nid else None
             if not matched_peg and in_nama:
                 low_nama = in_nama.lower()
-                for pname, p_obj in peg_by_name:
-                    if low_nama == pname or (len(low_nama) >= 4 and (low_nama in pname or pname in low_nama)):
-                        matched_peg = p_obj
-                        break
+                matched_peg = peg_exact_name.get(low_nama)
+                if not matched_peg and len(low_nama) >= 4:
+                    q_toks = re.findall(r"[a-z0-9]{2,}", low_nama)
+                    cand_buckets = [peg_token_index.get(t, []) for t in q_toks if t in peg_token_index]
+                    if cand_buckets:
+                        smallest = min(cand_buckets, key=len)
+                        for pname, p_obj in smallest:
+                            if low_nama in pname or pname in low_nama:
+                                matched_peg = p_obj
+                                break
 
             resolved_nid = matched_peg.nid if matched_peg else in_nid
             resolved_nama = matched_peg.nama_lengkap if matched_peg else in_nama
@@ -379,26 +406,31 @@ def run_bulk_audit_check(
                     elif has_other_db_sert is None:
                         has_other_db_sert = s
 
-            # 3. Cari di 82.989 berkas Katalog FTP Synology
+            # 3. Cari di 82.989 berkas Katalog FTP Synology via inverted index O(log N)
             name_tokens = _clean_search_tokens(resolved_nama)
             ftp_matches: List[Dict[str, Any]] = []
-            if resolved_nid or name_tokens:
-                nid_low = resolved_nid.lower() if resolved_nid else ""
-                for entry in ftp_entries:
-                    hay = entry["_search"]
-                    if nid_low and nid_low in hay:
-                        ftp_matches.append(entry)
-                    elif len(name_tokens) >= 2 and all(nt in hay for nt in name_tokens):
-                        ftp_matches.append(entry)
-                    elif len(name_tokens) == 1 and len(name_tokens[0]) >= 5 and name_tokens[0] in hay:
-                        ftp_matches.append(entry)
-                    if len(ftp_matches) >= 25:
-                        break
+            seen_paths: set = set()
+            if resolved_nid:
+                for fm in ftp_repo.search(nid=resolved_nid, limit=25).get("results", []):
+                    fp = fm["path"]
+                    if fp not in seen_paths:
+                        seen_paths.add(fp)
+                        ftp_matches.append(fm)
+            if len(ftp_matches) < 25 and (len(name_tokens) >= 2 or (len(name_tokens) == 1 and len(name_tokens[0]) >= 5)):
+                q_str = " ".join(name_tokens)
+                for fm in ftp_repo.search(q=q_str, limit=25).get("results", []):
+                    fp = fm["path"]
+                    if fp not in seen_paths:
+                        seen_paths.add(fp)
+                        ftp_matches.append(fm)
+                        if len(ftp_matches) >= 25:
+                            break
 
             # Filter FTP matches berdasarkan jenis_tokens jika ada
             ftp_exact_jenis = []
             for fm in ftp_matches:
-                if not jenis_tokens or any(jt in fm["_search"] for jt in jenis_tokens):
+                hay = f"{fm.get('name', '')} {fm.get('folder', '')}".lower()
+                if not jenis_tokens or any(jt in hay for jt in jenis_tokens):
                     ftp_exact_jenis.append(fm)
 
             chosen_ftp = ftp_exact_jenis[0] if ftp_exact_jenis else (ftp_matches[0] if ftp_matches else None)
@@ -535,20 +567,22 @@ def build_wa_audit_report(items: List[Dict[str, Any]], counts: Dict[str, int], f
 
 def export_bulk_audit_excel(items: List[Dict[str, Any]], filter_jenis: Optional[str] = None) -> bytes:
     """
-    Menghasilkan file Excel (`.xlsx`) hasil audit massal dengan pewarnaan otomatis:
+    Menghasilkan file Excel (`.xlsx`) hasil audit massal secara streaming (`write_only=True`) +
+    sanitasi sel formula, dengan pewarnaan baris otomatis:
     - Baris `TIDAK_ADA` -> Kuning (`#FEF08A`) sesuai kebiasaan laporan Magang TDC
     - Baris `EXPIRED` -> Merah Muda (`#FECACA`)
     - Baris `HANYA_LISENSI_ATAU_BEDA` -> Oranye Muda (`#FED7AA`)
     - Baris `ADA_AKTIF` -> Hijau Muda (`#DCFCE7`)
-    Serta menyertakan Sheet 2 `Template_Import_Monitoring` yang 100% kompatibel untuk di-import ulang.
+    Serta menyertakan Sheet 2 `Siap_Import_Monitoring` yang 100% kompatibel untuk di-import ulang.
     """
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
     from services.import_service import CERT_MANAGER_17_HEADERS
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Hasil_Audit_FTP_DB"
+    limited_items = list(items or [])[:MAX_EXPORT_ROWS]
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet(title="Hasil_Audit_FTP_DB")
 
     headers = [
         "No",
@@ -567,10 +601,13 @@ def export_bulk_audit_excel(items: List[Dict[str, Any]], filter_jenis: Optional[
         "Lokasi Path FTP / DB",
         "Keterangan Detail",
     ]
-    ws.append(headers)
+    col_widths = [6, 14, 24, 20, 24, 24, 24, 30, 22, 16, 14, 14, 14, 36, 38]
+    for c_idx, width in enumerate(col_widths, start=1):
+        ws.column_dimensions[get_column_letter(c_idx)].width = width
 
     header_fill = PatternFill(start_color="003366", end_color="003366", fill_type="solid")
     header_font = Font(bold=True, color="FFFFFF")
+    header_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
     thin_border = Border(
         left=Side(style="thin", color="CBD5E1"),
         right=Side(style="thin", color="CBD5E1"),
@@ -578,11 +615,10 @@ def export_bulk_audit_excel(items: List[Dict[str, Any]], filter_jenis: Optional[
         bottom=Side(style="thin", color="CBD5E1"),
     )
 
-    for col_idx in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=col_idx)
-        cell.fill = header_fill
-        cell.font = header_font
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.append([
+        make_write_only_cell(ws, h, font=header_font, fill=header_fill, alignment=header_align)
+        for h in headers
+    ])
 
     fills = {
         "TIDAK_ADA": PatternFill(start_color="FEF08A", end_color="FEF08A", fill_type="solid"),              # Kuning terang (TDC convention)
@@ -598,15 +634,16 @@ def export_bulk_audit_excel(items: List[Dict[str, Any]], filter_jenis: Optional[
         "ADA_AKTIF": "ADA & AKTIF",
     }
 
-    # Sheet 2: Format 17 Kolom kompatibel penuh dengan Bulk Import Website Monitoring & Cert Manager v3.0
     ws_import = wb.create_sheet(title="Siap_Import_Monitoring")
-    ws_import.append(list(CERT_MANAGER_17_HEADERS))
-    for col_idx in range(1, len(CERT_MANAGER_17_HEADERS) + 1):
-        c = ws_import.cell(row=1, column=col_idx)
-        c.fill = header_fill
-        c.font = header_font
+    for c_idx in range(1, len(CERT_MANAGER_17_HEADERS) + 1):
+        ws_import.column_dimensions[get_column_letter(c_idx)].width = 20
+    ws_import.append([
+        make_write_only_cell(ws_import, h, font=header_font, fill=header_fill, alignment=header_align)
+        for h in CERT_MANAGER_17_HEADERS
+    ])
 
-    for r_idx, it in enumerate(items, start=2):
+    today_iso = today_wib().isoformat()
+    for r_idx, it in enumerate(limited_items, start=2):
         st = it.get("status_audit") or "TIDAK_ADA"
         row_vals = [
             it.get("no", r_idx - 1),
@@ -625,17 +662,14 @@ def export_bulk_audit_excel(items: List[Dict[str, Any]], filter_jenis: Optional[
             it.get("ftp_path") or "-",
             it.get("keterangan") or "-",
         ]
-        ws.append(row_vals)
         row_fill = fills.get(st)
-        for c_idx in range(1, len(row_vals) + 1):
-            cell = ws.cell(row=r_idx, column=c_idx)
-            if row_fill:
-                cell.fill = row_fill
-            cell.border = thin_border
+        ws.append([
+            make_write_only_cell(ws, v, fill=row_fill, border=thin_border)
+            for v in row_vals
+        ])
 
-        # Tambahkan juga ke sheet Siap_Import_Monitoring
         fname_std = f"{it.get('nid') or 'NONID'}_{re.sub(r'[^a-zA-Z0-9]+', '_', it.get('nama') or 'Pegawai')}_{re.sub(r'[^a-zA-Z0-9]+', '_', it.get('judul_ditemukan') or 'Sertifikasi')}.pdf"
-        ws_import.append([
+        import_row = [
             r_idx - 1,
             it.get("ftp_path") if it.get("ftp_path") != "-" else fname_std,
             fname_std,
@@ -649,11 +683,12 @@ def export_bulk_audit_excel(items: List[Dict[str, Any]], filter_jenis: Optional[
             "-",
             it.get("resource_code") or "-",
             it.get("nomor_sertifikat") if it.get("nomor_sertifikat") != "-" else f"AUDIT-{r_idx - 1:04d}",
-            it.get("tgl_terbit") if it.get("tgl_terbit") != "-" else today_wib().isoformat(),
+            it.get("tgl_terbit") if it.get("tgl_terbit") != "-" else today_iso,
             it.get("tgl_expired") if it.get("tgl_expired") != "-" else "",
             "VALID" if st == "ADA_AKTIF" else st,
             it.get("keterangan") or "-",
-        ])
+        ]
+        ws_import.append(sanitize_spreadsheet_row(import_row))
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -664,61 +699,94 @@ def build_bulk_audit_zip(
     items: List[Dict[str, Any]],
     group_by_vo: bool = True,
     filter_jenis: Optional[str] = None,
+    current_user: Optional[Dict[str, Any]] = None,
 ) -> Tuple[bytes, int, int]:
     """
     Mengemas seluruh PDF dari hasil Bulk Audit / Reconcile Tagihan VO ke dalam 1 arsip `.ZIP`:
-    - Jika `group_by_vo=True`, file PDF dikelompokkan ke dalam subfolder `{Judul Kegiatan VO}/{NID}_{Nama}_{Judul}.pdf`
-      sesuai kebutuhan rekap berkas Tagihan VO Mas Risanto (`chat.md` 23 Okt).
-    - Menyertakan pula:
-      1. `Hasil_Audit_Reconcile_Kuning.xlsx` (gabungan seluruh peserta dengan highlight kuning/merah otomatis)
-      2. Folder `Excel_Per_Peserta/{NID}_{Nama}_{Judul}.xlsx` (masing-masing 1 file Excel per peserta)
+    - Batch DB fetch (`Sertifikasi.id_sertifikasi.in_(...)` + `read_dokumen_batch`) — nol N+1 query.
+    - Enforced max item & cumulative ZIP payload limits.
     """
     import zipfile
+    from fastapi import HTTPException
     from openpyxl import Workbook
-    from models import Sertifikasi
-    from services.dokumen_service import read_dokumen
+    from models import Pegawai, Sertifikasi
+    from services.dokumen_service import read_dokumen_batch
     from services.pdf_storage_service import build_download_filename, _clean_filename_part
     from services.import_service import CERT_MANAGER_17_HEADERS
+
+    if current_user is not None and str(current_user.get("role") or "").strip().lower() not in ("admin", "staff"):
+        raise HTTPException(
+            status_code=403,
+            detail="Akses ditolak: Hanya Admin atau Staff TDC yang dapat mengunduh paket ZIP Bulk Audit.",
+        )
+
+    item_list = list(items or [])
+    if len(item_list) > MAX_BULK_ZIP_ITEMS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Maksimal {MAX_BULK_ZIP_ITEMS} item per paket unduhan ZIP Bulk Audit.",
+        )
 
     init_database()
     db = SessionLocal()
     try:
+        cert_ids = sorted({int(it["id_sertifikasi"]) for it in item_list if it.get("id_sertifikasi")})
+        sert_doc_map: Dict[int, int] = {}
+        if cert_ids:
+            s_rows = (
+                db.query(Sertifikasi.id_sertifikasi, Sertifikasi.id_dokumen)
+                .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                .filter(
+                    Sertifikasi.id_sertifikasi.in_(cert_ids),
+                    Pegawai.deleted_at.is_(None),
+                    Sertifikasi.deleted_at.is_(None),
+                )
+                .all()
+            )
+            sert_doc_map = {int(sid): int(did) for sid, did in s_rows if did}
+
+        docs_by_id = read_dokumen_batch(db, list(sert_doc_map.values())) if sert_doc_map else {}
+
         buf = io.BytesIO()
         pdf_count = 0
+        total_payload_bytes = 0
         used_paths = set()
 
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            # 1. Tulis Excel Gabungan (dengan highlight kuning otomatis + sheet Siap Import)
-            combined_xlsx = export_bulk_audit_excel(items, filter_jenis=filter_jenis)
+            combined_xlsx = export_bulk_audit_excel(item_list, filter_jenis=filter_jenis)
+            total_payload_bytes += len(combined_xlsx)
             zf.writestr("Hasil_Audit_Reconcile_Kuning.xlsx", combined_xlsx)
 
-            for idx, it in enumerate(items, start=1):
+            for idx, it in enumerate(item_list, start=1):
                 nid = it.get("nid") or f"NONID{idx}"
                 nama = it.get("nama") or "Pegawai"
                 judul = it.get("judul_ditemukan") if it.get("judul_ditemukan") and it.get("judul_ditemukan") != "-" else (it.get("jenis_dicari") or "Sertifikasi")
                 vo_folder = _clean_filename_part(it.get("kegiatan_vo") or "Tagihan_VO_TDC")
                 base_pdf_name = build_download_filename(nid, nama, judul)
 
-                # Cari PDF di tabel dokumen jika id_sertifikasi tersedia
                 id_sert = it.get("id_sertifikasi")
-                if id_sert:
-                    s_row = db.query(Sertifikasi).filter(Sertifikasi.id_sertifikasi == int(id_sert)).first()
-                    if s_row and s_row.id_dokumen:
-                        doc = read_dokumen(db, s_row.id_dokumen)
-                        if doc and doc.get("bytes"):
-                            arc_path = f"{vo_folder}/{base_pdf_name}" if group_by_vo else base_pdf_name
-                            if arc_path in used_paths:
-                                arc_path = f"{arc_path[:-4]}_{idx}.pdf"
-                            used_paths.add(arc_path)
-                            zf.writestr(arc_path, doc["bytes"])
-                            pdf_count += 1
+                doc_id = sert_doc_map.get(int(id_sert)) if id_sert else None
+                doc = docs_by_id.get(doc_id) if doc_id else None
+                if doc and doc.get("bytes"):
+                    raw_pdf = doc["bytes"]
+                    if total_payload_bytes + len(raw_pdf) > MAX_BULK_ZIP_BYTES:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="Total ukuran paket ZIP Bulk Audit melebihi batas maksimal 80 MB.",
+                        )
+                    arc_path = f"{vo_folder}/{base_pdf_name}" if group_by_vo else base_pdf_name
+                    if arc_path in used_paths:
+                        arc_path = f"{arc_path[:-4]}_{idx}.pdf"
+                    used_paths.add(arc_path)
+                    zf.writestr(arc_path, raw_pdf)
+                    total_payload_bytes += len(raw_pdf)
+                    pdf_count += 1
 
-                # 2. Tulis Excel Individu per peserta di dalam folder Excel_Per_Peserta/
-                wb_ind = Workbook()
-                ws_ind = wb_ind.active
-                ws_ind.title = "Data_Sertifikasi"
+                # Tulis Excel Individu per peserta dengan write_only + sanitasi sel formula
+                wb_ind = Workbook(write_only=True)
+                ws_ind = wb_ind.create_sheet(title="Data_Sertifikasi")
                 ws_ind.append(list(CERT_MANAGER_17_HEADERS))
-                ws_ind.append([
+                ws_ind.append(sanitize_spreadsheet_row([
                     1,
                     it.get("ftp_path") if it.get("ftp_path") != "-" else base_pdf_name,
                     base_pdf_name,
@@ -736,12 +804,19 @@ def build_bulk_audit_zip(
                     it.get("tgl_expired") if it.get("tgl_expired") != "-" else "",
                     it.get("status_audit") or "TIDAK_ADA",
                     it.get("keterangan") or "-",
-                ])
+                ]))
                 ind_buf = io.BytesIO()
                 wb_ind.save(ind_buf)
+                ind_bytes = ind_buf.getvalue()
+                if total_payload_bytes + len(ind_bytes) > MAX_BULK_ZIP_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Total ukuran paket ZIP Bulk Audit melebihi batas maksimal 80 MB.",
+                    )
                 stem_xlsx = base_pdf_name[:-4] if base_pdf_name.lower().endswith(".pdf") else base_pdf_name
-                zf.writestr(f"Excel_Per_Peserta/{stem_xlsx}.xlsx", ind_buf.getvalue())
+                zf.writestr(f"Excel_Per_Peserta/{stem_xlsx}.xlsx", ind_bytes)
+                total_payload_bytes += len(ind_bytes)
 
-        return buf.getvalue(), len(items), pdf_count
+        return buf.getvalue(), len(item_list), pdf_count
     finally:
         db.close()

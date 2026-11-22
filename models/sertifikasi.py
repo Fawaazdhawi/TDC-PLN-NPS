@@ -9,7 +9,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
 from datetime import date, datetime
-from sqlalchemy import Column, Integer, String, Date, DateTime, Enum, ForeignKey, UniqueConstraint, func
+from sqlalchemy import Column, Integer, String, Date, DateTime, Enum, ForeignKey, Index, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from config.database import Base
 from config.timeutil import iso_utc
@@ -20,9 +20,10 @@ class Sertifikasi(Base):
     __tablename__ = "sertifikasi"
     __table_args__ = (
         UniqueConstraint("id_pegawai", "judul_sertifikasi", "tahun_sertifikasi", name="uq_sertifikasi_anti_duplikat"),
+        Index("ix_sertifikasi_jenis_pegawai_exp", "id_jenis_sertifikasi", "id_pegawai", "tgl_expired"),
     )
 
-    id_sertifikasi = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_sertifikasi = Column(Integer, primary_key=True, autoincrement=True)
     id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), nullable=False)
     id_jenis_sertifikasi = Column(Integer, ForeignKey("master_jenis_sertifikasi.id_jenis_sertifikasi"), nullable=False)
     nomor_sertifikat = Column(String(100), nullable=False)
@@ -33,7 +34,12 @@ class Sertifikasi(Base):
     status_masa_berlaku = Column(Enum("AKTIF", "WARNING", "EXPIRED", name="status_sertifikasi_enum"), default="AKTIF", nullable=False)
     file_pdf_path = Column(String(255), nullable=True)
     # FASE 3: versi PDF aktif (tabel `dokumen`, BYTEA) & jumlah perpanjangan yang sudah terjadi
-    id_dokumen = Column(Integer, nullable=True, index=True)
+    id_dokumen = Column(
+        Integer,
+        ForeignKey("dokumen.id_dokumen", ondelete="SET NULL", name="fk_sertifikasi_id_dokumen"),
+        nullable=True,
+        index=True,
+    )
     perpanjangan_ke = Column(Integer, nullable=False, default=0, server_default="0")
     # FASE 4 (Diskusi 2 TDC & Certificate Manager v3.0): Resource Code, Level SKP 1-9, Peran SKP, Institute Code, Subfolder FTP
     resource_code = Column(String(20), nullable=True, index=True)
@@ -41,6 +47,7 @@ class Sertifikasi(Base):
     peran_skp = Column(String(200), nullable=True)
     institute_code = Column(String(10), nullable=True)
     subfolder_ftp = Column(String(150), nullable=True)
+    deleted_at = Column(DateTime, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 

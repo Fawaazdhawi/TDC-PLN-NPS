@@ -84,18 +84,35 @@ class TestFase0(unittest.TestCase):
         self.assertEqual(client.get("/api/sertifikasi/3/download-pdf", headers=self.viewer).status_code, 403)
 
     def test_a05_database_explorer_khusus_admin_dan_read_only(self):
+        # Default (ENABLE_DB_VIEWER tidak aktif) -> seluruh endpoint DB Viewer diblokir 404 untuk Admin
         self.assertEqual(client.get("/api/database/table/users").status_code, 401)
         self.assertEqual(client.get("/api/database/table/users", headers=self.staff).status_code, 403)
-        res = client.get("/api/database/table/users", headers=self.admin)
-        self.assertEqual(res.status_code, 200)
-        self.assertNotIn("password_hash", res.json()["columns"])
+        self.assertEqual(client.get("/api/database/table/users", headers=self.admin).status_code, 404)
 
-        q = client.post("/api/database/query", json={"query": "SELECT * FROM users"}, headers=self.admin)
-        self.assertEqual(q.status_code, 200)
-        self.assertNotIn("password_hash", q.json()["columns"])
-        for bad in ["SELECT 1; DELETE FROM users", "DELETE FROM users", "UPDATE users SET role='admin'"]:
-            r = client.post("/api/database/query", json={"query": bad}, headers=self.admin)
-            self.assertEqual(r.status_code, 400, bad)
+        saved_flag = os.environ.get("ENABLE_DB_VIEWER")
+        os.environ["ENABLE_DB_VIEWER"] = "1"
+        try:
+            res = client.get("/api/database/table/users", headers=self.admin)
+            self.assertEqual(res.status_code, 200)
+            self.assertNotIn("password_hash", res.json()["columns"])
+
+            q = client.post("/api/database/query", json={"query": "SELECT * FROM users"}, headers=self.admin)
+            self.assertEqual(q.status_code, 200)
+            self.assertNotIn("password_hash", q.json()["columns"])
+            for bad in [
+                "SELECT 1; DELETE FROM users",
+                "DELETE FROM users",
+                "UPDATE users SET role='admin'",
+                "SELECT password_hash AS x FROM users",
+                "SELECT * FROM sys_security_state",
+            ]:
+                r = client.post("/api/database/query", json={"query": bad}, headers=self.admin)
+                self.assertEqual(r.status_code, 400, bad)
+        finally:
+            if saved_flag is None:
+                os.environ.pop("ENABLE_DB_VIEWER", None)
+            else:
+                os.environ["ENABLE_DB_VIEWER"] = saved_flag
         db = SessionLocal()
         try:
             from models import User
@@ -120,6 +137,8 @@ class TestFase0(unittest.TestCase):
         self.assertEqual(r1.status_code, 401)
         self.assertEqual(r2.status_code, 401)
         self.assertEqual(r1.json()["detail"]["message"], r2.json()["detail"]["message"])
+        self.assertEqual(r1.json()["detail"]["error_code"], "INVALID_CREDENTIALS")
+        self.assertEqual(r1.json()["detail"]["error_code"], r2.json()["detail"]["error_code"])
 
     def test_a08_produksi_memblokir_password_bawaan_dan_wajib_jwt_secret(self):
         saved = os.environ.get("VERCEL_ENV", "")

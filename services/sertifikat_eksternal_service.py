@@ -15,24 +15,73 @@ import copy
 import hashlib
 import io
 import json
+import logging
 import os
 import re
+import secrets
 import threading
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import pymupdf
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, func, or_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
 
 from config.database import ROOT_DIR
-from config.timeutil import iso_utc, today_wib
+from config.timeutil import iso_utc, now_utc_naive, today_wib
 from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
+from services.export_security import MAX_EXPORT_ROWS, sanitize_spreadsheet_row
+from services.upload_security import (
+    MAX_IMAGE_UPLOAD_BYTES,
+    UploadTooLargeError,
+    raise_http_for_upload_error,
+    validate_image_magic_and_decode,
+    validate_pdf_magic,
+    validate_pdf_mediabox_for_render,
+    validate_spreadsheet_bytes,
+)
+from models.fase3 import Dokumen
 from models.pelatihan import Pelatihan
 from models.pegawai import Pegawai
 from models.user import User
-from services.dokumen_service import create_dokumen, read_dokumen, _delete_doc_if_orphan, optimize_pdf, attach_pdf_to_pelatihan
+from services.audit_service import record_audit
+from services.dokumen_service import (
+    create_dokumen,
+    read_dokumen,
+    update_dokumen_bytes,
+    _delete_doc_if_orphan,
+    optimize_pdf,
+    attach_pdf_to_pelatihan,
+)
+from services.storage_backend import get_storage_backend, get_storage_backend_for_name
+
+logger = logging.getLogger("tdc.sertifikat_eksternal")
+
+
+def _record_ext_audit(
+    db: Session,
+    current_user: Optional[Dict[str, Any]],
+    aksi: str,
+    entitas: str,
+    entitas_id: Any,
+    rincian: str,
+) -> None:
+    """Catat baris audit nyata ke `audit_log` menggunakan `record_audit` dan commit atomik."""
+    try:
+        record_audit(
+            aksi=aksi,
+            entitas=entitas,
+            entitas_id=str(entitas_id) if entitas_id is not None else None,
+            rincian=rincian,
+            user=current_user,
+            db=db,
+        )
+        db.commit()
+    except Exception:
+        logger.exception("Gagal mencatat audit log [%s %s/%s]", aksi, entitas, entitas_id)
 
 BASE_DIR = ROOT_DIR
 MAX_CERTIFICATE_PDF_BYTES = 250 * 1024  # Standar korporat PLN NPS: Maksimal 250 KB per berkas sertifikat
@@ -45,10 +94,12 @@ _GEMINI_CACHE_LOCK = threading.Lock()
 
 def _resolve_gemini_api_key(provided_key: Optional[str] = None) -> str:
     """Memprioritaskan API key input pengguna lalu fallback ke server env GEMINI_API_KEY."""
+    from config.settings import settings
+
     cleaned = (provided_key or "").strip()
     if cleaned:
         return cleaned
-    return (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    return settings.gemini_api_key
 
 
 def _post_gemini_flash_lite(api_key: str, payload: Dict[str, Any], timeout: float = 15.0) -> Dict[str, Any]:
@@ -219,6 +270,24 @@ def _get_default_template_image_bytes() -> bytes:
     raise RuntimeError("Berkas template sertifikat tidak ditemukan di runtime server.")
 
 
+def _load_template_bytes(tpl: Optional[TemplateSertifikatEksternal]) -> Optional[bytes]:
+    """Memuat biner gambar template via `DocumentStorageAdapter` dengan fallback legacy BYTEA."""
+    if tpl is None:
+        return None
+    backend_name = (getattr(tpl, "storage_backend", None) or "").strip().lower()
+    skey = getattr(tpl, "storage_key", None)
+    if backend_name not in ("", "database", "database_bytea") and skey:
+        try:
+            ext_bytes = get_storage_backend_for_name(backend_name).get_bytes(skey)
+            if ext_bytes:
+                return bytes(ext_bytes)
+        except Exception:
+            pass
+    if tpl.isi_bytes:
+        return bytes(tpl.isi_bytes)
+    return None
+
+
 def get_template_bytes_by_id(db: Optional[Session], id_template: Optional[int]) -> Tuple[bytes, str]:
     """Mengembalikan bytes dan mime_type template berdasarkan id_template spesifik (0 atau None = default)."""
     if not id_template or id_template <= 0:
@@ -227,14 +296,16 @@ def get_template_bytes_by_id(db: Optional[Session], id_template: Optional[int]) 
     try:
         if db is not None:
             tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
-            if tpl and tpl.isi_bytes:
-                return tpl.isi_bytes, tpl.mime_type or "image/jpeg"
+            raw_tpl = _load_template_bytes(tpl)
+            if tpl and raw_tpl:
+                return raw_tpl, tpl.mime_type or "image/jpeg"
         else:
             from config.database import SessionLocal
             with SessionLocal() as session:
                 tpl = session.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
-                if tpl and tpl.isi_bytes:
-                    return tpl.isi_bytes, tpl.mime_type or "image/jpeg"
+                raw_tpl = _load_template_bytes(tpl)
+                if tpl and raw_tpl:
+                    return raw_tpl, tpl.mime_type or "image/jpeg"
     except Exception:
         pass
 
@@ -269,8 +340,9 @@ def _get_template_image_bytes(db: Optional[Session] = None, id_template: Optiona
                 .order_by(TemplateSertifikatEksternal.id_template.desc())
                 .first()
             )
-            if active_tpl and active_tpl.isi_bytes:
-                return active_tpl.isi_bytes
+            raw_tpl = _load_template_bytes(active_tpl)
+            if raw_tpl:
+                return raw_tpl
         else:
             from config.database import SessionLocal
             with SessionLocal() as session:
@@ -280,8 +352,9 @@ def _get_template_image_bytes(db: Optional[Session] = None, id_template: Optiona
                     .order_by(TemplateSertifikatEksternal.id_template.desc())
                     .first()
                 )
-                if active_tpl and active_tpl.isi_bytes:
-                    return active_tpl.isi_bytes
+                raw_tpl = _load_template_bytes(active_tpl)
+                if raw_tpl:
+                    return raw_tpl
     except Exception:
         pass
 
@@ -311,6 +384,7 @@ def get_active_template_info(db: Session) -> Dict[str, Any]:
             "status_label": "Template Kustom Aktif",
             "id_template": active_tpl.id_template,
             "nama_template": active_tpl.nama_template,
+            "kategori_template": _normalize_template_category(getattr(active_tpl, "kategori_template", None)),
             "file_name": active_tpl.file_name,
             "mime_type": active_tpl.mime_type or "image/jpeg",
             "ukuran_bytes": active_tpl.ukuran_bytes,
@@ -331,6 +405,7 @@ def get_active_template_info(db: Session) -> Dict[str, Any]:
         "status_label": "Template Standar Korporat (PLN NPS & Danantara)",
         "id_template": None,
         "nama_template": "Desain Resmi Korporat (Default)",
+        "kategori_template": DEFAULT_TEMPLATE_CATEGORY,
         "file_name": "Template desain sertifikat.png",
         "mime_type": "image/jpeg",
         "ukuran_bytes": len(default_bytes),
@@ -346,6 +421,23 @@ def get_active_template_info(db: Session) -> Dict[str, Any]:
     }
 
 
+DEFAULT_TEMPLATE_CATEGORY = "Umum / Korporat"
+TEMPLATE_CATEGORIES_PRESET: List[str] = [
+    "Umum / Korporat",
+    "K3 & Keselamatan",
+    "Pelatihan Teknis",
+    "Kompetensi & Sertifikasi",
+    "Kepemimpinan",
+]
+
+
+def _normalize_template_category(raw: Optional[str]) -> str:
+    val = " ".join(str(raw or "").strip().split())
+    if not val:
+        return DEFAULT_TEMPLATE_CATEGORY
+    return val[:80]
+
+
 def get_active_template_image(db: Session) -> Tuple[bytes, str]:
     """Mengembalikan bytes gambar dan mime_type template aktif untuk pratinjau browser."""
     active_tpl = (
@@ -354,8 +446,9 @@ def get_active_template_image(db: Session) -> Tuple[bytes, str]:
         .order_by(TemplateSertifikatEksternal.id_template.desc())
         .first()
     )
-    if active_tpl and active_tpl.isi_bytes:
-        return active_tpl.isi_bytes, active_tpl.mime_type or "image/jpeg"
+    raw_tpl = _load_template_bytes(active_tpl)
+    if active_tpl and raw_tpl:
+        return raw_tpl, active_tpl.mime_type or "image/jpeg"
     return _get_default_template_image_bytes(), "image/jpeg"
 
 
@@ -400,6 +493,7 @@ DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
     "cover_signer_box": False,
     "cover_rect": {"x1": 320.0, "y1": 435.0, "x2": 560.0, "y2": 495.0},
     "show_qr": True,
+    "qr_with_logo": True,
     "qr_code": {
         "x": 75.0,
         "y": 475.0,
@@ -407,6 +501,7 @@ DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
         "show_caption": True,
         "caption": "Scan Verifikasi",
         "caption_size": 6.8,
+        "with_logo": True,
     },
 }
 
@@ -1086,7 +1181,8 @@ def parse_certificate_layout(
                             })
 
         if not spans:
-            # PDF berupa hasil scan gambar tanpa teks vektor -> render ke gambar lalu pelajari via diff
+            # PDF berupa hasil scan gambar tanpa teks vektor -> guard MediaBox dulu sebelum render 150 DPI
+            validate_pdf_mediabox_for_render(doc, dpi=150, page_index=0)
             pix = page.get_pixmap(dpi=150, alpha=False)
             from PIL import Image
             img_s = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
@@ -1322,6 +1418,7 @@ def upload_custom_template(
     content_type: str,
     catatan: str = "",
     nama_template: str = "",
+    kategori_template: str = DEFAULT_TEMPLATE_CATEGORY,
     sample_bytes: Optional[bytes] = None,
     sample_filename: Optional[str] = None,
     current_user: Optional[Dict[str, Any]] = None,
@@ -1350,23 +1447,28 @@ def upload_custom_template(
 
     if is_pdf:
         try:
+            validate_pdf_magic(file_bytes)
             doc = pymupdf.open(stream=file_bytes, filetype="pdf")
-            if len(doc) == 0:
-                raise ValueError("Berkas PDF template kosong atau tidak memiliki halaman.")
-            page = doc[0]
-            rect = page.rect
-            if rect.width < rect.height:
+            try:
+                if len(doc) == 0:
+                    raise ValueError("Berkas PDF template kosong atau tidak memiliki halaman.")
+                page = doc[0]
+                rect = page.rect
+                if rect.width < rect.height:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Template PDF harus berorientasi mendatar (Landscape). Dimensi halaman yang diunggah: {rect.width:.1f}x{rect.height:.1f} pt."
+                    )
+                # Guard MediaBox & anggaran piksel BEFORE 300 DPI render
+                validate_pdf_mediabox_for_render(doc, dpi=300, page_index=0)
+                pix = page.get_pixmap(dpi=300, alpha=False)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            finally:
                 doc.close()
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Template PDF harus berorientasi mendatar (Landscape). Dimensi halaman yang diunggah: {rect.width:.1f}x{rect.height:.1f} pt."
-                )
-            # Render halaman 1 PDF ke gambar resolusi tinggi 300 DPI
-            pix = page.get_pixmap(dpi=300, alpha=False)
-            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            doc.close()
         except HTTPException:
             raise
+        except UploadTooLargeError as exc:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -1374,10 +1476,11 @@ def upload_custom_template(
             )
     else:
         try:
+            validate_image_magic_and_decode(file_bytes, max_bytes=MAX_IMAGE_UPLOAD_BYTES)
             img = Image.open(io.BytesIO(file_bytes))
-            img.verify()
-            # Buka kembali untuk processing
-            img = Image.open(io.BytesIO(file_bytes))
+            img.load()
+        except UploadTooLargeError as exc:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -1464,12 +1567,20 @@ def upload_custom_template(
     db.query(TemplateSertifikatEksternal).filter_by(is_active=True).update({"is_active": False})
 
     nama = nama_template.strip() or f"Desain Template ({filename})"
+    kategori_clean = _normalize_template_category(kategori_template)
+    adapter = get_storage_backend()
+    is_db_bytea = (adapter.name == "database_bytea")
+    tpl_key = f"templates/sertifikat_eksternal/{int(now_utc_naive().timestamp())}_{secrets.token_hex(6)}.jpg"
+    stored_key = adapter.put_bytes(tpl_key, processed_bytes, content_type="image/jpeg")
     new_tpl = TemplateSertifikatEksternal(
         nama_template=nama,
+        kategori_template=kategori_clean,
         file_name=filename,
         mime_type="image/jpeg",
         ukuran_bytes=len(processed_bytes),
-        isi_bytes=processed_bytes,
+        isi_bytes=processed_bytes if is_db_bytea else None,
+        storage_backend="database" if is_db_bytea else adapter.name,
+        storage_key=None if is_db_bytea else stored_key,
         lebar_px=target_w,
         tinggi_px=target_h,
         is_active=True,
@@ -1486,18 +1597,14 @@ def upload_custom_template(
     _CACHED_CUSTOM_TEMPLATE_BYTES = processed_bytes
 
     # Catat audit log
-    try:
-        from services.audit_service import log_audit
-        log_audit(
-            db,
-            current_user,
-            "UPLOAD_TEMPLATE",
-            "template_sertifikat_eksternal",
-            str(new_tpl.id_template),
-            f"Upload template desain sertifikat baru: '{nama}' ({filename}, {len(processed_bytes)} bytes)"
-        )
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "UPLOAD_TEMPLATE",
+        "template_sertifikat_eksternal",
+        str(new_tpl.id_template),
+        f"Upload template desain sertifikat baru: '{nama}' ({filename}, {len(processed_bytes)} bytes)",
+    )
 
     info = get_active_template_info(db)
     info["ai_used"] = ai_used
@@ -1512,18 +1619,14 @@ def reset_to_default_template(db: Session, current_user: Optional[Dict[str, Any]
     db.commit()
     clear_template_cache()
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(
-            db,
-            current_user,
-            "RESET_TEMPLATE",
-            "template_sertifikat_eksternal",
-            "default",
-            "Reset template desain sertifikat kembali ke template resmi korporat bawaan sistem"
-        )
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "RESET_TEMPLATE",
+        "template_sertifikat_eksternal",
+        "default",
+        "Reset template desain sertifikat kembali ke template resmi korporat bawaan sistem",
+    )
 
     return get_active_template_info(db)
 
@@ -1543,6 +1646,7 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
         {
             "id_template": 0,
             "nama_template": "Standar Resmi Korporat (Default)",
+            "kategori_template": DEFAULT_TEMPLATE_CATEGORY,
             "file_name": "Template desain sertifikat.png",
             "mime_type": "image/jpeg",
             "ukuran_bytes": len(default_bytes),
@@ -1565,7 +1669,7 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
     user_ids = {t.uploaded_by for t in custom_templates if t.uploaded_by}
     user_map = {}
     if user_ids:
-        users = db.query(User).filter(User.id_user.in_(user_ids)).all()
+        users = db.query(User).options(joinedload(User.pegawai)).filter(User.id_user.in_(user_ids)).all()
         for u in users:
             name = (u.pegawai.nama_lengkap if u.pegawai and u.pegawai.nama_lengkap else u.username_nid) or "Pengguna"
             user_map[u.id_user] = name
@@ -1574,6 +1678,7 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
         items.append({
             "id_template": tpl.id_template,
             "nama_template": tpl.nama_template,
+            "kategori_template": _normalize_template_category(getattr(tpl, "kategori_template", None)),
             "file_name": tpl.file_name,
             "mime_type": tpl.mime_type or "image/jpeg",
             "ukuran_bytes": tpl.ukuran_bytes,
@@ -1596,6 +1701,67 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
     return items
 
 
+def collect_template_categories(templates: List[Dict[str, Any]]) -> List[str]:
+    """Mengembalikan daftar kategori template terurut (preset + kategori kustom yang dipakai)."""
+    seen = set()
+    ordered: List[str] = []
+    for cat in TEMPLATE_CATEGORIES_PRESET:
+        norm = _normalize_template_category(cat)
+        if norm.lower() not in seen:
+            seen.add(norm.lower())
+            ordered.append(norm)
+    for tpl in templates or []:
+        norm = _normalize_template_category(tpl.get("kategori_template"))
+        if norm.lower() not in seen:
+            seen.add(norm.lower())
+            ordered.append(norm)
+    return ordered
+
+
+def update_template_metadata(
+    db: Session,
+    id_template: int,
+    nama_template: Optional[str] = None,
+    kategori_template: Optional[str] = None,
+    catatan: Optional[str] = None,
+    current_user: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Memperbarui nama, kategori katalog, dan catatan template kustom tanpa unggah ulang."""
+    if id_template <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Template standar bawaan sistem tidak dapat diubah metadatanya.",
+        )
+
+    tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
+    if not tpl:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template desain tidak ditemukan.")
+
+    if nama_template is not None:
+        cleaned_name = nama_template.strip()
+        if not cleaned_name:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama template tidak boleh kosong.")
+        tpl.nama_template = cleaned_name[:200]
+    if kategori_template is not None:
+        tpl.kategori_template = _normalize_template_category(kategori_template)
+    if catatan is not None:
+        tpl.catatan = catatan.strip()
+
+    db.commit()
+    db.refresh(tpl)
+
+    _record_ext_audit(
+        db,
+        current_user,
+        "UPDATE_TEMPLATE_META",
+        "template_sertifikat_eksternal",
+        str(tpl.id_template),
+        f"Memperbarui metadata template '{tpl.nama_template}' (kategori: {tpl.kategori_template})",
+    )
+
+    return tpl.to_dict()
+
+
 def set_active_template(db: Session, id_template: int, current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Mengubah template yang aktif digunakan sebagai basis penerbitan sertifikat baru."""
     if id_template <= 0:
@@ -1613,18 +1779,14 @@ def set_active_template(db: Session, id_template: int, current_user: Optional[Di
     db.commit()
     clear_template_cache()
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(
-            db,
-            current_user,
-            "ACTIVATE_TEMPLATE",
-            "template_sertifikat_eksternal",
-            str(id_template),
-            f"Mengaktifkan template desain: '{tpl.nama_template}' (ID {id_template})"
-        )
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "ACTIVATE_TEMPLATE",
+        "template_sertifikat_eksternal",
+        str(id_template),
+        f"Mengaktifkan template desain: '{tpl.nama_template}' (ID {id_template})",
+    )
 
     return get_active_template_info(db)
 
@@ -1640,8 +1802,15 @@ def delete_custom_template(db: Session, id_template: int, current_user: Optional
 
     nama = tpl.nama_template
     was_active = tpl.is_active
+    old_backend = getattr(tpl, "storage_backend", None)
+    old_key = getattr(tpl, "storage_key", None)
     db.delete(tpl)
     db.commit()
+    if old_backend and old_backend.strip().lower() not in ("", "database", "database_bytea") and old_key:
+        try:
+            get_storage_backend_for_name(old_backend).delete(old_key)
+        except Exception:
+            pass
 
     if was_active:
         clear_template_cache()
@@ -1651,18 +1820,14 @@ def delete_custom_template(db: Session, id_template: int, current_user: Optional
             remaining.is_active = True
             db.commit()
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(
-            db,
-            current_user,
-            "DELETE_TEMPLATE",
-            "template_sertifikat_eksternal",
-            str(id_template),
-            f"Menghapus template desain: '{nama}' (ID {id_template})"
-        )
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "DELETE_TEMPLATE",
+        "template_sertifikat_eksternal",
+        str(id_template),
+        f"Menghapus template desain: '{nama}' (ID {id_template})",
+    )
 
     return {"message": f"Template '{nama}' berhasil dihapus."}
 
@@ -1714,9 +1879,10 @@ def get_template_layout(db: Session, id_template: int) -> Dict[str, Any]:
     if not tpl:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template tidak ditemukan.")
 
+    tpl_bytes = _load_template_bytes(tpl) or _get_default_template_image_bytes()
     base_layout = adapt_layout_to_design_image(
         copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT),
-        design_bytes=tpl.isi_bytes,
+        design_bytes=tpl_bytes,
     )
     if tpl.layout_config:
         try:
@@ -1731,9 +1897,6 @@ def get_template_layout(db: Session, id_template: int) -> Dict[str, Any]:
 
 def _refresh_certificates_for_template(db: Session, id_template: int) -> None:
     """Meregenerasi dokumen PDF untuk sertifikat yang menggunakan template ini agar selalu sinkron."""
-    import hashlib
-    from models import Dokumen
-
     certs = db.query(SertifikatEksternal).filter_by(id_template=id_template).all()
     for cert in certs:
         try:
@@ -1756,12 +1919,7 @@ def _refresh_certificates_for_template(db: Session, id_template: int) -> None:
             }
             raw_pdf = generate_certificate_pdf(pdf_data, db=db)
             if cert.id_dokumen:
-                doc_row = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
-                if doc_row:
-                    doc_row.isi = raw_pdf
-                    doc_row.ukuran = len(raw_pdf)
-                    doc_row.ukuran_asli = len(raw_pdf)
-                    doc_row.sha256 = hashlib.sha256(raw_pdf).hexdigest()
+                update_dokumen_bytes(db, cert.id_dokumen, raw_pdf)
         except Exception:
             pass
     db.commit()
@@ -1792,18 +1950,14 @@ def update_template_layout(
 
     _refresh_certificates_for_template(db, id_template)
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(
-            db,
-            current_user,
-            "UPDATE_TEMPLATE_LAYOUT",
-            "template_sertifikat_eksternal",
-            str(id_template),
-            f"Memperbarui tata letak teks untuk template: '{tpl.nama_template}' (ID {id_template})"
-        )
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "UPDATE_TEMPLATE_LAYOUT",
+        "template_sertifikat_eksternal",
+        str(id_template),
+        f"Memperbarui tata letak teks untuk template: '{tpl.nama_template}' (ID {id_template})",
+    )
 
     return {
         "id_template": tpl.id_template,
@@ -1834,18 +1988,19 @@ def recalculate_template_layout(
     if not tpl:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template tidak ditemukan.")
 
+    tpl_bytes = _load_template_bytes(tpl) or _get_default_template_image_bytes()
     ai_used = False
     ai_message = ""
     if sample_bytes:
         base_parsed = parse_certificate_layout(
             sample_bytes,
             sample_filename or "sample.pdf",
-            design_bytes=tpl.isi_bytes,
+            design_bytes=tpl_bytes,
         )
         is_pdf_sample = (sample_filename or "").lower().endswith(".pdf") or sample_bytes.startswith(b"%PDF-")
         if _resolve_gemini_api_key(gemini_api_key) and not is_pdf_sample:
             new_layout, ai_used, ai_message = analyze_layout_with_gemini_ai(
-                tpl.isi_bytes,
+                tpl_bytes,
                 gemini_api_key=gemini_api_key,
                 sample_bytes=sample_bytes,
                 base_layout=base_parsed,
@@ -1855,7 +2010,7 @@ def recalculate_template_layout(
             ai_message = "Tata letak dipelajari dari berkas sampel sertifikat berteks."
     else:
         new_layout, ai_used, ai_message = analyze_layout_with_gemini_ai(
-            tpl.isi_bytes,
+            tpl_bytes,
             gemini_api_key=gemini_api_key,
         )
 
@@ -1864,18 +2019,14 @@ def recalculate_template_layout(
 
     _refresh_certificates_for_template(db, id_template)
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(
-            db,
-            current_user,
-            "AUTO_DETECT_TEMPLATE_LAYOUT",
-            "template_sertifikat_eksternal",
-            str(id_template),
-            f"Deteksi otomatis tata letak teks ({'Gemini AI' if ai_used else 'Visual Pixel'}) untuk template: '{tpl.nama_template}' (ID {id_template})"
-        )
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "AUTO_DETECT_TEMPLATE_LAYOUT",
+        "template_sertifikat_eksternal",
+        str(id_template),
+        f"Deteksi otomatis tata letak teks ({'Gemini AI' if ai_used else 'Visual Pixel'}) untuk template: '{tpl.nama_template}' (ID {id_template})",
+    )
 
     return {
         "id_template": tpl.id_template,
@@ -1902,9 +2053,9 @@ def generate_preview_for_template(
         "penyelenggara": "PT PLN Nusantara Power Services",
         "tgl_pelaksanaan": "4–7 Mei 2026",
         "tgl_terbit": date(2026, 5, 7),
-        "kota_terbit": "Surabaya",
-        "nama_penandatangan": "WILLY SISKA",
-        "jabatan_penandatangan": "Director Human Capital",
+        "kota_terbit": __import__("config.settings", fromlist=["settings"]).settings.corp_city,
+        "nama_penandatangan": __import__("config.settings", fromlist=["settings"]).settings.corp_signer_name,
+        "jabatan_penandatangan": __import__("config.settings", fromlist=["settings"]).settings.corp_signer_title,
         "unit_penandatangan": "PT PLN Nusantara Power Services",
         "id_template": id_template,
         "layout_override": layout_override,
@@ -1949,35 +2100,107 @@ def generate_qr_token() -> str:
     return secrets.token_urlsafe(24)
 
 
-def generate_qr_code_image_bytes(url: str) -> bytes:
-    """Menghasilkan biner gambar PNG QR Code dengan kontras tinggi."""
+_TDC_QR_LOGO_PATH = Path(__file__).resolve().parent.parent / "frontend_tdc_public" / "assets" / "images" / "tdc_logo.png"
+_CACHED_TDC_QR_LOGO: Optional[Any] = None
+_CACHED_TDC_QR_LOGO_MTIME: Optional[float] = None
+
+
+def _load_tdc_qr_logo_rgba() -> Optional[Any]:
+    """Memuat & memangkas margin transparan logo TDC PLN untuk overlay tengah QR Code."""
+    global _CACHED_TDC_QR_LOGO, _CACHED_TDC_QR_LOGO_MTIME
+    try:
+        if not _TDC_QR_LOGO_PATH.is_file():
+            return None
+        mtime = _TDC_QR_LOGO_PATH.stat().st_mtime
+        if _CACHED_TDC_QR_LOGO is not None and _CACHED_TDC_QR_LOGO_MTIME == mtime:
+            return _CACHED_TDC_QR_LOGO
+        from PIL import Image
+        with Image.open(_TDC_QR_LOGO_PATH) as raw_im:
+            rgba = raw_im.convert("RGBA")
+            bbox = rgba.getbbox()
+            if bbox:
+                rgba = rgba.crop(bbox)
+            rgba.load()
+        _CACHED_TDC_QR_LOGO = rgba
+        _CACHED_TDC_QR_LOGO_MTIME = mtime
+        return rgba
+    except Exception:
+        return None
+
+
+def generate_qr_code_image_bytes(url: str, with_logo: bool = True) -> bytes:
+    """Menghasilkan biner gambar PNG QR Code kontras tinggi (ERROR_CORRECT_H) dengan opsi logo TDC PLN di tengah."""
     import qrcode
     qr = qrcode.QRCode(
         version=None,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=8,
-        border=1,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        box_size=10,
+        border=2,
     )
     qr.add_data(url)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
+    img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
+
+    if with_logo:
+        logo_rgba = _load_tdc_qr_logo_rgba()
+        if logo_rgba is not None:
+            try:
+                from PIL import Image, ImageDraw
+                qr_w, qr_h = img.size
+                # Backing putih ~21-22% lebar QR agar 100% aman dalam toleransi 30% ERROR_CORRECT_H
+                max_box_w = max(24, int(round(qr_w * 0.22)))
+                max_box_h = max(24, int(round(qr_h * 0.22)))
+                pad = max(4, int(round(max_box_w * 0.11)))
+                inner_max_w = max(12, max_box_w - 2 * pad)
+                inner_max_h = max(12, max_box_h - 2 * pad)
+
+                lw, lh = logo_rgba.size
+                scale = min(inner_max_w / max(1, lw), inner_max_h / max(1, lh))
+                target_w = max(12, int(round(lw * scale)))
+                target_h = max(12, int(round(lh * scale)))
+                logo_resized = logo_rgba.resize((target_w, target_h), Image.Resampling.LANCZOS)
+
+                bg_w = target_w + 2 * pad
+                bg_h = target_h + 2 * pad
+                bg_x0 = (qr_w - bg_w) // 2
+                bg_y0 = (qr_h - bg_h) // 2
+                bg_x1 = bg_x0 + bg_w
+                bg_y1 = bg_y0 + bg_h
+
+                draw = ImageDraw.Draw(img)
+                radius = max(4, int(round(min(bg_w, bg_h) * 0.14)))
+                draw.rounded_rectangle(
+                    [bg_x0, bg_y0, bg_x1, bg_y1],
+                    radius=radius,
+                    fill=(255, 255, 255),
+                    outline=(226, 232, 240),
+                    width=1,
+                )
+
+                paste_x = bg_x0 + pad
+                paste_y = bg_y0 + pad
+                img.paste(logo_resized, (paste_x, paste_y), logo_resized)
+            except Exception:
+                # Fallback aman ke QR polos jika terjadi kendala rendering Pillow
+                pass
+
     buf = io.BytesIO()
-    img.save(buf)
+    img.save(buf, format="PNG")
     return buf.getvalue()
 
 
 def get_verification_url(token: str, base_url: Optional[str] = None) -> str:
-    """Menghasilkan URL publik verifikasi sertifikat, memprioritaskan APP_BASE_URL produksi."""
-    env_url = os.getenv("APP_BASE_URL", "").strip().rstrip("/")
-    req_url = (base_url or "").strip().rstrip("/")
-    is_env_public = bool(env_url and "localhost" not in env_url.lower() and "127.0.0.1" not in env_url)
-    is_req_public = bool(req_url and "localhost" not in req_url.lower() and "127.0.0.1" not in req_url)
-    if is_env_public:
+    """Menghasilkan URL publik verifikasi sertifikat, memprioritaskan kanonik PUBLIC_BASE_URL / APP_BASE_URL (F-47)."""
+    from config.settings import is_strict_env, settings
+
+    env_url = (os.getenv("PUBLIC_BASE_URL") or os.getenv("APP_BASE_URL") or "").strip().rstrip("/")
+    if env_url and env_url.startswith(("http://", "https://")):
         resolved = env_url
-    elif is_req_public:
-        resolved = req_url
+    elif is_strict_env():
+        resolved = settings.public_base_url or (base_url or "").strip().rstrip("/")
     else:
-        resolved = env_url or req_url or "https://pln-nps-monitoring-tdc.vercel.app"
+        req_url = (base_url or "").strip().rstrip("/")
+        resolved = req_url if req_url.startswith(("http://", "https://")) else (settings.public_base_url or "http://127.0.0.1:8000")
     return f"{resolved}/verify/cert/{token}"
 
 
@@ -2282,9 +2505,10 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         qr_token = str(data.get("qr_token") or "").strip()
         display_token = qr_token or "PLN_NPS_SAMPLE_VERIFY"
         verify_url = get_verification_url(display_token, base_url=data.get("base_url"))
+        qr_with_logo = bool(cfg.get("qr_with_logo", cfg_qr.get("with_logo", True)))
 
         try:
-            qr_bytes = generate_qr_code_image_bytes(verify_url)
+            qr_bytes = generate_qr_code_image_bytes(verify_url, with_logo=qr_with_logo)
             pad = 3.0
             qr_box = pymupdf.Rect(
                 pos_qr_x - pad,
@@ -2398,6 +2622,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
 
     id_tpl = payload.get("id_template")
     id_template_val = _resolve_template_id(db, id_tpl)
+    id_template_fk = id_template_val if (id_template_val and id_template_val > 0) else None
 
     cert_record = SertifikatEksternal(
         nomor_sertifikat=nomor,
@@ -2420,7 +2645,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         jabatan_penandatangan=(payload.get("jabatan_penandatangan") or "Director Human Capital").strip(),
         unit_penandatangan=(payload.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip(),
         include_competencies=False,
-        id_template=id_template_val,
+        id_template=id_template_fk,
         qr_token=generate_qr_token(),
         created_by=current_user.get("id_user") if current_user else None,
     )
@@ -2440,7 +2665,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         "nama_penandatangan": cert_record.nama_penandatangan,
         "jabatan_penandatangan": cert_record.jabatan_penandatangan,
         "unit_penandatangan": cert_record.unit_penandatangan,
-        "id_template": cert_record.id_template,
+        "id_template": id_template_val,
         "qr_token": cert_record.qr_token,
         "base_url": payload.get("base_url"),
     }
@@ -2468,12 +2693,14 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     db.refresh(cert_record)
 
     # Audit log
-    try:
-        from services.audit_service import log_audit
-        log_audit(db, current_user, "CREATE", "sertifikat_eksternal", str(cert_record.id_sertifikat_eksternal),
-                  f"Generate sertifikat eksternal {nomor} ({nama_peserta} - {instansi})")
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "CREATE",
+        "sertifikat_eksternal",
+        str(cert_record.id_sertifikat_eksternal),
+        f"Generate sertifikat eksternal {nomor} ({nama_peserta} - {instansi})",
+    )
 
     return cert_record.to_dict()
 
@@ -2552,9 +2779,11 @@ def update_certificate(
     cert.jabatan_penandatangan = (data.get("jabatan_penandatangan") or cert.jabatan_penandatangan or "Director Human Capital").strip()
     cert.unit_penandatangan = (data.get("unit_penandatangan") or cert.unit_penandatangan or "PT PLN Nusantara Power Services").strip()
 
+    resolved_tpl_render = cert.id_template
     if "id_template" in data:
         id_tpl = data.get("id_template")
-        cert.id_template = _resolve_template_id(db, id_tpl)
+        resolved_tpl_render = _resolve_template_id(db, id_tpl)
+        cert.id_template = resolved_tpl_render if (resolved_tpl_render and resolved_tpl_render > 0) else None
 
     if not cert.qr_token:
         cert.qr_token = generate_qr_token()
@@ -2572,7 +2801,7 @@ def update_certificate(
         "nama_penandatangan": cert.nama_penandatangan,
         "jabatan_penandatangan": cert.jabatan_penandatangan,
         "unit_penandatangan": cert.unit_penandatangan,
-        "id_template": cert.id_template,
+        "id_template": resolved_tpl_render,
         "qr_token": cert.qr_token,
         "base_url": data.get("base_url"),
     }
@@ -2582,30 +2811,13 @@ def update_certificate(
     clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
     file_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
     uploader_id = current_user.get("id_user") if current_user else None
-    sha_hash = hashlib.sha256(raw_pdf).hexdigest()
 
-    if cert.id_dokumen:
-        doc_row = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
-        if doc_row:
-            doc_row.file_name = file_name
-            doc_row.isi = raw_pdf
-            doc_row.ukuran = len(raw_pdf)
-            doc_row.ukuran_asli = len(raw_pdf)
-            doc_row.sha256 = sha_hash
-            doc_row.uploaded_by = uploader_id
-        else:
-            doc_row, _ = create_dokumen(
-                db=db,
-                kategori="sertifikat_eksternal",
-                ref_id=cert.id_sertifikat_eksternal,
-                id_pegawai=None,
-                file_name=file_name,
-                raw=raw_pdf,
-                uploaded_by=uploader_id,
-                optimize=False,
-            )
-            cert.id_dokumen = doc_row.id_dokumen
-    else:
+    updated_doc = (
+        update_dokumen_bytes(db, cert.id_dokumen, raw_pdf, file_name=file_name, uploaded_by=uploader_id)
+        if cert.id_dokumen
+        else None
+    )
+    if updated_doc is None:
         doc_row, _ = create_dokumen(
             db=db,
             kategori="sertifikat_eksternal",
@@ -2622,12 +2834,14 @@ def update_certificate(
     db.commit()
     db.refresh(cert)
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(db, current_user, "UPDATE", "sertifikat_eksternal", str(cert.id_sertifikat_eksternal),
-                  f"Koreksi sertifikat eksternal {cert.nomor_sertifikat} ({cert.nama_peserta} - Atasan: {cert.nama_penandatangan})")
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "UPDATE",
+        "sertifikat_eksternal",
+        str(cert.id_sertifikat_eksternal),
+        f"Koreksi sertifikat eksternal {cert.nomor_sertifikat} ({cert.nama_peserta} - Atasan: {cert.nama_penandatangan})",
+    )
 
     return cert.to_dict()
 
@@ -2692,7 +2906,11 @@ def bulk_create_certificates(
             }
             res = create_single_certificate(db, item_payload, current_user)
             created_items.append(res)
+        except IntegrityError:
+            db.rollback()
+            errors.append(f"Baris #{idx}: Data duplikat atau pelanggaran integritas (nomor sertifikat/referensi bentrok).")
         except Exception as e:
+            db.rollback()
             errors.append(f"Baris #{idx}: {str(e)}")
 
     return {
@@ -2743,28 +2961,46 @@ def list_certificates(
 
     if tahun and tahun.strip() and tahun.isdigit():
         yr = int(tahun.strip())
-        query = query.filter(func.extract("year", SertifikatEksternal.tgl_terbit) == yr)
+        query = query.filter(
+            and_(
+                SertifikatEksternal.tgl_terbit >= date(yr, 1, 1),
+                SertifikatEksternal.tgl_terbit < date(yr + 1, 1, 1),
+            )
+        )
 
     total_records = query.count()
 
     # Pagination
     page = max(1, page)
-    per_page = max(1, min(100, per_page))
+    per_page = max(1, min(200, per_page))
     offset = (page - 1) * per_page
 
     items = query.order_by(SertifikatEksternal.id_sertifikat_eksternal.desc()).offset(offset).limit(per_page).all()
 
-    # Hitung KPI keseluruhan (tanpa limit pagination)
-    total_all = db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal)).scalar() or 0
-    total_peserta = db.query(func.count(func.distinct(SertifikatEksternal.nama_peserta))).scalar() or 0
-    total_mitra = db.query(func.count(func.distinct(SertifikatEksternal.instansi))).scalar() or 0
-    total_aktif = db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal)).filter(
-        SertifikatEksternal.status_masa_berlaku.in_(["AKTIF", "ALWAYS_ACTIVE"])
-    ).scalar() or 0
+    # Konsolidasi 4 agregat KPI ke dalam 1 query tunggal CASE WHEN
+    kpi_row = db.query(
+        func.count(SertifikatEksternal.id_sertifikat_eksternal),
+        func.count(func.distinct(SertifikatEksternal.nama_peserta)),
+        func.count(func.distinct(SertifikatEksternal.instansi)),
+        func.coalesce(
+            func.sum(
+                case(
+                    (SertifikatEksternal.status_masa_berlaku.in_(["AKTIF", "ALWAYS_ACTIVE"]), 1),
+                    else_=0,
+                )
+            ),
+            0,
+        ),
+    ).one()
+    total_all = int(kpi_row[0] or 0)
+    total_peserta = int(kpi_row[1] or 0)
+    total_mitra = int(kpi_row[2] or 0)
+    total_aktif = int(kpi_row[3] or 0)
 
-    # Daftar opsi unik untuk dropdown filter
-    all_judul = [r[0] for r in db.query(func.distinct(SertifikatEksternal.judul_pelatihan)).all() if r[0]]
-    all_instansi = [r[0] for r in db.query(func.distinct(SertifikatEksternal.instansi)).all() if r[0]]
+    # Daftar opsi unik untuk dropdown filter dalam 1 query
+    opt_pairs = db.query(SertifikatEksternal.judul_pelatihan, SertifikatEksternal.instansi).distinct().all()
+    all_judul = {r[0] for r in opt_pairs if r[0]}
+    all_instansi = {r[1] for r in opt_pairs if r[1]}
 
     return {
         "items": [it.to_dict() for it in items],
@@ -2803,12 +3039,14 @@ def delete_certificate(db: Session, id_sertifikat: int, current_user: Optional[D
 
     db.commit()
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(db, current_user, "DELETE", "sertifikat_eksternal", str(id_sertifikat),
-                  f"Hapus sertifikat eksternal {nomor} ({nama})")
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "DELETE",
+        "sertifikat_eksternal",
+        str(id_sertifikat),
+        f"Hapus sertifikat eksternal {nomor} ({nama})",
+    )
 
     return True
 
@@ -2877,7 +3115,7 @@ def generate_certificate_for_pelatihan(
     from models import Dokumen
 
     data = payload or {}
-    pel = db.query(Pelatihan).filter_by(id_pelatihan=int(id_pelatihan)).first()
+    pel = db.query(Pelatihan).filter(Pelatihan.id_pelatihan == int(id_pelatihan), Pelatihan.deleted_at.is_(None)).first()
     if not pel:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Data pelatihan tidak ditemukan.")
     peg = pel.pegawai or db.query(Pegawai).filter_by(id_pegawai=pel.id_pegawai).first()
@@ -2932,22 +3170,12 @@ def generate_certificate_for_pelatihan(
     file_name = build_download_filename(peg.nid, peg.nama_lengkap, pel.judul_pelatihan)
     uploader_id = current_user.get("id_user") if current_user else None
 
-    if pel.id_dokumen:
-        doc_row = db.query(Dokumen).filter_by(id_dokumen=pel.id_dokumen).first()
-        if doc_row:
-            doc_row.file_name = file_name
-            doc_row.isi = raw_pdf
-            doc_row.ukuran = len(raw_pdf)
-            doc_row.ukuran_asli = len(raw_pdf)
-            doc_row.sha256 = hashlib.sha256(raw_pdf).hexdigest()
-            doc_row.uploaded_by = uploader_id
-        else:
-            doc_row, _ = create_dokumen(
-                db=db, kategori="pelatihan", ref_id=pel.id_pelatihan, id_pegawai=peg.id_pegawai,
-                file_name=file_name, raw=raw_pdf, uploaded_by=uploader_id, optimize=False,
-            )
-            pel.id_dokumen = doc_row.id_dokumen
-    else:
+    updated_doc = (
+        update_dokumen_bytes(db, pel.id_dokumen, raw_pdf, file_name=file_name, uploaded_by=uploader_id)
+        if pel.id_dokumen
+        else None
+    )
+    if updated_doc is None:
         doc_row, _ = create_dokumen(
             db=db, kategori="pelatihan", ref_id=pel.id_pelatihan, id_pegawai=peg.id_pegawai,
             file_name=file_name, raw=raw_pdf, uploaded_by=uploader_id, optimize=False,
@@ -2961,21 +3189,21 @@ def generate_certificate_for_pelatihan(
     pel.nama_penandatangan = nama_signer
     pel.jabatan_penandatangan = jabatan_signer
     pel.unit_penandatangan = unit_signer
-    pel.id_template = id_template_val
+    pel.id_template = id_template_val if (id_template_val and id_template_val > 0) else None
     pel.is_non_expired = 1
     pel.file_sertifikat_path = f"/api/pelatihan/{pel.id_pelatihan}/download-pdf"
 
     db.commit()
     db.refresh(pel)
 
-    try:
-        from services.audit_service import log_audit
-        log_audit(
-            db, current_user, "GENERATE_CERT_PELATIHAN", "pelatihan", str(pel.id_pelatihan),
-            f"Generate sertifikat pelatihan internal {nomor} ({peg.nid} - {peg.nama_lengkap})",
-        )
-    except Exception:
-        pass
+    _record_ext_audit(
+        db,
+        current_user,
+        "GENERATE_CERT_PELATIHAN",
+        "pelatihan",
+        str(pel.id_pelatihan),
+        f"Generate sertifikat pelatihan internal {nomor} ({peg.nid} - {peg.nama_lengkap})",
+    )
 
     return pel.to_dict()
 
@@ -2990,7 +3218,7 @@ def create_internal_pelatihan_with_certificate(
     if payload.get("id_pegawai"):
         peg = db.query(Pegawai).filter_by(id_pegawai=int(payload["id_pegawai"])).first()
     if not peg and payload.get("nid"):
-        peg = db.query(Pegawai).filter(func.lower(Pegawai.nid) == str(payload["nid"]).strip().lower()).first()
+        peg = db.query(Pegawai).filter(Pegawai.nid == str(payload["nid"]).strip().upper()).first()
     if not peg:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -3083,8 +3311,13 @@ def bulk_create_internal_pelatihan_certificates(
             }
             created_items.append(create_internal_pelatihan_with_certificate(db, item_payload, current_user=current_user))
         except HTTPException as he:
+            db.rollback()
             errors.append(f"Baris #{idx}: {he.detail}")
+        except IntegrityError:
+            db.rollback()
+            errors.append(f"Baris #{idx}: Data duplikat atau pelanggaran integritas pelatihan.")
         except Exception as exc:
+            db.rollback()
             errors.append(f"Baris #{idx}: {str(exc)}")
 
     return {
@@ -3119,28 +3352,38 @@ def set_certificate_revocation(
     if not cert:
         raise HTTPException(status_code=404, detail="Sertifikat eksternal tidak ditemukan.")
     cert.is_revoked = bool(revoked)
-    cert.revoked_at = datetime.utcnow() if revoked else None
+    cert.revoked_at = now_utc_naive() if revoked else None
     cert.revoked_reason = (reason or "").strip() if revoked else None
     db.commit()
     db.refresh(cert)
-    try:
-        from services.audit_service import log_audit
-        action = "REVOKE" if revoked else "RESTORE"
-        log_audit(db, current_user, action, "sertifikat_eksternal", str(item_id),
-                  f"{'Cabut' if revoked else 'Pulihkan'} sertifikat {cert.nomor_sertifikat}: {reason or '-'}")
-    except Exception:
-        pass
+    action = "REVOKE" if revoked else "RESTORE"
+    _record_ext_audit(
+        db,
+        current_user,
+        action,
+        "sertifikat_eksternal",
+        str(item_id),
+        f"{'Cabut' if revoked else 'Pulihkan'} sertifikat {cert.nomor_sertifikat}: {reason or '-'}",
+    )
     return cert.to_dict()
 
 
 def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, Any]]:
-    """Parse CSV atau Excel (tanpa NID) menjadi daftar baris objek."""
-    fn_lower = filename.lower()
-    rows = []
+    """Parse CSV atau Excel (tanpa NID) dengan validasi magic bytes, anti-ZIP-bomb, & cap baris aman."""
+    try:
+        detected_kind = validate_spreadsheet_bytes(
+            file_bytes,
+            filename=filename,
+            allowed_kinds=("xlsx", "xls", "csv"),
+        )
+    except Exception as exc:
+        raise_http_for_upload_error(exc)
 
-    if fn_lower.endswith(".csv"):
+    rows = []
+    max_rows = 5000
+
+    if detected_kind == "csv":
         text = file_bytes.decode("utf-8-sig", errors="ignore")
-        # Deteksi delimiter (, atau ;)
         first_line = text.split("\n")[0] if text else ""
         delim = ";" if ";" in first_line and first_line.count(";") > first_line.count(",") else ","
         reader = csv.DictReader(io.StringIO(text), delimiter=delim)
@@ -3148,11 +3391,20 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
             clean_row = {k.strip().lower().replace(" ", "_"): (v.strip() if v else "") for k, v in r.items() if k}
             if any(clean_row.values()):
                 rows.append(clean_row)
-    elif fn_lower.endswith((".xlsx", ".xls")):
+            if len(rows) >= max_rows:
+                break
+    elif detected_kind == "xlsx":
         import openpyxl
-        wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
-        sheet = wb.active
-        all_rows = list(sheet.iter_rows(values_only=True))
+        wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True, read_only=True)
+        try:
+            sheet = wb.active
+            all_rows = []
+            for val_row in sheet.iter_rows(values_only=True):
+                all_rows.append(val_row)
+                if len(all_rows) >= max_rows + 5:
+                    break
+        finally:
+            wb.close()
         if not all_rows:
             return []
         headers = [str(h).strip().lower().replace(" ", "_") if h else f"col_{i}" for i, h in enumerate(all_rows[0])]
@@ -3166,8 +3418,10 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
             if any(r_dict.values()):
                 rows.append(r_dict)
     else:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Hanya format file .CSV atau .XLSX yang didukung.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Hanya format file .CSV atau .XLSX yang didukung.",
+        )
 
     # Normalisasi nama field
     normalized = []
@@ -3216,18 +3470,18 @@ def generate_csv_template() -> str:
         "nama_peserta", "nid", "instansi", "email", "no_telepon",
         "judul_pelatihan", "tgl_pelaksanaan", "tgl_terbit", "masa_berlaku_tahun", "predikat"
     ])
-    writer.writerow([
+    writer.writerow(sanitize_spreadsheet_row([
         "AGUSLIM PUTRA", "12345678", "PT Petrokimia Gresik", "aguslim@petrokimia.co.id", "081234567890",
         "ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING", "4–7 Mei 2026", "2026-05-07", "0", "Lulus Kompeten"
-    ])
-    writer.writerow([
+    ]))
+    writer.writerow(sanitize_spreadsheet_row([
         "DWI HANDOKO", "", "Universitas Indonesia", "dwi.handoko@ui.ac.id", "081398765432",
         "ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING", "4–7 Mei 2026", "2026-05-07", "0", "Sangat Baik (Distinction)"
-    ])
-    writer.writerow([
+    ]))
+    writer.writerow(sanitize_spreadsheet_row([
         "SITI NURHALIZA", "87654321", "PT Pupuk Indonesia", "siti.n@pupuk-indonesia.co.id", "081288889999",
         "Sertifikasi Pengoperasian Generator & Turbin", "10–14 Mei 2026", "2026-05-14", "3", "Lulus Kompeten"
-    ])
+    ]))
     return output.getvalue()
 
 
@@ -3255,16 +3509,19 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
             if doc_check:
                 if doc_check.ukuran and doc_check.ukuran > MAX_CERTIFICATE_PDF_BYTES:
                     doc_large = True
-                if canon_is_public and doc_check.isi:
+                if canon_is_public:
                     try:
-                        d_tmp = pymupdf.open(stream=doc_check.isi, filetype="pdf")
-                        if len(d_tmp) > 0:
-                            for lnk in d_tmp[0].get_links():
-                                uri = str(lnk.get("uri") or "")
-                                if "localhost" in uri.lower() or "127.0.0.1" in uri:
-                                    doc_has_local_qr = True
-                                    break
-                        d_tmp.close()
+                        loaded_doc = read_dokumen(db, cert.id_dokumen)
+                        raw_existing = (loaded_doc or {}).get("bytes")
+                        if raw_existing:
+                            d_tmp = pymupdf.open(stream=raw_existing, filetype="pdf")
+                            if len(d_tmp) > 0:
+                                for lnk in d_tmp[0].get_links():
+                                    uri = str(lnk.get("uri") or "")
+                                    if "localhost" in uri.lower() or "127.0.0.1" in uri:
+                                        doc_has_local_qr = True
+                                        break
+                            d_tmp.close()
                     except Exception:
                         pass
 
@@ -3287,13 +3544,8 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
                     "base_url": base_url,
                 }
                 raw_pdf = generate_certificate_pdf(pdf_data, db=db)
-                if cert.id_dokumen:
-                    doc_row = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
-                    if doc_row:
-                        doc_row.isi = raw_pdf
-                        doc_row.ukuran = len(raw_pdf)
-                        doc_row.ukuran_asli = len(raw_pdf)
-                        doc_row.sha256 = hashlib.sha256(raw_pdf).hexdigest()
+                if cert.id_dokumen and update_dokumen_bytes(db, cert.id_dokumen, raw_pdf) is not None:
+                    pass
                 else:
                     clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
                     clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
@@ -3325,7 +3577,7 @@ def _find_cert_or_pelatihan_by_token(db: Session, token: str) -> Tuple[Optional[
     cert = db.query(SertifikatEksternal).filter_by(qr_token=clean_tok).first()
     if cert:
         return "EKSTERNAL", cert
-    pel = db.query(Pelatihan).filter_by(qr_token=clean_tok).first()
+    pel = db.query(Pelatihan).filter(Pelatihan.qr_token == clean_tok, Pelatihan.deleted_at.is_(None)).first()
     if pel:
         return "INTERNAL_PELATIHAN", pel
     return None, None
@@ -3460,8 +3712,95 @@ def get_certificate_verification_data(db: Session, token: str) -> Optional[Dict[
     }
 
 
+def get_or_generate_certificate_pdf(
+    db: Session,
+    cert: SertifikatEksternal,
+    prefer_presigned: bool = False,
+) -> Tuple[Optional[bytes], Optional[str], str]:
+    """
+    Ambil PDF cache dari `cert.id_dokumen` bila ada & tidak stale terhadap perubahan template.
+    Hanya memanggil `generate_certificate_pdf()` apabila cache belum ada / korup / template lebih baru,
+    lalu menyimpannya ke `dokumen` untuk permintaan berikutnya.
+    Mengembalikan `(pdf_bytes_or_none, presigned_url_or_none, download_filename)`.
+    """
+    clean_nama = re.sub(r"[^a-zA-Z0-9]", "_", cert.nama_peserta)
+    clean_nomor = re.sub(r"[^a-zA-Z0-9]", "_", cert.nomor_sertifikat)
+    filename = f"Sertifikat_PLN_NPS_{clean_nama}_{clean_nomor}.pdf"
+
+    is_stale = False
+    if cert.id_dokumen and cert.id_template:
+        doc_uploaded = db.query(Dokumen.uploaded_at).filter(Dokumen.id_dokumen == int(cert.id_dokumen)).scalar()
+        tpl_updated = db.query(TemplateSertifikatEksternal.updated_at).filter(
+            TemplateSertifikatEksternal.id_template == int(cert.id_template)
+        ).scalar()
+        if tpl_updated is not None and doc_uploaded is not None and tpl_updated > doc_uploaded + timedelta(seconds=2):
+            is_stale = True
+
+    if cert.id_dokumen and not is_stale:
+        doc = read_dokumen(db, cert.id_dokumen, prefer_presigned=prefer_presigned)
+        if doc:
+            if doc.get("presigned_url"):
+                return None, doc["presigned_url"], filename
+            if doc.get("bytes"):
+                return doc["bytes"], None, filename
+
+    raw_pdf = generate_certificate_pdf({
+        "nomor_sertifikat": cert.nomor_sertifikat,
+        "nama_peserta": cert.nama_peserta,
+        "nid": cert.nid,
+        "instansi": cert.instansi,
+        "judul_pelatihan": cert.judul_pelatihan,
+        "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+        "tgl_terbit": cert.tgl_terbit,
+        "kota_terbit": cert.kota_terbit,
+        "nama_penandatangan": cert.nama_penandatangan,
+        "jabatan_penandatangan": cert.jabatan_penandatangan,
+        "unit_penandatangan": cert.unit_penandatangan,
+        "id_template": cert.id_template,
+        "qr_token": cert.qr_token,
+    }, db=db)
+
+    try:
+        storage_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
+        if cert.id_dokumen:
+            updated = update_dokumen_bytes(db, cert.id_dokumen, raw_pdf, file_name=storage_name)
+            if updated is None:
+                doc_row, _ = create_dokumen(
+                    db, "sertifikat_eksternal", cert.id_sertifikat_eksternal, None, storage_name, raw_pdf, optimize=False
+                )
+                cert.id_dokumen = doc_row.id_dokumen
+        else:
+            doc_row, _ = create_dokumen(
+                db, "sertifikat_eksternal", cert.id_sertifikat_eksternal, None, storage_name, raw_pdf, optimize=False
+            )
+            cert.id_dokumen = doc_row.id_dokumen
+        cert.file_pdf_path = f"/api/sertifikat-eksternal/{cert.id_sertifikat_eksternal}/download-pdf"
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    return raw_pdf, None, filename
+
+
+def compute_certificate_preview_etag(db: Session, token: str) -> Optional[str]:
+    """Menghitung ETag stabil berbasis metadata token tanpa membuka PyMuPDF."""
+    resolved = _find_cert_or_pelatihan_by_token(db, token)
+    if not resolved:
+        return None
+    kind, obj = resolved
+    upd = getattr(obj, "updated_at", None) or getattr(obj, "created_at", None)
+    tpl_id = getattr(obj, "id_template", None)
+    tpl_upd = None
+    if tpl_id:
+        tpl_upd = db.query(TemplateSertifikatEksternal.updated_at).filter(
+            TemplateSertifikatEksternal.id_template == int(tpl_id)
+        ).scalar()
+    sig = f"{kind}|{token}|{getattr(obj, 'id_dokumen', None)}|{upd}|{tpl_upd}|{bool(getattr(obj, 'is_revoked', False))}"
+    return f'"{hashlib.sha256(sig.encode("utf-8")).hexdigest()[:24]}"'
+
+
 def _resolve_raw_pdf_for_token(db: Session, token: str) -> Optional[Tuple[str, Any, bytes, str]]:
-    """Mengambil bytes PDF & filename untuk token Eksternal atau Pelatihan Internal."""
+    """Mengambil bytes PDF & filename untuk token Eksternal atau Pelatihan Internal (mengutamakan cache `id_dokumen`)."""
     kind, obj = _find_cert_or_pelatihan_by_token(db, token)
     if not obj:
         return None
@@ -3500,31 +3839,8 @@ def _resolve_raw_pdf_for_token(db: Session, token: str) -> Optional[Tuple[str, A
         return kind, pel, raw_pdf, filename
 
     cert: SertifikatEksternal = obj
-    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
-    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
-    filename = f"Sertifikat_PLN_NPS_{clean_nama}_{clean_nomor}.pdf"
-    raw_pdf = None
-    if cert.id_dokumen:
-        doc = read_dokumen(db, cert.id_dokumen)
-        if doc and doc.get("bytes"):
-            raw_pdf = doc["bytes"]
-    if not raw_pdf:
-        raw_pdf = generate_certificate_pdf({
-            "nomor_sertifikat": cert.nomor_sertifikat,
-            "nama_peserta": cert.nama_peserta,
-            "nid": cert.nid,
-            "instansi": cert.instansi,
-            "judul_pelatihan": cert.judul_pelatihan,
-            "tgl_pelaksanaan": cert.tgl_pelaksanaan,
-            "tgl_terbit": cert.tgl_terbit,
-            "kota_terbit": cert.kota_terbit,
-            "nama_penandatangan": cert.nama_penandatangan,
-            "jabatan_penandatangan": cert.jabatan_penandatangan,
-            "unit_penandatangan": cert.unit_penandatangan,
-            "id_template": cert.id_template,
-            "qr_token": cert.qr_token,
-        }, db=db)
-    return kind, cert, raw_pdf, filename
+    raw_pdf, _, filename = get_or_generate_certificate_pdf(db, cert, prefer_presigned=False)
+    return kind, cert, raw_pdf or b"", filename
 
 
 def render_certificate_preview_image_by_token(db: Session, token: str) -> Optional[bytes]:
@@ -3537,36 +3853,36 @@ def render_certificate_preview_image_by_token(db: Session, token: str) -> Option
 
     try:
         doc = pymupdf.open(stream=raw_pdf, filetype="pdf")
-        if len(doc) > 0:
-            page = doc[0]
-            try:
-                from PIL import Image, ImageDraw
-                pix = page.get_pixmap(dpi=150)
-                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples).convert("RGBA")
-                overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
-                draw = ImageDraw.Draw(overlay)
-                wm_text = "DICABUT / TIDAK BERLAKU" if is_rev else "VERIFIKASI DIGITAL · PLN NPS"
-                wm_color = (220, 38, 38, 95) if is_rev else (15, 42, 74, 34)
-                for y_off in (int(img.height * 0.25), int(img.height * 0.52), int(img.height * 0.78)):
-                    draw.text((int(img.width * 0.14), y_off), f"{wm_text}   ·   {wm_text}", fill=wm_color)
-                watermarked = Image.alpha_composite(img, overlay).convert("RGB")
-                buf = io.BytesIO()
-                watermarked.save(buf, format="PNG")
-                doc.close()
-                return buf.getvalue()
-            except Exception:
-                pix = page.get_pixmap(dpi=150)
-                png_bytes = pix.tobytes(output="png")
-                doc.close()
-                return png_bytes
-        doc.close()
+        try:
+            if len(doc) > 0:
+                validate_pdf_mediabox_for_render(doc, dpi=150, page_index=0)
+                page = doc[0]
+                try:
+                    from PIL import Image, ImageDraw
+                    pix = page.get_pixmap(dpi=150)
+                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples).convert("RGBA")
+                    overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+                    draw = ImageDraw.Draw(overlay)
+                    wm_text = "DICABUT / TIDAK BERLAKU" if is_rev else "VERIFIKASI DIGITAL · PLN NPS"
+                    wm_color = (220, 38, 38, 95) if is_rev else (15, 42, 74, 34)
+                    for y_off in (int(img.height * 0.25), int(img.height * 0.52), int(img.height * 0.78)):
+                        draw.text((int(img.width * 0.14), y_off), f"{wm_text}   ·   {wm_text}", fill=wm_color)
+                    watermarked = Image.alpha_composite(img, overlay).convert("RGB")
+                    buf = io.BytesIO()
+                    watermarked.save(buf, format="PNG")
+                    return buf.getvalue()
+                except Exception:
+                    pix = page.get_pixmap(dpi=150)
+                    return pix.tobytes(output="png")
+        finally:
+            doc.close()
     except Exception:
         pass
     return None
 
 
 def get_certificate_pdf_by_token(db: Session, token: str) -> Optional[Tuple[bytes, str]]:
-    """Mengambil biner PDF sertifikat asli berdasarkan token QR (ditolak bila dicabut)."""
+    """Mengambil biner PDF sertifikat asli berdasarkan token QR (menyajikan cache + optimasi tersimpan 1 kali)."""
     resolved = _resolve_raw_pdf_for_token(db, token)
     if not resolved:
         return None
@@ -3582,6 +3898,12 @@ def get_certificate_pdf_by_token(db: Session, token: str) -> Optional[Tuple[byte
             opt, _ = optimize_pdf(raw_b, target=MAX_CERTIFICATE_PDF_BYTES)
             if opt and len(opt) < len(raw_b):
                 raw_b = opt
+                if getattr(obj, "id_dokumen", None):
+                    try:
+                        update_dokumen_bytes(db, int(obj.id_dokumen), opt)
+                        db.commit()
+                    except Exception:
+                        db.rollback()
         except Exception:
             pass
     return raw_b, filename

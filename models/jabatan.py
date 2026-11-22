@@ -14,7 +14,7 @@ from config.timeutil import iso_utc
 class KodeJabatan(Base):
     __tablename__ = "kode_jabatan"
 
-    id_jabatan = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_jabatan = Column(Integer, primary_key=True, autoincrement=True)
     kode_jabatan = Column(String(30), unique=True, nullable=False, index=True)
     nama_jabatan = Column(String(120), nullable=False)
     divisi_unit = Column(String(100), nullable=False)

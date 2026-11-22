@@ -26,8 +26,10 @@ _LEGACY_PDF_TABLES = ("dokumen_riwayat", "dokumen_sertifikasi", "dokumen_pelatih
 
 
 def reset_status() -> Dict[str, Any]:
-    flag = os.getenv("ALLOW_DATA_RESET", "").strip()
-    allowlist = os.getenv("EMAIL_RECIPIENT_ALLOWLIST", "").strip()
+    from config.settings import settings
+
+    flag = settings.allow_data_reset
+    allowlist = settings.email_recipient_allowlist
     if flag == "1":
         return {"aktif": True, "alasan": "Diaktifkan oleh ALLOW_DATA_RESET=1."}
     if flag == "0":
@@ -126,15 +128,15 @@ def run_restore_baseline(db) -> Dict[str, Any]:
     # 1. Bersihkan data operasional lama
     run_reset(db)
 
-    # 2. Sisipkan data snapshot per tabel
-    bind = db.get_bind()
+    # 2. Sisipkan data snapshot per tabel (urutan FK ketat: pegawai -> dokumen -> sertifikasi -> ...)
+    from config.database import reset_sequence
     from models import Pegawai, Sertifikasi, RiwayatSertifikasi, Pelatihan, Dokumen, LogNotifikasiEmail
     tables_order = [
         ("pegawai", Pegawai.__table__),
+        ("dokumen", Dokumen.__table__),
         ("sertifikasi", Sertifikasi.__table__),
         ("riwayat_sertifikasi", RiwayatSertifikasi.__table__),
         ("pelatihan", Pelatihan.__table__),
-        ("dokumen", Dokumen.__table__),
         ("log_notifikasi_email", LogNotifikasiEmail.__table__),
     ]
 
@@ -171,7 +173,10 @@ def run_restore_baseline(db) -> Dict[str, Any]:
                         v = base64.b64decode(v)
                 row_dict[k] = v
 
-            if tbl_name in ("sertifikasi", "riwayat_sertifikasi", "pelatihan") and row_dict.get("id_pegawai") in id_pegawai_map:
+            if (
+                tbl_name in ("sertifikasi", "riwayat_sertifikasi", "pelatihan", "dokumen", "log_notifikasi_email")
+                and row_dict.get("id_pegawai") in id_pegawai_map
+            ):
                 row_dict["id_pegawai"] = id_pegawai_map[row_dict["id_pegawai"]]
 
             parsed_rows.append(row_dict)
@@ -181,28 +186,17 @@ def run_restore_baseline(db) -> Dict[str, Any]:
 
         restored_summary[tbl_name] = len(raw_rows)
 
-    # 3. Sinkronkan sequence ID di PostgreSQL jika bukan SQLite
-    if bind.dialect.name == "postgresql":
-        seq_map = [
-            ("pegawai", "id_pegawai"),
-            ("sertifikasi", "id_sertifikasi"),
-            ("riwayat_sertifikasi", "id_riwayat"),
-            ("pelatihan", "id_pelatihan"),
-            ("dokumen", "id_dokumen"),
-            ("log_notifikasi_email", "id_notifikasi"),
-        ]
-        for t, col in seq_map:
-            try:
-                db.execute(text(f"""
-                    DO $$
-                    BEGIN
-                        PERFORM setval(pg_get_serial_sequence('{t}', '{col}'), coalesce((SELECT max({col}) FROM {t}), 1));
-                    EXCEPTION WHEN OTHERS THEN
-                        NULL;
-                    END $$;
-                """))
-            except Exception:
-                pass
+    # 3. Sinkronkan sequence ID di PostgreSQL (melalui helper abstraksi dialek)
+    seq_map = [
+        ("pegawai", "id_pegawai"),
+        ("sertifikasi", "id_sertifikasi"),
+        ("riwayat_sertifikasi", "id_riwayat"),
+        ("pelatihan", "id_pelatihan"),
+        ("dokumen", "id_dokumen"),
+        ("log_notifikasi_email", "id_notifikasi"),
+    ]
+    for t, col in seq_map:
+        reset_sequence(db, t, col)
 
     return restored_summary
 

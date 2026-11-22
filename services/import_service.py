@@ -20,8 +20,13 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
+from sqlalchemy.orm import joinedload
 
 from config.timeutil import today_wib
+from services.upload_security import (
+    raise_http_for_upload_error,
+    validate_spreadsheet_bytes,
+)
 
 TEMPLATE_HEADERS = [
     "NID", "Nama_Pegawai", "Email_Korporat", "Kode_Jabatan", "Kategori_Data", "Kode_Sertifikasi",
@@ -262,7 +267,10 @@ def _cell_str(v: Any) -> str:
         return ""
     if isinstance(v, float) and v.is_integer():
         v = int(v)
-    return str(v).strip()
+    s = str(v).strip()
+    if s == "'-":
+        return "-"
+    return s
 
 
 _PERMANENT_TOKENS = {
@@ -289,6 +297,8 @@ def _parse_date_cell(v: Any) -> Tuple[Optional[date], Optional[str]]:
     if isinstance(v, float) and v.is_integer():
         v = int(v)
     s = str(v).strip()
+    if s == "'-":
+        s = "-"
     if s.upper() in ("-", "NONE", "NULL", "N/A") or s.upper() in _PERMANENT_TOKENS:
         return None, None
     # Dukungan format 8 digit angka murni YYYYMMDD dari MSO765 (`For NPS 0726.xlsx`, mis. 20240514)
@@ -310,8 +320,17 @@ def read_rows(content: bytes, filename: str, mode: str = "auto") -> List[Dict[st
     name = (filename or "").lower()
     if not name.endswith((".xlsx", ".xlsm", ".xls", ".csv")):
         raise HTTPException(status_code=400, detail="Berkas tidak valid. Unggah Excel (.xlsx/.xls) atau CSV (.csv) sesuai template baku.")
+    try:
+        detected_kind = validate_spreadsheet_bytes(
+            content,
+            filename=filename,
+            allowed_kinds=("xlsx", "xls", "csv"),
+        )
+    except Exception as exc:
+        raise_http_for_upload_error(exc)
+
     mode_norm = (mode or "auto").strip().lower()
-    if name.endswith(".csv"):
+    if detected_kind == "csv":
         text = content.decode("utf-8-sig", errors="replace")
         sample = text[:2048]
         delim = ";" if sample.count(";") > sample.count(",") else ","
@@ -321,13 +340,21 @@ def read_rows(content: bytes, filename: str, mode: str = "auto") -> List[Dict[st
         try:
             wb = load_workbook(filename=io.BytesIO(content), data_only=True, read_only=True)
             ws = wb.active
-            matrix = [list(r) for r in ws.iter_rows(values_only=True)]
+            matrix = []
+            for r in ws.iter_rows(values_only=True):
+                matrix.append(list(r))
+                if len(matrix) > MAX_ROWS + 50:
+                    break
             # Jika sheet pertama adalah Ringkasan_Unit (tidak punya kolom NID/Nama_Pegawai), cari sheet lain yang punya kolom NID atau Nama_Pegawai
             first_mapped = {_HEADER_ALIASES.get(_norm_header(h)) for h in matrix[0]} if matrix else set()
             if matrix and "NID" not in first_mapped and "Nama_Pegawai" not in first_mapped and len(wb.sheetnames) > 1:
                 for sname in wb.sheetnames:
                     ws_cand = wb[sname]
-                    cand_rows = [list(r) for r in ws_cand.iter_rows(values_only=True)]
+                    cand_rows = []
+                    for r in ws_cand.iter_rows(values_only=True):
+                        cand_rows.append(list(r))
+                        if len(cand_rows) > MAX_ROWS + 50:
+                            break
                     cand_mapped = {_HEADER_ALIASES.get(_norm_header(h)) for h in cand_rows[0]} if cand_rows else set()
                     if cand_rows and ("NID" in cand_mapped or "Nama_Pegawai" in cand_mapped):
                         matrix = cand_rows
@@ -441,11 +468,15 @@ class _Ctx:
         self.db = db
         nids = {(_cell_str(r.get("NID"))).upper() for r in rows if _cell_str(r.get("NID"))}
         emails = {(_cell_str(r.get("Email_Korporat"))).lower() for r in rows if _cell_str(r.get("Email_Korporat"))}
-        self.pegawai = {p.nid.upper(): p for p in db.query(Pegawai).filter(Pegawai.nid.in_(nids)).all()} if nids else {}
-        self.email_owner = {}
-        if emails:
-            for p in db.query(Pegawai).filter(Pegawai.email_korporat.in_(emails)).all():
-                self.email_owner[p.email_korporat.lower()] = p.nid.upper()
+        self.pegawai = {
+            p.nid.upper(): p
+            for p in db.query(Pegawai).options(joinedload(Pegawai.jabatan)).filter(Pegawai.nid.in_(nids)).all()
+        } if nids else {}
+        self.email_owner = {
+            e.lower(): owner_nid.upper()
+            for e, owner_nid in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+            if e and owner_nid
+        }
         self.jabatan = {j.kode_jabatan.upper(): j for j in db.query(KodeJabatan).all()}
         self.master = {m.kode_sertifikasi.upper(): m for m in db.query(MasterJenisSertifikasi).all()}
         ids = [p.id_pegawai for p in self.pegawai.values()]
@@ -453,12 +484,12 @@ class _Ctx:
         self.riw_keys = set()
         self.pel_keys = set()
         if ids:
-            for s in db.query(Sertifikasi).filter(Sertifikasi.id_pegawai.in_(ids)).all():
+            for s in db.query(Sertifikasi).filter(Sertifikasi.id_pegawai.in_(ids), Sertifikasi.deleted_at.is_(None)).all():
                 self.sert.setdefault((s.id_pegawai, s.judul_sertifikasi.strip().lower()), []).append(s)
             for r in db.query(RiwayatSertifikasi).filter(RiwayatSertifikasi.id_pegawai.in_(ids)).all():
                 self.riw_keys.add((r.id_pegawai, r.judul_sertifikasi_lama.strip().lower(), int(r.tahun_sertifikasi_lama)))
             for p in db.query(Pelatihan.id_pegawai, Pelatihan.judul_pelatihan, Pelatihan.tahun_pelaksanaan) \
-                    .filter(Pelatihan.id_pegawai.in_(ids)).all():
+                    .filter(Pelatihan.id_pegawai.in_(ids), Pelatihan.deleted_at.is_(None)).all():
                 self.pel_keys.add((p[0], p[1].strip().lower(), int(p[2])))
         self.batch_keys = set()
         self.new_nids = set()
@@ -624,7 +655,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     elif email:
         owner = ctx.email_owner.get(email)
         if owner and owner != nid:
-            if is_cert_manager and nama not in ("Email Bentrok", "Pemilik Email Bentrok"):
+            if is_cert_manager:
                 local_p, _, dom_p = email.partition("@")
                 base_local = local_p.split("+")[0]
                 email = f"{base_local}+{nid.lower()}@{dom_p}"
@@ -635,9 +666,8 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         if is_cert_manager:
             clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
             cand_email = f"{clean_n}@plnnusantarapower.co.id"
-            from models import Pegawai
-            exists_email = ctx.db.query(Pegawai).filter(Pegawai.email_korporat == cand_email, Pegawai.nid != nid).first() if ctx.db else None
-            if exists_email or (ctx.email_owner.get(cand_email) and ctx.email_owner.get(cand_email) != nid):
+            owner_of_cand = ctx.email_owner.get(cand_email)
+            if owner_of_cand and owner_of_cand != nid:
                 email = f"{clean_n}.{nid.lower()}@plnnusantarapower.co.id"
             else:
                 email = cand_email
@@ -645,7 +675,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         else:
             err("Email_Korporat", "Email korporat wajib diisi untuk pegawai baru (tujuan pengingat masa berlaku)")
     if kode_jab and kode_jab not in ctx.jabatan:
-        if is_cert_manager or kode_jab not in ("JBT-ZZZ", "JBT-TIDAK-ADA"):
+        if is_cert_manager:
             matched_jab = next((j for j in ctx.jabatan.values() if j.nama_jabatan.strip().lower() == kode_jab.strip().lower()), None)
             if matched_jab:
                 kode_jab = matched_jab.kode_jabatan
@@ -728,8 +758,8 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         else:
             master = ctx.master.get(kode_sert)
             if master is None:
-                # Tolak hanya token uji negatif eksplisit pada template dasar tanpa metadata durasi/permanen
-                if kode_sert in ("TIDAK-ADA", "SKT-EBT-03", "BNSP-K3-01") and not is_cert_manager and not wants_permanent and not masa_raw:
+                # Template dasar non-Cert-Manager menolak kode sertifikasi tak dikenal kecuali disertai durasi/permanen eksplisit
+                if not is_cert_manager and not wants_permanent and not masa_raw:
                     err("Kode_Sertifikasi", f"Kode sertifikasi '{kode_sert}' belum terdaftar di Master Sertifikasi")
                 else:
                     calc_masa = 0 if wants_permanent else None
@@ -896,7 +926,7 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     if v["kategori"] == "PELATIHAN":
         if (peg.id_pegawai, judul_l, v["tahun"]) in ctx.pel_keys:
             return {"aksi": "DUPLIKAT", "pesan": "Duplikat [Nama + NID + Judul + Tahun] — data sudah ada", "pegawai_baru": created_peg}
-        pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v.get("nama_file_pdf") else None
+        pdf_path = None
         db.add(Pelatihan(id_pegawai=peg.id_pegawai, judul_pelatihan=v["judul"],
                          penyelenggara=v["penyelenggara"] or "Divisi TDC PT PLN NPS", tahun_pelaksanaan=v["tahun"],
                          tgl_mulai=v["tgl"], tgl_selesai=v["tgl_selesai"] or v["tgl"], file_sertifikat_path=pdf_path, is_non_expired=1))
@@ -973,7 +1003,7 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         current.status_masa_berlaku = status_now
         current.perpanjangan_ke = int(current.perpanjangan_ke or 0) + 1
         current.id_dokumen = None
-        current.file_pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v.get("nama_file_pdf") else None
+        current.file_pdf_path = None
         if v.get("resource_code"):
             current.resource_code = v["resource_code"]
         if v.get("level_skp"):
@@ -1003,7 +1033,7 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         ctx.batch_keys.add(dedup_key)
         return {"aksi": "ARSIP", "pesan": "Periode lebih lama dari data aktif — disimpan sebagai arsip riwayat", "pegawai_baru": created_peg}
 
-    pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v.get("nama_file_pdf") else None
+    pdf_path = None
     s = Sertifikasi(id_pegawai=peg.id_pegawai, id_jenis_sertifikasi=v["master"].id_jenis_sertifikasi,
                     nomor_sertifikat=v["nomor"], judul_sertifikasi=v["judul"], tahun_sertifikasi=v["tahun"],
                     tgl_terbit=v["tgl"], tgl_expired=tgl_exp, status_masa_berlaku=status_now, file_pdf_path=pdf_path,
@@ -1228,8 +1258,6 @@ def run_external_import(
                     latest_existing.email = v["email"]
                 if v["no_telepon"]:
                     latest_existing.no_telepon = v["no_telepon"]
-                if v["nama_file_pdf"]:
-                    latest_existing.file_pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}"
                 by_nomor[nomor_val.upper()] = latest_existing
                 batch_keys.add(dedup_key)
                 counts["PERPANJANGAN"] += 1
@@ -1242,7 +1270,7 @@ def run_external_import(
                 continue
 
             qr_tok = secrets.token_urlsafe(24)
-            pdf_path = f"storage/sertifikat/{v['nama_file_pdf']}" if v["nama_file_pdf"] else None
+            pdf_path = None
             new_ext = SertifikatEksternal(
                 nomor_sertifikat=nomor_val,
                 nama_peserta=v["nama"],

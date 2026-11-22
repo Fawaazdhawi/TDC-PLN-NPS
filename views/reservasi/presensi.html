@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem('color-scheme') || localStorage.getItem('pln_theme');
+        if (!stored && localStorage.getItem('dark_theme') === 'true') stored = 'dark';
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (stored === 'dark' || stored === 'light') {
+          if (meta) meta.setAttribute('content', stored);
+          document.documentElement.setAttribute('data-theme', stored);
+        } else {
+          if (meta) meta.setAttribute('content', 'light dark');
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <title>{{ page_title }} — PT PLN Nusantara Power Services</title>
+  <link rel="icon" type="image/png" href="/public/img/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-page: #EFF4FA;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F8FAFC;
+      --bg-input: #FFFFFF;
+      --border-hairline: #CBD5E1;
+      --border-strong: #94A3B8;
+      --text-primary: #0F172A;
+      --text-secondary: #334155;
+      --text-muted: #475569;
+      --brand-navy: #072440;
+      --brand-yellow: #FFCC00;
+      --brand-primary: #005B94;
+      --brand-primary-hover: #004470;
+      --status-open: #15803D;
+      --status-upcoming: #B45309;
+      --status-closed: #B91C1C;
+      --error-text: #B91C1C;
+      --error-bg: #FEF2F2;
+      --error-border: #FCA5A5;
+      --success-text: #15803D;
+      --success-bg: #F0FDF4;
+      --success-border: #86EFAC;
+      --focus-ring: #005B94;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    html[data-theme="dark"] {
+      --bg-page: #0B1220;
+      --bg-surface: #111C2E;
+      --bg-subtle: #162236;
+      --bg-input: #0D1626;
+      --border-hairline: #283A54;
+      --border-strong: #475D7D;
+      --text-primary: #F1F5F9;
+      --text-secondary: #CBD5E1;
+      --text-muted: #94A3B8;
+      --brand-primary: #0284C7;
+      --brand-primary-hover: #0369A1;
+      --error-text: #FCA5A5;
+      --error-bg: #2A1215;
+      --error-border: #991B1B;
+      --success-text: #86EFAC;
+      --success-bg: #0D291A;
+      --success-border: #166534;
+      --focus-ring: #38BDF8;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      accent-color: var(--brand-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .brand-strip {
+      background-color: var(--brand-navy);
+      border-bottom: 3px solid var(--brand-yellow);
+      color: #FFFFFF;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand-strip__inner {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-id {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .brand-id__org {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #FFFFFF;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-id__sub {
+      font-size: 0.75rem;
+      color: #CBD5E1;
+      font-weight: 500;
+    }
+
+    .theme-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 6px 10px;
+      border: 1px solid #334E6D;
+      border-radius: 6px;
+      background-color: #0F3152;
+      color: #F8FAFC;
+      font-family: inherit;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .theme-btn:hover {
+      background-color: #16406B;
+    }
+
+    .theme-btn:focus-visible {
+      outline: 2px solid var(--brand-yellow);
+      outline-offset: 2px;
+    }
+
+    .page-shell {
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 16px 16px 40px;
+      flex: 1;
+    }
+
+    .surface {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .section {
+      padding: 18px 18px;
+    }
+
+    .section + .section {
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .agenda-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .code-badge {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      padding: 3px 8px;
+    }
+
+    .gate-pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #FFFFFF;
+      border-radius: 4px;
+      padding: 3px 9px;
+    }
+
+    .gate-pill--open {
+      background-color: var(--status-open);
+    }
+
+    .gate-pill--upcoming {
+      background-color: var(--status-upcoming);
+    }
+
+    .gate-pill--closed,
+    .gate-pill--inactive,
+    .gate-pill--invalid {
+      background-color: var(--status-closed);
+    }
+
+    .agenda-title {
+      font-size: 1.375rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+      margin-bottom: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .meta-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 6px;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .meta-label {
+      color: var(--text-muted);
+      font-size: 0.8125rem;
+      flex-shrink: 0;
+    }
+
+    .meta-val {
+      font-weight: 600;
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    .meta-val--mono {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.8125rem;
+    }
+
+    .gate-notice {
+      background-color: var(--bg-subtle);
+    }
+
+    .gate-notice__title {
+      font-size: 1.0625rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .gate-notice__desc {
+      font-size: 0.9375rem;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .gate-notice__stamp {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+    }
+
+    .form-heading {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .form-lead {
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .alert-box {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--error-border);
+      background-color: var(--error-bg);
+      color: var(--error-text);
+      font-size: 0.875rem;
+      font-weight: 500;
+      margin-bottom: 16px;
+    }
+
+    .alert-box.is-visible {
+      display: block;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .req-star {
+      color: var(--error-text);
+      margin-left: 2px;
+    }
+
+    .field-hint {
+      display: block;
+      font-size: 0.78125rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .text-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background-color: var(--bg-input);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 1rem;
+      transition: border-color 0.15s ease;
+    }
+
+    .text-input--mono {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      text-transform: uppercase;
+    }
+
+    .text-input:focus {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 1px;
+      border-color: var(--focus-ring);
+    }
+
+    .text-input:is(:user-invalid, .user-invalid-fallback) {
+      border-color: var(--error-text);
+      background-color: var(--error-bg);
+    }
+
+    .error-msg {
+      display: none;
+      margin-top: 5px;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      color: var(--error-text);
+    }
+
+    .text-input:is(:user-invalid, .user-invalid-fallback) + .error-msg {
+      display: block;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      background-color: var(--bg-subtle);
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .checkbox-row__text {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.35;
+    }
+
+    .checkbox-row__sub {
+      display: block;
+      font-size: 0.78125rem;
+      font-weight: 400;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .photo-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .photo-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .photo-badge--req {
+      background-color: var(--error-bg);
+      color: var(--error-text);
+      border: 1px solid var(--error-border);
+    }
+
+    .photo-badge--opt {
+      background-color: var(--bg-subtle);
+      color: var(--text-muted);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .file-input-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .photo-picker-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px;
+      border: 1px dashed var(--border-strong);
+      border-radius: 6px;
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .photo-picker-btn:hover {
+      border-color: var(--brand-primary);
+    }
+
+    .photo-picker-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .photo-preview {
+      display: none;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-hairline);
+      align-items: center;
+      gap: 12px;
+    }
+
+    .photo-preview.is-visible {
+      display: flex;
+    }
+
+    .photo-preview__thumb {
+      width: 68px;
+      height: 68px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+      background-color: var(--bg-subtle);
+    }
+
+    .photo-preview__meta {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .photo-preview__stat {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.78125rem;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+
+    .photo-preview__actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-mini {
+      padding: 6px 10px;
+      min-height: 32px;
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.78125rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-mini--danger {
+      border-color: var(--error-border);
+      color: var(--error-text);
+    }
+
+    .submit-btn {
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 6px;
+      background-color: var(--brand-primary);
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      background-color: var(--brand-primary-hover);
+    }
+
+    .submit-btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .sr-honeypot {
+      position: absolute !important;
+      left: -9999px !important;
+      width: 1px !important;
+      height: 1px !important;
+      overflow: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .receipt-section {
+      display: none;
+    }
+
+    .receipt-section.is-visible {
+      display: block;
+    }
+
+    .receipt-banner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 8px;
+      background-color: var(--success-bg);
+      border: 1px solid var(--success-border);
+      margin-bottom: 16px;
+    }
+
+    .receipt-check {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background-color: var(--status-open);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.125rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .receipt-banner__title {
+      font-size: 1.0625rem;
+      font-weight: 700;
+      color: var(--success-text);
+    }
+
+    .receipt-banner__sub {
+      font-size: 0.8125rem;
+      color: var(--text-secondary);
+    }
+
+    .receipt-list {
+      border-top: 1px solid var(--border-hairline);
+    }
+
+    .receipt-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border-hairline);
+      font-size: 0.875rem;
+    }
+
+    .receipt-row__k {
+      color: var(--text-muted);
+      font-size: 0.8125rem;
+      flex-shrink: 0;
+    }
+
+    .receipt-row__v {
+      font-weight: 600;
+      color: var(--text-primary);
+      text-align: right;
+      word-break: break-word;
+    }
+
+    .receipt-note {
+      margin-top: 14px;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+    }
+
+    .page-footer {
+      max-width: 520px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 0 16px 24px;
+      text-align: center;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="brand-strip">
+    <div class="brand-strip__inner">
+      <div class="brand-id">
+        <span class="brand-id__org">PT PLN NUSANTARA POWER SERVICES</span>
+        <span class="brand-id__sub">Divisi TDC &middot; Presensi Digital Ruangan</span>
+      </div>
+      <button type="button" id="themeToggleBtn" class="theme-btn" aria-label="Ganti tema tampilan">
+        <span id="themeToggleLabel">Tema</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <article class="surface">
+      {% if is_valid %}
+      <section class="section" aria-label="Informasi Kegiatan">
+        <div class="agenda-top-row">
+          <span class="code-badge">{{ agenda.agenda_kode }}</span>
+          {% if gate.gate_status == 'open' %}
+          <span class="gate-pill gate-pill--open">Dibuka Hari Ini</span>
+          {% elif gate.gate_status == 'upcoming' %}
+          <span class="gate-pill gate-pill--upcoming">Belum Dibuka</span>
+          {% elif gate.gate_status == 'closed' %}
+          <span class="gate-pill gate-pill--closed">Ditutup</span>
+          {% else %}
+          <span class="gate-pill gate-pill--inactive">Tidak Aktif</span>
+          {% endif %}
+        </div>
+
+        <h1 class="agenda-title">{{ agenda.agenda_nama }}</h1>
+
+        <div class="meta-list">
+          <div class="meta-row">
+            <span class="meta-label">Ruangan</span>
+            <span class="meta-val">{{ agenda.room_nama }}</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Tanggal</span>
+            <span class="meta-val meta-val--mono">
+              {% if agenda.tgl_selesai and agenda.tgl_selesai != agenda.tgl_agenda %}
+                {{ agenda.tgl_agenda }} s/d {{ agenda.tgl_selesai }}
+              {% else %}
+                {{ agenda.tgl_agenda }}
+              {% endif %}
+            </span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Waktu</span>
+            <span class="meta-val meta-val--mono">{{ agenda.waktu }} &ndash; {{ agenda.waktu_selesai }} WIB</span>
+          </div>
+        </div>
+      </section>
+
+      {% if gate.gate_status == 'open' %}
+      <section class="section" id="formSection" aria-label="Formulir Presensi Peserta">
+        <h2 class="form-heading">Isi Daftar Hadir</h2>
+        <p class="form-lead">Tanggal pelaksanaan aktif: <strong>{{ gate.today_wib }} WIB</strong>. Kolom bertanda * wajib diisi.</p>
+
+        <div id="formAlert" class="alert-box" role="alert" aria-live="assertive"></div>
+
+        <form id="presensiForm" novalidate data-token="{{ token }}" data-wajib-foto="{{ '1' if agenda.wajib_foto else '0' }}">
+          <input type="text" name="website" id="hpWebsite" tabindex="-1" autocomplete="off" class="sr-honeypot" aria-hidden="true">
+
+          <div class="field">
+            <label for="namaLengkap" class="field-label">Nama Lengkap<span class="req-star" aria-hidden="true">*</span></label>
+            <span id="nama-hint" class="field-hint">Tulis nama lengkap sesuai data kepegawaian atau identitas resmi.</span>
+            <input
+              type="text"
+              id="namaLengkap"
+              name="nama_lengkap"
+              class="text-input"
+              required
+              minlength="2"
+              maxlength="120"
+              autocomplete="name"
+              placeholder="Contoh: Budi Santoso"
+              aria-describedby="nama-hint"
+              data-error="nama-error"
+            >
+            <div id="nama-error" class="error-msg">Error: Masukkan nama lengkap minimal 2 karakter.</div>
+          </div>
+
+          <div class="field">
+            <label class="checkbox-row" for="isEksternal">
+              <input type="checkbox" id="isEksternal" name="is_eksternal" value="1">
+              <span>
+                <span class="checkbox-row__text">Saya Peserta Eksternal / Tamu (Non-PLN)</span>
+                <span class="checkbox-row__sub">Centang jika Anda berasal dari vendor, mitra, atau instansi luar PLN tanpa NID.</span>
+              </span>
+            </label>
+
+            <label for="nidInput" id="nidLabel" class="field-label">NID Pegawai<span class="req-star" id="nidStar" aria-hidden="true">*</span></label>
+            <span id="nid-hint" class="field-hint">Minimal 4 karakter alfanumerik (otomatis huruf kapital).</span>
+            <input
+              type="text"
+              id="nidInput"
+              name="nid"
+              class="text-input text-input--mono"
+              required
+              minlength="4"
+              maxlength="32"
+              pattern="[A-Za-z0-9._/\-]{4,32}"
+              autocomplete="off"
+              placeholder="Contoh: 8810001A"
+              aria-describedby="nid-hint"
+              data-error="nid-error"
+            >
+            <div id="nid-error" class="error-msg">Error: Masukkan NID pegawai PLN minimal 4 karakter, atau centang opsi Peserta Eksternal.</div>
+          </div>
+
+          <div class="field">
+            <label for="unitBidang" class="field-label">Unit / Bidang / Instansi<span class="req-star" aria-hidden="true">*</span></label>
+            <span id="unit-hint" class="field-hint">Nama divisi, unit pembangkit, atau perusahaan/instansi asal.</span>
+            <input
+              type="text"
+              id="unitBidang"
+              name="unit_bidang"
+              class="text-input"
+              required
+              minlength="2"
+              maxlength="150"
+              autocomplete="organization"
+              placeholder="Contoh: Divisi TDC / Unit Pemeliharaan"
+              aria-describedby="unit-hint"
+              data-error="unit-error"
+            >
+            <div id="unit-error" class="error-msg">Error: Masukkan nama unit, bidang, atau instansi asal.</div>
+          </div>
+
+          <div class="field">
+            <label for="emailInput" class="field-label">Alamat Email<span class="req-star" aria-hidden="true">*</span></label>
+            <span id="email-hint" class="field-hint">Format: nama@domain.com (dipakai untuk validasi unik kehadiran harian).</span>
+            <input
+              type="email"
+              id="emailInput"
+              name="email"
+              class="text-input"
+              required
+              maxlength="180"
+              autocomplete="email"
+              inputmode="email"
+              placeholder="nama@pln-npservices.com"
+              aria-describedby="email-hint"
+              data-error="email-error"
+            >
+            <div id="email-error" class="error-msg">Error: Masukkan alamat email yang valid (contoh: nama@perusahaan.com).</div>
+          </div>
+
+          <div class="field">
+            <label for="noHpInput" class="field-label">No. HP / WhatsApp<span class="req-star" aria-hidden="true">*</span></label>
+            <span id="hp-hint" class="field-hint">Masukkan 8&ndash;16 digit nomor aktif (contoh: 081234567890).</span>
+            <input
+              type="tel"
+              id="noHpInput"
+              name="no_hp"
+              class="text-input"
+              required
+              minlength="8"
+              maxlength="24"
+              pattern="[+]?[0-9\s\-().]{8,24}"
+              autocomplete="tel"
+              inputmode="tel"
+              placeholder="081234567890"
+              aria-describedby="hp-hint"
+              data-error="hp-error"
+            >
+            <div id="hp-error" class="error-msg">Error: Masukkan nomor HP/WhatsApp aktif (8&ndash;16 digit angka).</div>
+          </div>
+
+          <div class="field">
+            <div class="photo-head">
+              <label for="fotoInput" class="field-label" style="margin-bottom:0;">
+                Foto Bukti Kehadiran{% if agenda.wajib_foto %}<span class="req-star" aria-hidden="true">*</span>{% endif %}
+              </label>
+              {% if agenda.wajib_foto %}
+              <span class="photo-badge photo-badge--req">Wajib</span>
+              {% else %}
+              <span class="photo-badge photo-badge--opt">Opsional</span>
+              {% endif %}
+            </div>
+            <span id="foto-hint" class="field-hint">Ambil foto di ruangan atau pilih dari galeri. Otomatis dikompresi ringan (~30&ndash;50 KB) di perangkat Anda.</span>
+            <input type="file" id="fotoInput" name="foto" accept="image/*" capture="environment" class="file-input-hidden">
+            <button type="button" id="fotoTriggerBtn" class="photo-picker-btn">Ambil / Pilih Foto Kehadiran</button>
+
+            <div id="fotoPreviewWrap" class="photo-preview">
+              <div id="fotoPreviewSlot" aria-hidden="true"></div>
+              <div class="photo-preview__meta">
+                <div id="fotoStatText" class="photo-preview__stat">Menyiapkan foto...</div>
+                <div class="photo-preview__actions">
+                  <button type="button" id="fotoChangeBtn" class="btn-mini">Ganti</button>
+                  <button type="button" id="fotoRemoveBtn" class="btn-mini btn-mini--danger">Hapus</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" id="submitBtn" class="submit-btn">Kirim Presensi Kehadiran</button>
+        </form>
+      </section>
+
+      <section class="section receipt-section" id="receiptSection" aria-label="Bukti Presensi Tercatat" tabindex="-1">
+        <div class="receipt-banner">
+          <span class="receipt-check" aria-hidden="true">&#10003;</span>
+          <div>
+            <div class="receipt-banner__title">Presensi Berhasil Tercatat</div>
+            <div class="receipt-banner__sub" id="rcpTimestamp">-</div>
+          </div>
+        </div>
+        <div class="receipt-list">
+          <div class="receipt-row"><span class="receipt-row__k">Kegiatan</span><span class="receipt-row__v">{{ agenda.agenda_nama }}</span></div>
+          <div class="receipt-row"><span class="receipt-row__k">Ruangan</span><span class="receipt-row__v">{{ agenda.room_nama }}</span></div>
+          <div class="receipt-row"><span class="receipt-row__k">Nama Lengkap</span><span class="receipt-row__v" id="rcpNama">-</span></div>
+          <div class="receipt-row"><span class="receipt-row__k">NID / Status</span><span class="receipt-row__v" id="rcpNid">-</span></div>
+          <div class="receipt-row"><span class="receipt-row__k">Unit / Instansi</span><span class="receipt-row__v" id="rcpUnit">-</span></div>
+          <div class="receipt-row"><span class="receipt-row__k">Email</span><span class="receipt-row__v" id="rcpEmail">-</span></div>
+          <div class="receipt-row"><span class="receipt-row__k">Foto Bukti</span><span class="receipt-row__v" id="rcpFoto">-</span></div>
+        </div>
+        <p class="receipt-note">Anda dapat mengambil tangkapan layar (screenshot) halaman ini sebagai bukti kehadiran digital.</p>
+      </section>
+      {% else %}
+      <section class="section gate-notice" aria-label="Status Gerbang Presensi">
+        <h2 class="gate-notice__title">
+          {% if gate.gate_status == 'upcoming' %}
+            Presensi Belum Dibuka
+          {% elif gate.gate_status == 'closed' %}
+            Periode Presensi Telah Berakhir
+          {% else %}
+            Presensi Tidak Aktif
+          {% endif %}
+        </h2>
+        <p class="gate-notice__desc">{{ gate.gate_message }}</p>
+        <p class="gate-notice__stamp">Tanggal sistem saat ini: {{ gate.today_wib }} WIB</p>
+      </section>
+      {% endif %}
+
+      {% else %}
+      <section class="section gate-notice" aria-label="Tautan Tidak Valid">
+        <div class="agenda-top-row">
+          <span class="gate-pill gate-pill--invalid">Tautan Tidak Valid</span>
+        </div>
+        <h1 class="agenda-title">Tautan Presensi Tidak Ditemukan</h1>
+        <p class="gate-notice__desc">{{ gate.gate_message }}</p>
+        <p class="gate-notice__stamp">Pastikan Anda memindai QR Code terbaru dari pengelola Divisi TDC.</p>
+      </section>
+      {% endif %}
+    </article>
+  </main>
+
+  <footer class="page-footer">
+    &copy; PT PLN Nusantara Power Services &mdash; Training &amp; Development Center (TDC)
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // 1. Dark Mode Toggle (sinkron <meta name="color-scheme">, data-theme, localStorage & storage event)
+      var metaScheme = document.querySelector('meta[name="color-scheme"]');
+      var themeBtn = document.getElementById('themeToggleBtn');
+      var themeLabel = document.getElementById('themeToggleLabel');
+
+      function getSystemScheme() {
+        return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      }
+
+      function getStoredScheme() {
+        try {
+          var s = localStorage.getItem('color-scheme') || localStorage.getItem('pln_theme');
+          if (s === 'dark' || s === 'light') return s;
+        } catch (e) {}
+        return null;
+      }
+
+      function applyScheme(overrideScheme) {
+        var effective = (overrideScheme === 'dark' || overrideScheme === 'light') ? overrideScheme : getSystemScheme();
+        if (metaScheme) {
+          metaScheme.setAttribute('content', overrideScheme || 'light dark');
+        }
+        document.documentElement.setAttribute('data-theme', effective);
+        if (themeLabel) {
+          themeLabel.textContent = effective === 'dark' ? 'Terang' : 'Gelap';
+        }
+        if (themeBtn) {
+          themeBtn.setAttribute('aria-label', effective === 'dark' ? 'Ganti ke mode terang' : 'Ganti ke mode gelap');
+        }
+      }
+
+      applyScheme(getStoredScheme());
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var current = document.documentElement.getAttribute('data-theme') || getSystemScheme();
+          var target = current === 'dark' ? 'light' : 'dark';
+          var sys = getSystemScheme();
+          try {
+            if (target === sys) {
+              localStorage.removeItem('color-scheme');
+              localStorage.removeItem('pln_theme');
+              localStorage.removeItem('dark_theme');
+              applyScheme(null);
+            } else {
+              localStorage.setItem('color-scheme', target);
+              localStorage.setItem('pln_theme', target);
+              localStorage.setItem('dark_theme', target === 'dark' ? 'true' : 'false');
+              applyScheme(target);
+            }
+          } catch (e) {
+            applyScheme(target);
+          }
+        });
+      }
+
+      window.addEventListener('storage', function (ev) {
+        if (ev.key === 'color-scheme' || ev.key === 'pln_theme') {
+          applyScheme(getStoredScheme());
+        }
+      });
+
+      var form = document.getElementById('presensiForm');
+      if (!form) return;
+
+      // 2. Consistent ARIA & Post-Interaction Validation Fallback
+      var announcer = document.createElement('div');
+      announcer.setAttribute('aria-live', 'polite');
+      announcer.className = 'visually-hidden';
+      document.body.appendChild(announcer);
+
+      var supportsUserInvalid = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('selector(:user-invalid)');
+      var dirtyMap = new WeakMap();
+      var announceTimer = null;
+
+      function linkError(el, shown) {
+        var errorId = el.getAttribute('data-error');
+        if (!errorId) return;
+        var ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (id) {
+          return id && id !== errorId;
+        });
+        if (shown) ids.push(errorId);
+        if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+        else el.removeAttribute('aria-describedby');
+      }
+
+      function syncFieldAria(el, announce) {
+        if (!el || !el.matches || !el.matches('input.text-input')) return;
+        var isInvalid = supportsUserInvalid ? el.matches(':user-invalid') : el.classList.contains('user-invalid-fallback');
+        el.setAttribute('aria-invalid', isInvalid ? 'true' : 'false');
+        linkError(el, isInvalid);
+        if (isInvalid && announce) {
+          var errNode = document.getElementById(el.getAttribute('data-error') || '');
+          if (errNode) {
+            clearTimeout(announceTimer);
+            announcer.textContent = '';
+            announceTimer = setTimeout(function () {
+              announcer.textContent = errNode.textContent.trim();
+            }, 350);
+          }
+        }
+      }
+
+      form.querySelectorAll('input.text-input').forEach(function (el) {
+        el.setAttribute('aria-invalid', 'false');
+      });
+
+      form.addEventListener('blur', function (e) {
+        var t = e.target;
+        if (!t || !t.matches || !t.matches('input.text-input')) return;
+        if (!supportsUserInvalid) {
+          var st = dirtyMap.get(t) || { interacted: false, blurred: false };
+          st.blurred = true;
+          dirtyMap.set(t, st);
+          if (st.interacted) {
+            t.classList.toggle('user-invalid-fallback', !t.validity.valid);
+          }
+        }
+        syncFieldAria(t, true);
+      }, true);
+
+      form.addEventListener('input', function (e) {
+        var t = e.target;
+        if (!t || !t.matches || !t.matches('input.text-input')) return;
+        if (!supportsUserInvalid) {
+          var st = dirtyMap.get(t) || { interacted: false, blurred: false };
+          st.interacted = true;
+          dirtyMap.set(t, st);
+          if (st.blurred) {
+            t.classList.toggle('user-invalid-fallback', !t.validity.valid);
+          }
+        }
+        syncFieldAria(t, false);
+      });
+
+      // 3. Checkbox Peserta Eksternal (toggle validasi NID)
+      var isEksternalCb = document.getElementById('isEksternal');
+      var nidInput = document.getElementById('nidInput');
+      var nidLabel = document.getElementById('nidLabel');
+      var nidHint = document.getElementById('nid-hint');
+
+      function updateExternalMode() {
+        var isEks = !!(isEksternalCb && isEksternalCb.checked);
+        if (isEks) {
+          nidInput.removeAttribute('required');
+          nidInput.removeAttribute('minlength');
+          nidInput.removeAttribute('pattern');
+          nidInput.placeholder = 'Kosongkan jika tidak ada (otomatis EKSTERNAL)';
+          nidLabel.textContent = 'No. Identitas / Instansi (Opsional)';
+          nidHint.textContent = 'Boleh dikosongkan — otomatis tercatat sebagai EKSTERNAL.';
+          nidInput.classList.remove('user-invalid-fallback');
+          nidInput.setAttribute('aria-invalid', 'false');
+          linkError(nidInput, false);
+        } else {
+          nidInput.setAttribute('required', 'required');
+          nidInput.setAttribute('minlength', '4');
+          nidInput.setAttribute('pattern', '[A-Za-z0-9._/\\-]{4,32}');
+          nidInput.placeholder = 'Contoh: 8810001A';
+          nidLabel.innerHTML = 'NID Pegawai<span class="req-star" aria-hidden="true">*</span>';
+          nidHint.textContent = 'Minimal 4 karakter alfanumerik (otomatis huruf kapital).';
+        }
+      }
+
+      if (isEksternalCb) {
+        isEksternalCb.addEventListener('change', updateExternalMode);
+        updateExternalMode();
+      }
+
+      if (nidInput) {
+        nidInput.addEventListener('input', function () {
+          var pos = nidInput.selectionStart;
+          var up = nidInput.value.toUpperCase();
+          if (up !== nidInput.value) {
+            nidInput.value = up;
+            if (typeof pos === 'number') {
+              try { nidInput.setSelectionRange(pos, pos); } catch (e) {}
+            }
+          }
+        });
+      }
+
+      // 4. Client-Side Photo Compression (<canvas> 30-50 KB WebP / JPEG fallback)
+      var fotoInput = document.getElementById('fotoInput');
+      var fotoTriggerBtn = document.getElementById('fotoTriggerBtn');
+      var fotoPreviewWrap = document.getElementById('fotoPreviewWrap');
+      var fotoPreviewSlot = document.getElementById('fotoPreviewSlot');
+      var fotoStatText = document.getElementById('fotoStatText');
+      var fotoChangeBtn = document.getElementById('fotoChangeBtn');
+      var fotoRemoveBtn = document.getElementById('fotoRemoveBtn');
+
+      var preparedPhotoBlob = null;
+      var preparedPhotoName = '';
+      var previewObjectUrl = null;
+      var photoBusy = false;
+
+      function formatBytes(bytes) {
+        if (bytes >= 1024 * 1024) {
+          return (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' MB';
+        }
+        return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+      }
+
+      function renderPreviewThumb(objectUrl) {
+        if (!fotoPreviewSlot) return;
+        fotoPreviewSlot.textContent = '';
+        if (objectUrl) {
+          var img = document.createElement('img');
+          img.className = 'photo-preview__thumb';
+          img.alt = 'Pratinjau foto bukti kehadiran';
+          img.src = objectUrl;
+          fotoPreviewSlot.appendChild(img);
+        }
+      }
+
+      function clearPhoto() {
+        preparedPhotoBlob = null;
+        preparedPhotoName = '';
+        if (previewObjectUrl) {
+          URL.revokeObjectURL(previewObjectUrl);
+          previewObjectUrl = null;
+        }
+        if (fotoInput) fotoInput.value = '';
+        if (fotoPreviewWrap) fotoPreviewWrap.classList.remove('is-visible');
+        renderPreviewThumb(null);
+        if (fotoTriggerBtn) fotoTriggerBtn.style.display = 'inline-flex';
+      }
+
+      function loadImageSource(file) {
+        if (typeof createImageBitmap === 'function') {
+          return createImageBitmap(file).then(function (bmp) {
+            return { source: bmp, width: bmp.width, height: bmp.height, close: function () { try { bmp.close(); } catch (e) {} } };
+          });
+        }
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () {
+            var img = new Image();
+            img.onload = function () {
+              resolve({ source: img, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height, close: function () {} });
+            };
+            img.onerror = function () { reject(new Error('Gagal membaca gambar')); };
+            img.src = reader.result;
+          };
+          reader.onerror = function () { reject(new Error('Gagal membaca file')); };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function canvasToBlobAsync(canvas, mime, quality) {
+        return new Promise(function (resolve) {
+          try {
+            canvas.toBlob(function (blob) { resolve(blob || null); }, mime, quality);
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      }
+
+      function drawResized(srcObj, maxSide) {
+        var w = srcObj.width;
+        var h = srcObj.height;
+        var scale = Math.max(w, h) > maxSide ? (maxSide / Math.max(w, h)) : 1;
+        var cw = Math.max(1, Math.round(w * scale));
+        var ch = Math.max(1, Math.round(h * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(srcObj.source, 0, 0, cw, ch);
+        return canvas;
+      }
+
+      async function compressImageClientSide(file) {
+        var srcObj = await loadImageSource(file);
+        try {
+          var targetMax = 55 * 1024;
+          var canvas800 = drawResized(srcObj, 800);
+          var probeWebp = await canvasToBlobAsync(canvas800, 'image/webp', 0.65);
+          var useWebp = !!(probeWebp && probeWebp.type === 'image/webp');
+          var mime = useWebp ? 'image/webp' : 'image/jpeg';
+          var ext = useWebp ? 'webp' : 'jpg';
+          var best = useWebp ? probeWebp : await canvasToBlobAsync(canvas800, mime, 0.65);
+
+          var qualities = [0.50, 0.38];
+          for (var i = 0; i < qualities.length && best && best.size > targetMax; i++) {
+            var nextBlob = await canvasToBlobAsync(canvas800, mime, qualities[i]);
+            if (nextBlob) best = nextBlob;
+          }
+          if (best && best.size > targetMax) {
+            var canvas600 = drawResized(srcObj, 600);
+            var smaller = await canvasToBlobAsync(canvas600, mime, 0.42);
+            if (smaller) best = smaller;
+          }
+          if (!best) throw new Error('Canvas encoding returned empty');
+          return { blob: best, filename: 'presensi_foto.' + ext };
+        } finally {
+          srcObj.close();
+        }
+      }
+
+      async function handlePhotoSelected(file) {
+        if (!file) return;
+        photoBusy = true;
+        fotoPreviewWrap.classList.add('is-visible');
+        fotoTriggerBtn.style.display = 'none';
+        fotoStatText.textContent = 'Mengompresi foto (' + formatBytes(file.size) + ')...';
+        showAlert('');
+
+        try {
+          var result = await compressImageClientSide(file);
+          preparedPhotoBlob = result.blob;
+          preparedPhotoName = result.filename;
+          if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+          previewObjectUrl = URL.createObjectURL(result.blob);
+          renderPreviewThumb(previewObjectUrl);
+          fotoStatText.textContent = formatBytes(file.size) + ' \u2192 ' + formatBytes(result.blob.size) + ' \u00b7 Siap kirim';
+        } catch (err) {
+          // Fallback: kirim file asli selama <= 2 MB agar diproses Pillow backend
+          if (file.size <= 2 * 1024 * 1024) {
+            preparedPhotoBlob = file;
+            preparedPhotoName = file.name || 'presensi_foto.jpg';
+            if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = URL.createObjectURL(file);
+            renderPreviewThumb(previewObjectUrl);
+            fotoStatText.textContent = formatBytes(file.size) + ' \u00b7 Akan dikompresi server';
+          } else {
+            clearPhoto();
+            showAlert('Foto gagal dikompresi dan ukurannya melebihi 2 MB. Pilih foto lain yang lebih kecil.');
+          }
+        } finally {
+          photoBusy = false;
+        }
+      }
+
+      if (fotoTriggerBtn) {
+        fotoTriggerBtn.addEventListener('click', function () { fotoInput.click(); });
+      }
+      if (fotoChangeBtn) {
+        fotoChangeBtn.addEventListener('click', function () { fotoInput.click(); });
+      }
+      if (fotoRemoveBtn) {
+        fotoRemoveBtn.addEventListener('click', clearPhoto);
+      }
+      if (fotoInput) {
+        fotoInput.addEventListener('change', function () {
+          if (fotoInput.files && fotoInput.files[0]) {
+            handlePhotoSelected(fotoInput.files[0]);
+          }
+        });
+      }
+
+      // 5. Submit Handler
+      var alertBox = document.getElementById('formAlert');
+      var submitBtn = document.getElementById('submitBtn');
+      var formSection = document.getElementById('formSection');
+      var receiptSection = document.getElementById('receiptSection');
+      var isSubmitting = false;
+
+      function showAlert(msg) {
+        if (!alertBox) return;
+        if (msg) {
+          alertBox.textContent = msg;
+          alertBox.classList.add('is-visible');
+        } else {
+          alertBox.textContent = '';
+          alertBox.classList.remove('is-visible');
+        }
+      }
+
+      form.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        if (isSubmitting || photoBusy) return;
+        showAlert('');
+
+        if (!form.checkValidity()) {
+          var firstBad = null;
+          form.querySelectorAll('input.text-input').forEach(function (el) {
+            if (!el.validity.valid) {
+              if (!firstBad) firstBad = el;
+              if (!supportsUserInvalid) {
+                dirtyMap.set(el, { interacted: true, blurred: true });
+                el.classList.add('user-invalid-fallback');
+              }
+              el.setAttribute('aria-invalid', 'true');
+              linkError(el, true);
+            }
+          });
+          if (firstBad) firstBad.focus();
+          showAlert('Mohon lengkapi seluruh kolom wajib dengan format yang benar.');
+          return;
+        }
+
+        var wajibFoto = form.getAttribute('data-wajib-foto') === '1';
+        if (wajibFoto && !preparedPhotoBlob) {
+          showAlert('Foto bukti kehadiran wajib diunggah untuk kegiatan ini.');
+          if (fotoTriggerBtn) fotoTriggerBtn.focus();
+          return;
+        }
+
+        isSubmitting = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Mengirim Presensi...';
+
+        try {
+          var fd = new FormData();
+          fd.append('nama_lengkap', document.getElementById('namaLengkap').value.trim());
+          fd.append('is_eksternal', isEksternalCb.checked ? '1' : '0');
+          fd.append('nid', nidInput.value.trim());
+          fd.append('unit_bidang', document.getElementById('unitBidang').value.trim());
+          fd.append('email', document.getElementById('emailInput').value.trim());
+          fd.append('no_hp', document.getElementById('noHpInput').value.trim());
+          fd.append('website', document.getElementById('hpWebsite').value || '');
+          if (preparedPhotoBlob) {
+            fd.append('foto', preparedPhotoBlob, preparedPhotoName || 'presensi_foto.webp');
+          }
+
+          var token = form.getAttribute('data-token');
+          var resp = await fetch('/api/presensi/' + encodeURIComponent(token) + '/submit', {
+            method: 'POST',
+            body: fd,
+            credentials: 'same-origin'
+          });
+
+          var payload = null;
+          try { payload = await resp.json(); } catch (e) {}
+
+          if (!resp.ok || !payload || !payload.status) {
+            var errMsg = (payload && (payload.detail || payload.message)) || 'Gagal mengirim presensi. Silakan coba lagi.';
+            showAlert(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+            return;
+          }
+
+          var d = payload.data || {};
+          document.getElementById('rcpTimestamp').textContent = d.submitted_at_wib || d.tgl_presensi || '-';
+          document.getElementById('rcpNama').textContent = d.nama_lengkap || '-';
+          document.getElementById('rcpNid').textContent = d.is_eksternal ? (d.nid + ' (Eksternal)') : (d.nid || '-');
+          document.getElementById('rcpUnit').textContent = d.unit_bidang || '-';
+          document.getElementById('rcpEmail').textContent = d.email || '-';
+          document.getElementById('rcpFoto').textContent = d.has_foto
+            ? ('Tersimpan (' + formatBytes(d.foto_size_bytes || 0) + ')')
+            : 'Tidak melampirkan foto';
+
+          if (formSection) formSection.style.display = 'none';
+          if (receiptSection) {
+            receiptSection.classList.add('is-visible');
+            receiptSection.focus();
+          }
+          clearPhoto();
+        } catch (netErr) {
+          showAlert('Koneksi terganggu. Periksa jaringan internet Anda lalu coba kirim kembali.');
+        } finally {
+          isSubmitting = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Kirim Presensi Kehadiran';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

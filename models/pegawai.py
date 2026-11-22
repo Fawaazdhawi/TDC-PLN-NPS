@@ -5,16 +5,19 @@ Aturan Bisnis: email_korporat WAJIB (NOT NULL UNIQUE) untuk notifikasi email SMT
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
-from sqlalchemy import Column, Integer, String, SmallInteger, Date, DateTime, ForeignKey, func
-from sqlalchemy.orm import relationship
+from sqlalchemy import Column, Integer, String, SmallInteger, Date, DateTime, ForeignKey, Index, func
+from sqlalchemy.orm import relationship, validates
 from config.database import Base
 from config.timeutil import iso_utc
 
 
 class Pegawai(Base):
     __tablename__ = "pegawai"
+    __table_args__ = (
+        Index("ix_pegawai_unit_deleted_jabatan", "unit_kerja", "deleted_at", "id_jabatan"),
+    )
 
-    id_pegawai = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_pegawai = Column(Integer, primary_key=True, autoincrement=True)
     nid = Column(String(30), unique=True, nullable=False, index=True)
     nama_lengkap = Column(String(150), nullable=False)
     id_jabatan = Column(Integer, ForeignKey("kode_jabatan.id_jabatan"), nullable=False)
@@ -36,6 +39,14 @@ class Pegawai(Base):
     user = relationship("User", back_populates="pegawai", uselist=False, cascade="all, delete-orphan")
     sertifikasi = relationship("Sertifikasi", back_populates="pegawai", cascade="all, delete-orphan")
     pelatihan = relationship("Pelatihan", back_populates="pegawai", cascade="all, delete-orphan")
+
+    @validates("nid")
+    def _normalize_nid(self, _key, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @validates("email_korporat")
+    def _normalize_email(self, _key, value):
+        return value.strip().lower() if isinstance(value, str) else value
 
     def to_dict(self):
         return {

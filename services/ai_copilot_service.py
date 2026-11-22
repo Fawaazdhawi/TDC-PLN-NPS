@@ -25,8 +25,11 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
+from config.database import SessionLocal
+from config.settings import is_strict_env, settings
 from config.timeutil import today_wib
 from models.tdc_reservasi import Setting
 from services.ttl_cache import cached_call, invalidate_cache
@@ -109,27 +112,42 @@ def _load_db_ai_settings(db: Session) -> Dict[str, str]:
     return cached_call("ai_settings:db", _fetch, ttl_seconds=60.0)
 
 
+_MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+def _validate_model_name(model: str) -> str:
+    cleaned = (model or "").strip()
+    if not cleaned or not _MODEL_NAME_RE.fullmatch(cleaned):
+        raise AICopilotUpstreamError(
+            400,
+            "Nama model AI tidak valid (hanya huruf, angka, titik, underscore, strip; maksimal 80 karakter).",
+            "invalid_model",
+        )
+    return cleaned
+
+
 def _validate_omniroute_base_url(raw_url: str) -> str:
     import socket
     url = (raw_url or "").strip().rstrip("/")
     if not url:
-        return "http://127.0.0.1:20129/v1"
+        return ""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         raise AICopilotUpstreamError(400, "Format Base URL Omniroute tidak valid (harus http/https).", "invalid_url")
     host = (parsed.hostname or "").strip().lower()
     if host in ("169.254.169.254", "metadata.google.internal", "metadata"):
         raise AICopilotUpstreamError(400, "Host URL tidak diizinkan untuk keamanan server.", "ssrf_blocked")
-    allowed_hosts = {
-        h.strip().lower()
-        for h in (os.getenv("OMNIROUTE_ALLOWED_HOSTS") or "127.0.0.1,localhost").split(",")
-        if h.strip()
-    }
+    strict = is_strict_env()
+    if strict and host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        raise AICopilotUpstreamError(400, "Host loopback tidak diizinkan di staging/produksi.", "ssrf_blocked")
+    allowed_hosts = set() if strict else set(settings.omniroute_allowed_hosts)
     if parsed.port and parsed.port in (22, 25, 445, 3306, 5432, 6379, 27017):
         raise AICopilotUpstreamError(400, "Port internal sistem tidak diizinkan.", "ssrf_blocked")
 
     def _is_forbidden_ip(ip_obj) -> bool:
         if ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified or ip_obj.is_reserved:
+            return True
+        if strict and (ip_obj.is_private or ip_obj.is_loopback):
             return True
         if host not in allowed_hosts and (ip_obj.is_private or ip_obj.is_loopback):
             return True
@@ -143,6 +161,8 @@ def _validate_omniroute_base_url(raw_url: str) -> str:
         if host not in allowed_hosts:
             try:
                 infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+                if not infos:
+                    raise AICopilotUpstreamError(400, "Host URL Omniroute tidak memiliki alamat IP valid.", "ssrf_blocked")
                 for info in infos:
                     resolved_ip = info[4][0].split("%")[0]
                     ip_obj = ipaddress.ip_address(resolved_ip)
@@ -151,7 +171,11 @@ def _validate_omniroute_base_url(raw_url: str) -> str:
             except AICopilotUpstreamError:
                 raise
             except Exception:
-                pass
+                raise AICopilotUpstreamError(
+                    400,
+                    "Host URL Omniroute tidak dapat diresolusi DNS atau tidak diizinkan.",
+                    "dns_resolution_failed",
+                )
     return url
 
 
@@ -166,35 +190,35 @@ def resolve_ai_config(
     """Menyusun konfigurasi AI aktif tanpa membocorkan plaintext key ke luar backend."""
     db_cfg = _load_db_ai_settings(db)
 
-    env_provider = (os.getenv("AI_PROVIDER") or "gemini").strip().lower()
+    env_provider = settings.ai_provider or "gemini"
     db_provider = (db_cfg.get("ai_provider") or "").strip().lower()
     req_provider = (header_provider or "").strip().lower()
     provider = req_provider or db_provider or env_provider
     if provider not in ("omniroute", "gemini"):
         provider = "gemini"
 
-    # Base URL Omniroute (hanya Admin atau host localhost yang boleh override via header)
-    env_base = (os.getenv("OMNIROUTE_BASE_URL") or "http://127.0.0.1:20129/v1").strip()
+    # Base URL Omniroute (hanya Admin Monitoring, atau kecocokan preset env lokal di dev/test)
+    env_base = settings.omniroute_base_url
     db_base = (db_cfg.get("ai_omniroute_base_url") or "").strip()
     raw_base = db_base or env_base
     if header_base_url and header_base_url.strip():
         cand = _validate_omniroute_base_url(header_base_url)
-        is_prod = os.getenv("VERCEL_ENV", "").lower() == "production" or os.getenv("APP_ENV", "").lower() == "production"
-        is_default_local_preset = cand in ("http://127.0.0.1:20129/v1", "http://localhost:20129/v1")
-        if caps.get("can_user_admin") or (not is_prod and is_default_local_preset):
+        is_env_match = bool(env_base and cand == env_base.rstrip("/"))
+        if caps.get("can_user_admin") or (not is_strict_env() and is_env_match):
             raw_base = cand
-    omniroute_base_url = _validate_omniroute_base_url(raw_base)
+    omniroute_base_url = _validate_omniroute_base_url(raw_base) if raw_base else ""
 
-    # Model aktif
-    env_omni_model = (os.getenv("OMNIROUTE_MODEL") or "Agent").strip()
+    # Model aktif (wajib lolos regex ketat)
+    env_omni_model = settings.omniroute_model or "Agent"
     db_omni_model = (db_cfg.get("ai_omniroute_model") or "").strip()
-    env_gem_model = (os.getenv("GEMINI_MODEL_DEFAULT") or "gemini-3.5-flash-lite").strip()
+    env_gem_model = settings.gemini_model_default or "gemini-3.5-flash-lite"
     db_gem_model = (db_cfg.get("ai_gemini_model") or "").strip()
 
     if provider == "gemini":
-        model = (header_model or "").strip() or db_gem_model or env_gem_model or "gemini-3.5-flash-lite"
+        raw_model = (header_model or "").strip() or db_gem_model or env_gem_model or "gemini-3.5-flash-lite"
     else:
-        model = (header_model or "").strip() or db_omni_model or env_omni_model or "Agent"
+        raw_model = (header_model or "").strip() or db_omni_model or env_omni_model or "Agent"
+    model = _validate_model_name(raw_model)
 
     # API Key resolution (strict priority: BYOK Header -> DB Settings -> .env)
     byok_key = (header_api_key or "").strip()
@@ -204,8 +228,8 @@ def resolve_ai_config(
     db_generic_key = (db_cfg.get("ai_api_key") or "").strip()
     db_omni_key = (db_cfg.get("ai_omniroute_api_key") or "").strip()
     db_gem_key = (db_cfg.get("ai_gemini_api_key") or "").strip()
-    env_omni_key = (os.getenv("OMNIROUTE_API_KEY") or "").strip()
-    env_gem_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    env_omni_key = settings.omniroute_api_key
+    env_gem_key = settings.gemini_api_key
 
     if provider == "gemini":
         if not db_gem_key and db_generic_key and not db_generic_key.startswith("sk-"):
@@ -556,7 +580,7 @@ async def _guarded_post_json(
 async def test_ai_connection(cfg: Dict[str, Any]) -> Dict[str, Any]:
     """Uji koneksi cepat ke Omniroute atau Google Gemini API dengan biaya token minimal."""
     provider = cfg["provider"]
-    model = cfg["model"]
+    model = _validate_model_name(cfg["model"])
     api_key = cfg["api_key"]
     if not api_key:
         return {
@@ -565,6 +589,14 @@ async def test_ai_connection(cfg: Dict[str, Any]) -> Dict[str, Any]:
             "model": model,
             "key_source": cfg["key_source"],
             "message": f"API Key untuk {provider.title()} belum dikonfigurasi.",
+        }
+    if provider == "omniroute" and not cfg.get("omniroute_base_url"):
+        return {
+            "ok": False,
+            "provider": provider,
+            "model": model,
+            "key_source": cfg["key_source"],
+            "message": "Base URL Omniroute belum dikonfigurasi.",
         }
 
     t0 = time.monotonic()
@@ -635,13 +667,31 @@ async def test_ai_connection(cfg: Dict[str, Any]) -> Dict[str, Any]:
         }
 
 
+def _execute_tool_with_scoped_db(
+    tool_name: str,
+    tool_args: Dict[str, Any],
+    db: Optional[Session],
+    caps: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]],
+    mode: str,
+) -> Any:
+    """Buka sesi DB singkat hanya saat eksekusi tool dan langsung tutup sebelum await LLM berikutnya."""
+    if db is not None:
+        return execute_tool_call(tool_name, tool_args, db, caps, current_user, mode)
+    tool_db = SessionLocal()
+    try:
+        return execute_tool_call(tool_name, tool_args, tool_db, caps, current_user, mode)
+    finally:
+        tool_db.close()
+
+
 async def _run_omniroute_turn(
     cfg: Dict[str, Any],
     mode: str,
     system_prompt: str,
     trimmed_history: List[Dict[str, str]],
     user_message: str,
-    db: Session,
+    db: Optional[Session],
     caps: Dict[str, Any],
     current_user: Optional[Dict[str, Any]],
     intent_group: Optional[str] = None,
@@ -700,7 +750,9 @@ async def _run_omniroute_turn(
                 targs = json.loads(fn.get("arguments") or "{}")
             except Exception:
                 targs = {}
-            res = execute_tool_call(tname, targs, db, caps, current_user, mode)
+            res = await run_in_threadpool(
+                _execute_tool_with_scoped_db, tname, targs, db, caps, current_user, mode
+            )
             tools_used.append(tname)
             if isinstance(res, dict):
                 if res.get("pending_action"):
@@ -734,11 +786,12 @@ async def _run_gemini_turn(
     system_prompt: str,
     trimmed_history: List[Dict[str, str]],
     user_message: str,
-    db: Session,
+    db: Optional[Session],
     caps: Dict[str, Any],
     current_user: Optional[Dict[str, Any]],
     intent_group: Optional[str] = None,
 ) -> Dict[str, Any]:
+    model_name = _validate_model_name(cfg["model"])
     tools_schema = build_gemini_tools_schema(caps, mode, intent_group)
     contents: List[Dict[str, Any]] = []
     for h in trimmed_history:
@@ -746,7 +799,7 @@ async def _run_gemini_turn(
         contents.append({"role": g_role, "parts": [{"text": h["content"]}]})
     contents.append({"role": "user", "parts": [{"text": user_message}]})
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{cfg['model']}:generateContent"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
     headers = {"Content-Type": "application/json", "x-goog-api-key": cfg["api_key"]}
     max_iters = 3 if mode == "agent" else 2
     thinking_level = "medium" if mode == "agent" else "minimal"
@@ -798,7 +851,9 @@ async def _run_gemini_turn(
         for fc in fn_calls[:4]:
             tname = str(fc.get("name") or "")
             targs = fc.get("args") or {}
-            res = execute_tool_call(tname, targs, db, caps, current_user, mode)
+            res = await run_in_threadpool(
+                _execute_tool_with_scoped_db, tname, targs, db, caps, current_user, mode
+            )
             tools_used.append(tname)
             if isinstance(res, dict):
                 if res.get("pending_action"):
@@ -829,13 +884,13 @@ async def run_copilot_chat(
     mode: str,
     portal: str,
     history: List[Dict[str, Any]],
-    db: Session,
+    db: Optional[Session],
     caps: Dict[str, Any],
     current_user: Optional[Dict[str, Any]],
     cfg: Dict[str, Any],
     client_ip: str = "127.0.0.1",
 ) -> Dict[str, Any]:
-    """Orkestrator utama satu giliran percakapan TDC Copilot."""
+    """Orkestrator utama satu giliran percakapan TDC Copilot (bebas menahan DB session saat await LLM)."""
     cleaned_msg = (message or "").strip()
     if not cleaned_msg:
         raise AICopilotUpstreamError(400, "Pesan tidak boleh kosong.", "empty_message")
@@ -845,11 +900,18 @@ async def run_copilot_chat(
             f"Pesan maksimal {MAX_USER_MESSAGE_CHARS} karakter agar kuota API tetap hemat.",
             "message_too_long",
         )
+    _validate_model_name(cfg.get("model") or "")
     if not cfg.get("api_key"):
         raise AICopilotUpstreamError(
             400,
             f"API Key untuk provider {cfg['provider'].title()} belum tersedia. Isi melalui Pengaturan Copilot (BYOK) atau Control Room.",
             "missing_api_key",
+        )
+    if cfg.get("provider") == "omniroute" and not cfg.get("omniroute_base_url"):
+        raise AICopilotUpstreamError(
+            400,
+            "Base URL Omniroute belum dikonfigurasi.",
+            "missing_base_url",
         )
 
     quota_info = check_and_consume_quota(caps, client_ip)

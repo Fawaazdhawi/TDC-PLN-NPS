@@ -1,4 +1,4 @@
-/* Token warna & tema (terang/gelap) — PLN NPS TDC (Surface Mode: Operate) */
+/* Token warna & tema (terang/gelap) — PLN NPS TDC Control Room Harmonized (Surface Mode: Operate) */
 :root {
   /* Typography Stack — Technical Enterprise Operations */
   --font-ui: 'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -7,76 +7,85 @@
   /* PLN Brand Identity */
   --pln-blue: #005A9C;
   --pln-blue-hover: #00467A;
+  --pln-blue-soft: #EBF3FA;
+  --pln-accent: #005A9C;
   --pln-navy: #072440;
   --pln-cyan: #007A8C;
   --pln-cyan-text: #006678;
-  --pln-yellow: #FFCC00;
+  --pln-yellow: #FFD200;
   --pln-red: #C81E1E;
 
-  /* LIGHT MODE (High-Contrast Neutral Operational Workspace) */
-  --bg-app: #F4F6F9;
+  /* LIGHT MODE (Aligned to Control Room /dashboard Blueprint Slate Palette) */
+  --bg-app: #EAF0F7;
   --bg-sidebar: #072440;
-  --bg-sidebar-hover: rgba(255, 255, 255, 0.09);
-  --bg-sidebar-active: rgba(255, 255, 255, 0.15);
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --bg-sidebar-active: rgba(56, 189, 248, 0.14);
   --sidebar-text: #F8FAFC;
-  --sidebar-text-muted: #B8D0E8;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-text-muted: #8FB4D8;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
 
-  --bg-card: #FFFFFF;
-  --bg-topbar: #FFFFFF;
-  --border-color: #D8E0EA;
-  --border-subtle: #E8EEF5;
+  --bg-card: #F6FAFF;
+  --bg-head: #E3EEFA;
+  --bg-topbar: #DCE8F6;
+  --topbar-border: #B4CBE4;
+  --border-color: #C2D4E8;
+  --border-subtle: #D8E4F2;
   --text-main: #0F172A;
   --text-sub: #334155;
-  --text-muted: #475569; /* WCAG AA 6.8:1 on #F4F6F9, 7.5:1 on #FFFFFF */
-  --text-heading: #0F172A;
+  --text-muted: #475569; /* WCAG AA >= 5.8:1 on #DCE8F6, >= 7.1:1 on #F6FAFF */
+  --text-heading: #072440;
 
-  --table-head-bg: #EEF2F6;
+  --table-head-bg: #DCE8F6;
   --table-head-text: #334155;
-  --table-row-bg: #FFFFFF;
-  --table-row-hover: #F1F5F9;
-  --table-border: #E2E8F0;
+  --table-row-bg: #F6FAFF;
+  --table-row-hover: #EAF2FC;
+  --table-border: #D8E4F2;
 
   --input-bg: #FFFFFF;
-  --input-border: #CBD5E1;
+  --input-border: #B5C9DF;
   --input-text: #0F172A;
 
-  --badge-aktif-bg: #ECFDF5;
-  --badge-aktif-text: #065F46;
-  --badge-aktif-border: #A7F3D0;
-  --badge-warn-bg: #FFFBEB;
+  --badge-aktif-bg: #E6F6EF;
+  --badge-aktif-text: #0B6B46;
+  --badge-aktif-border: #A7DEC4;
+  --badge-warn-bg: #FEF5E3;
   --badge-warn-text: #92400E;
-  --badge-warn-border: #FDE68A;
-  --badge-danger-bg: #FEF2F2;
-  --badge-danger-text: #991B1B;
-  --badge-danger-border: #FECACA;
+  --badge-warn-border: #F5CE78;
+  --badge-danger-bg: #FDECEB;
+  --badge-danger-text: #B91C1C;
+  --badge-danger-border: #F4B4B1;
+  --badge-info-bg: #EBF3FA;
+  --badge-info-text: #005A9C;
+  --badge-info-border: #B8D5EC;
   --badge-history-bg: #F1F5F9;
-  --badge-history-text: #334155;
+  --badge-history-text: #475569;
   --badge-history-border: #CBD5E1;
 
-  --modal-bg: #FFFFFF;
-  --modal-overlay: rgba(15, 23, 42, 0.62);
+  --modal-bg: #F6FAFF;
+  --modal-overlay: rgba(7, 36, 64, 0.62);
   --radius: 8px;
   --radius-md: 6px;
   --radius-sm: 4px;
-  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow: 0 2px 8px rgba(7, 36, 64, 0.06);
 
   --cyan: #007A8C;
-  --cyan-light: #E0F2FE;
-  --teal: #0F172A;
+  --cyan-light: #EBF3FA;
+  --teal: #072440;
   --midblue: #005A9C;
   --gray-m: #475569;
-  --gray-l: #D8E0EA;
-  --bg-subtle: #EEF2F6;
-  --bg-banner: #FFFFFF;
-  --text-banner: #0F172A;
+  --gray-l: #C2D4E8;
+  --bg-subtle: #DCE8F6;
+  --bg-banner: #F6FAFF;
+  --text-banner: #072440;
   --focus-ring: 0 0 0 2px rgba(0, 90, 156, 0.35);
 }
 
 [data-theme="dark"] {
   /* DARK MODE: Control Room Layered Carbon Surfaces & Deep Navy Sidebar */
-  --pln-blue: #1F7AE0;
-  --pln-blue-hover: #388BFD;
+  --pln-blue: #005A9C;
+  --pln-blue-hover: #00467A;
+  --pln-blue-soft: rgba(31, 122, 224, 0.16);
+  --pln-accent: #38BDF8;
   --pln-navy: #081426;
   --pln-cyan: #38BDF8;
   --pln-cyan-text: #7DD3FC;
@@ -86,42 +95,47 @@
   --bg-app: #0D1117;
   --bg-sidebar: #081426;
   --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
-  --bg-sidebar-active: rgba(255, 255, 255, 0.14);
-  --sidebar-text: #F8FAFC;
-  --sidebar-text-muted: #94A3B8;
-  --sidebar-border: #1B2D48;
+  --bg-sidebar-active: rgba(56, 189, 248, 0.14);
+  --sidebar-text: #E6EDF3;
+  --sidebar-text-muted: #8FB4D8;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
 
   --bg-card: #151B23;
+  --bg-head: #18202B;
   --bg-topbar: #11161D;
+  --topbar-border: #2A3441;
   --border-color: #2A3441;
   --border-subtle: #1F2937;
-  --text-main: #F0F6FC;
+  --text-main: #E6EDF3;
   --text-sub: #CBD5E1;
-  --text-muted: #94A3B8; /* WCAG AA 5.9:1 on #151B23, 6.6:1 on #0D1117 */
-  --text-heading: #FFFFFF;
+  --text-muted: #94A3B8; /* WCAG AA >= 5.0:1 on #1C2430, 5.9:1 on #151B23 */
+  --text-heading: #F0F6FC;
 
   --table-head-bg: #1C2430;
   --table-head-text: #CBD5E1;
   --table-row-bg: #151B23;
   --table-row-hover: #1E2733;
-  --table-border: #252F3D;
+  --table-border: #1F2937;
 
   --input-bg: #0F141B;
   --input-border: #334155;
   --input-text: #F0F6FC;
 
-  --badge-aktif-bg: rgba(16, 185, 129, 0.15);
-  --badge-aktif-text: #6EE7B7;
-  --badge-aktif-border: rgba(16, 185, 129, 0.35);
+  --badge-aktif-bg: rgba(16, 185, 129, 0.14);
+  --badge-aktif-text: #34D399;
+  --badge-aktif-border: rgba(52, 211, 153, 0.30);
   --badge-warn-bg: rgba(245, 158, 11, 0.15);
-  --badge-warn-text: #FCD34D;
-  --badge-warn-border: rgba(245, 158, 11, 0.35);
-  --badge-danger-bg: rgba(239, 68, 68, 0.16);
-  --badge-danger-text: #FCA5A5;
-  --badge-danger-border: rgba(239, 68, 68, 0.38);
-  --badge-history-bg: rgba(148, 163, 184, 0.14);
-  --badge-history-text: #CBD5E1;
-  --badge-history-border: rgba(148, 163, 184, 0.3);
+  --badge-warn-text: #FBBF24;
+  --badge-warn-border: rgba(251, 191, 36, 0.30);
+  --badge-danger-bg: rgba(239, 68, 68, 0.15);
+  --badge-danger-text: #F87171;
+  --badge-danger-border: rgba(248, 113, 113, 0.30);
+  --badge-info-bg: rgba(56, 189, 248, 0.14);
+  --badge-info-text: #7DD3FC;
+  --badge-info-border: rgba(56, 189, 248, 0.28);
+  --badge-history-bg: #1E2733;
+  --badge-history-text: #94A3B8;
+  --badge-history-border: #334155;
 
   --modal-bg: #151B23;
   --modal-overlay: rgba(3, 7, 18, 0.8);
@@ -133,7 +147,7 @@
   --gray-l: #2A3441;
   --bg-subtle: #1C2430;
   --bg-banner: #151B23;
-  --text-banner: #F8FAFC;
+  --text-banner: #F0F6FC;
   --focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.45);
 }
 

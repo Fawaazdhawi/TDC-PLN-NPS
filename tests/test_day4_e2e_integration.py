@@ -77,8 +77,8 @@ class TestDay4E2EIntegration(unittest.TestCase):
         self.assertEqual(r_create.status_code, 201, "Admin harus bisa membuat Kode Jabatan")
         id_jabatan = r_create.json()["data"]["id_jabatan"]
 
-        # 2. Get Detail
-        r_get = client.get(f"/api/jabatan/{id_jabatan}")
+        # 2. Get Detail (wajib terautentikasi)
+        r_get = client.get(f"/api/jabatan/{id_jabatan}", headers=self.admin_headers)
         self.assertEqual(r_get.status_code, 200)
         self.assertEqual(r_get.json()["data"]["kode_jabatan"], kode_test)
 

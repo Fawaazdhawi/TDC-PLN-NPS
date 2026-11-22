@@ -122,11 +122,15 @@ class TestResetDataUji(unittest.TestCase):
         self.assertGreaterEqual(data["dipulihkan"]["sertifikasi"], 300)
         self.assertGreaterEqual(data["dipulihkan"]["pegawai"], 300)
 
-        # 3. Verifikasi API sertifikasi dan pegawai kini terisi kembali
-        sert_list = client.get("/api/sertifikasi", headers=admin).json()["data"]
-        self.assertGreaterEqual(len(sert_list), 300)
-        peg_list = client.get("/api/pegawai", headers=admin).json()["data"]
-        self.assertGreaterEqual(len(peg_list), 300)
+        # 3. Verifikasi API sertifikasi dan pegawai kini terisi kembali (pagination server-side default 50, total >= 300)
+        sert_res = client.get("/api/sertifikasi", headers=admin).json()
+        self.assertGreaterEqual(sert_res["total"], 300)
+        self.assertEqual(len(sert_res["data"]), 50)
+        self.assertTrue(sert_res["has_more"])
+        peg_res = client.get("/api/pegawai", headers=admin).json()
+        self.assertGreaterEqual(peg_res["total"], 300)
+        self.assertEqual(len(peg_res["data"]), 50)
+        self.assertTrue(peg_res["has_more"])
 
 
 if __name__ == "__main__":

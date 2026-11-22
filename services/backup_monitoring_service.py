@@ -70,12 +70,24 @@ _REDACTED_COLUMNS = {
     "ai_api_key",
     "ai_omniroute_api_key",
     "ai_gemini_api_key",
+    "google_oauth_refresh_token",
+    "google_oauth_access_token",
+    "google_oauth_client_secret",
 }
-_BINARY_TABLES = {"dokumen", "dokumen_sertifikasi", "dokumen_pelatihan", "dokumen_riwayat"}
+_BINARY_COLUMNS_BY_TABLE: Dict[str, set[str]] = {
+    "dokumen": {"isi"},
+    "template_sertifikat_eksternal": {"isi_bytes"},
+    "dokumen_sertifikasi": {"file_base64"},
+    "dokumen_pelatihan": {"file_base64"},
+    "dokumen_riwayat": {"file_base64"},
+}
+_BINARY_TABLES = set(_BINARY_COLUMNS_BY_TABLE.keys())
 
 
 def get_backup_dir() -> str:
-    custom = os.getenv("MONITORING_BACKUP_DIR", "").strip()
+    from config.settings import settings
+
+    custom = settings.monitoring_backup_dir
     target = custom or os.path.join(BACKUP_DIR, "monitoring")
     os.makedirs(target, exist_ok=True)
     return target
@@ -147,52 +159,76 @@ def create_monitoring_backup(
     include_pdfs: bool = False,
 ) -> Dict[str, Any]:
     backup_dir = get_backup_dir()
-    existing_tables = set(inspect(db.get_bind()).get_table_names())
+    insp = inspect(db.get_bind())
+    existing_tables = set(insp.get_table_names())
     ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
     suffix = "full" if include_pdfs else "meta"
     filename = f"monitoring_backup_{suffix}_{ts}.json.gz"
     dest_path = os.path.join(backup_dir, filename)
     tmp_path = dest_path + ".tmp"
 
-    snapshot_tables: Dict[str, List[Dict[str, Any]]] = {}
+    active_tables = [tbl for tbl in MONITORING_BACKUP_TABLES if tbl in existing_tables]
+    table_columns: Dict[str, List[str]] = {}
     row_counts: Dict[str, int] = {}
 
-    for tbl in MONITORING_BACKUP_TABLES:
-        if tbl not in existing_tables:
-            continue
-        rows_out: List[Dict[str, Any]] = []
-        result = db.execute(text(f"SELECT * FROM {_quote_ident(tbl)}")).mappings()
-        skip_blob_col = (tbl in _BINARY_TABLES) and (not include_pdfs)
-        for row in result:
-            clean_row: Dict[str, Any] = {}
-            for k, v in row.items():
-                if skip_blob_col and k == "isi" and isinstance(v, (bytes, bytearray, memoryview)):
-                    clean_row[k] = f"[PDF_BINARY_OMITTED:{len(bytes(v))}_bytes]"
-                else:
-                    clean_row[k] = _serialize_cell(k, v, include_pdfs)
-            rows_out.append(clean_row)
-        snapshot_tables[tbl] = rows_out
-        row_counts[tbl] = len(rows_out)
+    for tbl in active_tables:
+        all_cols = [col["name"] for col in insp.get_columns(tbl)]
+        omitted = set() if include_pdfs else _BINARY_COLUMNS_BY_TABLE.get(tbl, set())
+        selected = [c for c in all_cols if c not in omitted]
+        if not selected:
+            selected = all_cols[:1]
+        table_columns[tbl] = selected
+        row_counts[tbl] = int(db.execute(text(f"SELECT COUNT(*) FROM {_quote_ident(tbl)}")).scalar() or 0)
 
-    payload = {
-        "meta": {
-            "application": "Sistem Monitoring Pelatihan & Sertifikasi TDC — PT PLN Nusantara Power Services",
-            "schema": "public",
-            "db_mode": ACTIVE_DB_MODE,
-            "dialect": engine.dialect.name,
-            "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "created_by": created_by,
-            "include_pdfs": bool(include_pdfs),
-            "tables_count": len(snapshot_tables),
-            "total_rows": sum(row_counts.values()),
-            "row_counts": row_counts,
-        },
-        "tables": snapshot_tables,
+    meta = {
+        "application": "Sistem Monitoring Pelatihan & Sertifikasi TDC — PT PLN Nusantara Power Services",
+        "schema": "public",
+        "db_mode": ACTIVE_DB_MODE,
+        "dialect": engine.dialect.name,
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "created_by": created_by,
+        "include_pdfs": bool(include_pdfs),
+        "tables_count": len(active_tables),
+        "total_rows": sum(row_counts.values()),
+        "row_counts": row_counts,
     }
 
-    raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    with gzip.open(tmp_path, "wb", compresslevel=6) as gz:
-        gz.write(raw_json)
+    # Streaming gzip writer langsung per baris (chunk 200) -> bebas amplifikasi RAM 4-5x
+    actual_total_rows = 0
+    with gzip.open(tmp_path, "wt", encoding="utf-8", compresslevel=6) as gz:
+        gz.write('{"meta":')
+        gz.write(json.dumps(meta, ensure_ascii=False, separators=(",", ":")))
+        gz.write(',"tables":{')
+        for t_idx, tbl in enumerate(active_tables):
+            if t_idx > 0:
+                gz.write(",")
+            gz.write(json.dumps(tbl, ensure_ascii=False))
+            gz.write(":[")
+
+            selected_cols = table_columns[tbl]
+            omitted_cols = () if include_pdfs else tuple(sorted(_BINARY_COLUMNS_BY_TABLE.get(tbl, set())))
+            cols_sql = ", ".join(_quote_ident(c) for c in selected_cols)
+            result = db.execute(text(f"SELECT {cols_sql} FROM {_quote_ident(tbl)}")).mappings()
+
+            first_row = True
+            tbl_count = 0
+            while True:
+                batch = result.fetchmany(200)
+                if not batch:
+                    break
+                for row in batch:
+                    clean_row = {k: _serialize_cell(k, v, include_pdfs) for k, v in row.items()}
+                    for ocol in omitted_cols:
+                        clean_row[ocol] = "[BINARY_OMITTED]"
+                    if not first_row:
+                        gz.write(",")
+                    else:
+                        first_row = False
+                    gz.write(json.dumps(clean_row, ensure_ascii=False, separators=(",", ":")))
+                    tbl_count += 1
+            actual_total_rows += tbl_count
+            gz.write("]")
+        gz.write("}}")
     os.replace(tmp_path, dest_path)
 
     sha256 = hashlib.sha256()
@@ -205,8 +241,8 @@ def create_monitoring_backup(
         "filename": filename,
         "size_bytes": stat.st_size,
         "size_kb": round(stat.st_size / 1024, 1),
-        "tables_count": len(snapshot_tables),
-        "total_rows": sum(row_counts.values()),
+        "tables_count": len(active_tables),
+        "total_rows": actual_total_rows,
         "include_pdfs": bool(include_pdfs),
         "sha256": sha256.hexdigest(),
         "created_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),

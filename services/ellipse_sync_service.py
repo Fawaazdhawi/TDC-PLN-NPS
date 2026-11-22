@@ -17,15 +17,26 @@ Aturan Bisnis Diskusi Ke-2 Mas Risanto (`[29:28-30:22]`):
 
 import csv
 import io
+import ipaddress
 import json
 import re
-import urllib.request
+import socket
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urljoin, urlparse
 
+import httpx
 from fastapi import HTTPException
+from sqlalchemy.orm import joinedload
 
+from config.settings import settings
 from config.timeutil import now_utc_naive, today_wib
+from services.upload_security import (
+    raise_http_for_upload_error,
+    validate_spreadsheet_bytes,
+)
+
+MAX_ELLIPSE_ROWS = 10_000
 
 ELLIPSE_HEADER_ALIASES = {
     "nid": "nid", "nip": "nid", "nomorinduk": "nid", "nomorindukpegawai": "nid", "employeeid": "nid", "empid": "nid",
@@ -78,21 +89,119 @@ def _parse_date_opt(v: Any) -> Optional[date]:
     return None
 
 
+_GOOGLE_SHEET_PATH_RE = re.compile(r"^/spreadsheets/d/([A-Za-z0-9_-]{10,128})(?:/.*)?$")
+_ELLIPSE_MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
 def normalize_google_sheet_export_url(url: str, fmt: str = "xlsx") -> str:
     """
-    Mengonversi URL Google Spreadsheet reguler (`https://docs.google.com/spreadsheets/d/{ID}/edit#gid=0`)
-    menjadi URL unduhan langsung (`https://docs.google.com/spreadsheets/d/{ID}/export?format=xlsx`).
+    Memvalidasi ketat URL Google Spreadsheet resmi (`https://docs.google.com/spreadsheets/d/{ID}/...`)
+    dan mengonversinya menjadi URL unduhan langsung (`/export?format=xlsx|csv`).
+    Menolak keras skema/host lain (anti-SSRF & anti-LFI seperti `file:///etc/passwd`).
     """
     raw = (url or "").strip()
     if not raw:
         raise HTTPException(status_code=400, detail="URL Google Spreadsheet tidak boleh kosong.")
-    m = re.search(r"docs\.google\.com/spreadsheets/d/([a-zA-Z0-9_-]+)", raw)
-    if m:
-        sheet_id = m.group(1)
-        gid_m = re.search(r"[?#&]gid=(\d+)", raw)
-        gid_param = f"&gid={gid_m.group(1)}" if gid_m else ""
-        return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format={fmt}{gid_param}"
-    return raw
+    fmt_clean = (fmt or "xlsx").strip().lower()
+    if fmt_clean not in ("xlsx", "csv"):
+        raise HTTPException(status_code=400, detail="Format ekspor Google Spreadsheet tidak didukung.")
+    parsed = urlparse(raw)
+    if parsed.scheme.lower() != "https" or (parsed.hostname or "").lower() != "docs.google.com":
+        raise HTTPException(
+            status_code=400,
+            detail="URL ditolak: Hanya tautan HTTPS resmi https://docs.google.com/spreadsheets/d/... yang diizinkan.",
+        )
+    m = _GOOGLE_SHEET_PATH_RE.match(parsed.path or "")
+    if not m:
+        raise HTTPException(
+            status_code=400,
+            detail="Format path Google Spreadsheet tidak valid. Gunakan tautan https://docs.google.com/spreadsheets/d/<ID>/...",
+        )
+    sheet_id = m.group(1)
+    gid_m = re.search(r"(?:^|[?#&])gid=(\d+)", f"?{parsed.query}#{parsed.fragment}")
+    gid_param = f"&gid={gid_m.group(1)}" if gid_m else ""
+    return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format={fmt_clean}{gid_param}"
+
+
+def _is_allowed_google_download_host(host: str) -> bool:
+    h = (host or "").strip().lower()
+    return h in ("docs.google.com", "drive.google.com") or h.endswith(".googleusercontent.com")
+
+
+def _assert_safe_google_sheet_target(url: str) -> None:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").strip().lower()
+    if parsed.scheme.lower() != "https" or not _is_allowed_google_download_host(host):
+        raise HTTPException(
+            status_code=400,
+            detail="Redirect/tujuan unduhan Google Spreadsheet mengarah ke host atau skema yang tidak diizinkan.",
+        )
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, proto=socket.IPPROTO_TCP)
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail="Host Google Spreadsheet tidak dapat diresolusi DNS.",
+        )
+    if not infos:
+        raise HTTPException(status_code=400, detail="Host Google Spreadsheet tidak memiliki alamat IP valid.")
+    for info in infos:
+        ip_str = info[4][0].split("%")[0]
+        ip_obj = ipaddress.ip_address(ip_str)
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Tujuan unduhan mengarah ke alamat IP internal/privat yang dilarang (proteksi SSRF).",
+            )
+
+
+def _download_google_sheet_safe(export_url: str, max_bytes: int = _ELLIPSE_MAX_DOWNLOAD_BYTES) -> Tuple[bytes, str]:
+    current_url = export_url
+    headers = {"User-Agent": "PLN-NPS-TDC-Monitoring/4.0"}
+    with httpx.Client(follow_redirects=False, timeout=15.0) as client:
+        for _hop in range(6):
+            _assert_safe_google_sheet_target(current_url)
+            with client.stream("GET", current_url, headers=headers) as resp:
+                if resp.status_code in (301, 302, 303, 307, 308):
+                    loc = (resp.headers.get("location") or "").strip()
+                    if not loc:
+                        raise HTTPException(status_code=400, detail="Redirect Google Spreadsheet tidak memiliki header Location.")
+                    current_url = urljoin(current_url, loc)
+                    continue
+                if resp.status_code >= 400:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"Gagal mengunduh Google Spreadsheet (HTTP {resp.status_code}). "
+                            "Pastikan link Google Sheet memiliki akses 'Anyone with the link can view'."
+                        ),
+                    )
+                clen = resp.headers.get("content-length")
+                if clen and clen.isdigit() and int(clen) > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Ukuran berkas Google Spreadsheet melebihi batas maksimal {max_bytes // (1024 * 1024)} MB.",
+                    )
+                chunks: List[bytes] = []
+                total = 0
+                for chunk in resp.iter_bytes(chunk_size=65536):
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"Ukuran berkas Google Spreadsheet melebihi batas maksimal {max_bytes // (1024 * 1024)} MB.",
+                        )
+                    chunks.append(chunk)
+                ctype = (resp.headers.get("content-type") or "").lower()
+                return b"".join(chunks), ctype
+    raise HTTPException(status_code=400, detail="Terlalu banyak redirect saat mengunduh Google Spreadsheet.")
 
 
 def normalize_google_sheet_csv_url(url: str) -> str:
@@ -101,12 +210,20 @@ def normalize_google_sheet_csv_url(url: str) -> str:
 
 def read_ellipse_rows(content: bytes, filename: str = "ellipse.xlsx") -> List[Dict[str, Any]]:
     """Membaca baris Data Master SDM (Ellipse) dari file .xlsx atau .csv."""
-    name = (filename or "ellipse.xlsx").lower()
-    if name.endswith(".csv"):
+    try:
+        detected_kind = validate_spreadsheet_bytes(
+            content,
+            filename=filename or "ellipse.xlsx",
+            allowed_kinds=("xlsx", "csv"),
+        )
+    except Exception as exc:
+        raise_http_for_upload_error(exc)
+
+    if detected_kind == "csv":
         text = content.decode("utf-8-sig", errors="replace")
         sample = text[:2048]
         delim = ";" if sample.count(";") > sample.count(",") else ","
-        matrix = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delim)]
+        matrix = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delim)][:MAX_ELLIPSE_ROWS + 15]
     else:
         from openpyxl import load_workbook
         try:
@@ -117,7 +234,11 @@ def read_ellipse_rows(content: bytes, filename: str = "ellipse.xlsx") -> List[Di
                 detail=f"Gagal membaca berkas Data Master SDM (Ellipse): {type(exc).__name__}. Pastikan berformat .xlsx atau .csv.",
             )
         ws = wb.active
-        matrix = [list(r) for r in ws.iter_rows(values_only=True)]
+        matrix = []
+        for r in ws.iter_rows(values_only=True):
+            matrix.append(list(r))
+            if len(matrix) >= MAX_ELLIPSE_ROWS + 15:
+                break
         wb.close()
 
     if not matrix:
@@ -236,17 +357,19 @@ def sync_ellipse_master_sdm(
         jab_by_kode = {j.kode_jabatan.upper(): j for j in all_jab}
         jab_by_nama = {j.nama_jabatan.strip().lower(): j for j in all_jab}
 
-        all_peg = db.query(Pegawai).all()
+        all_peg = db.query(Pegawai).options(joinedload(Pegawai.jabatan)).all()
         peg_by_nid = {p.nid.upper(): p for p in all_peg}
         email_owners = {p.email_korporat.lower(): p.nid.upper() for p in all_peg if p.email_korporat}
 
         # Hitung jumlah sertifikat & pelatihan per id_pegawai untuk laporan dampak mutasi
         sert_counts = dict(
             db.query(Sertifikasi.id_pegawai, func.count(Sertifikasi.id_sertifikasi))
+            .filter(Sertifikasi.deleted_at.is_(None))
             .group_by(Sertifikasi.id_pegawai).all()
         )
         pel_counts = dict(
             db.query(Pelatihan.id_pegawai, func.count(Pelatihan.id_pelatihan))
+            .filter(Pelatihan.deleted_at.is_(None))
             .group_by(Pelatihan.id_pegawai).all()
         )
 
@@ -282,9 +405,9 @@ def sync_ellipse_master_sdm(
                 email_final = email_in
                 if not email_final or (email_owners.get(email_final) and email_owners.get(email_final) != nid):
                     clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
-                    cand = f"{clean_n}@plnnusantarapower.co.id"
+                    cand = f"{clean_n}@{settings.corp_email_domain}"
                     if email_owners.get(cand) and email_owners.get(cand) != nid:
-                        email_final = f"{clean_n}.{nid.lower()}@plnnusantarapower.co.id"
+                        email_final = f"{clean_n}.{nid.lower()}@{settings.corp_email_domain}"
                     else:
                         email_final = cand
                 email_owners[email_final] = nid
@@ -492,20 +615,16 @@ def sync_ellipse_from_google_sheet(
     filename = "Google_Sheet_Ellipse_SDM.xlsx"
     if content is None:
         try:
-            req = urllib.request.Request(
-                export_url,
-                headers={"User-Agent": "PLN-NPS-TDC-Monitoring/4.0"},
-            )
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                content = resp.read()
-                ctype = (resp.headers.get("Content-Type") or "").lower()
-                if "csv" in ctype or export_url.endswith("=csv"):
-                    filename = "Google_Sheet_Ellipse_SDM.csv"
+            content, ctype = _download_google_sheet_safe(export_url, max_bytes=_ELLIPSE_MAX_DOWNLOAD_BYTES)
+            if "csv" in ctype or export_url.endswith("=csv"):
+                filename = "Google_Sheet_Ellipse_SDM.csv"
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"Gagal mengunduh Google Spreadsheet dari '{export_url}': {type(exc).__name__}. "
+                    f"Gagal mengunduh Google Spreadsheet: {type(exc).__name__}. "
                     "Pastikan link Google Sheet memiliki akses 'Anyone with the link can view'."
                 ),
             )
@@ -521,7 +640,12 @@ def sync_ellipse_from_google_sheet(
 
 def _enrich_cfg_dict(d: Dict[str, Any]) -> Dict[str, Any]:
     url = (d.get("google_sheet_url") or d.get("sheet_url") or "").strip()
-    csv_url = normalize_google_sheet_csv_url(url) if url else ""
+    csv_url = ""
+    if url:
+        try:
+            csv_url = normalize_google_sheet_csv_url(url)
+        except HTTPException:
+            csv_url = ""
     return {
         **d,
         "google_sheet_url": url,
@@ -559,6 +683,9 @@ def save_ellipse_sync_config(
     from config.database import SessionLocal, init_database
     from models import EllipseSyncConfig
     from services.audit_service import record_audit
+    clean_url = (google_sheet_url or "").strip()
+    if clean_url:
+        normalize_google_sheet_export_url(clean_url, fmt="xlsx")
     init_database()
     db = SessionLocal()
     try:
@@ -566,7 +693,7 @@ def save_ellipse_sync_config(
         if not cfg:
             cfg = EllipseSyncConfig()
             db.add(cfg)
-        cfg.google_sheet_url = (google_sheet_url or "").strip()
+        cfg.google_sheet_url = clean_url
         cfg.auto_sync_enabled = 1 if auto_sync_enabled else 0
         record_audit(
             "CONFIG_ELLIPSE_SHEET",

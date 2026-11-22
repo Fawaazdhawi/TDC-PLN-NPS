@@ -15,8 +15,8 @@ from config.timeutil import iso_utc
 class SertifikatEksternal(Base):
     __tablename__ = "sertifikat_eksternal"
 
-    id_sertifikat_eksternal = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    nomor_sertifikat = Column(String(100), unique=True, nullable=False, index=True)
+    id_sertifikat_eksternal = Column(Integer, primary_key=True, autoincrement=True)
+    nomor_sertifikat = Column(String(100), unique=True, nullable=False)
     nama_peserta = Column(String(200), nullable=False, index=True)
     nid = Column(String(50), nullable=True, index=True)  # NID jika peserta internal / BUMN / ber-NID
     instansi = Column(String(200), nullable=False, index=True)  # Perusahaan / Instansi Asal
@@ -36,9 +36,14 @@ class SertifikatEksternal(Base):
     jabatan_penandatangan = Column(String(150), default="Director Human Capital")
     unit_penandatangan = Column(String(150), default="PT PLN Nusantara Power Services")
     include_competencies = Column(Boolean, default=True)
-    id_template = Column(Integer, nullable=True, index=True)
+    id_template = Column(
+        Integer,
+        ForeignKey("template_sertifikat_eksternal.id_template", ondelete="SET NULL", name="fk_sertifikat_eksternal_id_template"),
+        nullable=True,
+        index=True,
+    )
     id_dokumen = Column(Integer, nullable=True, index=True)
-    qr_token = Column(String(100), unique=True, nullable=True, index=True)  # Token acak unik untuk link QR Code verifikasi
+    qr_token = Column(String(100), unique=True, nullable=True)  # Token acak unik untuk link QR Code verifikasi
     file_pdf_path = Column(String(255), nullable=True)
     catatan = Column(Text, nullable=True)
     is_revoked = Column(Boolean, default=False, index=True)
@@ -92,12 +97,15 @@ class SertifikatEksternal(Base):
 class TemplateSertifikatEksternal(Base):
     __tablename__ = "template_sertifikat_eksternal"
 
-    id_template = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_template = Column(Integer, primary_key=True, autoincrement=True)
     nama_template = Column(String(200), nullable=False, default="Template Desain Sertifikat Eksternal")
+    kategori_template = Column(String(80), nullable=False, default="Umum / Korporat")
     file_name = Column(String(255), nullable=False)
     mime_type = Column(String(100), nullable=False, default="image/jpeg")
     ukuran_bytes = Column(Integer, nullable=False)
-    isi_bytes = deferred(Column(LargeBinary, nullable=False))
+    isi_bytes = deferred(Column(LargeBinary, nullable=True))
+    storage_backend = Column(String(40), nullable=False, default="database", server_default="database")
+    storage_key = Column(String(500), nullable=True)
     lebar_px = Column(Integer, nullable=True)
     tinggi_px = Column(Integer, nullable=True)
     is_active = Column(Boolean, default=True, index=True)
@@ -111,6 +119,7 @@ class TemplateSertifikatEksternal(Base):
         return {
             "id_template": self.id_template,
             "nama_template": self.nama_template,
+            "kategori_template": (self.kategori_template or "Umum / Korporat").strip() or "Umum / Korporat",
             "file_name": self.file_name,
             "mime_type": self.mime_type,
             "ukuran_bytes": self.ukuran_bytes,

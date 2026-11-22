@@ -63,9 +63,15 @@ class TestFase4PlnDisc2(unittest.TestCase):
         return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
     def test_01_skema_migrasi_0003_fase4(self):
+        from sqlalchemy import text
+        from config.database import engine
         r = self.client.get("/api/health")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["database"]["schema_version"], "0003_fase4")
+        self.assertTrue(r.json()["database"]["connected"])
+        self.assertNotIn("schema_version", r.json()["database"])
+        with engine.connect() as conn:
+            ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        self.assertEqual(ver, "0004_enterprise_consolidation")
 
     def test_02_import_4_format_certificate_manager_dan_skp_level(self):
         # 1) Template default (10 kolom) & Template Cert Manager (17 kolom)

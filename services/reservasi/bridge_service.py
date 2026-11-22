@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from config.timeutil import now_utc_naive, now_wib, today_wib
 from models import User, Pegawai, KodeJabatan, JadwalPelatihanMingguan
 from models.tdc_reservasi import Agenda, Room
 
@@ -33,7 +34,8 @@ _ID_MONTHS = {
 def parse_jadwal_date_range(text: Optional[str]) -> Tuple[str, str]:
     """Mengurai teks tanggal jadwal pelatihan (ISO maupun format Indonesia) menjadi pasangan YYYY-MM-DD."""
     raw = str(text or "").strip()
-    today = datetime.now().strftime("%Y-%m-%d")
+    today_dt = today_wib()
+    today = today_dt.isoformat()
     if not raw:
         return today, today
 
@@ -44,7 +46,7 @@ def parse_jadwal_date_range(text: Optional[str]) -> Tuple[str, str]:
     # Contoh: "2 – 6 November 2026" atau "3 Nov - 5 Nov 2026"
     norm = raw.replace("–", "-").replace("—", "-")
     year_match = re.search(r"\b((?:19|20)\d{2})\b", norm)
-    year = int(year_match.group(1)) if year_match else datetime.now().year
+    year = int(year_match.group(1)) if year_match else today_dt.year
     norm_no_year = re.sub(r"\b(?:19|20)\d{2}\b", "", norm)
 
     tokens = re.findall(r"(\d{1,2})\s*([a-zA-Z]+)?", norm_no_year)
@@ -59,7 +61,7 @@ def parse_jadwal_date_range(text: Optional[str]) -> Tuple[str, str]:
     if days_months:
         # Infer month from last named month if earlier days omitted month
         named_months = [m for _, m in days_months if m is not None]
-        default_m = named_months[-1] if named_months else datetime.now().month
+        default_m = named_months[-1] if named_months else today_dt.month
         d1, m1 = days_months[0]
         d2, m2 = days_months[-1]
         m1 = m1 or (named_months[0] if named_months else default_m)
@@ -165,6 +167,29 @@ def list_jadwal_mingguan_with_room_status(db: Session) -> List[Dict[str, Any]]:
     return result
 
 
+def _parse_hhmm_strict(raw: Optional[str], default_val: str) -> Tuple[str, int]:
+    val = (raw or default_val).strip()
+    if ":" not in val:
+        raise ValueError(f"Format jam tidak valid: '{val}' (wajib HH:MM).")
+    parts = val.split(":")
+    try:
+        hh = int(parts[0])
+        mm = int(parts[1])
+    except (ValueError, IndexError):
+        raise ValueError(f"Format jam tidak valid: '{val}' (wajib HH:MM).")
+    if not (0 <= hh <= 23 and 0 <= mm <= 59):
+        raise ValueError(f"Nilai jam di luar rentang 00:00–23:59: '{val}'.")
+    return f"{hh:02d}:{mm:02d}", hh * 60 + mm
+
+
+def _parse_hhmm_safe(raw: Optional[str], fallback_min: int) -> int:
+    try:
+        _, mins = _parse_hhmm_strict(raw, "00:00")
+        return mins
+    except ValueError:
+        return fallback_min
+
+
 def sync_jadwal_mingguan_to_agenda(
     db: Session,
     id_jadwal: int,
@@ -193,15 +218,17 @@ def sync_jadwal_mingguan_to_agenda(
     parsed_start, parsed_end = parse_jadwal_date_range(getattr(jadwal, "tanggal_pelaksanaan", ""))
     tgl_start = (tgl_agenda or "").strip() or parsed_start
     tgl_end = (tgl_selesai or "").strip() or (tgl_agenda.strip() if tgl_agenda and tgl_agenda.strip() else parsed_end)
-    if tgl_end < tgl_start:
-        tgl_end = tgl_start
-    w_start = (waktu or "08:00").strip()[:5]
-    w_end = (waktu_selesai or "16:30").strip()[:5]
-    if len(w_start) == 4:
-        w_start = "0" + w_start
-    if len(w_end) == 4:
-        w_end = "0" + w_end
-    if w_start >= w_end:
+    try:
+        d_start = datetime.strptime(tgl_start, "%Y-%m-%d").date()
+        d_end = datetime.strptime(tgl_end, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("Format tanggal pelatihan tidak valid (wajib YYYY-MM-DD).")
+    if d_end < d_start:
+        raise ValueError("Tanggal selesai pelatihan tidak boleh lebih awal dari tanggal mulai.")
+
+    w_start, req_s_min = _parse_hhmm_strict(waktu, "08:00")
+    w_end, req_e_min = _parse_hhmm_strict(waktu_selesai, "16:30")
+    if req_e_min <= req_s_min:
         raise ValueError("Jam selesai pelatihan harus lebih besar dari jam mulai.")
 
     existing = (
@@ -209,12 +236,12 @@ def sync_jadwal_mingguan_to_agenda(
         .filter(Agenda.id_jadwal_pelatihan == int(id_jadwal))
         .first()
     )
-    # Cek bentrok dengan agenda Approved lain di ruangan & rentang tanggal sama
+    # Cek bentrok dengan agenda Approved MAUPUN Pending di ruangan & rentang tanggal sama
     candidates = (
         db.query(Agenda)
         .filter(
             Agenda.agenda_tempat == str(room.room_id),
-            Agenda.jenis_agenda == 1,
+            Agenda.jenis_agenda.in_([0, 1]),
             Agenda.tgl_agenda <= tgl_end,
         )
         .all()
@@ -222,14 +249,15 @@ def sync_jadwal_mingguan_to_agenda(
     for c in candidates:
         if existing and c.agenda_id == existing.agenda_id:
             continue
-        c_end = c.tgl_selesai or c.tgl_agenda
+        c_end = str(c.tgl_selesai or c.tgl_agenda or "").strip()
         if c_end < tgl_start:
             continue
-        cw1 = (c.waktu or "00:00")[:5]
-        cw2 = (c.waktu_selesai or "23:59")[:5]
-        if w_start < cw2 and w_end > cw1:
+        c_s_min = _parse_hhmm_safe(c.waktu, 0)
+        c_e_min = max(c_s_min + 1, _parse_hhmm_safe(c.waktu_selesai, 23 * 60 + 59))
+        if req_s_min < c_e_min and req_e_min > c_s_min:
+            st_lbl = "Disetujui" if c.jenis_agenda == 1 else "Menunggu Persetujuan"
             raise ValueError(
-                f"Jadwal bentrok di {room.room_nama} dengan agenda '{c.agenda_nama}' ({c.tgl_agenda} {cw1}-{cw2})."
+                f"Jadwal bentrok di {room.room_nama} dengan agenda '{c.agenda_nama}' ({c.tgl_agenda} {c.waktu or '08:00'}-{c.waktu_selesai or '17:00'}, {st_lbl})."
             )
 
     autofill = get_pegawai_autofill(db, current_user)
@@ -238,45 +266,66 @@ def sync_jadwal_mingguan_to_agenda(
     pic_tdc = getattr(jadwal, "pic_tdc", None) or "Divisi TDC"
     lokasi = getattr(jadwal, "lokasi_metode", None) or "-"
     peserta_n = int(getattr(jadwal, "estimasi_peserta", 0) or 0)
+    estimasi_val = peserta_n if peserta_n > 0 else None
     detail_text = (
         f"[Bridge Pelatihan Monitoring] PIC TDC: {pic_tdc}. "
         f"Mode: {lokasi}. Estimasi Peserta: {peserta_n} orang."
     )
 
+    from sqlalchemy.exc import IntegrityError
+    from services.reservasi.presensi_service import ensure_agenda_presensi_token
+
     if existing:
         existing.agenda_nama = judul[:250]
         existing.agenda_detail = detail_text
         existing.agenda_tempat = str(room.room_id)
+        existing.room_id = room.room_id
         existing.tgl_agenda = tgl_start
         existing.tgl_selesai = tgl_end
         existing.waktu = w_start
         existing.waktu_selesai = w_end
         existing.jenis_agenda = 1
-        existing.updated_at = datetime.utcnow()
+        if estimasi_val is not None:
+            existing.estimasi_peserta = estimasi_val
+        existing.updated_at = now_utc_naive()
+        ensure_agenda_presensi_token(existing, db)
         db.commit()
         db.refresh(existing)
         agenda_row = existing
         action_mode = "updated"
     else:
-        kode = f"TRN-{datetime.now().strftime('%y%m%d')}-{secrets.token_hex(2).upper()}"
-        agenda_row = Agenda(
-            agenda_kode=kode,
-            agenda_nama=judul[:250],
-            agenda_detail=detail_text,
-            agenda_tempat=str(room.room_id),
-            tgl_agenda=tgl_start,
-            tgl_selesai=tgl_end,
-            waktu=w_start,
-            waktu_selesai=w_end,
-            jenis_agenda=1,
-            agenda_pic_nama=autofill["nama_lengkap"],
-            agenda_pic_email=autofill["email_korporat"],
-            agenda_pic_nid=autofill["nid"],
-            agenda_pic_kontak="-",
-            user_id=uid,
-            id_jadwal_pelatihan=int(id_jadwal),
-        )
-        db.add(agenda_row)
+        agenda_row = None
+        for _attempt in range(5):
+            kode = f"TRN-{today_wib().strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
+            cand = Agenda(
+                agenda_kode=kode,
+                agenda_nama=judul[:250],
+                agenda_detail=detail_text,
+                agenda_tempat=str(room.room_id),
+                room_id=room.room_id,
+                tgl_agenda=tgl_start,
+                tgl_selesai=tgl_end,
+                waktu=w_start,
+                waktu_selesai=w_end,
+                jenis_agenda=1,
+                agenda_pic_nama=autofill["nama_lengkap"],
+                agenda_pic_email=autofill["email_korporat"],
+                agenda_pic_nid=autofill["nid"],
+                agenda_pic_kontak="-",
+                user_id=uid,
+                id_jadwal_pelatihan=int(id_jadwal),
+                estimasi_peserta=estimasi_val,
+            )
+            ensure_agenda_presensi_token(cand, db)
+            try:
+                with db.begin_nested():
+                    db.add(cand)
+                    db.flush()
+                agenda_row = cand
+                break
+            except IntegrityError:
+                if _attempt == 4:
+                    raise
         db.commit()
         db.refresh(agenda_row)
         action_mode = "created"
@@ -290,6 +339,7 @@ def sync_jadwal_mingguan_to_agenda(
         "action": action_mode,
         "agenda_id": agenda_row.agenda_id,
         "agenda_kode": agenda_row.agenda_kode,
+        "presensi_token": agenda_row.presensi_token,
         "id_jadwal_pelatihan": int(id_jadwal),
         "room_id": room.room_id,
         "room_nama": room.room_nama,

@@ -1,30 +1,49 @@
 """
-Shared lightweight thread-safe in-memory TTL cache for read-heavy public & config endpoints.
-Automatically bypassed during automated unit tests (`PLN_TESTING=1`) so fixture mutations take
-effect immediately without requiring extra test hooks.
+Shared lightweight thread-safe TTL cache for read-heavy public & config endpoints.
+- Saat `REDIS_URL` aktif (Enterprise multi-pod), baca/tulis/invalidasi didelegasikan ke
+  `StateBackend` (`ttlcache:<key>`) agar konsisten lintas-pod.
+- Saat `REDIS_URL` kosong, memakai dict in-memory per proses.
+- Otomatis dilewati saat automated unit tests (`PLN_TESTING=1`) agar mutasi fixture
+  langsung terbaca tanpa hook tambahan.
 """
 
 from __future__ import annotations
 
 import copy
-import os
 import threading
 import time
 from typing import Any, Callable, Dict, Optional, Tuple, TypeVar
+
+from config.settings import settings
 
 T = TypeVar("T")
 
 _LOCK = threading.Lock()
 _STORE: Dict[str, Tuple[float, Any]] = {}
+_SHARED_PREFIX = "ttlcache:"
 
 
 def _caching_enabled() -> bool:
-    return os.getenv("PLN_TESTING", "").strip() != "1"
+    return not settings.pln_testing
+
+
+def _use_shared_backend() -> bool:
+    return bool(settings.redis_url)
 
 
 def get_cached(key: str) -> Optional[Any]:
     if not _caching_enabled():
         return None
+    if _use_shared_backend():
+        try:
+            from services.state_backend import get_state_backend
+
+            wrapped = get_state_backend().get_json(f"{_SHARED_PREFIX}{key}")
+            if isinstance(wrapped, dict) and "v" in wrapped:
+                return wrapped["v"]
+            return None
+        except Exception:
+            pass
     now = time.monotonic()
     with _LOCK:
         entry = _STORE.get(key)
@@ -39,6 +58,18 @@ def get_cached(key: str) -> Optional[Any]:
 
 def set_cached(key: str, value: Any, ttl_seconds: float = 30.0) -> Any:
     if _caching_enabled() and ttl_seconds > 0:
+        if _use_shared_backend():
+            try:
+                from services.state_backend import get_state_backend
+
+                get_state_backend().set_json(
+                    f"{_SHARED_PREFIX}{key}",
+                    {"v": value},
+                    ttl_seconds=max(1, int(ttl_seconds)),
+                )
+                return value
+            except Exception:
+                pass
         with _LOCK:
             _STORE[key] = (time.monotonic() + ttl_seconds, copy.deepcopy(value))
     return value
@@ -57,7 +88,19 @@ def invalidate_cache(*prefixes: str) -> None:
     with _LOCK:
         if not prefixes:
             _STORE.clear()
-            return
-        for k in list(_STORE.keys()):
-            if any(k.startswith(p) for p in prefixes):
-                _STORE.pop(k, None)
+        else:
+            for k in list(_STORE.keys()):
+                if any(k.startswith(p) for p in prefixes):
+                    _STORE.pop(k, None)
+    if _use_shared_backend():
+        try:
+            from services.state_backend import get_state_backend
+
+            sb = get_state_backend()
+            if not prefixes:
+                sb.delete_prefix(_SHARED_PREFIX)
+            else:
+                for p in prefixes:
+                    sb.delete_prefix(f"{_SHARED_PREFIX}{p}")
+        except Exception:
+            pass

@@ -19,6 +19,22 @@
 <link rel="stylesheet" href="/public/css/app.css?v=__ASSET_VERSION__">
 <link rel="stylesheet" href="/public/css/responsive.css?v=__ASSET_VERSION__">
 <link rel="stylesheet" href="/assets/css/tdc_copilot.css?v=__ASSET_VERSION__">
+<link rel="modulepreload" href="/public/js/core/actions.js">
+<link rel="modulepreload" href="/public/js/core/api.js">
+<link rel="modulepreload" href="/public/js/core/data.js">
+<link rel="modulepreload" href="/public/js/core/session.js">
+<link rel="modulepreload" href="/public/js/core/store.js">
+<link rel="modulepreload" href="/public/js/ui/modal.js">
+<link rel="modulepreload" href="/public/js/ui/toast.js">
+<link rel="modulepreload" href="/public/js/ui/charts.js">
+<link rel="modulepreload" href="/public/js/ui/table.js">
+<link rel="modulepreload" href="/public/js/ui/icons.js">
+<link rel="modulepreload" href="/public/js/ui/grid_field.js">
+<link rel="modulepreload" href="/public/js/utils/html.js">
+<link rel="modulepreload" href="/public/js/utils/date.js">
+<link rel="modulepreload" href="/public/js/utils/filename.js">
+<link rel="modulepreload" href="/public/js/features/dashboard.js">
+<link rel="modulepreload" href="/public/js/features/audit.js">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="module" src="/public/js/main.js?v=__ASSET_VERSION__"></script>
 <script defer src="/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
@@ -29,6 +45,7 @@
   <div class="il-spinner"></div>
   <div class="il-text">Memuat Sistem Monitoring PLN NPS TDC...</div>
 </div>
+<canvas id="pln-grid-field" aria-hidden="true"></canvas>
 
 <!-- ============================== LOGIN ============================== -->
 <main class="login-wrap" id="loginScreen">
@@ -121,7 +138,7 @@
       <div class="p-role-row">
         <span class="p-role" id="sbUserRole">-</span>
       </div>
-      <a href="/" style="display:flex;align-items:center;justify-content:center;gap:7px;width:100%;padding:7px 10px;margin-bottom:6px;border-radius:7px;background:rgba(255,210,0,.14);color:#FFD200;font-size:11.5px;font-weight:700;text-decoration:none;border:1px solid rgba(255,210,0,.28);" title="Buka Portal Manajemen TDC &amp; Reservasi Ruangan">
+      <a href="/" class="sb-portal-link" title="Buka Portal Manajemen TDC &amp; Reservasi Ruangan">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path><path d="M14 9h3"></path><path d="M14 13h3"></path></svg>
         <span class="p-text">Manajemen TDC</span></a>
       <button type="button" data-action="doLogout" title="Keluar dari akun">
@@ -264,7 +281,7 @@
             <div>
               <div style="display: flex; align-items: center; gap: 8px;">
                 <h3 style="margin: 0;">Log Aktivitas Pengguna</h3>
-                <span class="badge" style="background: rgba(0, 90, 156, 0.12); color: var(--color-pln-blue); font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px;">Audit Trail Live</span>
+                <span class="badge-audit-live">Audit Trail Live</span>
               </div>
               <span class="muted">Rekaman langsung aktivitas input data, perpanjangan, edit, dan unggah dokumen per operator</span>
             </div>
@@ -713,9 +730,15 @@
                 <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:14px;align-items:start;">
                   <div>
                     <label for="genSingleTemplateId" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Template Desain</label>
-                    <select id="genSingleTemplateId" style="width:100%;">
-                      <option value="">Template Aktif (Default)</option>
-                    </select>
+                    <div class="tpl-select-row">
+                      <select id="genSingleTemplateId">
+                        <option value="">Template Aktif (Default)</option>
+                      </select>
+                      <button type="button" class="btn btn-outline btn-sm" id="btnOpenSingleCatalogPicker" data-action="openTemplateCatalogPicker" data-target="single" style="white-space:nowrap;">
+                        Pilih dari Katalog
+                      </button>
+                    </div>
+                    <div id="genSingleTemplatePreview" class="tpl-mini-preview" hidden></div>
                     <div id="genSingleTemplateMeta" style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;"></div>
                   </div>
                   <div>
@@ -797,9 +820,24 @@
                 </div>
                 <div>
                   <label for="bulkDefaultTemplateId" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Template Desain (Default)</label>
-                  <select id="bulkDefaultTemplateId" style="width:100%;">
-                    <option value="">Template Aktif (Default)</option>
-                  </select>
+                  <div class="tpl-select-row">
+                    <select id="bulkDefaultTemplateId">
+                      <option value="">Template Aktif (Default)</option>
+                    </select>
+                    <button type="button" class="btn btn-outline btn-sm" id="btnOpenBulkCatalogPicker" data-action="openTemplateCatalogPicker" data-target="bulk" style="white-space:nowrap;">
+                      Pilih dari Katalog
+                    </button>
+                  </div>
+                  <div id="bulkDefaultTemplatePreview" class="tpl-mini-preview" hidden></div>
+                  <div id="bulkDefaultTemplateMeta" style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;"></div>
+                </div>
+                <div>
+                  <label for="bulkDefaultSignerNama" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nama Penandatangan (Default)</label>
+                  <input type="text" id="bulkDefaultSignerNama" value="WILLY SISKA" placeholder="WILLY SISKA" style="width:100%;" autocomplete="off">
+                </div>
+                <div>
+                  <label for="bulkDefaultSignerJabatan" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Jabatan Penandatangan (Default)</label>
+                  <input type="text" id="bulkDefaultSignerJabatan" value="Director Human Capital" placeholder="Director Human Capital" style="width:100%;" autocomplete="off">
                 </div>
               </div>
 
@@ -927,7 +965,7 @@
                         <small class="tpl-drop-sub">Format: PDF, PNG, JPG, JPEG, WebP (Mendatar / Landscape A4)</small>
                       </div>
                       <div id="tplPickedPreview" style="display:none;margin-top:6px;">
-                        <img id="tplPickedThumb" class="tpl-picked-thumb" src="" alt="Thumbnail">
+                        <img id="tplPickedThumb" class="tpl-picked-thumb" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Thumbnail">
                         <div id="tplPickedName" class="tpl-picked-name"></div>
                         <div id="tplPickedMeta" class="tpl-picked-meta"></div>
                       </div>
@@ -938,8 +976,8 @@
                   <!-- Dropzone 2: Sampel Sertifikat yang Berisi Teks (Opsional) -->
                   <div style="margin-bottom:14px;">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                      <label style="display:block;font-weight:600;font-size:13px;margin:0;">2. Sampel Berteks <span style="font-weight:normal;color:var(--text-muted);font-size:11px;">(Opsional)</span></label>
-                      <button type="button" id="btnClearSampleFile" class="btn btn-outline btn-sm" data-action="clearPickedSample" style="display:none;padding:2px 8px;font-size:11px;">Hapus</button>
+                      <label style="display:block;font-weight:600;font-size:13px;margin:0;">2. Sampel Berteks <span style="font-weight:normal;color:var(--text-muted);font-size:12px;">(Opsional)</span></label>
+                      <button type="button" id="btnClearSampleFile" class="btn btn-outline btn-sm" data-action="clearPickedSample" style="display:none;padding:2px 8px;font-size:12px;">Hapus</button>
                     </div>
                     <label class="upload-box dropzone tpl-dropzone tpl-dropzone-sample" id="tplSampleDropZone" for="tplSampleFileInput">
                       <div id="tplSamplePrompt">
@@ -955,7 +993,7 @@
                     </label>
                   </div>
 
-                  <div class="muted" style="font-size:11px;margin-bottom:14px;">
+                  <div class="muted" style="font-size:12px;margin-bottom:14px;">
                     Format: PDF atau Gambar Landscape A4 (disarankan 2400 × 1697 px). Latar dasar tanpa nama peserta / nomor.
                   </div>
 
@@ -963,6 +1001,20 @@
                   <div class="field-block" style="margin-bottom:14px;">
                     <label for="tplInputNama" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Nama Versi / Keterangan Desain <span style="color:var(--c-danger,#dc2626);">*</span></label>
                     <input type="text" id="tplInputNama" class="cert-input-control" placeholder="Contoh: Desain Kepemimpinan Direksi Periode 2026/2027" autocomplete="off" required>
+                  </div>
+
+                  <!-- Input Kategori Katalog Template -->
+                  <div class="field-block" style="margin-bottom:14px;">
+                    <label for="tplInputKategori" style="display:block;font-weight:600;font-size:13px;margin-bottom:6px;">Kategori Katalog Template</label>
+                    <select id="tplInputKategori" class="cert-input-control" data-change="onTplUploadCategoryChange">
+                      <option value="Umum / Korporat" selected>Umum / Korporat</option>
+                      <option value="K3 &amp; Keselamatan">K3 &amp; Keselamatan</option>
+                      <option value="Pelatihan Teknis">Pelatihan Teknis</option>
+                      <option value="Kompetensi &amp; Sertifikasi">Kompetensi &amp; Sertifikasi</option>
+                      <option value="Kepemimpinan">Kepemimpinan</option>
+                      <option value="__custom__">+ Tambah Kategori Kustom...</option>
+                    </select>
+                    <input type="text" id="tplInputKategoriCustom" class="cert-input-control" placeholder="Tulis nama kategori kustom (mis. Operasi Pembangkit)" autocomplete="off" style="margin-top:8px;display:none;" maxlength="80">
                   </div>
 
                   <!-- Input Catatan Tambahan -->
@@ -985,23 +1037,36 @@
 
           </div>
 
-          <!-- 3. KOLEKSI & RIWAYAT SEMUA TEMPLATE DESAIN TERSIMPAN -->
+          <!-- 3. KATALOG & RIWAYAT SEMUA TEMPLATE DESAIN TERSIMPAN -->
           <div class="workbench-sheet" style="margin-top:20px;">
             <div class="workbench-head">
               <div>
-                <h3>Koleksi &amp; Riwayat Template Desain Tersimpan</h3>
-                <span class="muted">Pilih, atur tata letak, atau hapus template desain lama yang sudah tidak digunakan agar menghemat ruang data</span>
+                <h3>Katalog &amp; Riwayat Template Desain Sertifikat</h3>
+                <span class="muted">Cari, filter berdasarkan kategori, atur tata letak, kelola info, atau hapus template desain tersimpan</span>
               </div>
               <div class="toolbar flush">
                 <button type="button" class="btn btn-outline btn-sm" data-action="refreshTemplateGallery">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                  Muat Ulang Koleksi
+                  Muat Ulang Katalog
                 </button>
               </div>
             </div>
             <div class="workbench-body">
+              <!-- Toolbar Pencarian & Filter Kategori -->
+              <div class="tpl-catalog-toolbar">
+                <div class="tpl-catalog-search-row">
+                  <div class="tpl-catalog-search-wrap">
+                    <span class="tpl-catalog-search-ico" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    </span>
+                    <input type="search" id="tplGallerySearch" placeholder="Cari nama template, berkas, kategori, atau catatan..." autocomplete="off">
+                  </div>
+                  <div id="tplGalleryCount" class="tpl-catalog-count">Memuat katalog...</div>
+                </div>
+                <div id="tplGalleryCategoryChips" class="tpl-cat-chips" role="tablist" aria-label="Filter Kategori Template"></div>
+              </div>
               <div id="tplGalleryGrid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));gap:16px;">
-                <div class="muted" style="padding:20px;text-align:center;grid-column:1/-1;">Memuat koleksi template...</div>
+                <div class="muted" style="padding:20px;text-align:center;grid-column:1/-1;">Memuat katalog template...</div>
               </div>
             </div>
           </div>

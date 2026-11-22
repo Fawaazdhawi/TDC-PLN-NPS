@@ -91,8 +91,32 @@ def main():
     # 18. Security Hardening & Pluggable Enterprise Adapters
     run_command("SECURITY HARDENING: HttpOnly Cookie + CSRF, JTI Revoke, Fernet Encryption, SSRF, PII Masking & WS Tiering", f'"{py}" -m unittest tests/test_security_hardening.py')
 
+    # 19. Kustomisasi Katalog Ruangan, Slideshow, CMS Pages & Bootstrap Tunggal
+    run_command("TERPADU: Kustomisasi Katalog Ruangan, Slideshow, CMS Pages & Bootstrap Tunggal", f'"{py}" -m unittest tests/test_tdc_catalog_cms_slideshow.py')
+
+    # 20. Modul Presensi Ruangan via QR Code (5 Jalur ACC, Gate WIB, Foto EXIF-Strip, ZIP Handoff, Purge, & RBAC)
+    run_command("PRESENSI QR: 5 Jalur ACC, Gate Hari-H WIB, Foto EXIF-Strip, Auto-Batch ZIP Handoff, Purge & RBAC", f'"{py}" -m unittest tests/test_presensi_qr.py')
+
+    # 21. Pengaturan SMTP Terpadu & Routing Penerima Email (DB vs .env, Test-Email Password Inherit, Multi-Penerima & RBAC)
+    run_command("EMAIL TERPADU: Unified SMTP DB vs .env, Test-Email Inherit Password, Routing Multi-Penerima & RBAC", f'"{py}" -m unittest tests/test_email_settings_routing.py')
+
+    # 22. Wave 1: Security Hotfix P0, Auth/CSRF, Dual-Portal RBAC, Boundary Gates, SSRF & 12-Factor Config
+    run_command("WAVE 1 SECURITY: 12-Factor Config, Auth/CSRF, Dual-Portal RBAC, Boundary Gates, SSRF & AI Hardening", f'"{py}" -m unittest tests/test_wave1_security_hotfix.py')
+
+    # 23. Wave 2: Reservasi/CMS Security, Audit/Crash Fix, Concurrency, StateBackend, /ws Broker & Proxy/WIB
+    run_command("WAVE 2 HARDENING: PII/Presensi Harvest, nh3 CMS, Anti-Exfil SMTP, Audit/Crash, Atomic State, /ws & Proxy", f'"{py}" -m unittest tests/test_wave2_hardening.py')
+
+    # 24. Wave 3: Konsolidasi Alembic 0004, Schema/Constraints/Indexes, SQLite/PG Parity, Soft-Delete & Audit Terindeks
+    run_command("WAVE 3 SCHEMA & INTEGRITY: Alembic 0004 Fresh/Dirty, PRAGMA FK/WAL, Soft-Delete, Indexed Audit & UNIQUE", f'"{py}" -m unittest tests/test_wave3_schema_integrity.py')
+
+    # 25. Wave 4: Enterprise Adapters (DocumentStorage, TaskQueue, EmailTransport), Streaming Backup/Media/Excel & Cron SQL
+    run_command("WAVE 4 ADAPTERS & STREAMING: Storage/TaskQueue/Email Adapters, Streaming Backup/Excel, Pillow Verify & DB Log", f'"{py}" -m unittest tests/test_wave4_adapters_streaming.py')
+
+    # 26. Wave 5: Upload Security (413/Magic/ZIP-Bomb/MediaBox), Cached PDF + ETag, WriteOnly Exports, Pagination, N+1, Heatmap & O(log N) FTP
+    run_command("WAVE 5 PERF, UPLOAD & EXPORT: Upload 413/Bombs, Cached PDF/ETag, Formula-Safe WriteOnly, N+1 <=3, Heatmap & FTP Index", f'"{py}" -m unittest tests/test_wave5_perf_upload_export.py')
+
     print("\n" + "*" * 80)
-    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA DAY 4 TELAH LULUS 100%!")
+    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 5 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
     print("*" * 80 + "\n")
 

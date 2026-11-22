@@ -109,6 +109,7 @@ export const api = {
   get: (url, o) => request('GET', url, o),
   post: (url, body, o = {}) => request('POST', url, { ...o, body }),
   put: (url, body, o = {}) => request('PUT', url, { ...o, body }),
+  patch: (url, body, o = {}) => request('PATCH', url, { ...o, body }),
   del: (url, o) => request('DELETE', url, o),
   upload: (url, form, o = {}) => request('POST', url, { timeout: 90000, ...o, form }),
   blob: async (url) => (await request('GET', url, { raw: true, timeout: 60000 })).blob(),

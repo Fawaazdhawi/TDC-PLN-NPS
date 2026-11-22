@@ -189,8 +189,10 @@ export async function restoreSession() {
       await enterApp(data.user);
       return true;
     }
+    loadRegisteredAccounts();
   } catch {
     setToken(null);
+    loadRegisteredAccounts();
   } finally {
     document.body.classList.add('ready');
   }
@@ -434,7 +436,16 @@ export function initSession() {
       box.hidden = true;
     }
   });
-  loadRegisteredAccounts();
+  window.addEventListener('pageshow', (e) => {
+    document.body.classList.add('ready');
+    if (e && e.persisted) {
+      if (state.currentUser) {
+        syncData({ silent: true }).catch(() => {});
+      } else {
+        restoreSession().catch(() => {});
+      }
+    }
+  });
   window.addEventListener('hashchange', () => { if (state.currentUser) activateView((location.hash || '').replace('#', ''), { push: false }); });
   registerActions({
     doLogin,

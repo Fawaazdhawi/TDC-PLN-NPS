@@ -15,11 +15,13 @@ from typing import Optional, List
 from typing import Any, Dict
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from config.database import get_db
 from models import KodeJabatan, Pegawai, MasterJenisSertifikasi
 from services.rbac_middleware import require_admin, require_admin_or_staff, require_any_authenticated, invalidate_account_cache
 from services.audit_service import record_audit
+from services.upload_security import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
 from config.timeutil import now_utc_naive
 
 router = APIRouter(tags=["Master Data (Theo)"])
@@ -111,13 +113,20 @@ def _assert_can_read_pegawai(current_user: Dict[str, Any], id_pegawai: int) -> N
 # ==============================================================================
 
 @router.get("/api/jabatan")
-def list_jabatan(db: Session = Depends(get_db)):
+def list_jabatan(
+    db: Session = Depends(get_db),
+    _user: Dict[str, Any] = Depends(require_any_authenticated),
+):
     items = db.query(KodeJabatan).order_by(KodeJabatan.kode_jabatan.asc()).all()
     return {"status": "success", "total": len(items), "data": [item.to_dict() for item in items]}
 
 
 @router.get("/api/jabatan/{id_jabatan}")
-def get_jabatan(id_jabatan: int, db: Session = Depends(get_db)):
+def get_jabatan(
+    id_jabatan: int,
+    db: Session = Depends(get_db),
+    _user: Dict[str, Any] = Depends(require_any_authenticated),
+):
     item = db.query(KodeJabatan).filter(KodeJabatan.id_jabatan == id_jabatan).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Kode jabatan dengan ID {id_jabatan} tidak ditemukan.")
@@ -143,7 +152,11 @@ def create_jabatan(
     )
     db.add(new_jabatan)
     record_audit("TAMBAH_JABATAN", "Kode Jabatan", clean_kode, new_jabatan.nama_jabatan, current_user, db=db)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"Kode jabatan '{clean_kode}' sudah terdaftar.")
     db.refresh(new_jabatan)
     return {"status": "success", "message": "Kode jabatan berhasil ditambahkan.", "data": new_jabatan.to_dict()}
 
@@ -175,7 +188,11 @@ def update_jabatan(
         item.level_struktural = payload.level_struktural.strip()
 
     record_audit("UBAH_JABATAN", "Kode Jabatan", item.kode_jabatan, item.nama_jabatan, current_user, db=db)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"Kode jabatan '{item.kode_jabatan}' sudah digunakan ID lain.")
     db.refresh(item)
     return {"status": "success", "message": "Kode jabatan berhasil diperbarui.", "data": item.to_dict()}
 
@@ -200,7 +217,11 @@ def delete_jabatan(
 
     db.delete(item)
     record_audit("HAPUS_JABATAN", "Kode Jabatan", item.kode_jabatan, item.nama_jabatan, current_user, db=db)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Gagal menghapus: Kode jabatan masih direferensikan oleh data lain.")
     return {"status": "success", "message": f"Kode jabatan '{item.kode_jabatan}' berhasil dihapus."}
 
 
@@ -214,11 +235,14 @@ def list_pegawai(
     status_aktif: Optional[int] = Query(None),
     search: Optional[str] = Query(None),
     include_deleted: bool = Query(False, description="Admin: tampilkan juga pegawai yang sudah dihapus (soft delete)"),
+    page: int = Query(1, ge=1),
+    limit: Optional[int] = Query(None, ge=1),
+    page_size: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_any_authenticated)
 ):
     from sqlalchemy.orm import joinedload
-    query = db.query(Pegawai).options(joinedload(Pegawai.jabatan))
+    query = db.query(Pegawai)
     if not (include_deleted and current_user.get("role") == "admin"):
         query = query.filter(Pegawai.deleted_at.is_(None))
     if current_user.get("role") == "viewer":
@@ -236,8 +260,26 @@ def list_pegawai(
             (Pegawai.email_korporat.ilike(s, escape="\\"))
         )
 
-    items = query.order_by(Pegawai.nama_lengkap.asc()).all()
-    return {"status": "success", "total": len(items), "data": [item.to_dict() for item in items]}
+    eff_limit = min(200, max(1, int(limit if limit is not None else (page_size if page_size is not None else 50))))
+    total = query.count()
+    items = (
+        query.options(joinedload(Pegawai.jabatan))
+        .order_by(Pegawai.nama_lengkap.asc())
+        .offset((page - 1) * eff_limit)
+        .limit(eff_limit)
+        .all()
+    )
+    pages = (total + eff_limit - 1) // eff_limit if total else 1
+    return {
+        "status": "success",
+        "total": total,
+        "page": page,
+        "limit": eff_limit,
+        "page_size": eff_limit,
+        "pages": pages,
+        "has_more": (page * eff_limit) < total,
+        "data": [item.to_dict() for item in items],
+    }
 
 
 @router.get("/api/pegawai/unit-kerja-list")
@@ -283,20 +325,16 @@ def save_sync_config_endpoint(
 
 
 @router.post("/api/pegawai/sync-ellipse")
-async def sync_ellipse_endpoint(
+def sync_ellipse_endpoint(
     file: UploadFile = File(...),
     dry_run: bool = Query(False, description="true = pratinjau daftar pegawai baru & mutasi unit tanpa menyimpan"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
     """
-    Sinkronisasi Data Master SDM Bulanan (`Ellipse` .xlsx / .csv).
-    Saat `unit_kerja` atau `jabatan` pegawai berubah di file Ellipse, seluruh sertifikat & pelatihan
-    milik pegawai tersebut otomatis ikut berpindah ke Unit Kerja baru!
+    Sinkronisasi Data Master SDM Bulanan (`Ellipse` .xlsx / .csv) via chunked streaming reader.
     """
     from services.ellipse_sync_service import sync_ellipse_master_sdm
-    content = await file.read()
-    if len(content) > 4 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Ukuran berkas maksimal 4 MB.")
+    content = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
     return sync_ellipse_master_sdm(
         content=content,
         filename=file.filename or "Data_Master_SDM_Ellipse.xlsx",
@@ -369,9 +407,13 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
         status_aktif=payload.status_aktif if payload.status_aktif is not None else 1
     )
     db.add(new_pegawai)
-    db.flush()
-    record_audit("TAMBAH_PEGAWAI", "Pegawai", clean_nid, f"{new_pegawai.nama_lengkap} — {new_pegawai.unit_kerja}", _user, db=db)
-    db.commit()
+    try:
+        db.flush()
+        record_audit("TAMBAH_PEGAWAI", "Pegawai", clean_nid, f"{new_pegawai.nama_lengkap} — {new_pegawai.unit_kerja}", _user, db=db)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"NID '{clean_nid}' atau email '{clean_email}' sudah terdaftar.")
     db.refresh(new_pegawai)
     return {"status": "success", "message": "Data pegawai berhasil disimpan.", "data": new_pegawai.to_dict()}
 
@@ -379,6 +421,9 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
 @router.put("/api/pegawai/{id_pegawai}")
 def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = Depends(get_db),
                 _user: Dict[str, Any] = Depends(require_admin_or_staff)):
+    from models import User
+    from models.tdc_reservasi import PortalUserAccess
+
     item = db.query(Pegawai).filter(Pegawai.id_pegawai == id_pegawai).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Pegawai dengan ID {id_pegawai} tidak ditemukan.")
@@ -398,11 +443,22 @@ def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = 
                 raise HTTPException(status_code=409, detail=f"Email '{clean_email}' sudah dipakai pegawai lain.")
             item.email_korporat = clean_email
 
+    synced_user_id = None
     if payload.nid:
         clean_nid = payload.nid.strip().upper()
         if clean_nid != item.nid:
             if db.query(Pegawai).filter(Pegawai.nid == clean_nid).first():
                 raise HTTPException(status_code=409, detail=f"NID '{clean_nid}' sudah dipakai pegawai lain.")
+            acct = db.query(User).filter(User.id_pegawai == item.id_pegawai).first()
+            if acct:
+                dup_u = db.query(User).filter(User.username_nid == clean_nid, User.id_user != acct.id_user).first()
+                if dup_u:
+                    raise HTTPException(status_code=409, detail=f"NID '{clean_nid}' sudah digunakan oleh akun lain.")
+                acct.username_nid = clean_nid
+                pua = db.query(PortalUserAccess).filter(PortalUserAccess.id_user == acct.id_user).first()
+                if pua:
+                    pua.username_nid = clean_nid
+                synced_user_id = acct.id_user
             item.nid = clean_nid
 
     if payload.nama_lengkap:
@@ -413,15 +469,40 @@ def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = 
         item.status_aktif = payload.status_aktif
 
     record_audit("UBAH_PEGAWAI", "Pegawai", item.nid, f"Data pegawai {item.nama_lengkap} diperbarui", _user, db=db)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="NID atau email korporat bentrok dengan data pegawai/akun lain.")
+    if synced_user_id is not None:
+        invalidate_account_cache(synced_user_id)
     db.refresh(item)
     return {"status": "success", "message": "Data pegawai berhasil diperbarui.", "data": item.to_dict()}
+
+
+def _assert_can_delete_pegawai_target(db: Session, item: Pegawai, actor: Dict[str, Any]) -> None:
+    """Staff tidak boleh menghapus (soft-delete) pegawai yang memiliki akun role 'admin'."""
+    from models import User
+    acct = db.query(User).filter(User.id_pegawai == item.id_pegawai, User.deleted_at.is_(None)).first()
+    if acct and acct.role == "admin":
+        if actor.get("role") != "admin":
+            raise HTTPException(
+                status_code=403,
+                detail="Akses ditolak: Staff tidak diperbolehkan menghapus pegawai yang memiliki akun Admin TDC.",
+            )
+        active_admins = db.query(User).filter(User.role == "admin", User.is_active == 1, User.deleted_at.is_(None)).count()
+        if acct.is_active and active_admins <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Tidak dapat menghapus pegawai yang merupakan satu-satunya Admin TDC aktif.",
+            )
 
 
 def _soft_delete_pegawai(db: Session, item: Pegawai, user: Dict[str, Any]) -> None:
     """FASE 3: hapus = soft delete. Data sertifikat, riwayat, PDF & log tetap tersimpan untuk audit,
     pegawai disembunyikan dari daftar & pengingat, dan akun loginnya dinonaktifkan."""
     from models import User
+    _assert_can_delete_pegawai_target(db, item, user)
     item.deleted_at = now_utc_naive()
     item.status_aktif = 0
     acct = db.query(User).filter(User.id_pegawai == item.id_pegawai).first()
@@ -453,6 +534,8 @@ def bulk_delete_pegawai(payload: BulkDeletePegawaiSchema, db: Session = Depends(
     own = int(_user.get("id_pegawai", -1))
     items = db.query(Pegawai).filter(Pegawai.id_pegawai.in_(payload.ids), Pegawai.deleted_at.is_(None),
                                      Pegawai.id_pegawai != own).all()
+    for item in items:
+        _assert_can_delete_pegawai_target(db, item, _user)
     for item in items:
         _soft_delete_pegawai(db, item, _user)
     db.commit()
@@ -521,7 +604,11 @@ def create_master_sertifikasi(payload: MasterSertifikasiCreateSchema, db: Sessio
     )
     db.add(new_master)
     record_audit("TAMBAH_MASTER", "Master Sertifikasi", clean_kode, f"{new_master.nama_sertifikasi} ({new_master.masa_berlaku_tahun} tahun)", _user, db=db)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"Kode sertifikasi '{clean_kode}' sudah terdaftar.")
     db.refresh(new_master)
     return {"status": "success", "message": "Master jenis sertifikasi berhasil ditambahkan.", "data": new_master.to_dict()}
 
@@ -562,7 +649,11 @@ def update_master_sertifikasi(
     record_audit("UBAH_MASTER", "Master Sertifikasi", item.kode_sertifikasi,
                  f"{item.nama_sertifikasi} ({item.masa_berlaku_tahun} tahun). Tanggal expired sertifikat yang sudah terbit tidak berubah.",
                  _user, db=db)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"Kode sertifikasi '{item.kode_sertifikasi}' sudah terdaftar.")
     db.refresh(item)
     return {"status": "success", "message": "Master jenis sertifikasi berhasil diperbarui.", "data": item.to_dict()}
 
@@ -573,11 +664,19 @@ def delete_master_sertifikasi(id_jenis: int, db: Session = Depends(get_db),
     item = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.id_jenis_sertifikasi == id_jenis).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Master sertifikasi dengan ID {id_jenis} tidak ditemukan.")
-    from models import Sertifikasi
+    from models import Sertifikasi, RiwayatSertifikasi
     used = db.query(Sertifikasi.id_sertifikasi).filter(Sertifikasi.id_jenis_sertifikasi == id_jenis).count()
-    if used:
-        raise HTTPException(status_code=400, detail=f"Gagal menghapus: master ini masih dipakai {used} data sertifikat.")
+    used_riw = db.query(RiwayatSertifikasi.id_riwayat).filter(RiwayatSertifikasi.id_jenis_sertifikasi == id_jenis).count()
+    if used or used_riw:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Gagal menghapus: master ini masih dipakai {used} data sertifikat dan {used_riw} arsip riwayat.",
+        )
     db.delete(item)
     record_audit("HAPUS_MASTER", "Master Sertifikasi", item.kode_sertifikasi, item.nama_sertifikasi, _user, db=db)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Gagal menghapus: master sertifikasi masih direferensikan oleh data lain.")
     return {"status": "success", "message": f"Master jenis sertifikasi '{item.kode_sertifikasi}' berhasil dihapus."}

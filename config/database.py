@@ -2,14 +2,17 @@
 Konfigurasi Database & Session Factory SQLAlchemy (satu-satunya jalur akses data)
 Sistem Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
 
-FASE 3 (hardening):
-- Hanya ada SATU jalur akses data: SQLAlchemy. Jalur PyMySQL & list cadangan di memori dihapus.
-- Produksi (Vercel) WAJIB memakai DATABASE_URL (Neon PostgreSQL). Tidak ada fallback diam-diam.
-- SQLite hanya untuk pengembangan lokal/test, dan hanya bila diizinkan secara eksplisit
-  (otomatis diizinkan di luar produksi; bisa dimatikan dengan ALLOW_SQLITE_DEV=0).
-- Skema dikelola migrasi Alembic (folder migrations/), dijalankan otomatis SEKALI per proses
-  dengan advisory lock PostgreSQL sehingga dua instance serverless tidak bermigrasi bersamaan.
-- Data contoh (seed) hanya dibuat di lingkungan test/pengembangan, TIDAK PERNAH di produksi.
+Wave 3 (Enterprise Consolidation):
+- Skema 100% dikelola oleh migrasi Alembic (`migrations/versions/0001..0004`); zero runtime DDL
+  dan zero cold-start `ALTER TABLE` / `__table__.create()` di `init_database()`.
+- `AUTO_MIGRATE_ON_STARTUP`: default `0` di `staging`/`production` (migrasi dijalankan eksplisit via
+  `alembic upgrade head` di CI/CD), default `1` di `development`/`test`.
+- Parity SQLite/PostgreSQL:
+  - `connect_args` libpq hanya dipakai saat `url.startswith("postgresql")`.
+  - SQLite listener memasang `PRAGMA foreign_keys=ON`, `PRAGMA journal_mode=WAL`,
+    `PRAGMA busy_timeout=5000`, `PRAGMA synchronous=NORMAL`.
+  - PostgreSQL listener menyetel session timezone `UTC`.
+- Helper abstraksi dialek (`acquire_advisory_lock`, `reset_sequence`, `set_transaction_read_only`).
 """
 
 import os
@@ -17,11 +20,12 @@ import socket
 import threading
 import urllib.parse
 from datetime import date, timedelta
-from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from typing import Optional
+
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-load_dotenv()
+from config.settings import is_strict_env, settings
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SQLITE_DEV_URL = "sqlite:///" + os.path.join(ROOT_DIR, "storage", "dev_monitoring_tdc.sqlite")
@@ -30,7 +34,7 @@ Base = declarative_base()
 
 
 def _is_production_env() -> bool:
-    return os.getenv("VERCEL_ENV", "").lower() == "production" or os.getenv("APP_ENV", "").lower() == "production"
+    return is_strict_env()
 
 
 def _normalize_db_url(raw: str) -> str:
@@ -47,7 +51,7 @@ def _guard_test_database(url: str) -> None:
     Pagar pengaman test: saat PLN_TESTING=1, test DILARANG memakai DATABASE_URL produksi
     yang tertulis di file .env (mencegah test menulis ke Neon produksi).
     """
-    if os.getenv("PLN_TESTING") != "1":
+    if not settings.pln_testing:
         return
     try:
         from dotenv import dotenv_values
@@ -61,53 +65,94 @@ def _guard_test_database(url: str) -> None:
         )
 
 
+def _register_engine_listeners(eng) -> None:
+    """Mendaftarkan listener koneksi per dialek (SQLite PRAGMA & PostgreSQL UTC)."""
+    if eng.dialect.name == "sqlite":
+        @event.listens_for(eng, "connect")
+        def _on_sqlite_connect(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA busy_timeout=5000")
+                cursor.execute("PRAGMA synchronous=NORMAL")
+            finally:
+                cursor.close()
+    elif eng.dialect.name == "postgresql":
+        @event.listens_for(eng, "connect")
+        def _on_pg_connect(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("SET TIME ZONE 'UTC'")
+            finally:
+                cursor.close()
+
+
 def _build_engine():
-    raw_db_url = os.getenv("DATABASE_URL", "").strip()
+    raw_db_url = settings.database_url
     if raw_db_url:
         url = _normalize_db_url(raw_db_url)
         _guard_test_database(url)
         if url.startswith("sqlite"):
-            return create_engine(url, connect_args={"check_same_thread": False}), "LOCAL_SQLITE"
-        connect_args = {
-            "connect_timeout": int(os.getenv("DB_CONNECT_TIMEOUT", "15")),
-            "application_name": "pln-tdc-monitoring",
-            "keepalives": 1,
-            "keepalives_idle": 30,
-        }
-        # Hindari hang IPv6 pada jaringan Linux/WSL lokal sambil mempertahankan SNI hostname untuk TLS Neon
-        if not os.getenv("VERCEL") and os.getenv("DB_FORCE_IPV4", "1") == "1" and "hostaddr" not in url:
-            try:
-                parsed = urllib.parse.urlparse(url)
-                if parsed.hostname:
-                    ipv4_infos = socket.getaddrinfo(
-                        parsed.hostname, parsed.port or 5432, socket.AF_INET, socket.SOCK_STREAM
-                    )
-                    if ipv4_infos:
-                        connect_args["hostaddr"] = ipv4_infos[0][4][0]
-            except Exception:
-                pass
-        _is_vercel = bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
-        engine_ = create_engine(
+            if _is_production_env():
+                raise RuntimeError("DATABASE_URL tidak boleh memakai SQLite di staging/production.")
+            eng = create_engine(url, connect_args={"check_same_thread": False})
+            _register_engine_listeners(eng)
+            return eng, "LOCAL_SQLITE"
+
+        if url.startswith("postgresql"):
+            connect_args = {
+                "connect_timeout": settings.db_connect_timeout,
+                "application_name": "pln-tdc-monitoring",
+                "keepalives": 1,
+                "keepalives_idle": 30,
+                "options": "-c timezone=UTC",
+            }
+            # Hindari hang IPv6 pada jaringan Linux/WSL lokal sambil mempertahankan SNI hostname untuk TLS Neon
+            if not settings.is_vercel and settings.db_force_ipv4 and "hostaddr" not in url:
+                try:
+                    parsed = urllib.parse.urlparse(url)
+                    if parsed.hostname:
+                        ipv4_infos = socket.getaddrinfo(
+                            parsed.hostname, parsed.port or 5432, socket.AF_INET, socket.SOCK_STREAM
+                        )
+                        if ipv4_infos:
+                            connect_args["hostaddr"] = ipv4_infos[0][4][0]
+                except Exception:
+                    pass
+            eng = create_engine(
+                url,
+                pool_size=settings.db_pool_size,
+                max_overflow=settings.db_max_overflow,
+                pool_pre_ping=True,
+                pool_recycle=240,
+                connect_args=connect_args,
+            )
+            _register_engine_listeners(eng)
+            return eng, "CLOUD_POSTGRESQL"
+
+        # Dialek lain (mis. MSSQL / MySQL enterprise) tanpa mencampur libpq connect_args
+        eng = create_engine(
             url,
-            # Pool disesuaikan runtime: lebih longgar untuk Uvicorn persistent agar query burst antre minimal,
-            # tetap hemat koneksi ketika berjalan di serverless Vercel.
-            pool_size=int(os.getenv("DB_POOL_SIZE", "3" if _is_vercel else "5")),
-            max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5" if _is_vercel else "8")),
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
             pool_pre_ping=True,
             pool_recycle=240,
-            connect_args=connect_args,
         )
-        return engine_, "CLOUD_POSTGRESQL"
+        _register_engine_listeners(eng)
+        return eng, f"EXTERNAL_{eng.dialect.name.upper()}"
 
     if _is_production_env():
         raise RuntimeError(
-            "DATABASE_URL belum di-set di environment produksi. Aplikasi tidak akan memakai database cadangan "
-            "agar data tidak 'kembali ke default'. Set DATABASE_URL (Neon) di Vercel."
+            "DATABASE_URL belum di-set di environment staging/produksi. Aplikasi tidak akan memakai database cadangan "
+            "agar data tidak 'kembali ke default'. Set DATABASE_URL PostgreSQL."
         )
-    if os.getenv("ALLOW_SQLITE_DEV", "1") != "1":
+    if not settings.allow_sqlite_dev:
         raise RuntimeError("DATABASE_URL kosong dan ALLOW_SQLITE_DEV=0: tidak ada database yang boleh dipakai.")
     os.makedirs(os.path.join(ROOT_DIR, "storage"), exist_ok=True)
-    return create_engine(SQLITE_DEV_URL, connect_args={"check_same_thread": False}), "LOCAL_SQLITE_DEV"
+    eng = create_engine(SQLITE_DEV_URL, connect_args={"check_same_thread": False})
+    _register_engine_listeners(eng)
+    return eng, "LOCAL_SQLITE_DEV"
 
 
 engine, ACTIVE_DB_MODE = _build_engine()
@@ -119,6 +164,97 @@ _SCHEMA_READY = False
 _SCHEMA_LOCK = threading.Lock()
 _MIGRATION_LOCK_KEY = 772026  # kunci advisory PostgreSQL khusus migrasi aplikasi ini
 
+
+# ==============================================================================
+# HELPER ABSTRAKSI DIALEK (POSTGRESQL / SQLITE / ENTERPRISE)
+# ==============================================================================
+
+def dialect_name(bind=None) -> str:
+    target = bind if bind is not None else engine
+    dialect = getattr(target, "dialect", None)
+    if dialect is None and hasattr(target, "get_bind"):
+        dialect = getattr(target.get_bind(), "dialect", None)
+    return getattr(dialect, "name", "") or ""
+
+
+def is_postgres(bind=None) -> bool:
+    return dialect_name(bind) == "postgresql"
+
+
+def is_sqlite(bind=None) -> bool:
+    return dialect_name(bind) == "sqlite"
+
+
+def acquire_advisory_lock(conn, key: int, timeout_seconds: int = 5) -> bool:
+    """Memperoleh transaction-level advisory lock di PostgreSQL (no-op True pada SQLite)."""
+    if not is_postgres(conn):
+        return True
+    try:
+        conn.execute(text(f"SET LOCAL lock_timeout = '{int(max(1, timeout_seconds))}s'"))
+        conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": int(key)})
+        return True
+    except Exception:
+        return False
+
+
+def try_advisory_lock(conn, key: int) -> bool:
+    """Non-blocking session advisory lock di PostgreSQL (no-op True pada SQLite)."""
+    if not is_postgres(conn):
+        return True
+    try:
+        return bool(conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": int(key)}).scalar())
+    except Exception:
+        return False
+
+
+def release_advisory_lock(conn, key: int) -> None:
+    """Melepaskan session advisory lock di PostgreSQL (no-op pada SQLite)."""
+    if not is_postgres(conn):
+        return
+    try:
+        conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": int(key)})
+    except Exception:
+        pass
+
+
+def reset_sequence(conn, table: str, pk_col: str, schema: Optional[str] = None) -> None:
+    """Menyelaraskan serial/identity sequence PostgreSQL setelah bulk insert/restore (no-op di SQLite)."""
+    if not is_postgres(conn):
+        return
+    q_table = f"{schema}.{table}" if schema else table
+    try:
+        conn.execute(
+            text(
+                f"SELECT setval(pg_get_serial_sequence('{q_table}', '{pk_col}'), "
+                f"COALESCE((SELECT MAX({pk_col}) FROM {q_table}), 1), true)"
+            )
+        )
+    except Exception:
+        pass
+
+
+def set_transaction_read_only(conn, statement_timeout_ms: int = 5000) -> None:
+    """Mengaktifkan mode transaksi READ ONLY lintas dialek (PostgreSQL & SQLite)."""
+    d = dialect_name(conn)
+    if d == "postgresql":
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text(f"SET LOCAL statement_timeout = {int(max(500, statement_timeout_ms))}"))
+    elif d == "sqlite":
+        conn.execute(text("PRAGMA query_only = ON"))
+
+
+def reset_transaction_read_only(conn) -> None:
+    """Mengembalikan koneksi SQLite ke mode read-write aman di blok `finally`."""
+    if dialect_name(conn) == "sqlite":
+        try:
+            conn.execute(text("PRAGMA query_only = OFF"))
+        except Exception:
+            pass
+
+
+# ==============================================================================
+# BASELINE DATA & MIGRASI ALEMBIC MURNI
+# ==============================================================================
 
 _BASELINE_MASTER_SERTIFIKASI = (
     ("SKT-KIT-01", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", 3, "DJK Kementerian ESDM", "Pembangkitan"),
@@ -136,153 +272,52 @@ _BASELINE_KODE_JABATAN = (
 )
 
 
-def _ensure_permanent_cert_constraint(conn) -> None:
-    """
-    Memastikan:
-    1. Constraint chk_masa_berlaku pada master_jenis_sertifikasi mengizinkan nilai 0 (Selamanya / Always Active).
-    2. Master Sertifikasi & Master Kode Jabatan standar korporat (termasuk SKK-TETAP-00) selalu terdaftar
-       meskipun di lingkungan produksi (Neon Vercel) di mana seed_demo_data tidak dijalankan.
-    """
-    try:
-        if engine.dialect.name == "postgresql":
-            conn.execute(text("ALTER TABLE master_jenis_sertifikasi DROP CONSTRAINT IF EXISTS chk_masa_berlaku"))
-            conn.execute(text(
-                "ALTER TABLE master_jenis_sertifikasi "
-                "ADD CONSTRAINT chk_masa_berlaku CHECK (masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5))"
-            ))
-            conn.commit()
-        elif engine.dialect.name == "sqlite":
-            ddl = conn.execute(
-                text("SELECT sql FROM sqlite_master WHERE type='table' AND name='master_jenis_sertifikasi'")
-            ).scalar()
-            if ddl and "masa_berlaku_tahun IN (1, 2, 3, 4, 5)" in ddl:
-                conn.execute(text("PRAGMA foreign_keys=OFF"))
-                conn.execute(text("""
-                    CREATE TABLE master_jenis_sertifikasi__new (
-                        id_jenis_sertifikasi INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
-                        kode_sertifikasi VARCHAR(50) NOT NULL UNIQUE,
-                        nama_sertifikasi VARCHAR(200) NOT NULL,
-                        masa_berlaku_tahun SMALLINT NOT NULL,
-                        lembaga_penerbit VARCHAR(150),
-                        kategori_bidang VARCHAR(100),
-                        created_at DATETIME DEFAULT (CURRENT_TIMESTAMP),
-                        updated_at DATETIME DEFAULT (CURRENT_TIMESTAMP),
-                        CONSTRAINT chk_masa_berlaku CHECK (masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5))
-                    )
-                """))
-                conn.execute(text("""
-                    INSERT INTO master_jenis_sertifikasi__new (
-                        id_jenis_sertifikasi, kode_sertifikasi, nama_sertifikasi,
-                        masa_berlaku_tahun, lembaga_penerbit, kategori_bidang, created_at, updated_at
-                    )
-                    SELECT
-                        id_jenis_sertifikasi, kode_sertifikasi, nama_sertifikasi,
-                        masa_berlaku_tahun, lembaga_penerbit, kategori_bidang, created_at, updated_at
-                    FROM master_jenis_sertifikasi
-                """))
-                conn.execute(text("DROP TABLE master_jenis_sertifikasi"))
-                conn.execute(text("ALTER TABLE master_jenis_sertifikasi__new RENAME TO master_jenis_sertifikasi"))
-                conn.execute(text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_master_jenis_sertifikasi_kode_sertifikasi "
-                    "ON master_jenis_sertifikasi (kode_sertifikasi)"
-                ))
-                conn.execute(text("PRAGMA foreign_keys=ON"))
-                conn.commit()
-
-        # Pastikan kode master sertifikasi & kode jabatan standar selalu tersedia (idempoten di SQLite & PostgreSQL)
-        for kode, nama, masa, lembaga, kat in _BASELINE_MASTER_SERTIFIKASI:
-            exists = conn.execute(
-                text("SELECT 1 FROM master_jenis_sertifikasi WHERE kode_sertifikasi = :k LIMIT 1"),
-                {"k": kode},
-            ).scalar()
-            if not exists:
-                conn.execute(
-                    text(
-                        "INSERT INTO master_jenis_sertifikasi "
-                        "(kode_sertifikasi, nama_sertifikasi, masa_berlaku_tahun, lembaga_penerbit, kategori_bidang) "
-                        "VALUES (:k, :n, :m, :l, :c)"
-                    ),
-                    {"k": kode, "n": nama, "m": masa, "l": lembaga, "c": kat},
-                )
-        for kj, nj, div, lvl in _BASELINE_KODE_JABATAN:
-            exists_j = conn.execute(
-                text("SELECT 1 FROM kode_jabatan WHERE kode_jabatan = :k LIMIT 1"),
-                {"k": kj},
-            ).scalar()
-            if not exists_j:
-                conn.execute(
-                    text(
-                        "INSERT INTO kode_jabatan "
-                        "(kode_jabatan, nama_jabatan, divisi_unit, level_struktural) "
-                        "VALUES (:k, :n, :d, :l)"
-                    ),
-                    {"k": kj, "n": nj, "d": div, "l": lvl},
-                )
-        conn.commit()
-    except Exception:
-        try:
-            conn.rollback()
-        except Exception:
-            pass
-
-
 def run_migrations() -> None:
-    """Menjalankan `alembic upgrade head` secara programatik (idempoten & tahan deadlock)."""
-    # Fast path: bila skema sudah berada di head ('0003_fase4'), tidak perlu Alembic atau lock
-    try:
-        with engine.connect() as check_conn:
-            res = check_conn.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
-            if res == "0003_fase4":
-                _ensure_permanent_cert_constraint(check_conn)
-                return
-    except Exception:
-        # Tabel alembic_version belum ada atau database baru dibuat -> lanjut migrasi
-        pass
-
+    """
+    Menjalankan `alembic upgrade head` murni (tanpa fast-path hardcode versi lama & tanpa raw DDL).
+    Di PostgreSQL dilindungi advisory lock agar dua instance serverless tidak bermigrasi bersamaan.
+    """
     from alembic import command
     from alembic.config import Config
 
     cfg = Config()
     cfg.set_main_option("script_location", os.path.join(ROOT_DIR, "migrations"))
+
     with engine.connect() as conn:
-        if engine.dialect.name == "postgresql":
-            try:
-                conn.execute(text("SET LOCAL lock_timeout = '5s'"))
-                conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _MIGRATION_LOCK_KEY})
-            except Exception:
-                # Bila instance lain sedang memegang lock migrasi, lanjutkan agar request tidak hang
+        if is_postgres(conn):
+            if not acquire_advisory_lock(conn, _MIGRATION_LOCK_KEY, timeout_seconds=5):
                 return
         try:
             cfg.attributes["connection"] = conn
             command.upgrade(cfg, "head")
-            conn.commit()
-            _ensure_permanent_cert_constraint(conn)
+            if conn.in_transaction():
+                conn.commit()
         except Exception:
-            conn.rollback()
+            if conn.in_transaction():
+                conn.rollback()
             raise
 
 
 def _seed_allowed() -> bool:
     if _is_production_env():
         return False
-    flag = os.getenv("SEED_DEMO_DATA", "").strip()
+    flag = settings.seed_demo_data
     if flag:
         return flag == "1"
-    return os.getenv("PLN_TESTING") == "1" or ACTIVE_DB_MODE.startswith("LOCAL_SQLITE")
+    return settings.pln_testing or ACTIVE_DB_MODE.startswith("LOCAL_SQLITE")
 
 
 def seed_demo_data(db) -> None:
     """
-    Data contoh untuk test & pengembangan lokal (4 akun peran, 4 jabatan, 4 master, 3 sertifikat).
+    Data contoh untuk test & pengembangan lokal (4 akun peran, 4 jabatan, 5 master, 3 sertifikat, 12 ruang).
     Password akun contoh 'pln12345' — diblokir di produksi oleh AuthController.
-    Tanggal sertifikat #1 dibuat RELATIF terhadap hari ini (H-25) agar pengujian pengingat
-    tidak "kedaluwarsa" seiring waktu.
     """
     from models import KodeJabatan, Pegawai, User, MasterJenisSertifikasi, Sertifikasi
     from models.tdc_reservasi import Room, PortalUserAccess
     from config.timeutil import today_wib
 
     if db.query(Room).count() == 0:
+        from services.reservasi.room_meta import infer_room_defaults
         baseline_rooms = [
             (9, "Workshop Instrument - Lantai 1", "15"),
             (10, "Workshop Listrik - Lantai 1", "20"),
@@ -297,12 +332,13 @@ def seed_demo_data(db) -> None:
             (19, "Ruang 203 - Lantai 2", "15"),
             (20, "Ruang Lab Bahasa - Lantai 2", "15"),
         ]
-        for rid, rname, rcap in baseline_rooms:
-            db.add(Room(room_id=rid, room_nama=rname, room_kapasitas=rcap))
+        for idx, (rid, rname, rcap) in enumerate(baseline_rooms):
+            meta = infer_room_defaults(rid, rname, idx=idx)
+            db.add(Room(room_id=rid, room_nama=rname, room_kapasitas=rcap, **meta))
 
     def _sync_portal_access_mirrors():
         existing_uids = {x[0] for x in db.query(PortalUserAccess.id_user).all()}
-        for u_row in db.query(User).all():
+        for u_row in db.query(User).filter(User.deleted_at.is_(None)).all():
             if u_row.id_user in existing_uids:
                 continue
             r_role = u_row.role or "viewer"
@@ -316,14 +352,15 @@ def seed_demo_data(db) -> None:
             ))
 
     if db.query(User).count() > 0:
-        if not db.query(MasterJenisSertifikasi).filter_by(kode_sertifikasi="SKK-TETAP-00").first():
-            db.add(MasterJenisSertifikasi(
-                kode_sertifikasi="SKK-TETAP-00",
-                nama_sertifikasi="Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)",
-                masa_berlaku_tahun=0,
-                lembaga_penerbit="BNSP / LSP PLN",
-                kategori_bidang="Kompetensi Permanen",
-            ))
+        for kode, nama, masa, lembaga, kat in _BASELINE_MASTER_SERTIFIKASI:
+            if not db.query(MasterJenisSertifikasi).filter_by(kode_sertifikasi=kode).first():
+                db.add(MasterJenisSertifikasi(
+                    kode_sertifikasi=kode, nama_sertifikasi=nama, masa_berlaku_tahun=masa,
+                    lembaga_penerbit=lembaga, kategori_bidang=kat,
+                ))
+        for kj, nj, div, lvl in _BASELINE_KODE_JABATAN:
+            if not db.query(KodeJabatan).filter_by(kode_jabatan=kj).first():
+                db.add(KodeJabatan(kode_jabatan=kj, nama_jabatan=nj, divisi_unit=div, level_struktural=lvl))
         _sync_portal_access_mirrors()
         return
 
@@ -346,10 +383,10 @@ def seed_demo_data(db) -> None:
             db.flush()
         return obj
 
-    j1 = _get_or_add_jabatan("JBT-TDC-01", "Senior Officer Administrasi Sistem TDC", "Divisi Training & Development Center (TDC)", "Supervisor")
-    j2 = _get_or_add_jabatan("JBT-TDC-02", "Officer Operasional Pelatihan & Sertifikasi", "Divisi Training & Development Center (TDC)", "Staf")
-    j3 = _get_or_add_jabatan("JBT-MGT-01", "Manajer Perencanaan & Pengembangan Kompetensi", "Manajemen Eksekutif TDC", "Manajer")
-    j4 = _get_or_add_jabatan("JBT-KIT-01", "Teknisi Pemeliharaan Turbin & Generator", "Unit Pemeliharaan Pembangkitan", "Staf")
+    j1 = _get_or_add_jabatan(*_BASELINE_KODE_JABATAN[0])
+    j2 = _get_or_add_jabatan(*_BASELINE_KODE_JABATAN[1])
+    j3 = _get_or_add_jabatan(*_BASELINE_KODE_JABATAN[2])
+    j4 = _get_or_add_jabatan(*_BASELINE_KODE_JABATAN[3])
 
     p1 = Pegawai(nid="8810001A", nama_lengkap="Bambang Wicaksono", id_jabatan=j1.id_jabatan, email_korporat="bambang.wicaksono@plnnusantarapower.co.id", unit_kerja="Divisi TDC Pusat", status_aktif=1)
     p2 = Pegawai(nid="9210002B", nama_lengkap="Sekar Ayu Ningrum", id_jabatan=j2.id_jabatan, email_korporat="sekar.ayu@plnnusantarapower.co.id", unit_kerja="Divisi TDC Pusat", status_aktif=1)
@@ -366,11 +403,11 @@ def seed_demo_data(db) -> None:
         User(id_pegawai=p4.id_pegawai, username_nid="9510004D", password_hash=default_hash, role="viewer", is_active=1),
     ])
 
-    m1 = _get_or_add_master("SKT-KIT-01", "Sertifikasi Kompetensi Pemeliharaan Turbin Uap Level 3", 3, "DJK Kementerian ESDM", "Pembangkitan")
-    m2 = _get_or_add_master("SKT-KIT-02", "Sertifikasi Kompetensi Pengoperasian Generator Pembangkit", 3, "LSP PLN", "Pembangkitan")
-    m3 = _get_or_add_master("AK3-UMUM-05", "Ahli K3 Umum & Keselamatan Ketenagalistrikan", 5, "Kemnaker RI", "K3 & Keselamatan")
-    m4 = _get_or_add_master("SKK-KON-05", "Sertifikat Kompetensi Kerja Konstruksi Ketenagalistrikan", 5, "LPJK / BNSP", "Konstruksi")
-    m5 = _get_or_add_master("SKK-TETAP-00", "Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)", 0, "BNSP / LSP PLN", "Kompetensi Permanen")
+    m1 = _get_or_add_master(*_BASELINE_MASTER_SERTIFIKASI[0])
+    m2 = _get_or_add_master(*_BASELINE_MASTER_SERTIFIKASI[1])
+    m3 = _get_or_add_master(*_BASELINE_MASTER_SERTIFIKASI[2])
+    _get_or_add_master(*_BASELINE_MASTER_SERTIFIKASI[3])
+    _get_or_add_master(*_BASELINE_MASTER_SERTIFIKASI[4])
     db.flush()
 
     exp1 = today_wib() + timedelta(days=25)
@@ -397,101 +434,13 @@ def seed_demo_data(db) -> None:
     _sync_portal_access_mirrors()
 
 
-def _ensure_extended_certificate_columns() -> None:
-    """Menambahkan kolom ekstensi sertifikat (revokasi & QR pelatihan internal) secara idempoten."""
-    from sqlalchemy import inspect as sa_inspect
-
-    dialect = engine.dialect.name
-    bool_type = "BOOLEAN DEFAULT FALSE" if dialect == "postgresql" else "BOOLEAN DEFAULT 0"
-    dt_type = "TIMESTAMP" if dialect == "postgresql" else "DATETIME"
-    add_prefix = "IF NOT EXISTS " if dialect == "postgresql" else ""
-
-    specs = {
-        "sertifikat_eksternal": [
-            ("is_revoked", bool_type),
-            ("revoked_at", dt_type),
-            ("revoked_reason", "VARCHAR(255)"),
-        ],
-        "pelatihan": [
-            ("qr_token", "VARCHAR(100)"),
-            ("nomor_sertifikat", "VARCHAR(100)"),
-            ("kota_terbit", "VARCHAR(100)"),
-            ("predikat", "VARCHAR(100)"),
-            ("nama_penandatangan", "VARCHAR(150)"),
-            ("jabatan_penandatangan", "VARCHAR(150)"),
-            ("unit_penandatangan", "VARCHAR(150)"),
-            ("id_template", "INTEGER"),
-            ("is_revoked", bool_type),
-        ],
-    }
-
-    try:
-        inspector = sa_inspect(engine)
-        existing_tables = set(inspector.get_table_names())
-        with engine.connect() as conn:
-            for table, cols in specs.items():
-                if table not in existing_tables:
-                    continue
-                existing_cols = {c["name"] for c in inspector.get_columns(table)}
-                for col_name, col_type in cols:
-                    if col_name in existing_cols:
-                        continue
-                    try:
-                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {add_prefix}{col_name} {col_type}"))
-                    except Exception:
-                        pass
-            if "pelatihan" in existing_tables:
-                try:
-                    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_pelatihan_qr_token ON pelatihan (qr_token)"))
-                except Exception:
-                    pass
-            conn.commit()
-    except Exception:
-        pass
-
-
-def _ensure_reservasi_schema(models_mod) -> None:
-    """Menyiapkan namespace schema `reservasi` (PostgreSQL) & tabel Manajemen TDC secara idempoten."""
-    if engine.dialect.name == "postgresql":
-        try:
-            with engine.connect() as conn:
-                conn.execute(text("CREATE SCHEMA IF NOT EXISTS reservasi"))
-                conn.commit()
-        except Exception:
-            pass
-    for mdl in (
-        models_mod.Room,
-        models_mod.Agenda,
-        models_mod.Slideshow,
-        models_mod.SlideshowMedia,
-        models_mod.Setting,
-        models_mod.Page,
-        models_mod.PortalUserAccess,
-    ):
-        try:
-            mdl.__table__.create(bind=engine, checkfirst=True)
-        except Exception:
-            pass
-    try:
-        with engine.connect() as col_conn:
-            if engine.dialect.name == "postgresql":
-                col_conn.execute(text(
-                    "ALTER TABLE reservasi.agenda ADD COLUMN IF NOT EXISTS id_jadwal_pelatihan INTEGER NULL"
-                ))
-            else:
-                from sqlalchemy import inspect as sa_inspect
-                cols = [c["name"] for c in sa_inspect(engine).get_columns("agenda")]
-                if cols and "id_jadwal_pelatihan" not in cols:
-                    col_conn.execute(text("ALTER TABLE agenda ADD COLUMN id_jadwal_pelatihan INTEGER NULL"))
-            col_conn.commit()
-    except Exception:
-        pass
-
-
 def init_database(force: bool = False) -> None:
     """
-    Menyiapkan skema (migrasi Alembic) + data contoh bila diizinkan. Berjalan SEKALI per proses;
-    panggilan berikutnya hanya memeriksa satu flag di memori (tanpa round-trip ke Neon).
+    Menyiapkan skema & data contoh sekali per proses (ZERO runtime DDL / ALTER TABLE):
+    - Jika `settings.auto_migrate_on_startup` aktif (dev/test), menjalankan `alembic upgrade head`.
+    - Jika nonaktif (default staging/production atau `AUTO_MIGRATE_ON_STARTUP=0`), melewati migrasi
+      sehingga tidak ada `ACCESS EXCLUSIVE` lock saat cold-start.
+    - Jika `_seed_allowed()` aktif (dev/test), menyemai data contoh awal bila database masih kosong.
     """
     global _SCHEMA_READY
     if _SCHEMA_READY and not force:
@@ -500,80 +449,10 @@ def init_database(force: bool = False) -> None:
         if _SCHEMA_READY and not force:
             return
         import models  # noqa: F401 — registrasi metadata
-        run_migrations()
-        _ensure_extended_certificate_columns()
-        if engine.dialect.name == "sqlite":
-            try:
-                models.JadwalPelatihanMingguan.__table__.create(bind=engine, checkfirst=True)
-            except Exception:
-                pass
-            try:
-                models.SertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
-            except Exception:
-                pass
-            try:
-                models.TemplateSertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
-            except Exception:
-                pass
-        else:
-            try:
-                models.SertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
-            except Exception:
-                pass
-            try:
-                models.TemplateSertifikatEksternal.__table__.create(bind=engine, checkfirst=True)
-            except Exception:
-                pass
-        _ensure_reservasi_schema(models)
-        for sec_mdl in (models.SecurityState, models.SecurityRateLimit):
-            try:
-                sec_mdl.__table__.create(bind=engine, checkfirst=True)
-            except Exception:
-                pass
-        try:
-            from models.tdc_reservasi import Setting
-            from services.crypto_service import encrypt_secret, is_encrypted_secret
-            _sec_vars = ("smtp_password", "ai_api_key", "ai_omniroute_api_key", "ai_gemini_api_key")
-            _sec_db = SessionLocal()
-            try:
-                rows = _sec_db.query(Setting).filter(Setting.setting_variable.in_(_sec_vars)).all()
-                dirty = False
-                for _r in rows:
-                    _val = (_r.setting_value or "").strip()
-                    if _val and _val != "********" and not is_encrypted_secret(_val):
-                        _r.setting_value = encrypt_secret(_val)
-                        dirty = True
-                if dirty:
-                    _sec_db.commit()
-            finally:
-                _sec_db.close()
-        except Exception:
-            pass
-        with engine.connect() as col_conn:
-            try:
-                if engine.dialect.name == "sqlite":
-                    cols = [r[1] for r in col_conn.execute(text("PRAGMA table_info(sertifikat_eksternal)")).fetchall()]
-                    if cols and "id_template" not in cols:
-                        col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN id_template INTEGER NULL"))
-                        col_conn.commit()
-                    if cols and "nid" not in cols:
-                        col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN nid VARCHAR(50) NULL"))
-                        col_conn.commit()
-                    if cols and "qr_token" not in cols:
-                        col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN qr_token VARCHAR(100) NULL"))
-                        col_conn.commit()
-                    t_cols = [r[1] for r in col_conn.execute(text("PRAGMA table_info(template_sertifikat_eksternal)")).fetchall()]
-                    if t_cols and "layout_config" not in t_cols:
-                        col_conn.execute(text("ALTER TABLE template_sertifikat_eksternal ADD COLUMN layout_config TEXT NULL"))
-                        col_conn.commit()
-                else:
-                    col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN IF NOT EXISTS id_template INTEGER NULL"))
-                    col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN IF NOT EXISTS nid VARCHAR(50) NULL"))
-                    col_conn.execute(text("ALTER TABLE sertifikat_eksternal ADD COLUMN IF NOT EXISTS qr_token VARCHAR(100) NULL"))
-                    col_conn.execute(text("ALTER TABLE template_sertifikat_eksternal ADD COLUMN IF NOT EXISTS layout_config TEXT NULL"))
-                    col_conn.commit()
-            except Exception:
-                pass
+
+        if settings.auto_migrate_on_startup:
+            run_migrations()
+
         if _seed_allowed():
             db = SessionLocal()
             try:
@@ -584,6 +463,7 @@ def init_database(force: bool = False) -> None:
                 raise
             finally:
                 db.close()
+
         _SCHEMA_READY = True
 
 

@@ -12,12 +12,14 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
 import os
+import re
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy import text
-from config.database import engine, ACTIVE_DB_MODE, ensure_tables_and_seed, _is_production_env
+from config.database import engine, ACTIVE_DB_MODE, ensure_tables_and_seed
+from config.settings import is_strict_env, settings
 from services.rbac_middleware import require_admin
 
 # Kolom rahasia yang tidak pernah ditampilkan Database Explorer
@@ -39,6 +41,55 @@ ALLOWED_TABLES = [
     "audit_log",
     "kpi_snapshot",
 ]
+_ALLOWED_TABLES_SET = frozenset(ALLOWED_TABLES)
+_FORBIDDEN_SQL_TOKENS_RE = re.compile(
+    r"(--|/\*|\*/|\b(?:password_hash|file_base64|isi|settings|sys_security_state|sys_rate_limit|sys_cache|"
+    r"sqlite_master|sqlite_schema|sqlite_temp_master|information_schema|pg_catalog|pg_shadow|pg_authid|"
+    r"pg_roles|pg_stat_activity|pragma|attach|detach|load_extension|copy|reservasi)\b)",
+    re.IGNORECASE,
+)
+_TABLE_REF_RE = re.compile(
+    r"\b(?:FROM|JOIN)\s+([`\"'\[]?[A-Za-z_][A-Za-z0-9_.\"`'\]]*)",
+    re.IGNORECASE,
+)
+
+
+def _require_db_viewer_enabled() -> None:
+    """Blokir total di staging/production; di dev/test wajib ENABLE_DB_VIEWER=1 secara eksplisit."""
+    if is_strict_env() or not settings.enable_db_viewer:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+def _validate_readonly_query(q: str) -> None:
+    upper = q.upper()
+    if not (upper.startswith("SELECT") or upper.startswith("WITH")):
+        raise HTTPException(status_code=400, detail="Hanya kueri SELECT (Read-Only) yang diizinkan pada Database Explorer.")
+    if ";" in q:
+        raise HTTPException(status_code=400, detail="Hanya satu pernyataan SQL yang diizinkan (tanpa tanda ';' di tengah kueri).")
+    if _FORBIDDEN_SQL_TOKENS_RE.search(q):
+        raise HTTPException(
+            status_code=400,
+            detail="Kueri ditolak: komentar SQL, kolom rahasia (termasuk alias), atau tabel/skema sensitif tidak diizinkan.",
+        )
+    refs = _TABLE_REF_RE.findall(q)
+    if not refs:
+        raise HTTPException(status_code=400, detail="Kueri wajib merujuk minimal satu tabel dalam daftar ALLOWED_TABLES.")
+    for raw_ref in refs:
+        cleaned = raw_ref.strip("`\"'[]").lower()
+        if "." in cleaned:
+            schema_name, tbl_name = cleaned.split(".", 1)
+            schema_name = schema_name.strip("`\"'[]")
+            tbl_name = tbl_name.strip("`\"'[]")
+            if schema_name != "public" or tbl_name not in _ALLOWED_TABLES_SET:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Tabel '{cleaned}' tidak diizinkan pada Database Explorer.",
+                )
+        elif cleaned not in _ALLOWED_TABLES_SET:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Tabel '{cleaned}' tidak diizinkan pada Database Explorer.",
+            )
 
 
 class QueryRequest(BaseModel):
@@ -52,7 +103,8 @@ def _redact(columns, rows):
 
 @router.get("/api/database/tables")
 def list_tables_info(current_user: Dict[str, Any] = Depends(require_admin)):
-    """Mengembalikan daftar 8 tabel relasional beserta jumlah barisnya."""
+    """Mengembalikan daftar tabel relasional yang diizinkan beserta jumlah barisnya."""
+    _require_db_viewer_enabled()
     ensure_tables_and_seed()
     tables = []
     with engine.connect() as conn:
@@ -74,6 +126,7 @@ def list_tables_info(current_user: Dict[str, Any] = Depends(require_admin)):
 @router.get("/api/database/table/{table_name}")
 def get_table_data(table_name: str, limit: int = 100, current_user: Dict[str, Any] = Depends(require_admin)):
     """Mengambil isi baris dan kolom dari tabel tertentu."""
+    _require_db_viewer_enabled()
     if table_name not in ALLOWED_TABLES:
         raise HTTPException(status_code=400, detail=f"Tabel '{table_name}' tidak dikenal. Pilihan: {ALLOWED_TABLES}")
 
@@ -97,25 +150,20 @@ def get_table_data(table_name: str, limit: int = 100, current_user: Dict[str, An
 @router.post("/api/database/query")
 def execute_readonly_query(payload: QueryRequest, current_user: Dict[str, Any] = Depends(require_admin)):
     """
-    Menjalankan SATU kueri SELECT (khusus Admin) di dalam transaksi READ ONLY dengan batas waktu,
-    sehingga tidak mungkin mengubah/menghapus data walaupun kuerinya disisipi perintah lain.
+    Menjalankan SATU kueri SELECT (khusus Admin, hanya saat ENABLE_DB_VIEWER=1 di luar staging/production)
+    pada ALLOWED_TABLES dalam transaksi READ ONLY dengan batas waktu.
     """
+    _require_db_viewer_enabled()
     q = payload.query.strip().rstrip(";").strip()
-    upper = q.upper()
-    if not (upper.startswith("SELECT") or upper.startswith("WITH")):
-        raise HTTPException(status_code=400, detail="Hanya kueri SELECT (Read-Only) yang diizinkan pada Database Explorer.")
-    if ";" in q:
-        raise HTTPException(status_code=400, detail="Hanya satu pernyataan SQL yang diizinkan (tanpa tanda ';' di tengah kueri).")
+    _validate_readonly_query(q)
+
+    from config.database import set_transaction_read_only, reset_transaction_read_only
 
     ensure_tables_and_seed()
     with engine.connect() as conn:
         trans = conn.begin()
         try:
-            if engine.dialect.name == "postgresql":
-                conn.execute(text("SET TRANSACTION READ ONLY"))
-                conn.execute(text("SET LOCAL statement_timeout = 5000"))
-            elif engine.dialect.name == "sqlite":
-                conn.execute(text("PRAGMA query_only = ON"))
+            set_transaction_read_only(conn, statement_timeout_ms=5000)
             result = conn.execute(text(q))
             columns = list(result.keys())
             rows = [dict(zip(columns, row)) for row in result.fetchmany(MAX_ROWS)]
@@ -132,18 +180,16 @@ def execute_readonly_query(payload: QueryRequest, current_user: Dict[str, Any] =
             raise HTTPException(status_code=400, detail=f"Syntax Error / Database Error: {str(e)[:300]}")
         finally:
             try:
-                if engine.dialect.name == "sqlite":
-                    conn.execute(text("PRAGMA query_only = OFF"))
+                trans.rollback()
             except Exception:
                 pass
-            trans.rollback()
+            reset_transaction_read_only(conn)
 
 
 @router.get("/db-viewer", response_class=HTMLResponse)
 def serve_db_viewer_html():
     """Tampilan Web GUI Database Explorer & ERD Presentasi Theo berpalet warna resmi PLN (#035B71)."""
-    if _is_production_env() and os.getenv("ENABLE_DB_VIEWER", "0") != "1":
-        raise HTTPException(status_code=404, detail="Not Found")
+    _require_db_viewer_enabled()
     return """<!DOCTYPE html>
 <html lang="id">
 <head>

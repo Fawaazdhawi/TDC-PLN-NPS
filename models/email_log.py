@@ -6,15 +6,28 @@ dan CC ke Tim Perencanaan TDC untuk penganggaran pelatihan ulang.
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, Enum, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Text, DateTime, Enum, ForeignKey, Index, func, text
 from config.database import Base
 from config.timeutil import iso_utc
 
 
 class LogNotifikasiEmail(Base):
     __tablename__ = "log_notifikasi_email"
+    __table_args__ = (
+        Index(
+            "uq_email_periode",
+            "id_sertifikasi",
+            "tipe_pengingat",
+            "periode_key",
+            unique=True,
+            postgresql_where=text("status_kirim IN ('SENT','PENDING') AND periode_key IS NOT NULL"),
+            sqlite_where=text("status_kirim IN ('SENT','PENDING') AND periode_key IS NOT NULL"),
+            mssql_where=text("status_kirim IN ('SENT','PENDING') AND periode_key IS NOT NULL"),
+        ),
+        Index("ix_log_email_pegawai_waktu_status", "id_pegawai", "waktu_kirim", "status_kirim"),
+    )
 
-    id_notifikasi = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_notifikasi = Column(Integer, primary_key=True, autoincrement=True)
     id_sertifikasi = Column(Integer, ForeignKey("sertifikasi.id_sertifikasi", ondelete="CASCADE"), nullable=False)
     id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), nullable=False)
     email_tujuan = Column(String(150), nullable=False)

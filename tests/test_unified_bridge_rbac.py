@@ -18,8 +18,8 @@ client = TestClient(app)
 
 
 def _login_tdc(nid: str, pw: str = "pln12345"):
-    r = client.post("/auth/login", json={"username": nid, "password": pw})
-    assert r.status_code == 200 and r.json().get("status"), r.text
+    r = client.post("/api/auth/login", json={"username_nid": nid, "password": pw})
+    assert r.status_code == 200 and r.json().get("access_token"), r.text
     return r.json()
 
 

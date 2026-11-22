@@ -11,15 +11,18 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from config.database import get_db
+from config.database import SessionLocal, get_db
 from models.tdc_reservasi import Setting
 from services.ai_copilot_service import (
     GEMINI_MODELS,
     OMNIROUTE_MODELS,
     AICopilotUpstreamError,
+    _validate_model_name,
+    _validate_omniroute_base_url,
     get_quota_status,
     invalidate_ai_settings_cache,
     resolve_ai_config,
@@ -35,6 +38,7 @@ from services.audit_service import _client_ip as _safe_client_ip, record_audit
 from services.crypto_service import decrypt_secret, encrypt_secret
 from services.rbac_middleware import get_tdc_user_optional, require_reservasi_admin
 from services.reservasi.realtime import broadcast_event
+from services.state_backend import get_state_backend
 
 router = APIRouter(prefix="/api/ai", tags=["TDC Copilot AI"])
 
@@ -129,11 +133,31 @@ def ai_status(
     }
 
 
+def _resolve_ai_config_sync(
+    caps: Dict[str, Any],
+    header_provider: Optional[str],
+    header_api_key: Optional[str],
+    header_model: Optional[str],
+    header_base_url: Optional[str],
+) -> Dict[str, Any]:
+    db = SessionLocal()
+    try:
+        return resolve_ai_config(
+            db=db,
+            caps=caps,
+            header_provider=header_provider,
+            header_api_key=header_api_key,
+            header_model=header_model,
+            header_base_url=header_base_url,
+        )
+    finally:
+        db.close()
+
+
 @router.post("/test-connection", summary="Uji konektivitas provider AI (Omniroute atau Gemini BYOK)")
 async def ai_test_connection(
     request: Request,
     payload: Optional[TestConnectionRequest] = None,
-    db: Session = Depends(get_db),
     current_user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
     x_ai_provider: Optional[str] = Header(default=None),
     x_ai_api_key: Optional[str] = Header(default=None),
@@ -141,16 +165,38 @@ async def ai_test_connection(
     x_ai_base_url: Optional[str] = Header(default=None),
 ):
     ip = _client_ip(request)
-    caps = resolve_copilot_caps(current_user, client_key=ip)
-    cfg = resolve_ai_config(
-        db=db,
-        caps=caps,
-        header_provider=(payload.provider if payload and payload.provider else x_ai_provider),
-        header_api_key=(payload.api_key if payload and payload.api_key else x_ai_api_key),
-        header_model=(payload.model if payload and payload.model else x_ai_model),
-        header_base_url=(payload.base_url if payload and payload.base_url else x_ai_base_url),
+    eff_key = (payload.api_key if payload and payload.api_key else x_ai_api_key) or ""
+    has_byok = bool(eff_key.strip() and eff_key.strip() != "********")
+    if current_user is None and not has_byok:
+        raise HTTPException(
+            status_code=401,
+            detail="Autentikasi atau BYOK API Key diperlukan untuk menguji koneksi AI.",
+        )
+
+    limit_per_min = 25 if current_user is not None else 10
+    allowed, _, _ = get_state_backend().check_and_increment_rate_limit(
+        f"rl:ai_test:{ip}", limit=limit_per_min, window_seconds=60
     )
-    res = await test_ai_connection(cfg)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Terlalu banyak permintaan uji koneksi AI. Coba lagi sebentar.")
+
+    caps = resolve_copilot_caps(current_user, client_key=ip)
+    try:
+        cfg = await run_in_threadpool(
+            _resolve_ai_config_sync,
+            caps=caps,
+            header_provider=(payload.provider if payload and payload.provider else x_ai_provider),
+            header_api_key=(payload.api_key if payload and payload.api_key else x_ai_api_key),
+            header_model=(payload.model if payload and payload.model else x_ai_model),
+            header_base_url=(payload.base_url if payload and payload.base_url else x_ai_base_url),
+        )
+    except AICopilotUpstreamError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
+    try:
+        res = await test_ai_connection(cfg)
+    except AICopilotUpstreamError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
     return {"status": "success" if res["ok"] else "error", **res}
 
 
@@ -211,6 +257,16 @@ def save_admin_ai_settings(
             raise HTTPException(status_code=400, detail="ai_provider harus 'omniroute' atau 'gemini'.")
         if var_name == "ai_provider":
             val_str = val_str.lower()
+        if var_name == "ai_omniroute_base_url" and val_str:
+            try:
+                val_str = _validate_omniroute_base_url(val_str)
+            except AICopilotUpstreamError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.message)
+        if var_name in ("ai_omniroute_model", "ai_gemini_model") and val_str:
+            try:
+                val_str = _validate_model_name(val_str)
+            except AICopilotUpstreamError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.message)
         if var_name in secret_vars:
             val_str = encrypt_secret(val_str)
         row = db.query(Setting).filter(Setting.setting_variable == var_name).first()
@@ -232,7 +288,6 @@ def save_admin_ai_settings(
 async def ai_chat(
     request: Request,
     payload: CopilotChatRequest,
-    db: Session = Depends(get_db),
     current_user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
     x_ai_provider: Optional[str] = Header(default=None),
     x_ai_api_key: Optional[str] = Header(default=None),
@@ -241,14 +296,18 @@ async def ai_chat(
 ):
     ip = _client_ip(request)
     caps = resolve_copilot_caps(current_user, client_key=ip)
-    cfg = resolve_ai_config(
-        db=db,
-        caps=caps,
-        header_provider=x_ai_provider,
-        header_api_key=x_ai_api_key,
-        header_model=x_ai_model,
-        header_base_url=x_ai_base_url,
-    )
+    try:
+        cfg = await run_in_threadpool(
+            _resolve_ai_config_sync,
+            caps=caps,
+            header_provider=x_ai_provider,
+            header_api_key=x_ai_api_key,
+            header_model=x_ai_model,
+            header_base_url=x_ai_base_url,
+        )
+    except AICopilotUpstreamError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
+
     history_list = [{"role": h.role, "content": h.content} for h in payload.history]
     try:
         return await run_copilot_chat(
@@ -256,7 +315,7 @@ async def ai_chat(
             mode=payload.mode,
             portal=payload.portal,
             history=history_list,
-            db=db,
+            db=None,
             caps=caps,
             current_user=current_user,
             cfg=cfg,

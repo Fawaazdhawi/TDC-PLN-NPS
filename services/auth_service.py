@@ -4,6 +4,7 @@ PIC: Ahmad Dafa Salam (Dafa) — Day 1 (Sprint Selasa–Jumat)
 Referensi Diagram: diagram_aset/mvc_1_auth_login.png (View -> Controller -> Model)
 """
 
+import hashlib
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -12,39 +13,41 @@ import bcrypt
 import jwt
 from fastapi import HTTPException, status
 
+from config.settings import is_strict_env, settings
+
 # ==============================================================================
-# KONFIGURASI KEAMANAN (WAJIB DARI ENVIRONMENT DI PRODUKSI)
+# KONFIGURASI KEAMANAN (WAJIB DARI ENVIRONMENT DI STAGING / PRODUKSI)
 # ==============================================================================
 def is_production() -> bool:
-    """True di deployment produksi Vercel (VERCEL_ENV=production) atau jika APP_ENV=production."""
-    return os.getenv("VERCEL_ENV", "").lower() == "production" or os.getenv("APP_ENV", "").lower() == "production"
+    """True di deployment strict (APP_ENV=staging|production atau VERCEL_ENV=production)."""
+    return is_strict_env()
 
 
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "12"))
+JWT_EXPIRE_HOURS = settings.jwt_expire_hours
 _EPHEMERAL_DEV_SECRET = secrets.token_urlsafe(48)
 
 
 def get_jwt_secret() -> str:
     """
-    JWT secret WAJIB diambil dari env JWT_SECRET_KEY (min. 32 karakter) di produksi.
+    JWT secret WAJIB diambil dari env JWT_SECRET_KEY (min. 32 karakter) di staging/produksi.
     Secret bawaan yang dulu tertulis di kode sudah dihapus karena siapa pun yang membaca repo
     bisa memalsukan token admin. Di laptop pengembang tanpa env, dipakai secret acak per proses.
     """
-    secret = os.getenv("JWT_SECRET_KEY", "").strip()
+    secret = settings.jwt_secret_key
     if secret:
-        if is_production() and len(secret) < 32:
+        if is_strict_env() and len(secret) < 32:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={"status": "error", "error_code": "WEAK_JWT_SECRET",
                         "message": "Konfigurasi server belum aman: JWT_SECRET_KEY minimal 32 karakter."}
             )
         return secret
-    if is_production():
+    if is_strict_env():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"status": "error", "error_code": "JWT_SECRET_NOT_SET",
-                    "message": "Konfigurasi server belum lengkap: environment variable JWT_SECRET_KEY belum di-set di Vercel."}
+                    "message": "Konfigurasi server belum lengkap: environment variable JWT_SECRET_KEY belum di-set."}
         )
     return _EPHEMERAL_DEV_SECRET
 
@@ -73,21 +76,26 @@ def resolve_reservasi_access(
     r_role = monitoring_role if monitoring_role in RESERVASI_ROLE_LABELS else "viewer"
     catatan = "Default sinkron dari role Monitoring"
     try:
-        from sqlalchemy import func
         from models.tdc_reservasi import PortalUserAccess
 
         acc = (
             db.query(PortalUserAccess)
             .filter(
                 (PortalUserAccess.id_user == int(id_user))
-                | (func.upper(PortalUserAccess.username_nid) == (username_nid or "").strip().upper())
+                | (PortalUserAccess.username_nid == (username_nid or "").strip().upper())
             )
             .first()
         )
         if acc and acc.reservasi_role in RESERVASI_ROLE_LABELS:
             r_role = acc.reservasi_role
-            can_approve = bool(acc.can_approve_reservasi) or (r_role in ("admin", "staff"))
-            can_master = bool(acc.can_manage_master) or (r_role == "admin")
+            if acc.can_approve_reservasi is None:
+                can_approve = r_role in ("admin", "staff")
+            else:
+                can_approve = bool(acc.can_approve_reservasi)
+            if acc.can_manage_master is None:
+                can_master = r_role == "admin"
+            else:
+                can_master = bool(acc.can_manage_master)
             catatan = acc.catatan_skenario or catatan
         else:
             can_approve = r_role in ("admin", "staff")
@@ -191,7 +199,8 @@ def fetch_user_by_nid(username_nid: str) -> Optional[Dict[str, Any]]:
     sekarang benar-benar bisa login, dan akun yang tidak ada di database tidak bisa login.
     """
     normalized_nid = username_nid.strip().upper()
-    from sqlalchemy import func
+    normalized_email = username_nid.strip().lower()
+    from sqlalchemy.orm import joinedload
     from config.database import SessionLocal, ensure_tables_and_seed
     from models import User, Pegawai
 
@@ -202,9 +211,11 @@ def fetch_user_by_nid(username_nid: str) -> Optional[Dict[str, Any]]:
             user = (
                 db.query(User)
                 .join(Pegawai, User.id_pegawai == Pegawai.id_pegawai)
+                .options(joinedload(User.pegawai).joinedload(Pegawai.jabatan))
                 .filter(
-                    (func.upper(User.username_nid) == normalized_nid)
-                    | (func.upper(Pegawai.email_korporat) == normalized_nid)
+                    User.deleted_at.is_(None),
+                    (User.username_nid == normalized_nid)
+                    | (Pegawai.email_korporat == normalized_email),
                 )
                 .first()
             )
@@ -303,6 +314,16 @@ def is_weak_password(plain_password: str) -> bool:
     return (plain_password or "").strip().lower() in WEAK_COMMON_PASSWORDS
 
 
+def validate_password_policy(plain_password: str, min_length: int = 8) -> Optional[str]:
+    """Validator kata sandi tunggal di seluruh endpoint akun & Copilot (minimal 8 char & anti-weak)."""
+    pwd = (plain_password or "").strip()
+    if len(pwd) < min_length:
+        return f"Kata sandi minimal {min_length} karakter."
+    if is_weak_password(pwd):
+        return "Kata sandi terlalu lemah atau merupakan kata sandi bawaan/umum."
+    return None
+
+
 def hash_password(plain_password: str) -> str:
     """Meng-hash password baru menggunakan Bcrypt (cost factor 12)."""
     return bcrypt.hashpw(plain_password.encode("utf-8"), bcrypt.gensalt(12)).decode("utf-8")
@@ -348,38 +369,49 @@ def create_access_token(user_record: Dict[str, Any]) -> str:
         # Versi password: token otomatis tidak berlaku lagi setelah password diganti/direset.
         "pv": password_version(user_record.get("password_hash", "")),
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(hours=JWT_EXPIRE_HOURS)).timestamp())
+        "exp": int((now + timedelta(hours=settings.jwt_expire_hours)).timestamp())
     }
     return jwt.encode(payload, get_jwt_secret(), algorithm=JWT_ALGORITHM)
 
 
 def password_version(password_hash: str) -> str:
     """Sidik pendek dari hash password (bukan hash itu sendiri) untuk mencabut sesi lama."""
-    import hashlib
     return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:12]
 
 
 # ==============================================================================
 # RATE LIMIT LOGIN (lintas instance serverless — disimpan di tabel login_attempt)
 # ==============================================================================
-LOGIN_MAX_FAILS_PER_NID = int(os.getenv("LOGIN_MAX_FAILS_PER_NID", "5"))
-LOGIN_MAX_FAILS_PER_IP = int(os.getenv("LOGIN_MAX_FAILS_PER_IP", "20"))
-LOGIN_WINDOW_MINUTES = int(os.getenv("LOGIN_WINDOW_MINUTES", "15"))
+LOGIN_MAX_FAILS_PER_NID = settings.login_max_fails_per_nid
+LOGIN_MAX_FAILS_PER_IP = settings.login_max_fails_per_ip
+LOGIN_WINDOW_MINUTES = settings.login_window_minutes
+
+
+def _normalize_lockout_key(identifier: str) -> str:
+    """Normalisasi kunci lockout agar konsisten pada pencatatan & pemeriksaan (maks 30 char)."""
+    clean = (identifier or "").strip().upper()
+    if len(clean) <= 30:
+        return clean
+    return "H:" + hashlib.sha256(clean.encode("utf-8")).hexdigest()[:28]
 
 
 def check_login_rate_limit(nid: str, ip: Optional[str]) -> None:
-    """Menolak (429) bila terlalu banyak percobaan gagal untuk NID/IP yang sama dalam 15 menit."""
+    """Menolak (429) bila terlalu banyak percobaan gagal untuk NID/IP yang sama dalam jendela lockout."""
     from sqlalchemy import func
     from config.database import SessionLocal, init_database
     from config.timeutil import now_utc_naive
     from models import LoginAttempt
+    lock_key = _normalize_lockout_key(nid)
+    win_mins = settings.login_window_minutes
+    max_nid = settings.login_max_fails_per_nid
+    max_ip = settings.login_max_fails_per_ip
     try:
         init_database()
         db = SessionLocal()
         try:
-            since = now_utc_naive() - timedelta(minutes=LOGIN_WINDOW_MINUTES)
+            since = now_utc_naive() - timedelta(minutes=win_mins)
             fails_nid = db.query(func.count(LoginAttempt.id_attempt)).filter(
-                LoginAttempt.nid == nid.upper(), LoginAttempt.sukses == 0, LoginAttempt.waktu >= since).scalar() or 0
+                LoginAttempt.nid == lock_key, LoginAttempt.sukses == 0, LoginAttempt.waktu >= since).scalar() or 0
             fails_ip = 0
             if ip:
                 fails_ip = db.query(func.count(LoginAttempt.id_attempt)).filter(
@@ -388,12 +420,12 @@ def check_login_rate_limit(nid: str, ip: Optional[str]) -> None:
             db.close()
     except Exception:
         return  # rate limit bersifat pelindung tambahan; DB bermasalah ditangani di langkah login berikutnya
-    if fails_nid >= LOGIN_MAX_FAILS_PER_NID or fails_ip >= LOGIN_MAX_FAILS_PER_IP:
+    if fails_nid >= max_nid or fails_ip >= max_ip:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail={"status": "error", "error_code": "TOO_MANY_ATTEMPTS",
-                    "message": f"Terlalu banyak percobaan login gagal. Coba lagi dalam {LOGIN_WINDOW_MINUTES} menit."},
-            headers={"Retry-After": str(LOGIN_WINDOW_MINUTES * 60)},
+                    "message": f"Terlalu banyak percobaan login gagal. Coba lagi dalam {win_mins} menit."},
+            headers={"Retry-After": str(win_mins * 60)},
         )
 
 
@@ -401,13 +433,14 @@ def record_login_attempt(nid: str, ip: Optional[str], sukses: bool) -> None:
     from config.database import SessionLocal
     from config.timeutil import now_utc_naive
     from models import LoginAttempt
+    lock_key = _normalize_lockout_key(nid)
     try:
         db = SessionLocal()
         try:
-            db.add(LoginAttempt(nid=(nid or "")[:30].upper(), ip=(ip or None), sukses=1 if sukses else 0, waktu=now_utc_naive()))
+            db.add(LoginAttempt(nid=lock_key, ip=(ip or None), sukses=1 if sukses else 0, waktu=now_utc_naive()))
             if sukses:
                 # Login sukses menghapus hitungan gagal NID tsb & membersihkan catatan > 1 hari (tabel tetap kecil)
-                db.query(LoginAttempt).filter(LoginAttempt.nid == (nid or "").upper(), LoginAttempt.sukses == 0) \
+                db.query(LoginAttempt).filter(LoginAttempt.nid == lock_key, LoginAttempt.sukses == 0) \
                     .delete(synchronize_session=False)
                 db.query(LoginAttempt).filter(LoginAttempt.waktu < now_utc_naive() - timedelta(days=1)) \
                     .delete(synchronize_session=False)
@@ -432,7 +465,7 @@ def revoke_token_jti(jti: Optional[str], exp_ts: Optional[int] = None) -> None:
         from services.state_backend import get_state_backend
 
         now_ts = int(datetime.now(timezone.utc).timestamp())
-        ttl = max(60, int(exp_ts) - now_ts) if exp_ts else (JWT_EXPIRE_HOURS * 3600)
+        ttl = max(60, int(exp_ts) - now_ts) if exp_ts else (settings.jwt_expire_hours * 3600)
         get_state_backend().set_json(
             f"revoked_jti:{clean_jti}",
             {"revoked_at": now_ts},

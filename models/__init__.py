@@ -23,11 +23,14 @@ from models.security_state import SecurityState, SecurityRateLimit
 from models.tdc_reservasi import (
     Room,
     Agenda,
+    PresensiPeserta,
+    PresensiMedia,
     Slideshow,
     SlideshowMedia,
     Setting,
     Page,
     PortalUserAccess,
+    EmailLogReservasi,
 )
 
 __all__ = [
@@ -51,9 +54,12 @@ __all__ = [
     "SecurityRateLimit",
     "Room",
     "Agenda",
+    "PresensiPeserta",
+    "PresensiMedia",
     "Slideshow",
     "SlideshowMedia",
     "Setting",
     "Page",
     "PortalUserAccess",
+    "EmailLogReservasi",
 ]

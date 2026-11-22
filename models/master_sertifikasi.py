@@ -17,7 +17,7 @@ class MasterJenisSertifikasi(Base):
         CheckConstraint("masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5)", name="chk_masa_berlaku"),
     )
 
-    id_jenis_sertifikasi = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_jenis_sertifikasi = Column(Integer, primary_key=True, autoincrement=True)
     kode_sertifikasi = Column(String(50), unique=True, nullable=False, index=True)
     nama_sertifikasi = Column(String(200), nullable=False)
     masa_berlaku_tahun = Column(SmallInteger, nullable=False)  # 0 (Selamanya / Always Active), 3, atau 5 Tahun

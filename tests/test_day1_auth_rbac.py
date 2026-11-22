@@ -25,19 +25,21 @@ def run_day1_tests():
     assert r1.json()["detail"]["mvc_trace"]["loop_back_view"] == "LoginView"
     print("[PASS] 1. Validasi Input Kosong -> 400 Bad Request (Loop-back ke LoginView)")
 
-    # 2. Test NID Tidak Terdaftar (Loop-Back ke LoginView)
+    # 2. Test NID Tidak Terdaftar (Loop-Back ke LoginView + Anti-Enumerasi)
     r2 = client.post("/api/auth/login", json={"username_nid": "9999999X", "password": "pln12345"})
     assert r2.status_code == 401
-    assert r2.json()["detail"]["error_code"] == "NID_NOT_FOUND"
+    assert r2.json()["detail"]["error_code"] == "INVALID_CREDENTIALS"
     assert r2.json()["detail"]["mvc_trace"]["loop_back_view"] == "LoginView"
-    print("[PASS] 2. NID Tidak Terdaftar   -> 401 Unauthorized (Loop-back ke LoginView)")
+    print("[PASS] 2. NID Tidak Terdaftar   -> 401 Unauthorized INVALID_CREDENTIALS (Loop-back ke LoginView)")
 
-    # 3. Test Password Salah (Loop-Back ke LoginView)
+    # 3. Test Password Salah (Loop-Back ke LoginView + Pesan & error_code identik)
     r3 = client.post("/api/auth/login", json={"username_nid": "8810001A", "password": "salahpassword"})
     assert r3.status_code == 401
-    assert r3.json()["detail"]["error_code"] == "INVALID_PASSWORD"
+    assert r3.json()["detail"]["error_code"] == "INVALID_CREDENTIALS"
+    assert r3.json()["detail"]["error_code"] == r2.json()["detail"]["error_code"]
+    assert r3.json()["detail"]["message"] == r2.json()["detail"]["message"]
     assert r3.json()["detail"]["mvc_trace"]["loop_back_view"] == "LoginView"
-    print("[PASS] 3. Password Bcrypt Salah -> 401 Unauthorized (Loop-back ke LoginView)")
+    print("[PASS] 3. Password Bcrypt Salah -> 401 Unauthorized INVALID_CREDENTIALS (Anti-Enumerasi)")
 
     # 4. Test Login Sukses untuk Ke-4 Role Aktor & Verifikasi Target View Routing
     expected_actors = [

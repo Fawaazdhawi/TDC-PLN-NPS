@@ -284,8 +284,10 @@ class TestFase3(unittest.TestCase):
         self.assertEqual(client.delete(f"/api/pegawai/{pid}", headers=self.staff).status_code, 200)
         self.assertEqual(client.get("/api/pegawai?search=8800401A", headers=self.staff).json()["data"], [])
         self.assertEqual(client.get("/api/sertifikasi?q=Uji Soft Delete", headers=self.staff).json()["data"], [])
-        self.assertEqual(client.post("/api/auth/login", json={"username_nid": "8800401A",
-                                                              "password": acc["password_sementara"]}).status_code, 403)
+        res_soft_login = client.post("/api/auth/login", json={"username_nid": "8800401A",
+                                                              "password": acc["password_sementara"]})
+        self.assertEqual(res_soft_login.status_code, 401)
+        self.assertEqual(res_soft_login.json()["detail"]["error_code"], "INVALID_CREDENTIALS")
         db = SessionLocal()
         try:
             from models import Sertifikasi
@@ -340,7 +342,8 @@ class TestFase3(unittest.TestCase):
     def test_13_health_menampilkan_versi_skema(self):
         h = client.get("/api/health").json()
         self.assertTrue(h["database"]["connected"])
-        self.assertIn(h["database"]["schema_version"], ("0002_fase3", "0003_fase4"))
+        self.assertNotIn("schema_version", h["database"])
+        self.assertNotIn("mode", h["database"])
         self.assertIn("gzip", client.get("/api/health", headers={"Accept-Encoding": "gzip"}).headers.get("content-encoding", "gzip"))
 
     def test_14_migrasi_dari_skema_lama_base64(self):

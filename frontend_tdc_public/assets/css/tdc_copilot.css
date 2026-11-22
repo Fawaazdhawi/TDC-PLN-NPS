@@ -1,6 +1,6 @@
 /* ============================================================================
  * TDC Copilot (Dual-Mode Chat + Agent) — Flat Solid Tonal Corporate Stylesheet
- * Strict zero-gradient design (no linear-gradient / radial-gradient)
+ * Strict zero-gradient design (flat solid corporate surfaces only)
  * Supports Light & Dark themes across /, /dashboard, and /monitoring
  * ============================================================================ */
 
@@ -80,7 +80,7 @@ body.theme--dark #tdc-copilot-root {
     height: 52px;
     padding: 0;
     border-radius: 50%;
-    background: linear-gradient(135deg, #072440 0%, #005A9C 100%);
+    background: #072440;
     color: #FFFFFF;
     border: 2px solid rgba(255, 255, 255, 0.22);
     border-bottom: 3px solid var(--cop-gold);
@@ -90,7 +90,7 @@ body.theme--dark #tdc-copilot-root {
 }
 
 .tdc-cop-fab:hover {
-    background: linear-gradient(135deg, #005A9C 0%, #0284C7 100%);
+    background: #005A9C;
     transform: translateY(-3px) scale(1.06);
     box-shadow: 0 12px 30px rgba(0, 90, 156, 0.4), 0 3px 8px rgba(0, 0, 0, 0.2);
 }

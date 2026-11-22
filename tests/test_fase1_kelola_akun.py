@@ -56,7 +56,9 @@ class TestKelolaAkun(unittest.TestCase):
         new_pw = r.json()["password_sementara"]
         self.assertEqual(client.post("/api/auth/login", json={"username_nid": "7712345K", "password": new_pw}).status_code, 200)
         self.assertEqual(client.put("/api/users/7712345K", headers=self.admin, json={"is_active": False}).status_code, 200)
-        self.assertEqual(client.post("/api/auth/login", json={"username_nid": "7712345K", "password": new_pw}).status_code, 403)
+        res_inactive = client.post("/api/auth/login", json={"username_nid": "7712345K", "password": new_pw})
+        self.assertEqual(res_inactive.status_code, 401)
+        self.assertEqual(res_inactive.json()["detail"]["error_code"], "INVALID_CREDENTIALS")
 
     def test_04_admin_tidak_bisa_mengunci_diri_sendiri(self):
         self.assertEqual(client.put("/api/users/8810001A", headers=self.admin, json={"role": "viewer"}).status_code, 400)
@@ -70,16 +72,22 @@ class TestKelolaAkun(unittest.TestCase):
             "email_korporat": "custom.pass@plnnusantarapower.co.id", "unit_kerja": "TDC"})
         self.assertEqual(r.status_code, 201)
 
-        # Buat akun dengan password kustom '123456'
-        c = client.post("/api/users", headers=self.admin, json={
+        # Password kustom lemah ('123456') wajib ditolak kebijakan kata sandi seragam
+        c_weak = client.post("/api/users", headers=self.admin, json={
             "nid": "7799999P", "role": "viewer", "password": "123456"
         })
+        self.assertEqual(c_weak.status_code, 400)
+
+        # Buat akun dengan password kustom kuat 'PlnCustom#2026'
+        c = client.post("/api/users", headers=self.admin, json={
+            "nid": "7799999P", "role": "viewer", "password": "PlnCustom#2026"
+        })
         self.assertEqual(c.status_code, 201)
-        self.assertEqual(c.json()["password_sementara"], "123456")
+        self.assertEqual(c.json()["password_sementara"], "PlnCustom#2026")
         self.assertTrue(c.json()["is_custom"])
 
         # Login dengan password kustom
-        login_res = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "123456"})
+        login_res = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "PlnCustom#2026"})
         self.assertEqual(login_res.status_code, 200)
 
         # Admin reset password dengan password kustom baru 'plncustom99'
@@ -92,8 +100,8 @@ class TestKelolaAkun(unittest.TestCase):
         login_new = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "plncustom99"})
         self.assertEqual(login_new.status_code, 200)
 
-        # Password lama 123456 sudah tidak bisa dipakai
-        login_old = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "123456"})
+        # Password lama sudah tidak bisa dipakai
+        login_old = client.post("/api/auth/login", json={"username_nid": "7799999P", "password": "PlnCustom#2026"})
         self.assertEqual(login_old.status_code, 401)
 
         # Verifikasi last_login berakhiran 'Z' (ISO UTC) agar frontend memformatnya ke WIB dengan benar

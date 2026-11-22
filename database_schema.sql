@@ -1,745 +1,620 @@
 -- ============================================================================
--- SKEMA DATABASE POSTGRESQL (Neon) — Sistem Monitoring Sertifikasi & Pelatihan
--- PT PLN Nusantara Power Services (Divisi TDC)
+-- SKEMA DATABASE POSTGRESQL (Neon / Enterprise) — Portal Terpadu Divisi TDC
+-- PT PLN Nusantara Power Services (Monitoring Sertifikasi + Manajemen TDC)
 --
--- DOKUMEN REFERENSI (dibuat otomatis dari hasil migrasi Alembic, revisi 0002_fase3).
--- JANGAN dijalankan manual di produksi: skema dikelola oleh migrasi di folder
--- migrations/ dan dijalankan otomatis oleh aplikasi (atau: `alembic upgrade head`).
+-- DOKUMEN REFERENSI SSOT (disinkronkan dengan Alembic revisi 0004_enterprise_consolidation).
+-- JANGAN dijalankan manual di produksi: skema dikelola penuh oleh migrasi di folder
+-- migrations/ (`alembic upgrade head`).
 --
--- Ringkasan tabel:
---   kode_jabatan, pegawai (soft delete: deleted_at), users (RBAC 4 aktor),
---   master_jenis_sertifikasi (3/5 tahun), sertifikasi (perpanjangan_ke, id_dokumen),
---   riwayat_sertifikasi (arsip periode lama + id_dokumen versi lama), pelatihan (non-expired),
---   dokumen (PDF BYTEA berversi + sha256), log_notifikasi_email (periode_key idempoten),
---   audit_log, login_attempt (rate limit), kpi_snapshot (tren bulanan),
---   dokumen_sertifikasi/_pelatihan/_riwayat (LEGACY base64, hanya sumber migrasi).
+-- Total tabel ORM aktif: 28 (18 tabel public + 10 tabel reservasi.*)
+-- Ditambah 3 tabel legacy base64 (dokumen_sertifikasi/_pelatihan/_riwayat) & alembic_version.
 -- ============================================================================
 
--- Name: status_kirim_enum; Type: TYPE; Schema: public; Owner: -
+CREATE SCHEMA IF NOT EXISTS reservasi;
 
-CREATE TYPE public.status_kirim_enum AS ENUM (
-    'SENT',
-    'FAILED',
-    'PENDING'
+CREATE TYPE public.status_kirim_enum AS ENUM ('SENT', 'FAILED', 'PENDING');
+CREATE TYPE public.status_sertifikasi_enum AS ENUM ('AKTIF', 'WARNING', 'EXPIRED');
+CREATE TYPE public.tipe_pengingat_enum AS ENUM ('H-60', 'H-30', 'H-20', 'H-7', 'EXPIRED');
+CREATE TYPE public.user_role_enum AS ENUM ('admin', 'staff', 'manajemen', 'viewer');
+
+CREATE TABLE IF NOT EXISTS public.alembic_version (
+    version_num VARCHAR(32) NOT NULL PRIMARY KEY
 );
 
--- Name: status_sertifikasi_enum; Type: TYPE; Schema: public; Owner: -
+-- Table: public.audit_log
+CREATE TABLE audit_log (
+	id_audit SERIAL NOT NULL, 
+	waktu TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	id_user INTEGER, 
+	nid VARCHAR(30), 
+	nama VARCHAR(150), 
+	role VARCHAR(20), 
+	aksi VARCHAR(40) NOT NULL, 
+	entitas VARCHAR(40) NOT NULL, 
+	entitas_id VARCHAR(40), 
+	rincian TEXT, 
+	ip VARCHAR(64), 
+	modul VARCHAR(40) DEFAULT 'sertifikasi' NOT NULL, 
+	request_id VARCHAR(64), 
+	user_agent VARCHAR(255), 
+	changes_json TEXT, 
+	PRIMARY KEY (id_audit)
+);
+CREATE INDEX ix_audit_log_aksi ON audit_log (aksi);
+CREATE INDEX ix_audit_log_entitas_nid_modul ON audit_log (entitas, nid, modul);
+CREATE INDEX ix_audit_log_modul ON audit_log (modul);
+CREATE INDEX ix_audit_log_nid ON audit_log (nid);
+CREATE INDEX ix_audit_log_waktu ON audit_log (waktu);
 
-CREATE TYPE public.status_sertifikasi_enum AS ENUM (
-    'AKTIF',
-    'WARNING',
-    'EXPIRED'
+-- Table: public.dokumen
+CREATE TABLE dokumen (
+	id_dokumen SERIAL NOT NULL, 
+	kategori VARCHAR(20) NOT NULL, 
+	ref_id INTEGER NOT NULL, 
+	id_pegawai INTEGER, 
+	file_name VARCHAR(255) NOT NULL, 
+	mime_type VARCHAR(100) NOT NULL, 
+	isi BYTEA, 
+	storage_backend VARCHAR(40) DEFAULT 'database' NOT NULL, 
+	storage_key VARCHAR(500), 
+	ukuran INTEGER NOT NULL, 
+	ukuran_asli INTEGER, 
+	sha256 VARCHAR(64) NOT NULL, 
+	uploaded_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	uploaded_by INTEGER, 
+	PRIMARY KEY (id_dokumen)
+);
+CREATE INDEX ix_dokumen_id_pegawai ON dokumen (id_pegawai);
+CREATE INDEX ix_dokumen_ref ON dokumen (kategori, ref_id);
+CREATE INDEX ix_dokumen_ref_id ON dokumen (ref_id);
+CREATE INDEX ix_dokumen_sha256 ON dokumen (sha256);
+
+-- Table: public.ellipse_sync_config
+CREATE TABLE ellipse_sync_config (
+	id_config SERIAL NOT NULL, 
+	google_sheet_url VARCHAR(500), 
+	auto_sync_enabled SMALLINT NOT NULL, 
+	last_sync_at TIMESTAMP WITHOUT TIME ZONE, 
+	last_sync_source VARCHAR(100), 
+	last_sync_summary TEXT, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_config)
 );
 
--- Name: tipe_pengingat_enum; Type: TYPE; Schema: public; Owner: -
-
-CREATE TYPE public.tipe_pengingat_enum AS ENUM (
-    'H-60',
-    'H-30',
-    'H-7',
-    'EXPIRED'
+-- Table: public.jadwal_pelatihan_mingguan
+CREATE TABLE jadwal_pelatihan_mingguan (
+	id_jadwal SERIAL NOT NULL, 
+	periode_minggu VARCHAR(100) NOT NULL, 
+	judul_pelatihan VARCHAR(255) NOT NULL, 
+	tanggal_pelaksanaan VARCHAR(120) NOT NULL, 
+	lokasi_metode VARCHAR(150) NOT NULL, 
+	pic_tdc VARCHAR(100) NOT NULL, 
+	estimasi_peserta INTEGER NOT NULL, 
+	status_pelaksanaan VARCHAR(40) NOT NULL, 
+	catatan TEXT, 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_jadwal)
 );
 
--- Name: user_role_enum; Type: TYPE; Schema: public; Owner: -
+-- Table: public.kode_jabatan
+CREATE TABLE kode_jabatan (
+	id_jabatan SERIAL NOT NULL, 
+	kode_jabatan VARCHAR(30) NOT NULL, 
+	nama_jabatan VARCHAR(120) NOT NULL, 
+	divisi_unit VARCHAR(100) NOT NULL, 
+	level_struktural VARCHAR(50), 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_jabatan)
+);
+CREATE UNIQUE INDEX ix_kode_jabatan_kode_jabatan ON kode_jabatan (kode_jabatan);
 
-CREATE TYPE public.user_role_enum AS ENUM (
-    'admin',
-    'staff',
-    'manajemen',
-    'viewer'
+-- Table: public.kpi_snapshot
+CREATE TABLE kpi_snapshot (
+	bulan VARCHAR(7) NOT NULL, 
+	total_sertifikasi INTEGER NOT NULL, 
+	aktif INTEGER NOT NULL, 
+	warning INTEGER NOT NULL, 
+	expired INTEGER NOT NULL, 
+	pelatihan_tahun_ini INTEGER NOT NULL, 
+	total_pegawai INTEGER NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (bulan)
 );
 
--- Name: alembic_version; Type: TABLE; Schema: public; Owner: -
+-- Table: public.login_attempt
+CREATE TABLE login_attempt (
+	id_attempt SERIAL NOT NULL, 
+	nid VARCHAR(30) NOT NULL, 
+	ip VARCHAR(64), 
+	waktu TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	sukses SMALLINT NOT NULL, 
+	PRIMARY KEY (id_attempt)
+);
+CREATE INDEX ix_login_attempt_ip ON login_attempt (ip);
+CREATE INDEX ix_login_attempt_nid ON login_attempt (nid);
+CREATE INDEX ix_login_attempt_waktu ON login_attempt (waktu);
 
-CREATE TABLE public.alembic_version (
-    version_num character varying(32) NOT NULL
+-- Table: public.master_jenis_sertifikasi
+CREATE TABLE master_jenis_sertifikasi (
+	id_jenis_sertifikasi SERIAL NOT NULL, 
+	kode_sertifikasi VARCHAR(50) NOT NULL, 
+	nama_sertifikasi VARCHAR(200) NOT NULL, 
+	masa_berlaku_tahun SMALLINT NOT NULL, 
+	lembaga_penerbit VARCHAR(150), 
+	kategori_bidang VARCHAR(100), 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_jenis_sertifikasi), 
+	CONSTRAINT chk_masa_berlaku CHECK (masa_berlaku_tahun IN (0, 1, 2, 3, 4, 5))
+);
+CREATE UNIQUE INDEX ix_master_jenis_sertifikasi_kode_sertifikasi ON master_jenis_sertifikasi (kode_sertifikasi);
+
+-- Table: reservasi.pages
+CREATE TABLE reservasi.pages (
+	page_id SERIAL NOT NULL, 
+	page_title VARCHAR(255) NOT NULL, 
+	page_title_en VARCHAR(255), 
+	page_body TEXT, 
+	page_body_en TEXT, 
+	active INTEGER, 
+	slug VARCHAR(100) NOT NULL, 
+	user_id INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (page_id), 
+	UNIQUE (slug)
 );
 
--- Name: audit_log; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.audit_log (
-    id_audit integer NOT NULL,
-    waktu timestamp without time zone DEFAULT now(),
-    id_user integer,
-    nid character varying(30),
-    nama character varying(150),
-    role character varying(20),
-    aksi character varying(40) NOT NULL,
-    entitas character varying(40) NOT NULL,
-    entitas_id character varying(40),
-    rincian text,
-    ip character varying(64)
+-- Table: reservasi.room
+CREATE TABLE reservasi.room (
+	room_id SERIAL NOT NULL, 
+	room_nama VARCHAR(255) NOT NULL, 
+	room_kapasitas VARCHAR(100), 
+	room_lantai VARCHAR(20), 
+	room_kategori VARCHAR(100), 
+	room_lokasi VARCHAR(255), 
+	room_gambar VARCHAR(500), 
+	room_warna VARCHAR(20), 
+	room_fasilitas TEXT, 
+	created_at TIMESTAMP WITHOUT TIME ZONE, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (room_id)
 );
 
--- Name: audit_log_id_audit_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.audit_log_id_audit_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: audit_log_id_audit_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.audit_log_id_audit_seq OWNED BY public.audit_log.id_audit;
-
--- Name: dokumen; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.dokumen (
-    id_dokumen integer NOT NULL,
-    kategori character varying(20) NOT NULL,
-    ref_id integer NOT NULL,
-    id_pegawai integer,
-    file_name character varying(255) NOT NULL,
-    mime_type character varying(100) DEFAULT 'application/pdf'::character varying NOT NULL,
-    isi bytea NOT NULL,
-    ukuran integer NOT NULL,
-    ukuran_asli integer,
-    sha256 character varying(64) NOT NULL,
-    uploaded_at timestamp without time zone DEFAULT now(),
-    uploaded_by integer
+-- Table: reservasi.settings
+CREATE TABLE reservasi.settings (
+	setting_id SERIAL NOT NULL, 
+	setting_group VARCHAR(100), 
+	setting_variable VARCHAR(100) NOT NULL, 
+	setting_value TEXT, 
+	setting_description VARCHAR(255), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (setting_id), 
+	UNIQUE (setting_variable)
 );
 
--- Name: dokumen_id_dokumen_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.dokumen_id_dokumen_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: dokumen_id_dokumen_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.dokumen_id_dokumen_seq OWNED BY public.dokumen.id_dokumen;
-
--- Name: dokumen_pelatihan; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.dokumen_pelatihan (
-    id_pelatihan integer NOT NULL,
-    file_name character varying(255),
-    mime_type character varying(100),
-    file_base64 text,
-    file_size integer,
-    uploaded_at timestamp without time zone DEFAULT now()
+-- Table: reservasi.slideshow
+CREATE TABLE reservasi.slideshow (
+	slideshow_id SERIAL NOT NULL, 
+	title_slide VARCHAR(255), 
+	deskripsi_slide TEXT, 
+	image_slide VARCHAR(255), 
+	status INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (slideshow_id)
 );
 
--- Name: dokumen_pelatihan_id_pelatihan_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.dokumen_pelatihan_id_pelatihan_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: dokumen_pelatihan_id_pelatihan_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.dokumen_pelatihan_id_pelatihan_seq OWNED BY public.dokumen_pelatihan.id_pelatihan;
-
--- Name: dokumen_riwayat; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.dokumen_riwayat (
-    id_riwayat integer NOT NULL,
-    file_name character varying(255),
-    mime_type character varying(100),
-    file_base64 text,
-    file_size integer,
-    uploaded_at timestamp without time zone DEFAULT now()
+-- Table: reservasi.slideshow_media
+CREATE TABLE reservasi.slideshow_media (
+	media_id SERIAL NOT NULL, 
+	filename VARCHAR(255) NOT NULL, 
+	mime_type VARCHAR(100) NOT NULL, 
+	isi BYTEA NOT NULL, 
+	ukuran INTEGER NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (media_id), 
+	UNIQUE (filename)
 );
 
--- Name: dokumen_riwayat_id_riwayat_seq; Type: SEQUENCE; Schema: public; Owner: -
+-- Table: public.sys_rate_limit
+CREATE TABLE sys_rate_limit (
+	bucket_key VARCHAR(160) NOT NULL, 
+	hit_count INTEGER NOT NULL, 
+	window_reset_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (bucket_key)
+);
+CREATE INDEX ix_sys_rate_limit_window_reset_at ON sys_rate_limit (window_reset_at);
 
-CREATE SEQUENCE public.dokumen_riwayat_id_riwayat_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
+-- Table: public.sys_security_state
+CREATE TABLE sys_security_state (
+	state_key VARCHAR(160) NOT NULL, 
+	state_value TEXT NOT NULL, 
+	expires_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (state_key)
+);
+CREATE INDEX ix_sys_security_state_expires_at ON sys_security_state (expires_at);
 
--- Name: dokumen_riwayat_id_riwayat_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+-- Table: public.template_sertifikat_eksternal
+CREATE TABLE template_sertifikat_eksternal (
+	id_template SERIAL NOT NULL, 
+	nama_template VARCHAR(200) NOT NULL, 
+	kategori_template VARCHAR(80) NOT NULL, 
+	file_name VARCHAR(255) NOT NULL, 
+	mime_type VARCHAR(100) NOT NULL, 
+	ukuran_bytes INTEGER NOT NULL, 
+	isi_bytes BYTEA, 
+	storage_backend VARCHAR(40) DEFAULT 'database' NOT NULL, 
+	storage_key VARCHAR(500), 
+	lebar_px INTEGER, 
+	tinggi_px INTEGER, 
+	is_active BOOLEAN, 
+	catatan TEXT, 
+	layout_config TEXT, 
+	uploaded_by INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_template)
+);
+CREATE INDEX ix_template_sertifikat_eksternal_is_active ON template_sertifikat_eksternal (is_active);
 
-ALTER SEQUENCE public.dokumen_riwayat_id_riwayat_seq OWNED BY public.dokumen_riwayat.id_riwayat;
+-- Table: public.pegawai
+CREATE TABLE pegawai (
+	id_pegawai SERIAL NOT NULL, 
+	nid VARCHAR(30) NOT NULL, 
+	nama_lengkap VARCHAR(150) NOT NULL, 
+	id_jabatan INTEGER NOT NULL, 
+	email_korporat VARCHAR(150) NOT NULL, 
+	unit_kerja VARCHAR(100) NOT NULL, 
+	status_aktif SMALLINT NOT NULL, 
+	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
+	tgl_mutasi DATE, 
+	direktorat VARCHAR(150), 
+	subdit VARCHAR(150), 
+	fungsi VARCHAR(150), 
+	jenjang VARCHAR(80), 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_pegawai), 
+	FOREIGN KEY(id_jabatan) REFERENCES kode_jabatan (id_jabatan)
+);
+CREATE INDEX ix_pegawai_deleted_at ON pegawai (deleted_at);
+CREATE UNIQUE INDEX ix_pegawai_email_korporat ON pegawai (email_korporat);
+CREATE UNIQUE INDEX ix_pegawai_nid ON pegawai (nid);
+CREATE INDEX ix_pegawai_unit_deleted_jabatan ON pegawai (unit_kerja, deleted_at, id_jabatan);
 
--- Name: dokumen_sertifikasi; Type: TABLE; Schema: public; Owner: -
+-- Table: reservasi.agenda
+CREATE TABLE reservasi.agenda (
+	agenda_id SERIAL NOT NULL, 
+	agenda_kode VARCHAR(50), 
+	agenda_nama VARCHAR(255) NOT NULL, 
+	agenda_detail TEXT, 
+	agenda_tempat VARCHAR(100) NOT NULL, 
+	room_id INTEGER, 
+	tgl_agenda VARCHAR(50) NOT NULL, 
+	tgl_selesai VARCHAR(50), 
+	waktu VARCHAR(20), 
+	waktu_selesai VARCHAR(20), 
+	jenis_agenda INTEGER, 
+	agenda_pic_nama VARCHAR(255), 
+	agenda_pic_kontak VARCHAR(100), 
+	agenda_pic_email VARCHAR(255), 
+	agenda_pic_nid VARCHAR(50), 
+	user_id INTEGER NOT NULL, 
+	id_jadwal_pelatihan INTEGER, 
+	presensi_token VARCHAR(64), 
+	presensi_wajib_foto SMALLINT NOT NULL, 
+	presensi_token_created_at TIMESTAMP WITHOUT TIME ZONE, 
+	estimasi_peserta INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (agenda_id), 
+	UNIQUE (agenda_kode), 
+	CONSTRAINT fk_agenda_room_id FOREIGN KEY(room_id) REFERENCES reservasi.room (room_id) ON DELETE SET NULL, 
+	UNIQUE (id_jadwal_pelatihan), 
+	UNIQUE (presensi_token)
+);
+CREATE INDEX ix_agenda_pic_email_created ON reservasi.agenda (agenda_pic_email, created_at);
+CREATE INDEX ix_agenda_tempat_status_tgl ON reservasi.agenda (agenda_tempat, jenis_agenda, tgl_agenda, tgl_selesai);
+CREATE INDEX ix_reservasi_agenda_agenda_pic_nid ON reservasi.agenda (agenda_pic_nid);
+CREATE INDEX ix_reservasi_agenda_jenis_agenda ON reservasi.agenda (jenis_agenda);
+CREATE INDEX ix_reservasi_agenda_room_id ON reservasi.agenda (room_id);
+CREATE INDEX ix_reservasi_agenda_tgl_agenda ON reservasi.agenda (tgl_agenda);
+CREATE INDEX ix_reservasi_agenda_user_id ON reservasi.agenda (user_id);
 
-CREATE TABLE public.dokumen_sertifikasi (
-    id_sertifikasi integer NOT NULL,
-    file_name character varying(255),
-    mime_type character varying(100),
-    file_base64 text,
-    file_size integer,
-    uploaded_at timestamp without time zone DEFAULT now()
+-- Table: public.sertifikat_eksternal
+CREATE TABLE sertifikat_eksternal (
+	id_sertifikat_eksternal SERIAL NOT NULL, 
+	nomor_sertifikat VARCHAR(100) NOT NULL, 
+	nama_peserta VARCHAR(200) NOT NULL, 
+	nid VARCHAR(50), 
+	instansi VARCHAR(200) NOT NULL, 
+	email VARCHAR(150), 
+	no_telepon VARCHAR(50), 
+	judul_pelatihan VARCHAR(255) NOT NULL, 
+	penyelenggara VARCHAR(200), 
+	divisi_penyelenggara VARCHAR(200), 
+	tgl_pelaksanaan VARCHAR(100), 
+	tgl_terbit DATE NOT NULL, 
+	kota_terbit VARCHAR(100), 
+	masa_berlaku_tahun INTEGER NOT NULL, 
+	tgl_expired DATE, 
+	status_masa_berlaku VARCHAR(20) NOT NULL, 
+	predikat VARCHAR(100), 
+	nama_penandatangan VARCHAR(150), 
+	jabatan_penandatangan VARCHAR(150), 
+	unit_penandatangan VARCHAR(150), 
+	include_competencies BOOLEAN, 
+	id_template INTEGER, 
+	id_dokumen INTEGER, 
+	qr_token VARCHAR(100), 
+	file_pdf_path VARCHAR(255), 
+	catatan TEXT, 
+	is_revoked BOOLEAN, 
+	revoked_at TIMESTAMP WITHOUT TIME ZONE, 
+	revoked_reason VARCHAR(255), 
+	created_by INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_sertifikat_eksternal), 
+	UNIQUE (nomor_sertifikat), 
+	CONSTRAINT fk_sertifikat_eksternal_id_template FOREIGN KEY(id_template) REFERENCES template_sertifikat_eksternal (id_template) ON DELETE SET NULL, 
+	UNIQUE (qr_token)
+);
+CREATE INDEX ix_sertifikat_eksternal_id_dokumen ON sertifikat_eksternal (id_dokumen);
+CREATE INDEX ix_sertifikat_eksternal_id_template ON sertifikat_eksternal (id_template);
+CREATE INDEX ix_sertifikat_eksternal_instansi ON sertifikat_eksternal (instansi);
+CREATE INDEX ix_sertifikat_eksternal_is_revoked ON sertifikat_eksternal (is_revoked);
+CREATE INDEX ix_sertifikat_eksternal_judul_pelatihan ON sertifikat_eksternal (judul_pelatihan);
+CREATE INDEX ix_sertifikat_eksternal_nama_peserta ON sertifikat_eksternal (nama_peserta);
+CREATE INDEX ix_sertifikat_eksternal_nid ON sertifikat_eksternal (nid);
+
+-- Table: public.pelatihan
+CREATE TABLE pelatihan (
+	id_pelatihan SERIAL NOT NULL, 
+	id_pegawai INTEGER NOT NULL, 
+	judul_pelatihan VARCHAR(200) NOT NULL, 
+	penyelenggara VARCHAR(150), 
+	tahun_pelaksanaan INTEGER NOT NULL, 
+	tgl_mulai DATE, 
+	tgl_selesai DATE, 
+	file_sertifikat_path VARCHAR(255), 
+	id_dokumen INTEGER, 
+	is_non_expired SMALLINT NOT NULL, 
+	qr_token VARCHAR(100), 
+	nomor_sertifikat VARCHAR(100), 
+	kota_terbit VARCHAR(100), 
+	predikat VARCHAR(100), 
+	nama_penandatangan VARCHAR(150), 
+	jabatan_penandatangan VARCHAR(150), 
+	unit_penandatangan VARCHAR(150), 
+	id_template INTEGER, 
+	is_revoked BOOLEAN, 
+	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_pelatihan), 
+	CONSTRAINT uq_pelatihan_anti_duplikat UNIQUE (id_pegawai, judul_pelatihan, tahun_pelaksanaan), 
+	FOREIGN KEY(id_pegawai) REFERENCES pegawai (id_pegawai) ON DELETE CASCADE, 
+	UNIQUE (qr_token)
+);
+CREATE INDEX ix_pelatihan_deleted_at ON pelatihan (deleted_at);
+CREATE INDEX ix_pelatihan_id_dokumen ON pelatihan (id_dokumen);
+CREATE INDEX ix_pelatihan_nomor_sertifikat ON pelatihan (nomor_sertifikat);
+CREATE INDEX ix_pelatihan_tahun_pelaksanaan ON pelatihan (tahun_pelaksanaan);
+
+-- Table: reservasi.email_log_reservasi
+CREATE TABLE reservasi.email_log_reservasi (
+	id_log SERIAL NOT NULL, 
+	agenda_id INTEGER, 
+	jenis_email VARCHAR(50) NOT NULL, 
+	email_tujuan VARCHAR(255) NOT NULL, 
+	subjek VARCHAR(255) NOT NULL, 
+	transport VARCHAR(30) DEFAULT 'smtp' NOT NULL, 
+	status_kirim VARCHAR(20) DEFAULT 'PENDING' NOT NULL, 
+	retry_count INTEGER DEFAULT '0' NOT NULL, 
+	pesan_error TEXT, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	sent_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (id_log), 
+	CONSTRAINT fk_email_log_reservasi_agenda_id FOREIGN KEY(agenda_id) REFERENCES reservasi.agenda (agenda_id) ON DELETE SET NULL
+);
+CREATE INDEX ix_email_log_reservasi_status_created ON reservasi.email_log_reservasi (status_kirim, created_at);
+CREATE INDEX ix_reservasi_email_log_reservasi_agenda_id ON reservasi.email_log_reservasi (agenda_id);
+
+-- Table: reservasi.presensi_peserta
+CREATE TABLE reservasi.presensi_peserta (
+	presensi_id SERIAL NOT NULL, 
+	agenda_id INTEGER NOT NULL, 
+	tgl_presensi VARCHAR(20) NOT NULL, 
+	nama_lengkap VARCHAR(255) NOT NULL, 
+	nid VARCHAR(50) NOT NULL, 
+	nid_norm VARCHAR(50), 
+	is_eksternal SMALLINT NOT NULL, 
+	unit_bidang VARCHAR(255) NOT NULL, 
+	email VARCHAR(255) NOT NULL, 
+	email_norm VARCHAR(255) NOT NULL, 
+	no_hp VARCHAR(50) NOT NULL, 
+	has_foto SMALLINT NOT NULL, 
+	foto_mime VARCHAR(60), 
+	foto_size_bytes INTEGER NOT NULL, 
+	foto_purged_at TIMESTAMP WITHOUT TIME ZONE, 
+	foto_purged_by VARCHAR(100), 
+	submitted_ip VARCHAR(64), 
+	user_agent VARCHAR(255), 
+	submitted_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (presensi_id), 
+	CONSTRAINT uq_presensi_agenda_tgl_email UNIQUE (agenda_id, tgl_presensi, email_norm), 
+	CONSTRAINT uq_presensi_agenda_tgl_nid UNIQUE (agenda_id, tgl_presensi, nid_norm), 
+	FOREIGN KEY(agenda_id) REFERENCES reservasi.agenda (agenda_id) ON DELETE CASCADE
+);
+CREATE INDEX ix_presensi_agenda_tgl ON reservasi.presensi_peserta (agenda_id, tgl_presensi);
+CREATE INDEX ix_reservasi_presensi_peserta_agenda_id ON reservasi.presensi_peserta (agenda_id);
+CREATE INDEX ix_reservasi_presensi_peserta_email_norm ON reservasi.presensi_peserta (email_norm);
+CREATE INDEX ix_reservasi_presensi_peserta_nid_norm ON reservasi.presensi_peserta (nid_norm);
+CREATE INDEX ix_reservasi_presensi_peserta_submitted_at ON reservasi.presensi_peserta (submitted_at);
+CREATE INDEX ix_reservasi_presensi_peserta_tgl_presensi ON reservasi.presensi_peserta (tgl_presensi);
+
+-- Table: public.sertifikasi
+CREATE TABLE sertifikasi (
+	id_sertifikasi SERIAL NOT NULL, 
+	id_pegawai INTEGER NOT NULL, 
+	id_jenis_sertifikasi INTEGER NOT NULL, 
+	nomor_sertifikat VARCHAR(100) NOT NULL, 
+	judul_sertifikasi VARCHAR(200) NOT NULL, 
+	tahun_sertifikasi INTEGER NOT NULL, 
+	tgl_terbit DATE NOT NULL, 
+	tgl_expired DATE NOT NULL, 
+	status_masa_berlaku status_sertifikasi_enum NOT NULL, 
+	file_pdf_path VARCHAR(255), 
+	id_dokumen INTEGER, 
+	perpanjangan_ke INTEGER DEFAULT '0' NOT NULL, 
+	resource_code VARCHAR(20), 
+	level_skp VARCHAR(40), 
+	peran_skp VARCHAR(200), 
+	institute_code VARCHAR(10), 
+	subfolder_ftp VARCHAR(150), 
+	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_sertifikasi), 
+	CONSTRAINT uq_sertifikasi_anti_duplikat UNIQUE (id_pegawai, judul_sertifikasi, tahun_sertifikasi), 
+	FOREIGN KEY(id_pegawai) REFERENCES pegawai (id_pegawai) ON DELETE CASCADE, 
+	FOREIGN KEY(id_jenis_sertifikasi) REFERENCES master_jenis_sertifikasi (id_jenis_sertifikasi), 
+	CONSTRAINT fk_sertifikasi_id_dokumen FOREIGN KEY(id_dokumen) REFERENCES dokumen (id_dokumen) ON DELETE SET NULL
+);
+CREATE INDEX ix_sertifikasi_deleted_at ON sertifikasi (deleted_at);
+CREATE INDEX ix_sertifikasi_id_dokumen ON sertifikasi (id_dokumen);
+CREATE INDEX ix_sertifikasi_jenis_pegawai_exp ON sertifikasi (id_jenis_sertifikasi, id_pegawai, tgl_expired);
+CREATE INDEX ix_sertifikasi_resource_code ON sertifikasi (resource_code);
+
+-- Table: public.users
+CREATE TABLE users (
+	id_user SERIAL NOT NULL, 
+	id_pegawai INTEGER NOT NULL, 
+	username_nid VARCHAR(30) NOT NULL, 
+	password_hash VARCHAR(255) NOT NULL, 
+	role user_role_enum NOT NULL, 
+	is_active SMALLINT NOT NULL, 
+	last_login TIMESTAMP WITHOUT TIME ZONE, 
+	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_user), 
+	UNIQUE (id_pegawai), 
+	FOREIGN KEY(id_pegawai) REFERENCES pegawai (id_pegawai) ON DELETE CASCADE
+);
+CREATE INDEX ix_users_deleted_at ON users (deleted_at);
+CREATE UNIQUE INDEX ix_users_username_nid ON users (username_nid);
+
+-- Table: public.log_notifikasi_email
+CREATE TABLE log_notifikasi_email (
+	id_notifikasi SERIAL NOT NULL, 
+	id_sertifikasi INTEGER NOT NULL, 
+	id_pegawai INTEGER NOT NULL, 
+	email_tujuan VARCHAR(150) NOT NULL, 
+	cc_tim_perencanaan VARCHAR(150) NOT NULL, 
+	tipe_pengingat tipe_pengingat_enum NOT NULL, 
+	status_kirim status_kirim_enum NOT NULL, 
+	waktu_kirim TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	pesan_error TEXT, 
+	periode_key VARCHAR(80), 
+	PRIMARY KEY (id_notifikasi), 
+	FOREIGN KEY(id_sertifikasi) REFERENCES sertifikasi (id_sertifikasi) ON DELETE CASCADE, 
+	FOREIGN KEY(id_pegawai) REFERENCES pegawai (id_pegawai) ON DELETE CASCADE
+);
+CREATE INDEX ix_log_email_pegawai_waktu_status ON log_notifikasi_email (id_pegawai, waktu_kirim, status_kirim);
+CREATE UNIQUE INDEX uq_email_periode ON log_notifikasi_email (id_sertifikasi, tipe_pengingat, periode_key) WHERE status_kirim IN ('SENT','PENDING') AND periode_key IS NOT NULL;
+
+-- Table: reservasi.portal_user_access
+CREATE TABLE reservasi.portal_user_access (
+	id_access SERIAL NOT NULL, 
+	id_user INTEGER NOT NULL, 
+	username_nid VARCHAR(30) NOT NULL, 
+	reservasi_role VARCHAR(20) NOT NULL, 
+	can_approve_reservasi SMALLINT NOT NULL, 
+	can_manage_master SMALLINT NOT NULL, 
+	catatan_skenario VARCHAR(200), 
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	PRIMARY KEY (id_access), 
+	UNIQUE (id_user), 
+	CONSTRAINT fk_portal_user_access_id_user FOREIGN KEY(id_user) REFERENCES users (id_user) ON DELETE CASCADE, 
+	UNIQUE (username_nid)
 );
 
--- Name: dokumen_sertifikasi_id_sertifikasi_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.dokumen_sertifikasi_id_sertifikasi_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: dokumen_sertifikasi_id_sertifikasi_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.dokumen_sertifikasi_id_sertifikasi_seq OWNED BY public.dokumen_sertifikasi.id_sertifikasi;
-
--- Name: kode_jabatan; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.kode_jabatan (
-    id_jabatan integer NOT NULL,
-    kode_jabatan character varying(30) NOT NULL,
-    nama_jabatan character varying(120) NOT NULL,
-    divisi_unit character varying(100) NOT NULL,
-    level_struktural character varying(50),
-    created_at timestamp without time zone DEFAULT now(),
-    updated_at timestamp without time zone DEFAULT now()
+-- Table: reservasi.presensi_media
+CREATE TABLE reservasi.presensi_media (
+	media_id SERIAL NOT NULL, 
+	presensi_id INTEGER NOT NULL, 
+	agenda_id INTEGER NOT NULL, 
+	storage_backend VARCHAR(40) NOT NULL, 
+	storage_key VARCHAR(500) NOT NULL, 
+	mime_type VARCHAR(60) NOT NULL, 
+	ukuran_bytes INTEGER NOT NULL, 
+	isi BYTEA, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (media_id), 
+	UNIQUE (presensi_id), 
+	FOREIGN KEY(presensi_id) REFERENCES reservasi.presensi_peserta (presensi_id) ON DELETE CASCADE, 
+	FOREIGN KEY(agenda_id) REFERENCES reservasi.agenda (agenda_id) ON DELETE CASCADE
 );
+CREATE INDEX ix_reservasi_presensi_media_agenda_id ON reservasi.presensi_media (agenda_id);
 
--- Name: kode_jabatan_id_jabatan_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.kode_jabatan_id_jabatan_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: kode_jabatan_id_jabatan_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.kode_jabatan_id_jabatan_seq OWNED BY public.kode_jabatan.id_jabatan;
-
--- Name: kpi_snapshot; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.kpi_snapshot (
-    bulan character varying(7) NOT NULL,
-    total_sertifikasi integer DEFAULT 0 NOT NULL,
-    aktif integer DEFAULT 0 NOT NULL,
-    warning integer DEFAULT 0 NOT NULL,
-    expired integer DEFAULT 0 NOT NULL,
-    pelatihan_tahun_ini integer DEFAULT 0 NOT NULL,
-    total_pegawai integer DEFAULT 0 NOT NULL,
-    updated_at timestamp without time zone DEFAULT now()
+-- Table: public.riwayat_sertifikasi
+CREATE TABLE riwayat_sertifikasi (
+	id_riwayat SERIAL NOT NULL, 
+	id_sertifikasi_asal INTEGER NOT NULL, 
+	id_pegawai INTEGER NOT NULL, 
+	id_jenis_sertifikasi INTEGER NOT NULL, 
+	nomor_sertifikat_lama VARCHAR(100) NOT NULL, 
+	judul_sertifikasi_lama VARCHAR(200) NOT NULL, 
+	tahun_sertifikasi_lama INTEGER NOT NULL, 
+	tgl_terbit_lama DATE NOT NULL, 
+	tgl_expired_lama DATE NOT NULL, 
+	file_pdf_lama_path VARCHAR(255), 
+	id_dokumen INTEGER, 
+	perpanjangan_ke INTEGER DEFAULT '0' NOT NULL, 
+	resource_code VARCHAR(20), 
+	level_skp VARCHAR(40), 
+	peran_skp VARCHAR(200), 
+	institute_code VARCHAR(10), 
+	subfolder_ftp VARCHAR(150), 
+	archived_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
+	archived_by_user INTEGER, 
+	PRIMARY KEY (id_riwayat), 
+	FOREIGN KEY(id_sertifikasi_asal) REFERENCES sertifikasi (id_sertifikasi) ON DELETE CASCADE, 
+	FOREIGN KEY(id_pegawai) REFERENCES pegawai (id_pegawai) ON DELETE CASCADE, 
+	CONSTRAINT fk_riwayat_id_jenis_sertifikasi FOREIGN KEY(id_jenis_sertifikasi) REFERENCES master_jenis_sertifikasi (id_jenis_sertifikasi) ON DELETE RESTRICT
 );
+CREATE INDEX ix_riwayat_id_pegawai ON riwayat_sertifikasi (id_pegawai);
+CREATE INDEX ix_riwayat_sertifikasi_id_dokumen ON riwayat_sertifikasi (id_dokumen);
+CREATE INDEX ix_riwayat_sertifikasi_resource_code ON riwayat_sertifikasi (resource_code);
 
--- Name: log_notifikasi_email; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.log_notifikasi_email (
-    id_notifikasi integer NOT NULL,
-    id_sertifikasi integer NOT NULL,
-    id_pegawai integer NOT NULL,
-    email_tujuan character varying(150) NOT NULL,
-    cc_tim_perencanaan character varying(150) DEFAULT 'perencanaan.tdc@plnnusantarapower.co.id'::character varying NOT NULL,
-    tipe_pengingat public.tipe_pengingat_enum NOT NULL,
-    status_kirim public.status_kirim_enum DEFAULT 'PENDING'::public.status_kirim_enum NOT NULL,
-    waktu_kirim timestamp without time zone DEFAULT now(),
-    pesan_error text,
-    periode_key character varying(80)
+-- ============================================================================
+-- LEGACY BASE64 PDF TABLES (dipertahankan dari 0001_baseline sebagai cadangan)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.dokumen_sertifikasi (
+    id_sertifikasi INTEGER PRIMARY KEY,
+    file_name VARCHAR(255),
+    mime_type VARCHAR(100),
+    file_base64 TEXT,
+    file_size INTEGER,
+    uploaded_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now()
 );
-
--- Name: log_notifikasi_email_id_notifikasi_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.log_notifikasi_email_id_notifikasi_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: log_notifikasi_email_id_notifikasi_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.log_notifikasi_email_id_notifikasi_seq OWNED BY public.log_notifikasi_email.id_notifikasi;
-
--- Name: login_attempt; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.login_attempt (
-    id_attempt integer NOT NULL,
-    nid character varying(30) NOT NULL,
-    ip character varying(64),
-    waktu timestamp without time zone DEFAULT now(),
-    sukses smallint DEFAULT '0'::smallint NOT NULL
+CREATE TABLE IF NOT EXISTS public.dokumen_pelatihan (
+    id_pelatihan INTEGER PRIMARY KEY,
+    file_name VARCHAR(255),
+    mime_type VARCHAR(100),
+    file_base64 TEXT,
+    file_size INTEGER,
+    uploaded_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now()
 );
-
--- Name: login_attempt_id_attempt_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.login_attempt_id_attempt_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: login_attempt_id_attempt_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.login_attempt_id_attempt_seq OWNED BY public.login_attempt.id_attempt;
-
--- Name: master_jenis_sertifikasi; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.master_jenis_sertifikasi (
-    id_jenis_sertifikasi integer NOT NULL,
-    kode_sertifikasi character varying(50) NOT NULL,
-    nama_sertifikasi character varying(200) NOT NULL,
-    masa_berlaku_tahun smallint NOT NULL,
-    lembaga_penerbit character varying(150),
-    kategori_bidang character varying(100),
-    created_at timestamp without time zone DEFAULT now(),
-    updated_at timestamp without time zone DEFAULT now(),
-    CONSTRAINT chk_masa_berlaku CHECK ((masa_berlaku_tahun = ANY (ARRAY[1, 2, 3, 4, 5])))
+CREATE TABLE IF NOT EXISTS public.dokumen_riwayat (
+    id_riwayat INTEGER PRIMARY KEY,
+    file_name VARCHAR(255),
+    mime_type VARCHAR(100),
+    file_base64 TEXT,
+    file_size INTEGER,
+    uploaded_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now()
 );
-
--- Name: master_jenis_sertifikasi_id_jenis_sertifikasi_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.master_jenis_sertifikasi_id_jenis_sertifikasi_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: master_jenis_sertifikasi_id_jenis_sertifikasi_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.master_jenis_sertifikasi_id_jenis_sertifikasi_seq OWNED BY public.master_jenis_sertifikasi.id_jenis_sertifikasi;
-
--- Name: pegawai; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.pegawai (
-    id_pegawai integer NOT NULL,
-    nid character varying(30) NOT NULL,
-    nama_lengkap character varying(150) NOT NULL,
-    id_jabatan integer NOT NULL,
-    email_korporat character varying(150) NOT NULL,
-    unit_kerja character varying(100) NOT NULL,
-    status_aktif smallint DEFAULT '1'::smallint NOT NULL,
-    created_at timestamp without time zone DEFAULT now(),
-    updated_at timestamp without time zone DEFAULT now(),
-    deleted_at timestamp without time zone
-);
-
--- Name: pegawai_id_pegawai_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.pegawai_id_pegawai_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: pegawai_id_pegawai_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.pegawai_id_pegawai_seq OWNED BY public.pegawai.id_pegawai;
-
--- Name: pelatihan; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.pelatihan (
-    id_pelatihan integer NOT NULL,
-    id_pegawai integer NOT NULL,
-    judul_pelatihan character varying(200) NOT NULL,
-    penyelenggara character varying(150),
-    tahun_pelaksanaan integer NOT NULL,
-    tgl_mulai date,
-    tgl_selesai date,
-    file_sertifikat_path character varying(255),
-    is_non_expired smallint DEFAULT '1'::smallint NOT NULL,
-    created_at timestamp without time zone DEFAULT now(),
-    id_dokumen integer
-);
-
--- Name: pelatihan_id_pelatihan_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.pelatihan_id_pelatihan_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: pelatihan_id_pelatihan_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.pelatihan_id_pelatihan_seq OWNED BY public.pelatihan.id_pelatihan;
-
--- Name: riwayat_sertifikasi; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.riwayat_sertifikasi (
-    id_riwayat integer NOT NULL,
-    id_sertifikasi_asal integer NOT NULL,
-    id_pegawai integer NOT NULL,
-    id_jenis_sertifikasi integer NOT NULL,
-    nomor_sertifikat_lama character varying(100) NOT NULL,
-    judul_sertifikasi_lama character varying(200) NOT NULL,
-    tahun_sertifikasi_lama integer NOT NULL,
-    tgl_terbit_lama date NOT NULL,
-    tgl_expired_lama date NOT NULL,
-    file_pdf_lama_path character varying(255),
-    archived_at timestamp without time zone DEFAULT now(),
-    archived_by_user integer,
-    id_dokumen integer,
-    perpanjangan_ke integer DEFAULT 0 NOT NULL
-);
-
--- Name: riwayat_sertifikasi_id_riwayat_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.riwayat_sertifikasi_id_riwayat_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: riwayat_sertifikasi_id_riwayat_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.riwayat_sertifikasi_id_riwayat_seq OWNED BY public.riwayat_sertifikasi.id_riwayat;
-
--- Name: sertifikasi; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.sertifikasi (
-    id_sertifikasi integer NOT NULL,
-    id_pegawai integer NOT NULL,
-    id_jenis_sertifikasi integer NOT NULL,
-    nomor_sertifikat character varying(100) NOT NULL,
-    judul_sertifikasi character varying(200) NOT NULL,
-    tahun_sertifikasi integer NOT NULL,
-    tgl_terbit date NOT NULL,
-    tgl_expired date NOT NULL,
-    status_masa_berlaku public.status_sertifikasi_enum DEFAULT 'AKTIF'::public.status_sertifikasi_enum NOT NULL,
-    file_pdf_path character varying(255),
-    created_at timestamp without time zone DEFAULT now(),
-    updated_at timestamp without time zone DEFAULT now(),
-    id_dokumen integer,
-    perpanjangan_ke integer DEFAULT 0 NOT NULL
-);
-
--- Name: sertifikasi_id_sertifikasi_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.sertifikasi_id_sertifikasi_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: sertifikasi_id_sertifikasi_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.sertifikasi_id_sertifikasi_seq OWNED BY public.sertifikasi.id_sertifikasi;
-
--- Name: users; Type: TABLE; Schema: public; Owner: -
-
-CREATE TABLE public.users (
-    id_user integer NOT NULL,
-    id_pegawai integer NOT NULL,
-    username_nid character varying(30) NOT NULL,
-    password_hash character varying(255) NOT NULL,
-    role public.user_role_enum DEFAULT 'viewer'::public.user_role_enum NOT NULL,
-    is_active smallint DEFAULT '1'::smallint NOT NULL,
-    last_login timestamp without time zone,
-    created_at timestamp without time zone DEFAULT now()
-);
-
--- Name: users_id_user_seq; Type: SEQUENCE; Schema: public; Owner: -
-
-CREATE SEQUENCE public.users_id_user_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
--- Name: users_id_user_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
-
-ALTER SEQUENCE public.users_id_user_seq OWNED BY public.users.id_user;
-
--- Name: audit_log id_audit; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.audit_log ALTER COLUMN id_audit SET DEFAULT nextval('public.audit_log_id_audit_seq'::regclass);
-
--- Name: dokumen id_dokumen; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen ALTER COLUMN id_dokumen SET DEFAULT nextval('public.dokumen_id_dokumen_seq'::regclass);
-
--- Name: dokumen_pelatihan id_pelatihan; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen_pelatihan ALTER COLUMN id_pelatihan SET DEFAULT nextval('public.dokumen_pelatihan_id_pelatihan_seq'::regclass);
-
--- Name: dokumen_riwayat id_riwayat; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen_riwayat ALTER COLUMN id_riwayat SET DEFAULT nextval('public.dokumen_riwayat_id_riwayat_seq'::regclass);
-
--- Name: dokumen_sertifikasi id_sertifikasi; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen_sertifikasi ALTER COLUMN id_sertifikasi SET DEFAULT nextval('public.dokumen_sertifikasi_id_sertifikasi_seq'::regclass);
-
--- Name: kode_jabatan id_jabatan; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.kode_jabatan ALTER COLUMN id_jabatan SET DEFAULT nextval('public.kode_jabatan_id_jabatan_seq'::regclass);
-
--- Name: log_notifikasi_email id_notifikasi; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.log_notifikasi_email ALTER COLUMN id_notifikasi SET DEFAULT nextval('public.log_notifikasi_email_id_notifikasi_seq'::regclass);
-
--- Name: login_attempt id_attempt; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.login_attempt ALTER COLUMN id_attempt SET DEFAULT nextval('public.login_attempt_id_attempt_seq'::regclass);
-
--- Name: master_jenis_sertifikasi id_jenis_sertifikasi; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.master_jenis_sertifikasi ALTER COLUMN id_jenis_sertifikasi SET DEFAULT nextval('public.master_jenis_sertifikasi_id_jenis_sertifikasi_seq'::regclass);
-
--- Name: pegawai id_pegawai; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.pegawai ALTER COLUMN id_pegawai SET DEFAULT nextval('public.pegawai_id_pegawai_seq'::regclass);
-
--- Name: pelatihan id_pelatihan; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.pelatihan ALTER COLUMN id_pelatihan SET DEFAULT nextval('public.pelatihan_id_pelatihan_seq'::regclass);
-
--- Name: riwayat_sertifikasi id_riwayat; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.riwayat_sertifikasi ALTER COLUMN id_riwayat SET DEFAULT nextval('public.riwayat_sertifikasi_id_riwayat_seq'::regclass);
-
--- Name: sertifikasi id_sertifikasi; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.sertifikasi ALTER COLUMN id_sertifikasi SET DEFAULT nextval('public.sertifikasi_id_sertifikasi_seq'::regclass);
-
--- Name: users id_user; Type: DEFAULT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.users ALTER COLUMN id_user SET DEFAULT nextval('public.users_id_user_seq'::regclass);
-
--- Name: alembic_version alembic_version_pkc; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.alembic_version
-    ADD CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num);
-
--- Name: audit_log audit_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.audit_log
-    ADD CONSTRAINT audit_log_pkey PRIMARY KEY (id_audit);
-
--- Name: dokumen_pelatihan dokumen_pelatihan_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen_pelatihan
-    ADD CONSTRAINT dokumen_pelatihan_pkey PRIMARY KEY (id_pelatihan);
-
--- Name: dokumen dokumen_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen
-    ADD CONSTRAINT dokumen_pkey PRIMARY KEY (id_dokumen);
-
--- Name: dokumen_riwayat dokumen_riwayat_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen_riwayat
-    ADD CONSTRAINT dokumen_riwayat_pkey PRIMARY KEY (id_riwayat);
-
--- Name: dokumen_sertifikasi dokumen_sertifikasi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.dokumen_sertifikasi
-    ADD CONSTRAINT dokumen_sertifikasi_pkey PRIMARY KEY (id_sertifikasi);
-
--- Name: kode_jabatan kode_jabatan_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.kode_jabatan
-    ADD CONSTRAINT kode_jabatan_pkey PRIMARY KEY (id_jabatan);
-
--- Name: kpi_snapshot kpi_snapshot_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.kpi_snapshot
-    ADD CONSTRAINT kpi_snapshot_pkey PRIMARY KEY (bulan);
-
--- Name: log_notifikasi_email log_notifikasi_email_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.log_notifikasi_email
-    ADD CONSTRAINT log_notifikasi_email_pkey PRIMARY KEY (id_notifikasi);
-
--- Name: login_attempt login_attempt_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.login_attempt
-    ADD CONSTRAINT login_attempt_pkey PRIMARY KEY (id_attempt);
-
--- Name: master_jenis_sertifikasi master_jenis_sertifikasi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.master_jenis_sertifikasi
-    ADD CONSTRAINT master_jenis_sertifikasi_pkey PRIMARY KEY (id_jenis_sertifikasi);
-
--- Name: pegawai pegawai_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.pegawai
-    ADD CONSTRAINT pegawai_pkey PRIMARY KEY (id_pegawai);
-
--- Name: pelatihan pelatihan_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.pelatihan
-    ADD CONSTRAINT pelatihan_pkey PRIMARY KEY (id_pelatihan);
-
--- Name: riwayat_sertifikasi riwayat_sertifikasi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.riwayat_sertifikasi
-    ADD CONSTRAINT riwayat_sertifikasi_pkey PRIMARY KEY (id_riwayat);
-
--- Name: sertifikasi sertifikasi_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.sertifikasi
-    ADD CONSTRAINT sertifikasi_pkey PRIMARY KEY (id_sertifikasi);
-
--- Name: pelatihan uq_pelatihan_anti_duplikat; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.pelatihan
-    ADD CONSTRAINT uq_pelatihan_anti_duplikat UNIQUE (id_pegawai, judul_pelatihan, tahun_pelaksanaan);
-
--- Name: sertifikasi uq_sertifikasi_anti_duplikat; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.sertifikasi
-    ADD CONSTRAINT uq_sertifikasi_anti_duplikat UNIQUE (id_pegawai, judul_sertifikasi, tahun_sertifikasi);
-
--- Name: users users_id_pegawai_key; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.users
-    ADD CONSTRAINT users_id_pegawai_key UNIQUE (id_pegawai);
-
--- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.users
-    ADD CONSTRAINT users_pkey PRIMARY KEY (id_user);
-
--- Name: ix_audit_log_aksi; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_audit_log_aksi ON public.audit_log USING btree (aksi);
-
--- Name: ix_audit_log_waktu; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_audit_log_waktu ON public.audit_log USING btree (waktu);
-
--- Name: ix_dokumen_ref; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_dokumen_ref ON public.dokumen USING btree (kategori, ref_id);
-
--- Name: ix_dokumen_sha256; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_dokumen_sha256 ON public.dokumen USING btree (sha256);
-
--- Name: ix_kode_jabatan_kode_jabatan; Type: INDEX; Schema: public; Owner: -
-
-CREATE UNIQUE INDEX ix_kode_jabatan_kode_jabatan ON public.kode_jabatan USING btree (kode_jabatan);
-
--- Name: ix_login_attempt_ip_waktu; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_login_attempt_ip_waktu ON public.login_attempt USING btree (ip, waktu);
-
--- Name: ix_login_attempt_nid_waktu; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_login_attempt_nid_waktu ON public.login_attempt USING btree (nid, waktu);
-
--- Name: ix_master_jenis_sertifikasi_kode_sertifikasi; Type: INDEX; Schema: public; Owner: -
-
-CREATE UNIQUE INDEX ix_master_jenis_sertifikasi_kode_sertifikasi ON public.master_jenis_sertifikasi USING btree (kode_sertifikasi);
-
--- Name: ix_pegawai_deleted_at; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_pegawai_deleted_at ON public.pegawai USING btree (deleted_at);
-
--- Name: ix_pegawai_email_korporat; Type: INDEX; Schema: public; Owner: -
-
-CREATE UNIQUE INDEX ix_pegawai_email_korporat ON public.pegawai USING btree (email_korporat);
-
--- Name: ix_pegawai_nid; Type: INDEX; Schema: public; Owner: -
-
-CREATE UNIQUE INDEX ix_pegawai_nid ON public.pegawai USING btree (nid);
-
--- Name: ix_pelatihan_id_dokumen; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_pelatihan_id_dokumen ON public.pelatihan USING btree (id_dokumen);
-
--- Name: ix_pelatihan_id_pegawai; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_pelatihan_id_pegawai ON public.pelatihan USING btree (id_pegawai);
-
--- Name: ix_riwayat_id_dokumen; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_riwayat_id_dokumen ON public.riwayat_sertifikasi USING btree (id_dokumen);
-
--- Name: ix_riwayat_id_sertifikasi_asal; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_riwayat_id_sertifikasi_asal ON public.riwayat_sertifikasi USING btree (id_sertifikasi_asal);
-
--- Name: ix_sertifikasi_id_dokumen; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_sertifikasi_id_dokumen ON public.sertifikasi USING btree (id_dokumen);
-
--- Name: ix_sertifikasi_id_pegawai; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_sertifikasi_id_pegawai ON public.sertifikasi USING btree (id_pegawai);
-
--- Name: ix_sertifikasi_id_sertifikasi; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_sertifikasi_id_sertifikasi ON public.sertifikasi USING btree (id_sertifikasi);
-
--- Name: ix_sertifikasi_tgl_expired; Type: INDEX; Schema: public; Owner: -
-
-CREATE INDEX ix_sertifikasi_tgl_expired ON public.sertifikasi USING btree (tgl_expired);
-
--- Name: ix_users_username_nid; Type: INDEX; Schema: public; Owner: -
-
-CREATE UNIQUE INDEX ix_users_username_nid ON public.users USING btree (username_nid);
-
--- Name: uq_email_periode; Type: INDEX; Schema: public; Owner: -
-
-CREATE UNIQUE INDEX uq_email_periode ON public.log_notifikasi_email USING btree (id_sertifikasi, tipe_pengingat, periode_key) WHERE ((status_kirim = ANY (ARRAY['SENT'::public.status_kirim_enum, 'PENDING'::public.status_kirim_enum])) AND (periode_key IS NOT NULL));
-
--- Name: log_notifikasi_email log_notifikasi_email_id_pegawai_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.log_notifikasi_email
-    ADD CONSTRAINT log_notifikasi_email_id_pegawai_fkey FOREIGN KEY (id_pegawai) REFERENCES public.pegawai(id_pegawai) ON DELETE CASCADE;
-
--- Name: log_notifikasi_email log_notifikasi_email_id_sertifikasi_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.log_notifikasi_email
-    ADD CONSTRAINT log_notifikasi_email_id_sertifikasi_fkey FOREIGN KEY (id_sertifikasi) REFERENCES public.sertifikasi(id_sertifikasi) ON DELETE CASCADE;
-
--- Name: pegawai pegawai_id_jabatan_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.pegawai
-    ADD CONSTRAINT pegawai_id_jabatan_fkey FOREIGN KEY (id_jabatan) REFERENCES public.kode_jabatan(id_jabatan);
-
--- Name: pelatihan pelatihan_id_pegawai_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.pelatihan
-    ADD CONSTRAINT pelatihan_id_pegawai_fkey FOREIGN KEY (id_pegawai) REFERENCES public.pegawai(id_pegawai) ON DELETE CASCADE;
-
--- Name: riwayat_sertifikasi riwayat_sertifikasi_id_pegawai_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.riwayat_sertifikasi
-    ADD CONSTRAINT riwayat_sertifikasi_id_pegawai_fkey FOREIGN KEY (id_pegawai) REFERENCES public.pegawai(id_pegawai) ON DELETE CASCADE;
-
--- Name: riwayat_sertifikasi riwayat_sertifikasi_id_sertifikasi_asal_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.riwayat_sertifikasi
-    ADD CONSTRAINT riwayat_sertifikasi_id_sertifikasi_asal_fkey FOREIGN KEY (id_sertifikasi_asal) REFERENCES public.sertifikasi(id_sertifikasi) ON DELETE CASCADE;
-
--- Name: sertifikasi sertifikasi_id_jenis_sertifikasi_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.sertifikasi
-    ADD CONSTRAINT sertifikasi_id_jenis_sertifikasi_fkey FOREIGN KEY (id_jenis_sertifikasi) REFERENCES public.master_jenis_sertifikasi(id_jenis_sertifikasi);
-
--- Name: sertifikasi sertifikasi_id_pegawai_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.sertifikasi
-    ADD CONSTRAINT sertifikasi_id_pegawai_fkey FOREIGN KEY (id_pegawai) REFERENCES public.pegawai(id_pegawai) ON DELETE CASCADE;
-
--- Name: users users_id_pegawai_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
-
-ALTER TABLE ONLY public.users
-    ADD CONSTRAINT users_id_pegawai_fkey FOREIGN KEY (id_pegawai) REFERENCES public.pegawai(id_pegawai) ON DELETE CASCADE;
-

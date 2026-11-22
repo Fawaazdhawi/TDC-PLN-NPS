@@ -15,15 +15,24 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 import io
 from datetime import date, datetime
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 from config.database import get_db
 from models import KodeJabatan, Pegawai, MasterJenisSertifikasi, Sertifikasi, Pelatihan
+from services.export_security import (
+    MAX_EXPORT_ROWS,
+    build_content_disposition,
+    make_write_only_cell,
+    sanitize_spreadsheet_row,
+)
 from services.rbac_middleware import require_admin_or_staff, require_report_access
+from services.task_queue_backend import get_task_queue_backend
+from services.upload_security import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
 
 router = APIRouter(tags=["Bulk Import & Export (Theo)"])
 
@@ -43,27 +52,24 @@ def download_template(
     format: Optional[str] = Query(None, description="Kosong/standard = 10 kolom baku TDC; cert_manager = 17 kolom Certificate Manager v3.0; external = Template Sertifikat Eksternal (Non-NID)"),
 ):
     """
-    Mengunduh Template Excel Baku (.xlsx) untuk Ingestion Masal TDC.
-    - Default (tanpa parameter `format`): Header 10 Kolom Wajib Standar TDC.
-    - `format=cert_manager` (atau `v3`): Header 17 Kolom Certificate Manager v3.0 (`data.xlsx` / `manifest_slice.xlsx`).
-    - `format=external` (atau `eksternal`): Header 10 Kolom Sertifikat Eksternal (Tanpa Wajib NID / Unit).
+    Mengunduh Template Excel Baku (.xlsx) via `Workbook(write_only=True)` + sanitasi formula.
     """
     from services.import_service import CERT_MANAGER_17_HEADERS, EXTERNAL_TEMPLATE_HEADERS
-    wb = Workbook()
-    ws = wb.active
+    wb = Workbook(write_only=True)
     fmt = (format or "").strip().lower()
+    center_align = Alignment(horizontal="center", vertical="center")
 
     if fmt in ("external", "eksternal", "ext"):
-        ws.title = "Template_Import_Eksternal"
+        ws = wb.create_sheet(title="Template_Import_Eksternal")
         headers = list(EXTERNAL_TEMPLATE_HEADERS)
-        ws.append(headers)
-        for col_idx, _ in enumerate(headers, start=1):
-            cell = ws.cell(row=1, column=col_idx)
-            cell.fill = PLN_BLUE_FILL
-            cell.font = HEADER_FONT
-            cell.alignment = Alignment(horizontal="center", vertical="center")
+        for idx, width in enumerate([28, 34, 34, 18, 24, 46, 22, 18, 20, 26], start=1):
+            ws.column_dimensions[get_column_letter(idx)].width = width
         ws.row_dimensions[1].height = 26
         ws.append([
+            make_write_only_cell(ws, h, font=HEADER_FONT, fill=PLN_BLUE_FILL, alignment=center_align)
+            for h in headers
+        ])
+        ws.append(sanitize_spreadsheet_row([
             "Bambang Hermanto",
             "PT Pertamina Power Indonesia",
             "bambang.hermanto@pertamina.com",
@@ -74,8 +80,8 @@ def download_template(
             "2026-05-07",
             0,
             "Lulus Kompeten",
-        ])
-        ws.append([
+        ]))
+        ws.append(sanitize_spreadsheet_row([
             "Dewi Kurniawati",
             "PT Petrokimia Gresik",
             "dewi.kurnia@petrokimia.co.id",
@@ -86,30 +92,26 @@ def download_template(
             "2026-05-15",
             3,
             "Sangat Baik (Distinction)",
-        ])
-        for idx, width in enumerate([28, 34, 34, 18, 24, 46, 22, 18, 20, 26], start=1):
-            col_letter = ws.cell(row=1, column=idx).column_letter
-            ws.column_dimensions[col_letter].width = width
+        ]))
         output = io.BytesIO()
         wb.save(output)
-        output.seek(0)
         return Response(
             content=output.getvalue(),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": 'attachment; filename="Template_Import_Sertifikat_Eksternal_TDC.xlsx"'},
+            headers={"Content-Disposition": build_content_disposition("Template_Import_Sertifikat_Eksternal_TDC.xlsx")},
         )
 
     if fmt in ("cert_manager", "v3", "cert-slicer"):
-        ws.title = "Manifest_Cert_Manager_v3"
+        ws = wb.create_sheet(title="Manifest_Cert_Manager_v3")
         headers = list(CERT_MANAGER_17_HEADERS)
-        ws.append(headers)
-        for col_idx, _ in enumerate(headers, start=1):
-            cell = ws.cell(row=1, column=col_idx)
-            cell.fill = PLN_TEAL_FILL
-            cell.font = HEADER_FONT
-            cell.alignment = Alignment(horizontal="center", vertical="center")
+        for idx in range(1, len(headers) + 1):
+            ws.column_dimensions[get_column_letter(idx)].width = 22
         ws.row_dimensions[1].height = 26
         ws.append([
+            make_write_only_cell(ws, h, font=HEADER_FONT, fill=PLN_TEAL_FILL, alignment=center_align)
+            for h in headers
+        ])
+        ws.append(sanitize_spreadsheet_row([
             1,
             "Sertifikat_DJK_PLTD_Budi.pdf",
             "9510004D_Budi_Santoso_Pengoperasian_PLTD_Level_2.pdf",
@@ -127,18 +129,16 @@ def download_template(
             "2029-02-15",
             "VALID",
             "-",
-        ])
+        ]))
         output = io.BytesIO()
         wb.save(output)
-        output.seek(0)
         return Response(
             content=output.getvalue(),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": 'attachment; filename="Template_Cert_Manager_v3_17Kolom.xlsx"'},
+            headers={"Content-Disposition": build_content_disposition("Template_Cert_Manager_v3_17Kolom.xlsx")},
         )
 
-    ws.title = "Template_Import_TDC"
-
+    ws = wb.create_sheet(title="Template_Import_TDC")
     headers = [
         "NID",
         "Nama_Pegawai",
@@ -149,21 +149,17 @@ def download_template(
         "Nomor_Sertifikat",
         "Judul_Sertifikasi_Atau_Pelatihan",
         "Tahun",
-        "Tanggal_Terbit_Atau_Mulai"
+        "Tanggal_Terbit_Atau_Mulai",
     ]
-
-    ws.append(headers)
-
-    # Style Header Row 1
-    for col_idx, _ in enumerate(headers, start=1):
-        cell = ws.cell(row=1, column=col_idx)
-        cell.fill = PLN_TEAL_FILL
-        cell.font = HEADER_FONT
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-
+    column_widths = [16, 28, 38, 18, 18, 20, 26, 44, 12, 26]
+    for idx, width in enumerate(column_widths, start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = width
     ws.row_dimensions[1].height = 26
+    ws.append([
+        make_write_only_cell(ws, h, font=HEADER_FONT, fill=PLN_TEAL_FILL, alignment=center_align)
+        for h in headers
+    ])
 
-    # Contoh Baris Data (Row 2: Sertifikasi, Row 3: Pelatihan)
     sample_rows = [
         [
             "9510004D",
@@ -175,7 +171,7 @@ def download_template(
             "No. 142/DJK/2026",
             "Sertifikasi Pemeliharaan Turbin Uap Level 3",
             2026,
-            "2026-02-15"
+            "2026-02-15",
         ],
         [
             "9510004D",
@@ -187,21 +183,16 @@ def download_template(
             "PLT-TDC-2026-009",
             "Pelatihan Refreshment K3 Ketenagalistrikan",
             2026,
-            "2026-01-20"
-        ]
+            "2026-01-20",
+        ],
     ]
-
     for r in sample_rows:
-        ws.append(r)
+        ws.append(sanitize_spreadsheet_row(r))
 
-    # Penyesuaian Lebar Kolom
-    column_widths = [16, 28, 38, 18, 18, 20, 26, 44, 12, 26]
-    for idx, width in enumerate(column_widths, start=1):
-        col_letter = ws.cell(row=1, column=idx).column_letter
-        ws.column_dimensions[col_letter].width = width
-
-    # Sheet petunjuk (sheet pertama tetap template 10 kolom baku)
     ws2 = wb.create_sheet("Petunjuk")
+    ws2.column_dimensions["A"].width = 34
+    ws2.column_dimensions["B"].width = 22
+    ws2.column_dimensions["C"].width = 100
     petunjuk = [
         ["Kolom", "Wajib?", "Keterangan"],
         ["NID", "Ya", "Nomor Induk Pegawai (huruf/angka). Pegawai baru otomatis didaftarkan."],
@@ -222,24 +213,20 @@ def download_template(
         ["", "", "NID + Judul sama tetapi tanggal terbit LEBIH LAMA = disimpan sebagai ARSIP riwayat."],
         ["", "", "Gunakan tombol 'Pratinjau' di menu Bulk Import untuk melihat hasil per baris sebelum menyimpan."],
     ]
-    for r in petunjuk:
-        ws2.append(r)
-    for col_idx in range(1, 4):
-        ws2.cell(row=1, column=col_idx).fill = PLN_TEAL_FILL
-        ws2.cell(row=1, column=col_idx).font = HEADER_FONT
-    ws2.column_dimensions["A"].width = 34
-    ws2.column_dimensions["B"].width = 22
-    ws2.column_dimensions["C"].width = 100
+    ws2.append([
+        make_write_only_cell(ws2, h, font=HEADER_FONT, fill=PLN_TEAL_FILL)
+        for h in petunjuk[0]
+    ])
+    for r in petunjuk[1:]:
+        ws2.append(sanitize_spreadsheet_row(r))
 
     output = io.BytesIO()
     wb.save(output)
-    output.seek(0)
-
     filename = "Template_Baku_Monitoring_TDC_PLN.xlsx"
     return Response(
         content=output.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers={"Content-Disposition": build_content_disposition(filename)},
     )
 
 
@@ -248,34 +235,58 @@ def download_template(
 # ==============================================================================
 
 @router.post("/api/import/excel")
-async def import_excel(
+def import_excel(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     dry_run: bool = Query(False, description="true = pratinjau saja (tidak menyimpan apa pun)"),
     mode: str = Query("auto", description="internal | external | auto"),
+    async_job: bool = Query(False, description="true = jalankan import di TaskQueue secara asinkron"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """
     Import massal dengan dukungan Mode Internal ([Nama + NID + Judul + Tahun]) maupun
     Mode Eksternal ([Nama_Peserta + Judul_Pelatihan + Tahun] tanpa wajib NID/Unit).
-    - dry_run=true  -> pratinjau hasil per baris (BARU / DUPLIKAT / PERPANJANGAN / ARSIP / ERROR), tidak ada yang disimpan.
-    - dry_run=false -> menyimpan dalam satu transaksi; baris error dilaporkan dan dilewati.
+    - Streaming 64 KB chunk reader rejecting > 4 MB BEFORE full RAM load.
     """
     from services.import_service import run_import
-    content = await file.read()
-    if len(content) > 4 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Ukuran berkas maksimal 4 MB.")
-    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=dry_run, mode=mode)
+    content = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
+    fname = file.filename or "import.xlsx"
+    queue = get_task_queue_backend()
+    if async_job and not dry_run:
+        job_id = queue.enqueue(
+            run_import,
+            content,
+            fname,
+            user=current_user,
+            dry_run=False,
+            mode=mode,
+            background_tasks=background_tasks,
+            task_name="bulk_import_excel",
+            owner_user_id=current_user.get("id_user"),
+        )
+        return {"status": "queued", "job_id": job_id, "message": "Import Excel dijadwalkan di TaskQueue."}
+    _, res = queue.run_tracked(
+        run_import,
+        content,
+        fname,
+        user=current_user,
+        dry_run=dry_run,
+        mode=mode,
+        task_name="bulk_import_excel_preview" if dry_run else "bulk_import_excel",
+        owner_user_id=current_user.get("id_user"),
+    )
+    return res
 
 
 @router.post("/api/import/excel/preview")
-async def import_excel_preview(
+def import_excel_preview(
     file: UploadFile = File(...),
     mode: str = Query("auto", description="internal | external | auto"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """Alias pratinjau (dry-run) agar mudah dipanggil dari UI."""
     from services.import_service import run_import
-    content = await file.read()
+    content = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
     return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=True, mode=mode)
 
 
@@ -291,10 +302,9 @@ def export_excel(
     current_user: Dict[str, Any] = Depends(require_report_access)
 ):
     """
-    Export Rekapitulasi Data Sertifikasi & Pelatihan ke format Excel (.xlsx)
+    Export Rekapitulasi Data Sertifikasi & Pelatihan ke format Excel (.xlsx) via `write_only=True` + sanitasi sel formula.
     """
-    wb = Workbook()
-    ws_default = wb.active
+    wb = Workbook(write_only=True)
 
     # 1. Sheet Rekap Sertifikasi
     if not kategori or kategori == "SERTIFIKASI":
@@ -303,25 +313,30 @@ def export_excel(
             "ID", "NID", "Nama Pegawai", "Unit Kerja", "Email Korporat", "Kode Sertifikasi",
             "Resource Code", "Level SKP", "Peran SKP",
             "Nomor Sertifikat", "Judul Sertifikasi", "Tahun", "Tgl Terbit",
-            "Tgl Expired", "Status", "Sisa Hari"
+            "Tgl Expired", "Status", "Sisa Hari",
         ]
-        ws_sert.append(headers_sert)
+        ws_sert.append([
+            make_write_only_cell(ws_sert, h, font=HEADER_FONT, fill=PLN_TEAL_FILL)
+            for h in headers_sert
+        ])
 
-        for col_idx, _ in enumerate(headers_sert, start=1):
-            cell = ws_sert.cell(row=1, column=col_idx)
-            cell.fill = PLN_TEAL_FILL
-            cell.font = HEADER_FONT
-
-        from sqlalchemy.orm import joinedload
-        query_sert = (db.query(Sertifikasi).join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
-                      .options(joinedload(Sertifikasi.pegawai), joinedload(Sertifikasi.master_jenis))
-                      .filter(Pegawai.deleted_at.is_(None)))
+        query_sert = (
+            db.query(Sertifikasi)
+            .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+            .outerjoin(KodeJabatan, Pegawai.id_jabatan == KodeJabatan.id_jabatan)
+            .outerjoin(MasterJenisSertifikasi, Sertifikasi.id_jenis_sertifikasi == MasterJenisSertifikasi.id_jenis_sertifikasi)
+            .options(
+                contains_eager(Sertifikasi.pegawai).contains_eager(Pegawai.jabatan),
+                contains_eager(Sertifikasi.master_jenis),
+            )
+            .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None))
+        )
         if tahun:
             query_sert = query_sert.filter(Sertifikasi.tahun_sertifikasi == tahun)
 
-        for s in query_sert.order_by(Sertifikasi.tgl_expired.asc()).all():
+        for s in query_sert.order_by(Sertifikasi.tgl_expired.asc()).limit(MAX_EXPORT_ROWS).all():
             perm = s.is_permanent() if hasattr(s, "is_permanent") else (s.tgl_expired and s.tgl_expired.year >= 9999)
-            ws_sert.append([
+            ws_sert.append(sanitize_spreadsheet_row([
                 s.id_sertifikasi,
                 s.pegawai.nid if s.pegawai else "",
                 s.pegawai.nama_lengkap if s.pegawai else "",
@@ -337,51 +352,47 @@ def export_excel(
                 s.tgl_terbit.isoformat() if s.tgl_terbit else "",
                 "-" if perm else (s.tgl_expired.isoformat() if s.tgl_expired else ""),
                 "ALWAYS ACTIVE" if perm else (Sertifikasi.hitung_status(s.tgl_expired) if s.tgl_expired else s.status_masa_berlaku),
-                "-" if perm else s.hitung_sisa_hari()
-            ])
+                "-" if perm else s.hitung_sisa_hari(),
+            ]))
 
     # 2. Sheet Rekap Pelatihan
     if not kategori or kategori == "PELATIHAN":
         ws_pel = wb.create_sheet(title="Rekap_Pelatihan")
         headers_pel = [
             "ID", "NID", "Nama Pegawai", "Judul Pelatihan",
-            "Penyelenggara", "Tahun Pelaksanaan", "Status Masa Berlaku"
+            "Penyelenggara", "Tahun Pelaksanaan", "Status Masa Berlaku",
         ]
-        ws_pel.append(headers_pel)
+        ws_pel.append([
+            make_write_only_cell(ws_pel, h, font=HEADER_FONT, fill=PLN_BLUE_FILL)
+            for h in headers_pel
+        ])
 
-        for col_idx, _ in enumerate(headers_pel, start=1):
-            cell = ws_pel.cell(row=1, column=col_idx)
-            cell.fill = PLN_BLUE_FILL
-            cell.font = HEADER_FONT
-
-        from sqlalchemy.orm import joinedload as _jl
-        query_pel = (db.query(Pelatihan).join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
-                     .options(_jl(Pelatihan.pegawai)).filter(Pegawai.deleted_at.is_(None)))
+        query_pel = (
+            db.query(Pelatihan)
+            .join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+            .outerjoin(KodeJabatan, Pegawai.id_jabatan == KodeJabatan.id_jabatan)
+            .options(contains_eager(Pelatihan.pegawai).contains_eager(Pegawai.jabatan))
+            .filter(Pegawai.deleted_at.is_(None), Pelatihan.deleted_at.is_(None))
+        )
         if tahun:
             query_pel = query_pel.filter(Pelatihan.tahun_pelaksanaan == tahun)
 
-        for p in query_pel.order_by(Pelatihan.tahun_pelaksanaan.desc()).all():
-            ws_pel.append([
+        for p in query_pel.order_by(Pelatihan.tahun_pelaksanaan.desc()).limit(MAX_EXPORT_ROWS).all():
+            ws_pel.append(sanitize_spreadsheet_row([
                 p.id_pelatihan,
                 p.pegawai.nid if p.pegawai else "",
                 p.pegawai.nama_lengkap if p.pegawai else "",
                 p.judul_pelatihan,
                 p.penyelenggara or "",
                 p.tahun_pelaksanaan,
-                "NON-EXPIRED"
-            ])
-
-    # Hapus sheet default kosong jika sheet lain dibuat
-    if "Sheet" in wb.sheetnames:
-        wb.remove(wb["Sheet"])
+                "NON-EXPIRED",
+            ]))
 
     output = io.BytesIO()
     wb.save(output)
-    output.seek(0)
-
     filename = f"Rekap_Monitoring_TDC_PLN_{tahun or 'Semua'}.xlsx"
     return Response(
         content=output.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers={"Content-Disposition": build_content_disposition(filename)},
     )

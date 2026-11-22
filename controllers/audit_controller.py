@@ -13,7 +13,7 @@ from services.rbac_middleware import require_admin, require_roles
 
 router = APIRouter(prefix="/api/audit-log", tags=["Audit Log & Aktivitas Pengguna"])
 
-require_audit_reader = require_roles(["admin", "staff", "manajemen", "viewer"], "Log Aktivitas Pengguna")
+require_audit_reader = require_roles(["admin", "staff", "manajemen"], "Log Aktivitas Pengguna")
 
 
 @router.get("", summary="Daftar jejak audit persisten (Khusus Admin TDC)")
@@ -27,7 +27,10 @@ def get_audit_log(
     db: Session = Depends(get_db),
     _: Dict[str, Any] = Depends(require_admin),
 ) -> Dict[str, Any]:
-    return {"status": "success", **list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q, modul=modul)}
+    return {
+        "status": "success",
+        **list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q, modul=modul, include_ip=True),
+    }
 
 
 @router.get("/aktivitas-pengguna", summary="Log aktivitas per user untuk operasional (Admin, Staff, Manajemen)")
@@ -39,9 +42,14 @@ def get_user_activity_log(
     q: Optional[str] = None,
     modul: Optional[str] = None,
     db: Session = Depends(get_db),
-    _: Dict[str, Any] = Depends(require_audit_reader),
+    current_user: Dict[str, Any] = Depends(require_audit_reader),
 ) -> Dict[str, Any]:
-    return {"status": "success", **list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q, modul=modul)}
+    is_admin = current_user.get("role") == "admin"
+    res = list_audit(db, page=page, page_size=page_size, aksi=aksi, nid=nid, q=q, modul=modul, include_ip=is_admin)
+    if not is_admin:
+        for row in res.get("data", []):
+            row["ip"] = None
+    return {"status": "success", **res}
 
 
 @router.get("/actors", summary="Daftar user/operator yang tercatat melakukan aktivitas")

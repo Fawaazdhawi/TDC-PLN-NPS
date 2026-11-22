@@ -2,21 +2,25 @@
 Controller Zona Uji (khusus Admin): Reset Data Uji.
 Lihat services/reset_service.py untuk daftar data yang dihapus & pengamannya.
 """
+import logging
+import uuid
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from config.database import get_db
+from config.database import SessionLocal, get_db
 from models import User
 from services import reset_service
 from services import backup_monitoring_service
 from services.audit_service import record_audit
 from services.auth_service import verify_password
 from services.rbac_middleware import require_admin, invalidate_account_cache
+from services.task_queue_backend import get_task_queue_backend
 
+logger = logging.getLogger("tdc.admin")
 router = APIRouter(prefix="/api/admin", tags=["Administrasi & Zona Uji (Admin)"])
 
 
@@ -50,9 +54,14 @@ def execute_reset(payload: ResetRequest, request: Request, db: Session = Depends
     except HTTPException:
         db.rollback()
         raise
-    except Exception as exc:  # satu transaksi: gagal = tidak ada yang terhapus
+    except Exception:  # satu transaksi: gagal = tidak ada yang terhapus
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Reset gagal, tidak ada data yang dihapus ({type(exc).__name__}).")
+        err_id = uuid.uuid4().hex[:10]
+        logger.exception("Reset data uji gagal [%s]", err_id)
+        raise HTTPException(
+            status_code=500,
+            detail={"message": f"Reset gagal, tidak ada data yang dihapus (ref: {err_id}).", "error_id": err_id},
+        )
     invalidate_account_cache()
     return {"status": "success", "message": "Data uji dihapus. Akun login, master jabatan & master sertifikasi tetap ada.",
             "dihapus": dihapus}
@@ -74,9 +83,14 @@ def execute_restore_baseline(payload: ResetRequest, request: Request, db: Sessio
     except HTTPException:
         db.rollback()
         raise
-    except Exception as exc:
+    except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Pemulihan data gagal ({type(exc).__name__}: {exc}).")
+        err_id = uuid.uuid4().hex[:10]
+        logger.exception("Pemulihan baseline gagal [%s]", err_id)
+        raise HTTPException(
+            status_code=500,
+            detail={"message": f"Pemulihan data gagal (ref: {err_id}).", "error_id": err_id},
+        )
     invalidate_account_cache()
     return {
         "status": "success",
@@ -93,19 +107,44 @@ def list_monitoring_backups(
     return {"status": "success", **backup_monitoring_service.get_monitoring_overview(db)}
 
 
+def _run_monitoring_backup_job(created_by: str, include_pdfs: bool) -> Dict[str, Any]:
+    with SessionLocal() as job_db:
+        return backup_monitoring_service.create_monitoring_backup(
+            job_db,
+            created_by=created_by,
+            include_pdfs=include_pdfs,
+        )
+
+
 @router.post("/backups", summary="Buat snapshot cadangan database Monitoring (.json.gz)")
 def create_monitoring_backup(
     request: Request,
+    background_tasks: BackgroundTasks,
     payload: BackupCreateRequest = BackupCreateRequest(),
+    async_job: bool = Query(False, description="true = jalankan backup di TaskQueue secara asinkron"),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin),
 ) -> Dict[str, Any]:
     created_by = current_user.get("username_nid") or current_user.get("sub") or "ADMIN"
+    queue = get_task_queue_backend()
+    if async_job:
+        job_id = queue.enqueue(
+            _run_monitoring_backup_job,
+            created_by,
+            bool(payload.include_pdfs),
+            background_tasks=background_tasks,
+            task_name="monitoring_backup_create",
+            owner_user_id=current_user.get("id_user"),
+        )
+        return {"status": "queued", "job_id": job_id, "message": "Backup database Monitoring dijadwalkan di TaskQueue."}
     try:
-        info = backup_monitoring_service.create_monitoring_backup(
+        job_id, info = queue.run_tracked(
+            backup_monitoring_service.create_monitoring_backup,
             db,
             created_by=created_by,
             include_pdfs=bool(payload.include_pdfs),
+            task_name="monitoring_backup_create",
+            owner_user_id=current_user.get("id_user"),
         )
         record_audit(
             "BACKUP_MONITORING",
@@ -120,11 +159,17 @@ def create_monitoring_backup(
     except HTTPException:
         db.rollback()
         raise
-    except Exception as exc:
+    except Exception:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Gagal membuat backup database: {type(exc).__name__}: {exc}")
+        err_id = uuid.uuid4().hex[:10]
+        logger.exception("Gagal membuat backup Monitoring [%s]", err_id)
+        raise HTTPException(
+            status_code=500,
+            detail={"message": f"Gagal membuat backup database (ref: {err_id}).", "error_id": err_id},
+        )
     return {
         "status": "success",
+        "job_id": job_id,
         "message": f"Backup database Monitoring '{info['filename']}' ({info['total_rows']} baris) berhasil dibuat.",
         "data": info,
         "backups": backup_monitoring_service.list_monitoring_backups(),

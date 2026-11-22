@@ -153,7 +153,7 @@ export function mapPegawai(p) {
 }
 
 /** Helper auto-retry dengan jeda untuk mengatasi Neon cold-start (wake-up 1.5-3 detik). */
-async function fetchWithRetry(fn, maxRetries = 1, delayMs = 1500) {
+async function fetchWithRetry(fn, maxRetries = 1, delayMs = 800) {
   let lastErr = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {

@@ -78,7 +78,7 @@
     max-width: 100%;
   }
   .sidebar.collapsed .brand { flex-direction: row; justify-content: space-between; padding: 12px 14px; }
-  .sb-backdrop.show { display: block; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 55; backdrop-filter: blur(2px); }
+  .sb-backdrop.show { display: block; position: fixed; inset: 0; background: rgba(7, 36, 64, 0.58); z-index: 55; }
   .topbar {
     position: sticky;
     top: 0;
@@ -136,6 +136,27 @@
   .context-filter select {
     flex: 1;
     max-width: 220px;
+  }
+  .dash-filter-pill-group {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .dash-filter-pill-label {
+    border-right: 0;
+    padding: 2px 4px 2px 2px;
+  }
+  .dash-filter-range-wrap,
+  .dash-filter-single-wrap {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .dash-filter-mode-select,
+  .dash-filter-year-select {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .segmented-tab-nav {

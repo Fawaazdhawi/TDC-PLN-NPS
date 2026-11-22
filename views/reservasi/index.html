@@ -1210,40 +1210,6 @@
             background: transparent !important;
         }
 
-        .hm-spine {
-            position: fixed;
-            inset-block: 0;
-            left: max(10px, 1.2vw);
-            width: 2px;
-            background: var(--color-rule);
-            z-index: 45;
-            pointer-events: none;
-        }
-
-        .hm-spine__fill {
-            position: absolute;
-            inset: 0;
-            background: var(--color-accent);
-            border-bottom: 3px solid var(--color-pln-gold);
-            transform-origin: top;
-            transform: scaleY(0);
-        }
-
-        @supports (animation-timeline: scroll()) {
-            @media (prefers-reduced-motion: no-preference) and (min-width: 960px) {
-                .hm-spine__fill {
-                    animation: hm-spine-grow linear both;
-                    animation-timeline: scroll(root);
-                }
-
-                @keyframes hm-spine-grow {
-                    to {
-                        transform: scaleY(1);
-                    }
-                }
-            }
-        }
-
         /* Connected Architectural Topbar & Telemetry Strip */
         .hm-appbar {
             border-top: 3px solid var(--color-accent) !important;
@@ -1267,6 +1233,25 @@
 
         .hm-appbar .hm-brand-btn {
             color: var(--color-ink) !important;
+            min-width: 0 !important;
+            flex-shrink: 1 !important;
+        }
+
+        .hm-appbar .v-toolbar__content {
+            gap: 2px;
+            min-width: 0;
+        }
+
+        @media (max-width: 1380px) {
+            .hm-appbar .hm-nav-btn {
+                padding: 0 8px !important;
+                min-width: 0 !important;
+                font-size: 12.5px !important;
+            }
+            .hm-appbar .hm-sso-pill {
+                padding: 4px 8px;
+                font-size: 11px;
+            }
         }
 
         .hm-appbar .v-btn,
@@ -3818,11 +3803,20 @@
             white-space: nowrap;
         }
 
-        .hm-cal-pill__dot {
+        .hm-cal-pill__dot,
+        .hm-room-dot {
             width: 8px;
             height: 8px;
             border-radius: 2px;
             flex-shrink: 0;
+            display: inline-block;
+            border: 1px solid rgba(15, 23, 42, 0.22);
+            forced-color-adjust: none;
+        }
+
+        .theme--dark .hm-cal-pill__dot,
+        .theme--dark .hm-room-dot {
+            border-color: rgba(255, 255, 255, 0.28);
         }
 
         .theme--light .hm-cal-surface .v-calendar,
@@ -4270,10 +4264,6 @@
 
             .hm-steps-ol {
                 grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-            }
-
-            .hm-spine {
-                display: none;
             }
         }
 
@@ -5016,6 +5006,83 @@
                 transition-duration: 0.01ms !important;
             }
         }
+
+        /* Presensi Digital Strip (Modal Lacak Status & Reservasi Saya — Flat Hairline, Zero Gradient) */
+        .hm-presensi-strip {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--color-rule-2, #D8E0EA);
+        }
+        .hm-presensi-track-grid {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .hm-presensi-qr-thumb {
+            width: 74px;
+            height: 74px;
+            padding: 4px;
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .hm-presensi-qr-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            image-rendering: pixelated;
+        }
+        .hm-presensi-url-text {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            color: var(--color-ink-2, #334155);
+            word-break: break-all;
+            margin: 3px 0 8px;
+        }
+        .theme--dark .hm-presensi-url-text {
+            color: #CBD5E1;
+        }
+        .hm-presensi-count-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            background: #E6F6EF;
+            color: #0B6B46;
+            border: 1px solid #A7DEC4;
+        }
+        .theme--dark .hm-presensi-count-pill {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34D399;
+            border-color: rgba(52, 211, 153, 0.32);
+        }
+        .hm-presensi-lock-note {
+            margin-top: 12px;
+            padding: 9px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--color-rule-2, #CBD5E1);
+            background: var(--color-surface-2, #F1F5F9);
+            color: var(--color-ink-2, #475569);
+            font-size: 12px;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+        .theme--dark .hm-presensi-lock-note {
+            background: #16202E;
+            border-color: #2A3441;
+            color: #94A3B8;
+        }
     </style>
     <script>
         (function () {
@@ -5059,13 +5126,11 @@
             <!-- Global Interactive PLN Power Grid Canvas (Active across all views) -->
             <canvas v-once id="pln-grid-field" aria-hidden="true"></canvas>
 
-            <!-- Hallmark 2px Architectural Scroll Progress Spine (All Views) -->
-            <div class="hm-spine" aria-hidden="true">
-                <div class="hm-spine__fill" ref="spineFill"></div>
-            </div>
-
             <!-- Topbar App Bar (Connected Blueprint + SSO Switcher) -->
             <v-app-bar app flat height="64" class="hm-appbar" :dark="$vuetify.theme.dark" :light="!$vuetify.theme.dark">
+                <v-btn icon class="mr-1" @click="drawer = !drawer" aria-label="Buka Menu Navigasi Samping" title="Menu Navigasi Samping">
+                    <v-icon>mdi-menu</v-icon>
+                </v-btn>
                 <v-btn text @click="setView('home')" class="px-2 mr-2 d-flex align-center hm-brand-btn">
                     <span class="hm-brand-pill mr-2">
                         <img src="/assets/images/pln_logo.png" alt="Logo PLN" height="26" class="mr-1"
@@ -5076,7 +5141,7 @@
                     </span>
                     <v-toolbar-title class="app-title font-weight-bold">Manajemen TDC</v-toolbar-title>
                 </v-btn>
-                <div class="d-none d-md-flex align-center">
+                <div class="d-none d-lg-flex align-center">
                     <v-btn text @click="setView('home')" class="hm-nav-btn"
                         :class="activeView === 'home' ? 'nav-active-link' : ''">
                         Beranda
@@ -5104,15 +5169,15 @@
                 </div>
                 <v-spacer></v-spacer>
 
-                <!-- Portal SSO Switcher Pills (Authenticated Desktop Quick Switch) -->
-                <a v-if="isLoggedIn" href="/monitoring" class="hm-sso-pill mr-2 d-none d-lg-inline-flex"
+                <!-- Portal SSO Switcher Pills (Authenticated Quick Switch) -->
+                <a v-if="isLoggedIn" href="/monitoring" class="hm-sso-pill mr-2 d-none d-sm-inline-flex"
                     title="Buka Portal Monitoring Sertifikat & Pelatihan (SSO)">
                     <span class="hm-sso-pill__dot"></span>
                     <v-icon x-small color="primary">mdi-certificate-outline</v-icon>
                     <span>Monitoring</span>
                 </a>
                 <a v-if="canAccessDashboard" href="/dashboard" @click.prevent="goToDashboard"
-                    class="hm-sso-pill mr-2 d-none d-xl-inline-flex" title="Buka Control Room Manajemen TDC">
+                    class="hm-sso-pill mr-2 d-none d-md-inline-flex" title="Buka Control Room Manajemen TDC">
                     <v-icon x-small color="amber darken-2">mdi-view-dashboard</v-icon>
                     <span>Console</span>
                     <v-chip v-if="canApproveReservasi && pendingApprovalCount > 0" x-small color="red darken-1" dark
@@ -5125,11 +5190,6 @@
                 <v-btn icon @click="toggleTheme" :title="dark ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'"
                     aria-label="Ubah Mode Terang atau Gelap" class="mr-1">
                     <v-icon>{{ dark ? 'mdi-weather-sunny' : 'mdi-weather-night' }}</v-icon>
-                </v-btn>
-
-                <!-- MOBILE MENU ICON -->
-                <v-btn icon class="d-flex d-md-none" @click="drawer = true" aria-label="Buka Menu">
-                    <v-icon>mdi-menu</v-icon>
                 </v-btn>
 
                 <!-- Auth Buttons: Login vs User Profile Menu -->
@@ -5491,10 +5551,14 @@
                         <div class="d-flex align-center justify-space-between pa-3 mb-4"
                             style="border: 1px solid var(--color-rule); border-radius: 6px; background: var(--color-paper);">
                             <div>
-                                <div class="caption hm-muted">Kapasitas Maksimal</div>
+                                <div class="caption hm-muted">Kapasitas &amp; Kategori</div>
                                 <div class="subtitle-1 font-weight-bold"
                                     style="color: var(--color-ink); font-family: var(--font-arch);">
                                     {{ selectedRoomDetail.room_kapasitas }} PESERTA
+                                </div>
+                                <div class="caption mt-1 d-flex align-center" style="gap: 6px; color: var(--color-ink-2);">
+                                    <span :style="{ width: '10px', height: '10px', borderRadius: '3px', display: 'inline-block', backgroundColor: selectedRoomDetail.room_warna || '#005A9C' }"></span>
+                                    <span>{{ selectedRoomDetail.room_kategori || 'Ruangan TDC' }}</span>
                                 </div>
                             </div>
                             <v-chip small color="success" outlined class="font-weight-bold">
@@ -5505,12 +5569,10 @@
                         <div class="mb-4">
                             <div class="caption font-weight-bold mb-1"
                                 style="color: var(--color-muted); font-family: var(--font-display);">
-                                FASILITAS STANDAR RUANGAN
+                                FASILITAS RUANGAN
                             </div>
                             <p class="caption mb-0" style="color: var(--color-ink-2); line-height: 1.55;">
-                                Dilengkapi pendingin udara (AC), layar proyektor / display, tata suara standar
-                                presentasi, papan tulis, konektivitas Wi-Fi internal PLN NPS, serta kelistrikan meja
-                                peserta.
+                                {{ selectedRoomDetail.room_fasilitas || 'Dilengkapi pendingin udara (AC), layar proyektor / display, tata suara standar presentasi, papan tulis, konektivitas Wi-Fi internal PLN NPS, serta kelistrikan meja peserta.' }}
                             </p>
                         </div>
 
@@ -5779,24 +5841,25 @@
                                             <button type="button" class="hm-zone-tab"
                                                 :aria-pressed="activeZoneTab === 'all' ? 'true' : 'false'"
                                                 @click="activeZoneTab = 'all'">Semua</button>
-                                            <button type="button" class="hm-zone-tab"
-                                                :aria-pressed="activeZoneTab === '1' ? 'true' : 'false'"
-                                                @click="activeZoneTab = '1'">Lantai 1</button>
-                                            <button type="button" class="hm-zone-tab"
-                                                :aria-pressed="activeZoneTab === '2' ? 'true' : 'false'"
-                                                @click="activeZoneTab = '2'">Lantai 2</button>
-                                            <button type="button" class="hm-zone-tab"
-                                                :aria-pressed="activeZoneTab === '3' ? 'true' : 'false'"
-                                                @click="activeZoneTab = '3'">Lantai 3</button>
+                                            <button v-for="fl in roomFloorOptions" :key="'hzt-' + fl"
+                                                type="button" class="hm-zone-tab"
+                                                :aria-pressed="activeZoneTab === fl ? 'true' : 'false'"
+                                                @click="activeZoneTab = fl">Lantai {{ fl }}</button>
                                         </div>
 
                                         <div class="hm-room-mini-list">
                                             <button v-for="rm in zoneFilteredRooms"
                                                 :key="'zrm-' + rm.room_id" type="button" class="hm-room-mini-item"
                                                 @click="openRoomDrawer(rm)">
-                                                <strong>{{ rm.room_nama }}</strong>
+                                                <strong class="d-flex align-center" style="gap: 6px;">
+                                                    <span :style="{ width: '8px', height: '8px', borderRadius: '2px', flexShrink: 0, display: 'inline-block', backgroundColor: rm.room_warna || '#005A9C' }"></span>
+                                                    <span>{{ rm.room_nama }}</span>
+                                                </strong>
                                                 <span>{{ rm.room_kapasitas }} kursi</span>
                                             </button>
+                                            <div v-if="zoneFilteredRooms.length === 0" class="caption pa-3 hm-muted text-center" style="grid-column: 1 / -1;">
+                                                Belum ada ruangan terdaftar pada Lantai {{ activeZoneTab }}.
+                                            </div>
                                         </div>
                                     </div>
                                 </article>
@@ -5948,6 +6011,11 @@
                                         Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium,
                                         dan LMS berbasis AI.
                                     </p>
+                                    <div v-if="cmsPages.about && cmsPages.about.body"
+                                        class="pa-4 mt-3 rounded caption hm-ink-2"
+                                        style="border: 1px solid var(--color-rule); background: var(--color-surface); line-height: 1.55;"
+                                        v-html="sanitizeCmsHtml(cmsPages.about.body)">
+                                    </div>
                                     <div class="hm-subhero__actions" style="margin-top: 14px;">
                                         <button type="button" class="hm-key hm-key--gold hm-key--sm"
                                             @click="openBrochure('about')">
@@ -6060,7 +6128,7 @@
                                             </div>
                                             <div class="mt-auto pt-1">
                                                 <button type="button" class="hm-dir-action"
-                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'simulator'; setView('services');">
+                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'Simulator'; setView('services');">
                                                     Cek Simulator &rarr;
                                                 </button>
                                             </div>
@@ -6093,7 +6161,7 @@
                                             </div>
                                             <div class="mt-auto pt-1">
                                                 <button type="button" class="hm-dir-action"
-                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'workshop'; setView('services');">
+                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'Workshop'; setView('services');">
                                                     Cek Workshop &rarr;
                                                 </button>
                                             </div>
@@ -6125,7 +6193,7 @@
                                             </div>
                                             <div class="mt-auto pt-1">
                                                 <button type="button" class="hm-dir-action"
-                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'classroom'; setView('services');">
+                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'Kelas & Auditorium'; setView('services');">
                                                     Cek Kelas &amp; Auditorium &rarr;
                                                 </button>
                                             </div>
@@ -6343,15 +6411,10 @@
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="serviceFloorFilter === 'all' ? 'true' : 'false'"
                                         @click="serviceFloorFilter = 'all'">Semua ({{ dataRoom.length }})</button>
-                                    <button type="button" class="hm-seg-btn"
-                                        :aria-pressed="serviceFloorFilter === '1' ? 'true' : 'false'"
-                                        @click="serviceFloorFilter = '1'">Lt. 1 Workshop</button>
-                                    <button type="button" class="hm-seg-btn"
-                                        :aria-pressed="serviceFloorFilter === '2' ? 'true' : 'false'"
-                                        @click="serviceFloorFilter = '2'">Lt. 2 Auditorium &amp; Lab</button>
-                                    <button type="button" class="hm-seg-btn"
-                                        :aria-pressed="serviceFloorFilter === '3' ? 'true' : 'false'"
-                                        @click="serviceFloorFilter = '3'">Lt. 3 Kelas &amp; Simulator</button>
+                                    <button v-for="fl in roomFloorOptions" :key="'sff-' + fl"
+                                        type="button" class="hm-seg-btn"
+                                        :aria-pressed="serviceFloorFilter === fl ? 'true' : 'false'"
+                                        @click="serviceFloorFilter = fl">Lt. {{ fl }}</button>
                                 </div>
 
                                 <div class="hm-filter-group">
@@ -6359,15 +6422,10 @@
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="serviceTypeFilter === 'all' ? 'true' : 'false'"
                                         @click="serviceTypeFilter = 'all'">Semua Tipe</button>
-                                    <button type="button" class="hm-seg-btn"
-                                        :aria-pressed="serviceTypeFilter === 'simulator' ? 'true' : 'false'"
-                                        @click="serviceTypeFilter = 'simulator'">Simulator</button>
-                                    <button type="button" class="hm-seg-btn"
-                                        :aria-pressed="serviceTypeFilter === 'workshop' ? 'true' : 'false'"
-                                        @click="serviceTypeFilter = 'workshop'">Workshop</button>
-                                    <button type="button" class="hm-seg-btn"
-                                        :aria-pressed="serviceTypeFilter === 'classroom' ? 'true' : 'false'"
-                                        @click="serviceTypeFilter = 'classroom'">Kelas &amp; Auditorium</button>
+                                    <button v-for="cat in roomCategoryOptions" :key="'stf-' + cat"
+                                        type="button" class="hm-seg-btn"
+                                        :aria-pressed="serviceTypeFilter.toLowerCase() === cat.toLowerCase() ? 'true' : 'false'"
+                                        @click="serviceTypeFilter = cat">{{ cat }}</button>
 
                                     <span class="hm-filter-group__label ml-md-3">KAPASITAS</span>
                                     <button type="button" class="hm-seg-btn"
@@ -6407,6 +6465,12 @@
                                                 <h3 class="hm-spec-card__title" style="font-size: 16px;">{{ rm.room_nama }}</h3>
                                                 <v-icon size="19" style="color: var(--color-accent); flex-shrink: 0;">{{
                                                     getRoomIcon(rm.room_nama) }}</v-icon>
+                                            </div>
+                                            <div class="d-flex align-center flex-wrap mt-1" style="gap: 6px;">
+                                                <span class="hm-mono-tag d-inline-flex align-center" style="gap: 5px; font-size: 10.5px;">
+                                                    <span :style="{ width: '8px', height: '8px', borderRadius: '2px', display: 'inline-block', backgroundColor: rm.room_warna || '#005A9C' }"></span>
+                                                    {{ rm.room_kategori || 'Umum' }}
+                                                </span>
                                             </div>
 
                                             <div class="hm-spec-card__caprow">
@@ -6558,7 +6622,8 @@
                                     <h1 class="hm-subhero__title">
                                         Agenda Harian &amp; <span class="hm-subhero__title-accent">Kalender TDC</span>
                                     </h1>
-                                    <p class="hm-subhero__lead">
+                                    <p class="hm-subhero__lead" v-if="cmsPages.today && cmsPages.today.body" v-html="sanitizeCmsHtml(cmsPages.today.body)"></p>
+                                    <p class="hm-subhero__lead" v-else>
                                         Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time.
                                     </p>
                                 </div>
@@ -6696,8 +6761,12 @@
                                                 <div class="caption hm-muted mt-1" v-if="item.details">{{ item.details
                                                     }}</div>
                                             </td>
-                                            <td style="font-size: 12.5px;">{{ item.places || item.room || 'Ruangan TDC'
-                                                }}</td>
+                                            <td style="font-size: 12.5px;">
+                                                <span class="d-inline-flex align-center" style="gap: 7px;">
+                                                    <span class="hm-room-dot" :style="{ backgroundColor: getRoomColor(item) }" aria-hidden="true"></span>
+                                                    <span>{{ item.places || item.room || 'Ruangan TDC' }}</span>
+                                                </span>
+                                            </td>
                                             <td style="font-size: 12.5px;">{{ item.pic_nama || item.person || '-' }}
                                             </td>
                                             <td>
@@ -6787,8 +6856,9 @@
                                                 style="font-size: 14px; line-height: 1.35;">
                                                 {{ item.name }}
                                             </div>
-                                            <div class="hm-mono-tag mt-1" style="color: var(--color-accent); text-transform: none;">
-                                                {{ item.places || 'Ruangan TDC' }} &bull; PIC: {{ item.person || '-' }}
+                                            <div class="hm-mono-tag mt-1 d-flex align-center flex-wrap" style="gap: 5px; color: var(--color-accent); text-transform: none;">
+                                                <span class="hm-room-dot" :style="{ backgroundColor: getRoomColor(item) }" aria-hidden="true"></span>
+                                                <span>{{ item.places || 'Ruangan TDC' }} &bull; PIC: {{ item.person || '-' }}</span>
                                                 <span v-if="item.jenis_agenda === 0" class="hm-status-warn-text"> &bull;
                                                     MENUNGGU VERIFIKASI</span>
                                                 <span v-else-if="item.jenis_agenda === 2" style="color: #B91C1C;">
@@ -6867,15 +6937,20 @@
                                         @click:time="onCalendarTimeClick">
                                         <template v-slot:event="{ event }">
                                             <div v-if="type === 'month'" class="calendar-event-pill"
+                                                :style="{ color: getContrastTextColor(event.color) }"
                                                 :title="event.name + ' • ' + (event.places || event.room || 'Ruangan TDC') + ' (' + (event.waktu || '08:00') + '-' + (event.waktu_selesai || '17:00') + ' WIB) [' + (event.status || 'Disetujui') + ']'">
-                                                <span class="event-time-badge" v-if="event.waktu">{{ (event.waktu ||
+                                                <span class="event-time-badge" v-if="event.waktu"
+                                                    :style="getContrastTextColor(event.color) === '#072440' ? { background: 'rgba(7, 36, 64, 0.14)', color: '#072440' } : {}">{{ (event.waktu ||
                                                     '08:00').substring(0, 5) }}</span>
-                                                <span class="event-title-text">{{ event.name }}</span>
+                                                <span class="event-title-text"
+                                                    :style="{ color: getContrastTextColor(event.color) }">{{ event.name }}</span>
                                             </div>
                                             <div v-else class="calendar-event-daily"
+                                                :style="{ color: getContrastTextColor(event.color) }"
                                                 :title="event.name + ' • ' + (event.places || event.room || 'Ruangan TDC') + ' (' + (event.waktu || '08:00') + '-' + (event.waktu_selesai || '17:00') + ' WIB) [' + (event.status || 'Disetujui') + ']'">
                                                 <div class="calendar-event-daily__meta">
-                                                    <span class="calendar-event-daily__time">{{ (event.waktu ||
+                                                    <span class="calendar-event-daily__time"
+                                                        :style="getContrastTextColor(event.color) === '#072440' ? { background: 'rgba(7, 36, 64, 0.14)', color: '#072440' } : {}">{{ (event.waktu ||
                                                         '08:00').substring(0, 5) }}–{{ (event.waktu_selesai ||
                                                         '17:00').substring(0, 5) }}</span>
                                                     <span v-if="event.jenis_agenda === 0"
@@ -6883,8 +6958,10 @@
                                                     <span v-else-if="event.jenis_agenda === 2"
                                                         class="calendar-event-daily__badge">DITOLAK</span>
                                                 </div>
-                                                <div class="calendar-event-daily__title">{{ event.name }}</div>
+                                                <div class="calendar-event-daily__title"
+                                                    :style="{ color: getContrastTextColor(event.color) }">{{ event.name }}</div>
                                                 <div class="calendar-event-daily__room"
+                                                    :style="getContrastTextColor(event.color) === '#072440' ? { color: 'rgba(7, 36, 64, 0.85)' } : {}"
                                                     v-if="event.places || event.room">{{ event.places || event.room }}
                                                 </div>
                                             </div>
@@ -6892,20 +6969,12 @@
                                     </v-calendar>
                                 </v-sheet>
 
-                                <div class="hm-cal-legend" aria-label="Legenda 12 warna ruangan standar TDC">
+                                <div class="hm-cal-legend" aria-label="Legenda warna ruangan TDC">
                                     <span class="font-weight-bold mr-1">WARNA RUANGAN:</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #005A9C;"></span>Workshop Instrument</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #0D7A52;"></span>Workshop Listrik</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #C05621;"></span>Workshop Mekanik</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #B83280;"></span>Auditorium</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #0E7490;"></span>Simulator PLTU</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #B91C1C;"></span>Simulator PLTMG</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #475569;"></span>Ruang 201</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #4C51BF;"></span>Ruang 202</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #2563EB;"></span>Ruang 203</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #1D4ED8;"></span>Ruang 301</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #7C3AED;"></span>Ruang 302</span>
-                                    <span class="hm-cal-pill"><span class="hm-cal-pill__dot" style="background: #047857;"></span>Lab Bahasa</span>
+                                    <span v-for="rm in dataRoom" :key="'cal-leg-' + rm.room_id" class="hm-cal-pill">
+                                        <span class="hm-cal-pill__dot" :style="{ background: rm.room_warna || '#005A9C' }"></span>
+                                        {{ rm.room_nama }}
+                                    </span>
                                     <span class="ml-auto hm-muted">Hanya status <b>Disetujui</b></span>
                                 </div>
                             </section>
@@ -6971,15 +7040,10 @@
                                         <button type="button" class="hm-seg-btn"
                                             :aria-pressed="matrixFloorFilter === 'all' ? 'true' : 'false'"
                                             @click="matrixFloorFilter = 'all'">Semua Lantai</button>
-                                        <button type="button" class="hm-seg-btn"
-                                            :aria-pressed="matrixFloorFilter === '1' ? 'true' : 'false'"
-                                            @click="matrixFloorFilter = '1'">Lt. 1</button>
-                                        <button type="button" class="hm-seg-btn"
-                                            :aria-pressed="matrixFloorFilter === '2' ? 'true' : 'false'"
-                                            @click="matrixFloorFilter = '2'">Lt. 2</button>
-                                        <button type="button" class="hm-seg-btn"
-                                            :aria-pressed="matrixFloorFilter === '3' ? 'true' : 'false'"
-                                            @click="matrixFloorFilter = '3'">Lt. 3</button>
+                                        <button v-for="fl in roomFloorOptions" :key="'mff-' + fl"
+                                            type="button" class="hm-seg-btn"
+                                            :aria-pressed="matrixFloorFilter === fl ? 'true' : 'false'"
+                                            @click="matrixFloorFilter = fl">Lt. {{ fl }}</button>
                                     </div>
 
                                     <div class="d-flex align-center flex-wrap" style="gap: 10px; font-size: 11.5px;">
@@ -7106,6 +7170,11 @@
                                     <p class="hm-subhero__lead">
                                         Koordinasi penjadwalan pelatihan, simulator/workshop, serta informasi kemitraan PT PLN NPS.
                                     </p>
+                                    <div v-if="cmsPages.contact && cmsPages.contact.body"
+                                        class="pa-4 mt-3 rounded caption hm-ink-2"
+                                        style="border: 1px solid var(--color-rule); background: var(--color-surface); line-height: 1.55;"
+                                        v-html="sanitizeCmsHtml(cmsPages.contact.body)">
+                                    </div>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
                                     <a class="hm-key hm-key--gold hm-key--sm"
@@ -7478,6 +7547,27 @@
                                             :error-messages="agenda_namaError" prepend-inner-icon="mdi-format-title"
                                             outlined dense></v-text-field>
 
+                                        <!-- Estimasi Jumlah Peserta (Opsional) -->
+                                        <label class="text-subtitle-2 font-weight-bold d-block mb-1"
+                                            style="color: #072440;">
+                                            Estimasi Jumlah Peserta <span
+                                                class="caption grey--text font-weight-regular">(Opsional)</span>
+                                        </label>
+                                        <v-text-field v-model="estimasiPeserta" type="number" min="1" max="2000"
+                                            :placeholder="selectedRoomCapacityNum ? ('Maks. rekomendasi ' + selectedRoomCapacityNum + ' orang') : 'Contoh: 17'"
+                                            :error-messages="estimasi_pesertaError"
+                                            prepend-inner-icon="mdi-account-group-outline"
+                                            hint="Dipakai sebagai target 100% presensi digital peserta. Kosongkan untuk mengikuti kapasitas ruangan."
+                                            persistent-hint outlined dense class="mb-2"></v-text-field>
+
+                                        <v-alert v-if="estimasiExceedsCapacity" type="warning" border="left" dense
+                                            outlined class="mb-3 py-2 px-3">
+                                            <div class="caption font-weight-medium">
+                                                Jumlah peserta ({{ estimasiPesertaNum }}) melebihi kapasitas standar ruangan
+                                                ({{ selectedRoomCapacityNum }} orang). Pastikan ketersediaan kursi tambahan ke tim TDC.
+                                            </div>
+                                        </v-alert>
+
                                         <!-- Informasi PIC & Kontak -->
                                         <v-alert v-if="autofillActive" dense text type="info" class="mb-3 py-1 caption">
                                             Data PIC terisi otomatis dari direktori Pegawai Terpadu (dapat diubah sesuai
@@ -7688,7 +7778,48 @@
                                                         PIC: <strong>{{ res.agenda_pic_nama }} ({{ res.agenda_pic_kontak
                                                             }})</strong>
                                                     </v-col>
+                                                    <v-col cols="12" sm="6" v-if="res.estimasi_peserta">
+                                                        <v-icon small color="primary"
+                                                            class="mr-1">mdi-account-group-outline</v-icon>
+                                                        Estimasi Peserta: <strong>{{ res.estimasi_peserta }} orang</strong>
+                                                    </v-col>
                                                 </v-row>
+
+                                                <!-- Blok Presensi Digital Peserta (Exact Kode / Pemilik / Operator) -->
+                                                <div v-if="res.jenis_agenda == 1 && res.presensi_url" class="hm-presensi-strip">
+                                                    <div class="hm-presensi-track-grid">
+                                                        <div class="hm-presensi-qr-thumb" v-if="res.presensi_token">
+                                                            <img :src="'/api/presensi/' + encodeURIComponent(res.presensi_token) + '/qr.png'" :alt="'QR Presensi ' + res.agenda_kode">
+                                                        </div>
+                                                        <div style="flex: 1; min-width: 210px;">
+                                                            <div class="d-flex align-center flex-wrap" style="gap: 6px;">
+                                                                <v-icon x-small color="#005A9C">mdi-qrcode-scan</v-icon>
+                                                                <span class="caption font-weight-bold" :style="{ color: $vuetify.theme.dark ? '#F0F6FC' : '#072440' }">Presensi Digital Peserta</span>
+                                                            </div>
+                                                            <div class="hm-presensi-url-text">{{ res.presensi_url }}</div>
+                                                            <div class="d-flex align-center flex-wrap" style="gap: 6px;">
+                                                                <v-btn x-small color="#005A9C" dark elevation="0" @click="copyPresensiUrl(res.presensi_url)">
+                                                                    <v-icon left x-small>mdi-content-copy</v-icon> Salin Link
+                                                                </v-btn>
+                                                                <v-btn x-small color="#0D7A52" dark elevation="0" @click="sharePresensiWa(res)">
+                                                                    <v-icon left x-small>mdi-whatsapp</v-icon> Share WA
+                                                                </v-btn>
+                                                                <v-btn v-if="res.presensi_token" x-small outlined color="primary" :href="'/api/presensi/' + encodeURIComponent(res.presensi_token) + '/qr.png'" :download="'QR_Presensi_' + (res.agenda_kode || res.agenda_id) + '.png'">
+                                                                    <v-icon left x-small>mdi-download</v-icon> Unduh QR
+                                                                </v-btn>
+                                                                <v-btn x-small text color="primary" :href="res.presensi_url" target="_blank" rel="noopener noreferrer">
+                                                                    <v-icon left x-small>mdi-open-in-new</v-icon> Buka Form
+                                                                </v-btn>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Catatan Privasi saat Pencarian Kata Kunci Umum -->
+                                                <div v-else-if="res.jenis_agenda == 1 && res.presensi_locked_hint" class="hm-presensi-lock-note">
+                                                    <v-icon small color="#B45309" style="margin-top: 1px;">mdi-lock-outline</v-icon>
+                                                    <span>Masukkan <strong>Kode Reservasi lengkap</strong> (mis. <code>REV-...</code>) atau masuk akun pemohon untuk menampilkan link &amp; QR presensi peserta.</span>
+                                                </div>
                                             </v-card>
                                         </div>
                                         <div v-else class="text-center py-8 hm-subpanel rounded-lg">
@@ -7762,6 +7893,17 @@
                                             style="color: var(--color-accent); max-width: 62%;">
                                             <v-icon x-small color="primary" class="mr-1">mdi-door-open</v-icon>
                                             {{ dataReservasi.room_nama || 'Gedung TDC PLN NPS' }}
+                                        </span>
+                                    </div>
+                                    <div v-if="dataReservasi.estimasi_peserta"
+                                        class="d-flex align-center justify-space-between py-2"
+                                        style="border-bottom: 1px solid var(--color-rule);">
+                                        <span class="caption text-uppercase font-weight-bold hm-muted"
+                                            style="width: 36%;">Estimasi Peserta</span>
+                                        <span class="body-2 font-weight-bold text-right hm-ink"
+                                            style="max-width: 62%;">
+                                            <v-icon x-small color="primary" class="mr-1">mdi-account-group-outline</v-icon>
+                                            {{ dataReservasi.estimasi_peserta }} orang
                                         </span>
                                     </div>
                                     <div class="d-flex align-start justify-space-between py-2"
@@ -8031,6 +8173,10 @@
                                                 <span class="mx-2">&bull;</span>
                                                 <v-icon x-small color="grey" class="mr-1">mdi-clock-outline</v-icon> {{
                                                 bk.waktu }} - {{ bk.waktu_selesai }} WIB
+                                                <template v-if="bk.estimasi_peserta">
+                                                    <span class="mx-2">&bull;</span>
+                                                    <v-icon x-small color="grey" class="mr-1">mdi-account-group-outline</v-icon> Target {{ bk.estimasi_peserta }} peserta
+                                                </template>
                                             </div>
                                         </div>
                                         <div class="mt-2 mt-sm-0">
@@ -8038,6 +8184,28 @@
                                                 @click="cancelMyBooking(bk)" :loading="bk._canceling">
                                                 <v-icon left x-small>mdi-close-circle-outline</v-icon> Batalkan
                                                 Pengajuan
+                                            </v-btn>
+                                        </div>
+                                    </div>
+                                    <!-- Strip Aksi Presensi Digital untuk Agenda Disetujui -->
+                                    <div v-if="bk.jenis_agenda === 1 && bk.presensi_url" class="hm-presensi-strip d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
+                                        <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                            <v-icon x-small color="#005A9C">mdi-qrcode-scan</v-icon>
+                                            <span class="caption font-weight-bold" :style="{ color: $vuetify.theme.dark ? '#F0F6FC' : '#072440' }">Presensi Digital</span>
+                                            <span class="hm-presensi-count-pill">
+                                                <v-icon x-small color="currentColor">mdi-account-check-outline</v-icon>
+                                                {{ bk.presensi_count || 0 }}<span v-if="bk.estimasi_peserta"> / {{ bk.estimasi_peserta }}</span> hadir
+                                            </span>
+                                        </div>
+                                        <div class="d-flex align-center flex-wrap" style="gap: 6px;">
+                                            <v-btn x-small color="#005A9C" dark elevation="0" @click="copyPresensiUrl(bk.presensi_url)">
+                                                <v-icon left x-small>mdi-content-copy</v-icon> Salin Link
+                                            </v-btn>
+                                            <v-btn x-small color="#0D7A52" dark elevation="0" @click="sharePresensiWa(bk)">
+                                                <v-icon left x-small>mdi-whatsapp</v-icon> Share WA
+                                            </v-btn>
+                                            <v-btn x-small outlined color="primary" @click="downloadMyBookingQr(bk)">
+                                                <v-icon left x-small>mdi-download</v-icon> Unduh QR
                                             </v-btn>
                                         </div>
                                     </div>
@@ -8336,15 +8504,52 @@
                         </v-card-actions>
                     </v-card>
                 </v-dialog>
+                <!-- Modal Konten Halaman CMS (Syarat, Privasi, Informasi Tambahan) -->
+                <v-dialog v-model="cmsPageDialog" max-width="720" scrollable>
+                    <v-card class="rounded-lg">
+                        <v-card-title style="background: #072440; color: #FFFFFF;"
+                            class="py-3 px-6 d-flex justify-space-between align-center">
+                            <div class="d-flex align-center">
+                                <v-icon color="#FFD200" class="mr-2">mdi-file-document-outline</v-icon>
+                                <span class="font-weight-bold subtitle-1">{{ activeCmsPage.title || 'Informasi TDC' }}</span>
+                            </div>
+                            <v-btn icon dark small @click="cmsPageDialog = false" aria-label="Tutup Halaman">
+                                <v-icon>mdi-close</v-icon>
+                            </v-btn>
+                        </v-card-title>
+                        <v-card-text class="pa-6" style="max-height: 70vh; line-height: 1.65; color: var(--color-ink);">
+                            <div v-html="sanitizeCmsHtml(activeCmsPage.body || '')"></div>
+                        </v-card-text>
+                        <v-card-actions class="py-3 px-6 hm-card-foot">
+                            <v-spacer></v-spacer>
+                            <v-btn color="#005A9C" dark class="px-5 font-weight-bold" @click="cmsPageDialog = false">
+                                Tutup
+                            </v-btn>
+                        </v-card-actions>
+                    </v-card>
+                </v-dialog>
             </v-main>
 
             <!-- Footer -->
             <v-footer padless color="transparent" class="mt-4 mb-4">
                 <v-col cols="12" class="text-center py-4 subtitle-2"
                     style="color: var(--color-muted); border-top: 1px solid var(--color-rule);">
-                    &copy; {{ new Date().getFullYear() }} <a href="https://www.pln-npservices.com" target="_blank"
-                        style="color: var(--color-accent); text-decoration:none; font-weight:600;">PT PLN NPS</a>
-                    &mdash; Divisi Training Development Center.
+                    <div>
+                        &copy; {{ new Date().getFullYear() }} <a href="https://www.pln-npservices.com" target="_blank"
+                            style="color: var(--color-accent); text-decoration:none; font-weight:600;">PT PLN NPS</a>
+                        &mdash; Divisi Training Development Center.
+                    </div>
+                    <div class="mt-2 d-flex justify-center flex-wrap" style="gap: 14px; font-size: 12.5px;">
+                        <button v-if="cmsPages.terms" type="button" class="hm-dir-action" @click="openCmsPageModal('terms')">
+                            Syarat &amp; Ketentuan
+                        </button>
+                        <button v-if="cmsPages.privacy" type="button" class="hm-dir-action" @click="openCmsPageModal('privacy')">
+                            Kebijakan Privasi
+                        </button>
+                        <button v-for="cp in customPublicPages" :key="'fcp-' + cp.slug" type="button" class="hm-dir-action" @click="openCmsPageModal(cp.slug)">
+                            {{ cp.title }}
+                        </button>
+                    </div>
                 </v-col>
             </v-footer>
 
@@ -8426,15 +8631,27 @@
         function _hmFilterRooms(rooms, floor, type, query) {
             let list = rooms || [];
             if (floor && floor !== 'all') {
-                const token = 'lantai ' + String(floor).trim();
-                list = list.filter(r => `${r.room_nama || ''} ${r.room_lokasi || ''}`.toLowerCase().includes(token));
+                const targetFloor = String(floor).trim();
+                const token = 'lantai ' + targetFloor;
+                list = list.filter(r => {
+                    const rf = String(r.room_lantai || '').trim();
+                    if (rf) return rf === targetFloor;
+                    return `${r.room_nama || ''} ${r.room_lokasi || ''}`.toLowerCase().includes(token);
+                });
             }
             if (type && type !== 'all') {
+                const targetType = String(type).trim().toLowerCase();
                 list = list.filter(r => {
+                    const kat = String(r.room_kategori || '').trim().toLowerCase();
                     const name = (r.room_nama || '').toLowerCase();
-                    if (type === 'simulator') return name.includes('simulator');
-                    if (type === 'workshop') return name.includes('workshop');
-                    if (type === 'classroom') return !name.includes('simulator') && !name.includes('workshop');
+                    if (targetType === 'classroom') {
+                        return kat === 'kelas & auditorium' || kat === 'classroom' || (!kat && !name.includes('simulator') && !name.includes('workshop'));
+                    }
+                    if (kat) {
+                        return kat === targetType || kat.includes(targetType);
+                    }
+                    if (targetType === 'simulator') return name.includes('simulator');
+                    if (targetType === 'workshop') return name.includes('workshop');
                     return true;
                 });
             }
@@ -8445,6 +8662,8 @@
                     return (
                         (r.room_nama || '').toLowerCase().includes(q) ||
                         (r.room_lokasi || '').toLowerCase().includes(q) ||
+                        (r.room_kategori || '').toLowerCase().includes(q) ||
+                        ('lantai ' + (r.room_lantai || '')).includes(q) ||
                         String(r.room_kapasitas || '').includes(q) ||
                         code.includes(q)
                     );
@@ -8548,6 +8767,28 @@
             formattedStartDate() {
                 return this.tglMulaiAgenda ? this.formatDate(this.tglMulaiAgenda) : "";
             },
+            selectedRoomObj() {
+                const tid = String(this.tempatAgenda || '').trim();
+                if (!tid) return null;
+                return (this.dataRoom || []).find(r => String(r.room_id) === tid) || null;
+            },
+            selectedRoomCapacityNum() {
+                const rm = this.selectedRoomObj;
+                if (!rm || rm.room_kapasitas === undefined || rm.room_kapasitas === null) return null;
+                const m = String(rm.room_kapasitas).match(/\d+/);
+                if (!m) return null;
+                const n = parseInt(m[0], 10);
+                return (!isNaN(n) && n > 0) ? n : null;
+            },
+            estimasiPesertaNum() {
+                const raw = String(this.estimasiPeserta === undefined || this.estimasiPeserta === null ? '' : this.estimasiPeserta).trim();
+                if (!raw) return null;
+                const n = Number(raw);
+                return Number.isInteger(n) ? n : Math.floor(n);
+            },
+            estimasiExceedsCapacity() {
+                return Boolean(this.selectedRoomCapacityNum && this.estimasiPesertaNum && this.estimasiPesertaNum > this.selectedRoomCapacityNum);
+            },
             formattedEndDate() {
                 return this.tglSelesaiAgenda ? this.formatDate(this.tglSelesaiAgenda) : "";
             },
@@ -8566,6 +8807,7 @@
 
                 return (this.events || [])
                     .filter(e => {
+                        if (Number(e.jenis_agenda) !== 1) return false;
                         const sDate = (e.tgl_agenda || e.start || '').substring(0, 10);
                         const eDate = (e.tgl_selesai || e.end || sDate).substring(0, 10);
                         return sDate && todayStr >= sDate && todayStr <= eDate;
@@ -8600,6 +8842,7 @@
                 const monthEnd = `${monthPrefix}-${String(lastDay).padStart(2, '0')}`;
 
                 const mapped = (this.events || []).filter(e => {
+                    if (Number(e.jenis_agenda) !== 1) return false;
                     const sDate = (e.tgl_agenda || e.start || '').substring(0, 10);
                     const eDate = (e.tgl_selesai || e.end || sDate).substring(0, 10);
                     if (!sDate) return false;
@@ -8662,7 +8905,10 @@
                         if (cls.runtimeStatus !== this.agendaStatusFilter) return false;
                     }
                     return true;
-                });
+                }).map(e => ({
+                    ...e,
+                    color: this.getRoomColor(e)
+                }));
 
                 if (this.type === 'month') {
                     return baseEvents;
@@ -8745,11 +8991,35 @@
                     done: list.filter(i => i.status === 'done').length
                 };
             },
+            roomFloorOptions() {
+                const set = new Set(['1', '2', '3', '4']);
+                (this.roomFloors || []).forEach(f => { if (f) set.add(String(f).trim()); });
+                (this.dataRoom || []).forEach(r => { if (r.room_lantai) set.add(String(r.room_lantai).trim()); });
+                return Array.from(set).sort((a, b) => (Number(a) || 99) - (Number(b) || 99));
+            },
+            roomCategoryOptions() {
+                const seen = new Map();
+                ['Workshop', 'Simulator', 'Kelas & Auditorium'].forEach(c => seen.set(c.toLowerCase(), c));
+                (this.roomCategories || []).forEach(c => {
+                    const t = String(c || '').trim();
+                    if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+                });
+                (this.dataRoom || []).forEach(r => {
+                    const t = String(r.room_kategori || '').trim();
+                    if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+                });
+                return Array.from(seen.values());
+            },
             filteredMatrixData() {
                 const list = this.matrixData || [];
                 if (!this.matrixFloorFilter || this.matrixFloorFilter === 'all') return list;
-                const token = 'lantai ' + String(this.matrixFloorFilter).trim();
-                return list.filter(r => `${r.room_nama || ''} ${r.room_lokasi || ''}`.toLowerCase().includes(token));
+                const target = String(this.matrixFloorFilter).trim();
+                const token = 'lantai ' + target;
+                return list.filter(r => {
+                    const rf = String(r.room_lantai || '').trim();
+                    if (rf) return rf === target;
+                    return `${r.room_nama || ''} ${r.room_lokasi || ''}`.toLowerCase().includes(token);
+                });
             },
             matrixAvailableStats() {
                 const list = this.filteredMatrixData || [];
@@ -8951,6 +9221,7 @@
             this.getSlideshow();
             this.getEvent();
             this.getRoom();
+            this.getPublicPages();
         };
 
         var mountedVue = function () {
@@ -9055,7 +9326,6 @@
             this.$nextTick(() => {
                 this.initPlnGridCanvas();
                 this.startHeroAuto();
-                this.initScrollSpineFallback();
             });
 
             document.addEventListener('visibilitychange', () => {
@@ -9063,6 +9333,14 @@
                     this.pauseHeroAuto();
                 } else {
                     this.resumeHeroAuto();
+                }
+            });
+
+            window.addEventListener('pagehide', () => {
+                this.stopWsHeartbeat();
+                if (this._wsPollTimer) clearInterval(this._wsPollTimer);
+                if (this.ws) {
+                    try { this.ws.close(); } catch (_e) {}
                 }
             });
 
@@ -9410,6 +9688,8 @@
             time1: false,
             namaAgenda: "",
             agenda_namaError: "",
+            estimasiPeserta: "",
+            estimasi_pesertaError: "",
             detailAgenda: "",
             tempatAgenda: "",
             agenda_tempatError: "",
@@ -9438,6 +9718,12 @@
             approvalStatusFilter: "all",
             approvalRoomFilter: null,
             dataRoom: [],
+            roomCategories: ['Workshop', 'Simulator', 'Kelas & Auditorium'],
+            roomFloors: ['1', '2', '3', '4'],
+            cmsPages: {},
+            customPublicPages: [],
+            cmsPageDialog: false,
+            activeCmsPage: { title: '', body: '', slug: '' },
             dataReservasi: {},
             modalReservasi: false,
             dataSlideshow: [],
@@ -9470,6 +9756,32 @@
         };
 
         var methodsVue = {
+            getContrastTextColor(hex) {
+                let s = String(hex || '').trim().toUpperCase();
+                if (/^[0-9A-F]{6}$/.test(s)) s = '#' + s;
+                if (/^#[0-9A-F]{3}$/.test(s)) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+                if (!/^#[0-9A-F]{6}$/.test(s)) return '#FFFFFF';
+                const r = parseInt(s.slice(1, 3), 16) / 255;
+                const g = parseInt(s.slice(3, 5), 16) / 255;
+                const b = parseInt(s.slice(5, 7), 16) / 255;
+                const toLin = c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+                const L = 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+                return L > 0.32 ? '#072440' : '#FFFFFF';
+            },
+            getRoomColor(item) {
+                if (!item) return '#005A9C';
+                const list = this.dataRoom || [];
+                const rid = item.room_id != null ? String(item.room_id) : '';
+                const rName = String(item.places || item.room || item.room_nama || '').trim().toLowerCase();
+                const matched = list.find(r =>
+                    (rid && String(r.room_id) === rid) ||
+                    (rName && String(r.room_nama || '').trim().toLowerCase() === rName)
+                );
+                if (matched && matched.room_warna) return matched.room_warna;
+                if (item.room_warna) return item.room_warna;
+                if (Number(item.jenis_agenda) === 1 && item.color) return item.color;
+                return '#005A9C';
+            },
             setView(view) {
                 this.roomDrawer = false;
                 if (this.activeView === view) {
@@ -9497,22 +9809,16 @@
                 }
             },
             goToDashboard() {
-                if (typeof window.showPreloader === 'function') {
-                    window.showPreloader(() => {
-                        window.location.href = '/dashboard';
-                    }, false);
-                } else {
-                    window.location.href = '/dashboard';
+                if (this.ws) {
+                    try { this.ws.close(); } catch (_e) {}
                 }
+                window.location.href = '/dashboard';
             },
             goToMonitoring() {
-                if (typeof window.showPreloader === 'function') {
-                    window.showPreloader(() => {
-                        window.location.href = '/monitoring';
-                    }, false);
-                } else {
-                    window.location.href = '/monitoring';
+                if (this.ws) {
+                    try { this.ws.close(); } catch (_e) {}
                 }
+                window.location.href = '/monitoring';
             },
             selectRoomAndBook(room) {
                 this.tempatAgenda = room.room_id;
@@ -9884,6 +10190,10 @@
                 this.heroAutoPaused = false;
             },
             getRoomPhoto(room) {
+                const customImg = String((room && room.room_gambar) || '').trim();
+                if (customImg) {
+                    return (customImg.startsWith('http') || customImg.startsWith('/')) ? customImg : ('/' + customImg);
+                }
                 const name = String((room && room.room_nama) || '').toLowerCase();
                 if (name.includes('simulator')) {
                     return '/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg';
@@ -9897,6 +10207,11 @@
                 return '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg';
             },
             getRoomAmenities(room) {
+                const rawFac = String((room && room.room_fasilitas) || '').trim();
+                if (rawFac) {
+                    const parts = rawFac.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3);
+                    if (parts.length) return parts;
+                }
                 const name = String((room && room.room_nama) || '').toLowerCase();
                 if (name.includes('simulator')) {
                     return ['Simulator DCS', 'Display HD', 'Wi-Fi PLN'];
@@ -9913,13 +10228,13 @@
                 if (!pillar) return;
                 if (pillar.id === 'ch1') {
                     this.serviceFloorFilter = 'all';
-                    this.serviceTypeFilter = 'simulator';
+                    this.serviceTypeFilter = 'Simulator';
                 } else if (pillar.id === 'ch2') {
                     this.serviceFloorFilter = 'all';
-                    this.serviceTypeFilter = 'workshop';
+                    this.serviceTypeFilter = 'Workshop';
                 } else if (pillar.id === 'ch3') {
                     this.serviceFloorFilter = 'all';
-                    this.serviceTypeFilter = 'classroom';
+                    this.serviceTypeFilter = 'Kelas & Auditorium';
                 }
                 this.setView(pillar.targetView || 'services');
             },
@@ -10019,19 +10334,59 @@
                     document.body.removeChild(ta);
                 } catch (e) { }
             },
-            initScrollSpineFallback() {
-                const fill = document.querySelector('.hm-spine__fill');
-                if (!fill) return;
-                if (typeof CSS !== 'undefined' && CSS.supports && CSS.supports('animation-timeline: scroll()')) {
-                    return;
-                }
-                const updateSpine = () => {
-                    const max = document.documentElement.scrollHeight - window.innerHeight;
-                    const pct = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-                    fill.style.transform = `scaleY(${pct})`;
+            copyPresensiUrl(url) {
+                const text = String(url || '').trim();
+                if (!text) return;
+                const done = () => {
+                    this.snackbar = true;
+                    this.snackbarMessage = 'Link presensi berhasil disalin ke clipboard.';
                 };
-                window.addEventListener('scroll', updateSpine, { passive: true });
-                updateSpine();
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    navigator.clipboard.writeText(text).then(done).catch(() => {
+                        this._fallbackCopyText(text);
+                        done();
+                    });
+                } else {
+                    this._fallbackCopyText(text);
+                    done();
+                }
+            },
+            buildPresensiWaText(item) {
+                if (!item || !item.presensi_url) return '';
+                const tgl = item.tgl_selesai && item.tgl_selesai !== item.tgl_agenda
+                    ? `${item.tgl_agenda} s/d ${item.tgl_selesai}`
+                    : item.tgl_agenda;
+                return [
+                    'Yth. Bapak/Ibu Peserta,',
+                    '',
+                    'Berikut tautan *Presensi Digital Kehadiran* PT PLN Nusantara Power Services (Divisi TDC):',
+                    '',
+                    `*Kegiatan:* ${item.agenda_nama || '-'}`,
+                    `*Kode Reservasi:* ${item.agenda_kode || '-'}`,
+                    `*Ruangan:* ${item.room_nama || item.agenda_tempat || '-'}`,
+                    `*Jadwal:* ${tgl} (${item.waktu || '08:00'} - ${item.waktu_selesai || '17:00'} WIB)`,
+                    '',
+                    `*Link Presensi:* ${item.presensi_url}`,
+                    '',
+                    '_Catatan: Tautan presensi aktif otomatis pada Hari-H pelaksanaan (WIB). Terima kasih._'
+                ].join('\n');
+            },
+            sharePresensiWa(item) {
+                const msg = this.buildPresensiWaText(item);
+                if (!msg) return;
+                window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+            },
+            downloadMyBookingQr(bk) {
+                if (!bk || !bk.agenda_id) return;
+                const kode = bk.agenda_kode || `REV-${bk.agenda_id}`;
+                const a = document.createElement('a');
+                a.href = `/api/reservasi/presensi/${encodeURIComponent(bk.agenda_id)}/qr.png?download=1`;
+                a.download = `QR_Presensi_${kode}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                this.snackbar = true;
+                this.snackbarMessage = `Mengunduh QR Presensi ${kode}...`;
             },
             openBrochure(type) {
                 if (type === 'about') {
@@ -10572,13 +10927,41 @@
                     .then(res => {
                         this.loading1 = false;
                         if (res.data.status == true) {
-                            this.dataSlideshow = res.data.data;
+                            this.dataSlideshow = res.data.data || [];
+                            const total = (this.heroSlideList || []).length;
+                            if (this.heroSlideIdx >= total) {
+                                this.heroSlideIdx = 0;
+                            }
+                            this.$nextTick(() => this.syncHeroCarouselScroll(this.heroSlideIdx));
                         }
                     })
                     .catch(err => {
                         this.loading1 = false;
                         console.log(err);
                     });
+            },
+            getPublicPages() {
+                axios.get('/api/home/pages')
+                    .then(res => {
+                        if (res.data && res.data.status) {
+                            this.cmsPages = res.data.data || {};
+                            this.customPublicPages = res.data.custom_pages || [];
+                        }
+                    })
+                    .catch(() => {});
+            },
+            openCmsPageModal(slug) {
+                const key = String(slug || '').trim();
+                const page = (this.cmsPages && this.cmsPages[key]) || (this.customPublicPages || []).find(p => p.slug === key);
+                if (!page) return;
+                this.activeCmsPage = { title: page.title || 'Informasi TDC', body: page.body || '', slug: key };
+                this.cmsPageDialog = true;
+            },
+            sanitizeCmsHtml(raw) {
+                return String(raw || '')
+                    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+                    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+                    .replace(/javascript\s*:/gi, '');
             },
             closeIfRangeSelected(val) {
                 if (Array.isArray(val) && val.length === 2) {
@@ -10810,6 +11193,7 @@
             modalAddOpen() {
                 this.modalAdd = true;
                 this.notifType = '';
+                this.estimasi_pesertaError = '';
                 this.autofillActive = false;
                 this.conflictState = { checked: false, hasConflict: false, message: '' };
                 const today = _hmGetLocalToday();
@@ -10882,6 +11266,19 @@
                     this.snackbarMessage = 'Jadwal ruangan bentrok. Silakan pilih ruangan atau waktu lain.';
                     return;
                 }
+                let estimasiVal = null;
+                const rawEst = String(this.estimasiPeserta === undefined || this.estimasiPeserta === null ? '' : this.estimasiPeserta).trim();
+                this.estimasi_pesertaError = '';
+                if (rawEst !== '') {
+                    const parsedEst = Number(rawEst);
+                    if (!Number.isInteger(parsedEst) || parsedEst < 1 || parsedEst > 2000) {
+                        this.estimasi_pesertaError = 'Masukkan angka bulat antara 1 hingga 2000 orang.';
+                        this.snackbar = true;
+                        this.snackbarMessage = 'Estimasi jumlah peserta harus antara 1 hingga 2000 orang.';
+                        return;
+                    }
+                    estimasiVal = parsedEst;
+                }
                 this.loading2 = true;
                 axios.post('/api/home/agenda/save', {
                     agenda_nama: this.namaAgenda,
@@ -10895,6 +11292,7 @@
                     agenda_pic_kontak: this.picKontak,
                     agenda_pic_email: this.picEmail,
                     agenda_pic_nid: this.picNid,
+                    estimasi_peserta: estimasiVal,
                 })
                     .then(res => {
                         this.loading2 = false;
@@ -10905,6 +11303,8 @@
                             this.modalReservasi = true;
                             this.dataReservasi = data.data;
                             this.namaAgenda = "";
+                            this.estimasiPeserta = "";
+                            this.estimasi_pesertaError = "";
                             this.detailAgenda = "";
                             this.tempatAgenda = "";
                             this.picEmail = (this.isLoggedIn && this.currentUser && this.currentUser.email) ? this.currentUser.email : "";
@@ -10952,7 +11352,13 @@
                 axios.get('/api/home/room')
                     .then(res => {
                         if (res.data.status == true) {
-                            this.dataRoom = res.data.data;
+                            this.dataRoom = res.data.data || [];
+                            if (Array.isArray(res.data.categories) && res.data.categories.length) {
+                                this.roomCategories = res.data.categories;
+                            }
+                            if (Array.isArray(res.data.floors) && res.data.floors.length) {
+                                this.roomFloors = res.data.floors;
+                            }
                         }
                     })
                     .catch(err => {
@@ -11205,9 +11611,12 @@
                     this.loadRoomMatrix(true);
                 } else if (evt === 'rooms_updated') {
                     this.getRoom();
+                    this.getEvent();
                     this.loadRoomMatrix(true);
                 } else if (evt === 'slideshow_updated') {
                     this.getSlideshow();
+                } else if (evt === 'pages_updated') {
+                    this.getPublicPages();
                 }
             }
         };

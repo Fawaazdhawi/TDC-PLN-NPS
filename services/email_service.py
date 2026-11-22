@@ -19,57 +19,279 @@ email HANYA dikirim ke alamat yang ada di daftar itu (termasuk CC). Sertifikat l
 "diblokir allowlist" tanpa email keluar.
 """
 
+import contextvars
 import os
 import re
 import smtplib
 import time
-from datetime import timedelta
+from abc import ABC, abstractmethod
+from datetime import date, timedelta
+from email.message import Message
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formatdate, make_msgid
 from html import escape
 from typing import Any, Dict, List, Optional, Tuple
 
-from dotenv import load_dotenv
-
 from config.timeutil import iso_utc, now_utc_naive, now_wib, today_wib
 
-load_dotenv()
+from config.settings import settings
+
+DEFAULT_EMAIL_TIMEOUT_SECONDS = 15.0
+_BATCH_SMTP_CFG_VAR: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar(
+    "tdc_batch_smtp_cfg", default=None
+)
+
+
+def sanitize_email_header(value: Any) -> str:
+    """Hilangkan seluruh karakter CR/LF/NUL untuk mencegah SMTP header injection (F-27)."""
+    return re.sub(r"[\r\n\x00]+", " ", str(value or "")).strip()
+
+
+def sanitize_outbox_filename(filename: str) -> str:
+    """Sanitasi nama berkas outbox agar aman dari path traversal & karakter berbahaya."""
+    leaf = os.path.basename(str(filename or "").strip())
+    clean = re.sub(r"[^A-Za-z0-9._-]+", "_", leaf).strip("._")
+    if not clean:
+        clean = "email_preview"
+    if not clean.lower().endswith(".html"):
+        clean = f"{clean}.html"
+    return clean[:180]
 
 
 def _env(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 
-def smtp_config() -> Dict[str, Any]:
-    """Dibaca saat dipakai (bukan saat import) agar perubahan env/test langsung berlaku."""
+def _should_read_db_settings(allow_db: Optional[bool] = None) -> bool:
+    if allow_db is not None:
+        return bool(allow_db)
+    return (not settings.pln_testing) or settings.pln_allow_db_smtp_in_test
+
+
+def _load_db_email_settings(
+    prefixes: Tuple[str, ...],
+    exact_keys: Tuple[str, ...] = (),
+    db=None,
+) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    own_session = db is None
+    try:
+        from models.tdc_reservasi import Setting
+        if own_session:
+            from config.database import SessionLocal
+            db = SessionLocal()
+        try:
+            rows = db.query(Setting).all()
+            for r in rows:
+                var = str(r.setting_variable or "").strip()
+                if not var or r.setting_value is None:
+                    continue
+                if var in exact_keys or any(var.startswith(p) for p in prefixes):
+                    out[var] = r.setting_value.strip()
+        finally:
+            if own_session and db is not None:
+                db.close()
+    except Exception:
+        pass
+    return out
+
+
+def resolve_unified_smtp_config(
+    *,
+    allow_db: Optional[bool] = None,
+    custom_override: Optional[Dict[str, Any]] = None,
+    db_settings: Optional[Dict[str, str]] = None,
+    default_from_email: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Resolver konfigurasi SMTP terpadu untuk seluruh modul (Monitoring & Reservasi).
+    Prioritas: custom_override -> tabel `reservasi.settings` -> environment `.env`.
+    """
+    env_host = settings.smtp_host
+    try:
+        env_port = int(settings.smtp_port or 587)
+    except (ValueError, TypeError):
+        env_port = 587
+    env_user = settings.smtp_user
+    env_pass = settings.smtp_password.strip()
+    fallback_from = default_from_email or f"noreply.tdc@{settings.corp_email_domain}"
+    env_from = settings.smtp_from_email or env_user or fallback_from
+    env_from_name = settings.smtp_from_name or "Sistem Monitoring Sertifikasi TDC PLN NPS"
+    env_tls = settings.smtp_use_tls.lower() in ("true", "1", "yes")
+    env_ssl = settings.smtp_use_ssl.lower() in ("true", "1", "yes") or env_port == 465
+
+    loaded_db: Dict[str, str] = {}
+    if _should_read_db_settings(allow_db):
+        loaded_db = (
+            db_settings
+            if db_settings is not None
+            else _load_db_email_settings(("smtp_",))
+        )
+
+    db_host = loaded_db.get("smtp_host", "").strip()
+    db_user = loaded_db.get("smtp_user", "").strip()
+    db_pass = ""
+    if loaded_db.get("smtp_password"):
+        try:
+            from services.crypto_service import decrypt_secret
+            db_pass = decrypt_secret(loaded_db.get("smtp_password", "")).strip()
+        except Exception:
+            db_pass = ""
+
+    use_db_smtp = bool(db_host and db_host.lower() != "localhost" and (db_user or db_pass))
+    stored_host = (db_host if use_db_smtp else (env_host or db_host or "")).strip()
+    stored_port_raw = (
+        loaded_db.get("smtp_port")
+        if use_db_smtp
+        else (settings.smtp_port or loaded_db.get("smtp_port") or "587")
+    )
+    try:
+        stored_port = int(stored_port_raw)
+    except (ValueError, TypeError):
+        stored_port = 587
+    stored_user = (db_user if use_db_smtp else (env_user or db_user)).strip()
+    stored_pass = (db_pass if use_db_smtp else (env_pass or db_pass)).strip()
+
+    ov = custom_override or {}
+    host = str(ov.get("host") or "").strip() or stored_host
+    port_val = ov.get("port") if ov.get("port") not in (None, "") else stored_port
+    try:
+        port = int(port_val)
+    except (ValueError, TypeError):
+        port = 587
+    ov_user = ov.get("user")
+    user = str(ov_user).strip() if (ov_user is not None and str(ov_user).strip() != "") else stored_user
+
+    ov_pass = ov.get("password")
+    if ov_pass is not None and str(ov_pass).strip() not in ("", "********"):
+        password = str(ov_pass).strip()
+    elif ov:
+        same_target = (
+            host.strip().lower() == stored_host.lower()
+            and port == stored_port
+            and user.strip().lower() == stored_user.lower()
+        )
+        password = stored_pass if same_target else ""
+    else:
+        password = stored_pass
+
+    use_tls_val = ov.get("use_tls") if ov.get("use_tls") is not None else loaded_db.get("smtp_use_tls", settings.smtp_use_tls)
+    use_ssl_val = ov.get("use_ssl") if ov.get("use_ssl") is not None else loaded_db.get("smtp_use_ssl", settings.smtp_use_ssl)
+    use_tls = str(use_tls_val).lower() in ("true", "1", "yes")
+    use_ssl = str(use_ssl_val).lower() in ("true", "1", "yes") or port == 465
+
+    from_email = (
+        ov.get("from_email")
+        or (loaded_db.get("smtp_from_email") if use_db_smtp else (settings.smtp_from_email or loaded_db.get("smtp_from_email")))
+        or user
+        or env_from
+    ).strip()
+    from_name = (ov.get("from_name") or loaded_db.get("smtp_from_name") or env_from_name).strip()
+    mock_mode = settings.pln_testing or str(
+        ov.get("mock_mode") or loaded_db.get("smtp_mock") or settings.smtp_mock
+    ).lower() in ("true", "1", "yes")
+
     return {
-        "host": _env("SMTP_HOST"),
-        "port": int(_env("SMTP_PORT", "587") or 587),
-        "user": _env("SMTP_USER"),
-        "password": os.getenv("SMTP_PASSWORD", ""),
-        "from": _env("SMTP_FROM_EMAIL") or _env("SMTP_USER") or "noreply.tdc@plnnusantarapower.co.id",
-        "from_name": _env("SMTP_FROM_NAME", "Sistem Monitoring Sertifikasi TDC PLN NPS"),
+        "host": host,
+        "port": port,
+        "user": user,
+        "password": password,
+        "has_db_password": bool(db_pass),
+        "has_env_password": bool(env_pass),
+        "from": from_email,
+        "from_email": from_email,
+        "from_name": from_name,
+        "use_tls": use_tls,
+        "use_ssl": use_ssl,
+        "mock_mode": mock_mode,
+        "timeout": DEFAULT_EMAIL_TIMEOUT_SECONDS,
+        "source": "db_settings" if use_db_smtp else ("env" if env_host else "default"),
     }
 
 
-def smtp_enabled() -> bool:
-    c = smtp_config()
+def smtp_config(allow_db: Optional[bool] = None, db_settings: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """
+    Dibaca saat dipakai (bukan saat import) agar perubahan DB Settings / env langsung berlaku.
+    Prioritas: tabel `reservasi.settings` (non-localhost & berkredensial) -> fallback `.env`.
+    Di-skip saat `PLN_TESTING=1` kecuali override eksplisit (`allow_db=True` / `PLN_ALLOW_DB_SMTP_IN_TEST=1`).
+    """
+    return resolve_unified_smtp_config(allow_db=allow_db, db_settings=db_settings)
+
+
+def google_oauth_enabled(allow_db: Optional[bool] = None, db_settings: Optional[Dict[str, str]] = None) -> bool:
+    if not _should_read_db_settings(allow_db):
+        return False
+    if db_settings is not None:
+        return bool(
+            db_settings.get("email_transport_mode", "").strip().lower() == "google_oauth"
+            and db_settings.get("google_oauth_email", "").strip()
+            and db_settings.get("google_oauth_refresh_token", "").strip()
+        )
+    try:
+        from services.reservasi.google_oauth_email import is_google_oauth_active
+        return is_google_oauth_active()
+    except Exception:
+        return False
+
+
+def smtp_enabled(allow_db: Optional[bool] = None) -> bool:
+    if google_oauth_enabled(allow_db=allow_db):
+        return True
+    c = smtp_config(allow_db=allow_db)
     return bool(c["host"] and c["user"] and c["password"])
 
 
-CC_TIM_PERENCANAAN_TDC = _env("CC_TIM_PERENCANAAN_TDC", "perencanaan.tdc@plnnusantarapower.co.id")
-EXPIRED_MAX_DAYS = int(_env("EMAIL_EXPIRED_MAX_DAYS", "90") or 90)
-MAX_PER_RUN = int(_env("EMAIL_MAX_PER_RUN", "40") or 40)
-TIME_BUDGET_SECONDS = float(_env("EMAIL_TIME_BUDGET_SECONDS", "45") or 45)
-APP_BASE_URL = _env("APP_BASE_URL", "https://pln-nps-monitoring-tdc.vercel.app")
+CC_TIM_PERENCANAAN_TDC = settings.cc_tim_perencanaan_tdc
+
+
+def _parse_cc_addresses(raw: str) -> List[str]:
+    out: List[str] = []
+    seen: set = set()
+    cleaned = re.sub(r"[\ufeff\u200b\u200c\u200d\u00a0]", "", str(raw or ""))
+    for part in re.split(r"[,;\r\n]+", cleaned):
+        m = re.search(r"<([^>]+)>", part)
+        addr = (m.group(1) if m else part).strip().strip("\"'`<>").strip()
+        if addr and "@" in addr and "." in addr.split("@", 1)[-1]:
+            key = addr.lower()
+            if key not in seen:
+                seen.add(key)
+                out.append(addr)
+    return out
+
+
+def get_cc_tim_perencanaan_list(
+    allow_db: Optional[bool] = None,
+    db_settings: Optional[Dict[str, str]] = None,
+) -> List[str]:
+    """Baca daftar alamat CC Tim Perencanaan TDC: prioritas DB `email_routing_cert_cc` -> fallback env."""
+    if _should_read_db_settings(allow_db):
+        loaded = db_settings if db_settings is not None else _load_db_email_settings(("email_routing_cert_cc",))
+        db_cc = _parse_cc_addresses(loaded.get("email_routing_cert_cc", ""))
+        if db_cc:
+            return db_cc
+    env_cc = settings.cc_tim_perencanaan_tdc or CC_TIM_PERENCANAAN_TDC
+    return _parse_cc_addresses(env_cc)
+
+
+def get_cc_tim_perencanaan_tdc(
+    allow_db: Optional[bool] = None,
+    db_settings: Optional[Dict[str, str]] = None,
+) -> str:
+    """Mengembalikan string CC Tim Perencanaan TDC aktif (dipisah koma bila multi-alamat)."""
+    addrs = get_cc_tim_perencanaan_list(allow_db=allow_db, db_settings=db_settings)
+    return ", ".join(addrs) if addrs else CC_TIM_PERENCANAAN_TDC
+EXPIRED_MAX_DAYS = settings.email_expired_max_days
+MAX_PER_RUN = settings.email_max_per_run
+TIME_BUDGET_SECONDS = float(settings.email_time_budget_seconds)
+APP_BASE_URL = settings.public_base_url
 
 
 def app_base_url() -> str:
-    """Mengembalikan URL resmi sistem monitoring (fallback prioritas ke domain Vercel)."""
-    raw = (os.getenv("APP_BASE_URL") or APP_BASE_URL or "").strip()
-    if not raw or "localhost" in raw:
-        return "https://pln-nps-monitoring-tdc.vercel.app"
+    """Mengembalikan URL resmi sistem monitoring dari konfigurasi PUBLIC_BASE_URL / APP_BASE_URL."""
+    raw = (settings.public_base_url or APP_BASE_URL or "").strip()
+    if not raw:
+        return "http://127.0.0.1:8000"
     if not raw.startswith("http://") and not raw.startswith("https://"):
         raw = f"https://{raw}"
     return raw.rstrip("/")
@@ -230,14 +452,18 @@ def _headline(cert: Dict[str, Any], tipe: str) -> Tuple[str, str, str]:
     return "#0B4A80", f"Sertifikat berakhir dalam {sisa} hari — pemberitahuan awal perencanaan diklat", "[Pemberitahuan Awal H-60]"
 
 
-def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str:
+def render_official_email_html(
+    cert: Dict[str, Any],
+    tipe_pengingat: str,
+    cc_display: Optional[str] = None,
+) -> str:
     """Email HTML resmi (tabel inline-style agar tampil konsisten di Gmail/Outlook)."""
     warna, headline, _ = _headline(cert, tipe_pengingat)
     e = {k: escape(str(cert.get(k) if cert.get(k) is not None else "-")) for k in
          ("nama_lengkap", "nid", "kode_sertifikasi", "judul_sertifikasi", "nomor_sertifikat", "masa_berlaku_tahun")}
     terbit = escape(_fmt_tanggal(cert.get("tgl_terbit", "")))
     expired = escape(_fmt_tanggal(cert.get("tgl_expired", "")))
-    cc = escape(CC_TIM_PERENCANAAN_TDC)
+    cc = escape(cc_display if cc_display is not None else get_cc_tim_perencanaan_tdc())
     link = escape(app_base_url())
     return f"""<!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -275,63 +501,191 @@ def render_official_email_html(cert: Dict[str, Any], tipe_pengingat: str) -> str
 </table></body></html>"""
 
 
-def render_plain_text(cert: Dict[str, Any], tipe: str) -> str:
+def render_plain_text(
+    cert: Dict[str, Any],
+    tipe: str,
+    cc_display: Optional[str] = None,
+) -> str:
     _, headline, _ = _headline(cert, tipe)
     link = app_base_url()
+    cc_val = cc_display if cc_display is not None else get_cc_tim_perencanaan_tdc()
     return (f"{headline}\n\nYth. {cert.get('nama_lengkap')} (NID {cert.get('nid')}),\n\n"
             f"Sertifikat : [{cert.get('kode_sertifikasi')}] {cert.get('judul_sertifikasi')}\n"
             f"Nomor      : {cert.get('nomor_sertifikat')}\n"
             f"Berlaku s/d: {_fmt_tanggal(cert.get('tgl_expired', ''))}\n\n"
-            f"Mohon koordinasikan perpanjangan dengan Tim Perencanaan TDC ({CC_TIM_PERENCANAAN_TDC}).\n"
+            f"Mohon koordinasikan perpanjangan dengan Tim Perencanaan TDC ({cc_val}).\n"
             f"Buka Sistem Monitoring: {link}\n")
 
 
-def build_message(cert: Dict[str, Any], tipe: str, to_email: str, cc_email: Optional[str]) -> Tuple[MIMEMultipart, str]:
-    cfg = smtp_config()
+def build_message(
+    cert: Dict[str, Any],
+    tipe: str,
+    to_email: str,
+    cc_email: Optional[str],
+    *,
+    cfg: Optional[Dict[str, Any]] = None,
+    cc_display: Optional[str] = None,
+) -> Tuple[MIMEMultipart, str]:
+    cfg = cfg or _BATCH_SMTP_CFG_VAR.get() or smtp_config()
     _, _, label = _headline(cert, tipe)
-    subject = f"{label} {cert.get('judul_sertifikasi')} — {cert.get('nama_lengkap')} ({cert.get('nid')})"
+    raw_subject = f"{label} {cert.get('judul_sertifikasi')} — {cert.get('nama_lengkap')} ({cert.get('nid')})"
+    clean_from_name = sanitize_email_header(cfg.get("from_name", ""))
+    clean_from_addr = sanitize_email_header(cfg.get("from", ""))
+    clean_to = sanitize_email_header(to_email)
+    clean_cc = sanitize_email_header(cc_email) if cc_email else ""
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = f"{cfg['from_name']} <{cfg['from']}>"
-    msg["To"] = to_email
-    if cc_email:
-        msg["Cc"] = cc_email
+    msg["Subject"] = sanitize_email_header(raw_subject)
+    msg["From"] = f"{clean_from_name} <{clean_from_addr}>" if clean_from_name else clean_from_addr
+    msg["To"] = clean_to
+    if clean_cc:
+        msg["Cc"] = clean_cc
     msg["Date"] = formatdate(localtime=True)
-    msg["Message-ID"] = make_msgid(domain=(cfg["from"].split("@")[-1] or "pln-tdc.local"))
-    if cc_email:
-        msg["Reply-To"] = cc_email
+    domain_part = sanitize_email_header(clean_from_addr.split("@")[-1] or "pln-tdc.local")
+    msg["Message-ID"] = sanitize_email_header(make_msgid(domain=domain_part))
+    if clean_cc:
+        msg["Reply-To"] = clean_cc
     msg["Auto-Submitted"] = "auto-generated"
     msg["X-Auto-Response-Suppress"] = "All"
-    msg.attach(MIMEText(render_plain_text(cert, tipe), "plain", "utf-8"))
-    html = render_official_email_html(cert, tipe)
+    effective_cc_display = cc_display if cc_display is not None else (clean_cc or CC_TIM_PERENCANAAN_TDC)
+    msg.attach(MIMEText(render_plain_text(cert, tipe, cc_display=effective_cc_display), "plain", "utf-8"))
+    html = render_official_email_html(cert, tipe, cc_display=effective_cc_display)
     msg.attach(MIMEText(html, "html", "utf-8"))
     return msg, html
+
+
+# ==============================================================================
+# UNIFIED EMAIL TRANSPORT ADAPTER (SMTP | GOOGLE OAUTH 2.0 | MS GRAPH STUB)
+# ==============================================================================
+class EmailTransportAdapter(ABC):
+    name: str = "abstract"
+
+    @abstractmethod
+    def send_message(
+        self,
+        msg: Message,
+        recipients: List[str],
+        *,
+        cfg: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, str]:
+        ...
+
+
+class SmtpEmailTransportAdapter(EmailTransportAdapter):
+    name = "smtp"
+
+    def open_session(self, cfg: Optional[Dict[str, Any]] = None) -> "_SmtpSession":
+        return _SmtpSession(cfg=cfg)
+
+    def send_message(
+        self,
+        msg: Message,
+        recipients: List[str],
+        *,
+        cfg: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, str]:
+        c = cfg or smtp_config()
+        if not c.get("host") or not c.get("user"):
+            return False, "Server SMTP belum dikonfigurasi."
+        sess = _SmtpSession(cfg=c)
+        try:
+            sess.send(msg, recipients)
+            return True, f"Email berhasil dikirim ke {', '.join(recipients)} via {c['host']}:{c['port']}"
+        except Exception as exc:
+            return False, f"{type(exc).__name__}: {exc}"
+        finally:
+            sess.close()
+
+
+class GoogleOAuthEmailTransportAdapter(EmailTransportAdapter):
+    name = "google_oauth"
+
+    def send_message(
+        self,
+        msg: Message,
+        recipients: List[str],
+        *,
+        cfg: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, str]:
+        from services.reservasi.google_oauth_email import send_via_google_oauth
+
+        return send_via_google_oauth(msg, db=None)
+
+
+class MsGraphEmailTransportAdapter(EmailTransportAdapter):
+    """Stub Adapter Enterprise Microsoft 365 / Graph API (siap drop-in saat deployment PLN)."""
+
+    name = "ms_graph"
+
+    def send_message(
+        self,
+        msg: Message,
+        recipients: List[str],
+        *,
+        cfg: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[bool, str]:
+        if settings.pln_testing:
+            return True, "Email disimulasikan melalui MS Graph API stub (Mode Test)"
+        tenant = os.getenv("MS_GRAPH_TENANT_ID", "").strip()
+        cid = os.getenv("MS_GRAPH_CLIENT_ID", "").strip()
+        csec = os.getenv("MS_GRAPH_CLIENT_SECRET", "").strip()
+        sender = os.getenv("MS_GRAPH_SENDER", "").strip()
+        if not (tenant and cid and csec and sender):
+            return (
+                False,
+                "Transport MS Graph API belum dikonfigurasi (set MS_GRAPH_TENANT_ID, MS_GRAPH_CLIENT_ID, MS_GRAPH_CLIENT_SECRET, MS_GRAPH_SENDER).",
+            )
+        return False, "MS Graph API endpoint menunggu aktivasi kredensial produksi PLN."
+
+
+def get_email_transport_adapter(
+    mode: Optional[str] = None,
+    *,
+    allow_db: Optional[bool] = None,
+    db_settings: Optional[Dict[str, str]] = None,
+) -> EmailTransportAdapter:
+    chosen = (mode or "").strip().lower()
+    if not chosen:
+        if google_oauth_enabled(allow_db=allow_db, db_settings=db_settings):
+            chosen = "google_oauth"
+        elif settings.email_transport_mode == "ms_graph":
+            chosen = "ms_graph"
+        else:
+            chosen = "smtp"
+    if chosen == "google_oauth":
+        return GoogleOAuthEmailTransportAdapter()
+    if chosen == "ms_graph":
+        return MsGraphEmailTransportAdapter()
+    return SmtpEmailTransportAdapter()
 
 
 # ==============================================================================
 # SMTP
 # ==============================================================================
 def _open_smtp():
-    cfg = smtp_config()
-    if cfg["port"] == 465:
-        server = smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=20)
+    cfg = _BATCH_SMTP_CFG_VAR.get() or smtp_config()
+    timeout = float(cfg.get("timeout") or DEFAULT_EMAIL_TIMEOUT_SECONDS)
+    if cfg.get("use_ssl") or cfg["port"] == 465:
+        server = smtplib.SMTP_SSL(cfg["host"], cfg["port"], timeout=timeout)
     else:
-        server = smtplib.SMTP(cfg["host"], cfg["port"], timeout=20)
+        server = smtplib.SMTP(cfg["host"], cfg["port"], timeout=timeout)
         server.ehlo()
-        server.starttls()
-        server.ehlo()
-    server.login(cfg["user"], cfg["password"])
+        if cfg.get("use_tls", True):
+            server.starttls()
+            server.ehlo()
+    if cfg.get("user") and cfg.get("password"):
+        server.login(cfg["user"], cfg["password"])
     return server
 
 
 class _SmtpSession:
     """Satu koneksi SMTP untuk satu putaran cron, tersambung ulang otomatis sekali bila terputus."""
 
-    def __init__(self):
+    def __init__(self, cfg: Optional[Dict[str, Any]] = None):
         self.server = None
+        self._cfg = cfg
 
     def send(self, msg, recipients: List[str]) -> None:
-        cfg = smtp_config()
+        cfg = self._cfg or _BATCH_SMTP_CFG_VAR.get() or smtp_config()
         for attempt in (1, 2):
             try:
                 if self.server is None:
@@ -355,8 +709,13 @@ class _SmtpSession:
 
 
 def _write_outbox(filename: str, html: str) -> str:
-    path = os.path.join(EMAIL_OUTBOX_DIR, filename)
+    safe_name = sanitize_outbox_filename(filename)
+    base_real = os.path.realpath(EMAIL_OUTBOX_DIR)
+    path = os.path.realpath(os.path.join(base_real, safe_name))
+    if not path.startswith(base_real + os.sep):
+        raise ValueError("Path outbox tidak valid.")
     try:
+        os.makedirs(base_real, exist_ok=True)
         with open(path, "w", encoding="utf-8") as fp:
             fp.write(html)
     except Exception:
@@ -427,28 +786,138 @@ def _cleanup_stale_pending(db) -> None:
     db.commit()
 
 
+def _query_due_sertifikasi_candidates(
+    db,
+    *,
+    today=None,
+    schedule_mode: str = "TDC_2X",
+    only_ids: Optional[List[int]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Dorong filter `tgl_expired <= cutoff` langsung ke SQL (F-13, ENT-13)
+    sehingga batch email tidak pernah memuat seluruh tabel sertifikasi ke memori.
+    """
+    from sqlalchemy.orm import joinedload
+    from models import MasterJenisSertifikasi, Pegawai, Sertifikasi
+    from services.sertifikasi_service import _enrich
+
+    today = today or today_wib()
+    mode = (schedule_mode or "TDC_2X").strip().upper()
+    cutoff_upper = today + timedelta(days=60)
+    q = (
+        db.query(Sertifikasi)
+        .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+        .outerjoin(
+            MasterJenisSertifikasi,
+            Sertifikasi.id_jenis_sertifikasi == MasterJenisSertifikasi.id_jenis_sertifikasi,
+        )
+        .options(joinedload(Sertifikasi.pegawai), joinedload(Sertifikasi.master_jenis))
+        .filter(
+            Pegawai.deleted_at.is_(None),
+            Sertifikasi.deleted_at.is_(None),
+            Sertifikasi.tgl_expired < date(9999, 1, 1),
+            Sertifikasi.tgl_expired <= cutoff_upper,
+        )
+    )
+    if mode == "TDC_2X":
+        q = q.filter(Sertifikasi.tgl_expired >= today + timedelta(days=20))
+    else:
+        q = q.filter(Sertifikasi.tgl_expired >= today - timedelta(days=EXPIRED_MAX_DAYS))
+    if only_ids:
+        clean_ids = [int(i) for i in only_ids]
+        if not clean_ids:
+            return []
+        q = q.filter(Sertifikasi.id_sertifikasi.in_(clean_ids))
+    items = q.order_by(Sertifikasi.tgl_expired.asc(), Sertifikasi.id_sertifikasi.asc()).all()
+    return [_enrich(item, today) for item in items]
+
+
 # ==============================================================================
 # PENGIRIMAN
 # ==============================================================================
-def _deliver(db, cert: Dict[str, Any], tipe: str, key: str, smtp: Optional[_SmtpSession]) -> Dict[str, Any]:
-    to_email = (cert.get("email_korporat") or "").strip()
-    cc_email = CC_TIM_PERENCANAAN_TDC if (CC_TIM_PERENCANAAN_TDC and is_recipient_allowed(CC_TIM_PERENCANAAN_TDC)) else ""
-    if cc_email.lower() == to_email.lower():
-        cc_email = ""
-    log_id = _claim(db, cert, tipe, key, to_email, cc_email)
+def _deliver(
+    db,
+    cert: Dict[str, Any],
+    tipe: str,
+    key: str,
+    smtp: Optional[_SmtpSession],
+    use_oauth: bool = False,
+    *,
+    cfg: Optional[Dict[str, Any]] = None,
+    configured_cc_list: Optional[List[str]] = None,
+    transport_adapter: Optional[EmailTransportAdapter] = None,
+) -> Dict[str, Any]:
+    """Klaim idempoten -> lepas DB -> kirim lewat jaringan (SMTP/OAuth/Sim) -> buka DB singkat untuk catat hasil."""
+    from config.database import SessionLocal
+
+    to_email = sanitize_email_header(cert.get("email_korporat") or "")
+    if configured_cc_list is None:
+        configured_cc_list = get_cc_tim_perencanaan_list()
+    cc_allowed = [a for a in configured_cc_list if is_recipient_allowed(a) and a.lower() != to_email.lower()]
+    cc_email = ", ".join(cc_allowed)
+    default_cc_str = ", ".join(configured_cc_list) if configured_cc_list else CC_TIM_PERENCANAAN_TDC
+
+    # 1. Klaim idempoten dalam sesi DB singkat (dan pastikan dilepas sebelum I/O jaringan)
+    own_claim_db = db is None
+    db_claim = SessionLocal() if own_claim_db else db
+    try:
+        log_id = _claim(db_claim, cert, tipe, key, to_email, cc_email)
+    finally:
+        if own_claim_db:
+            db_claim.close()
+
     if log_id is None:
         return {"skipped": True, "reason": "Sudah dikirim untuk periode ini"}
-    msg, html = build_message(cert, tipe, to_email, cc_email or None)
-    outbox_name = f"email_{tipe}_{cert['nid']}_{cert.get('kode_sertifikasi') or cert['id_sertifikasi']}.html"
-    outbox_path = _write_outbox(outbox_name, html)
+
+    # 2. Bangun pesan & jalankan I/O jaringan TANPA menahan sesi DB
+    msg, html = build_message(
+        cert,
+        tipe,
+        to_email,
+        cc_email or None,
+        cfg=cfg,
+        cc_display=cc_email or default_cc_str,
+    )
+    is_ms_graph = isinstance(transport_adapter, MsGraphEmailTransportAdapter)
+    is_simulation = settings.pln_testing or ((smtp is None) and (not use_oauth) and (not is_ms_graph))
+    outbox_path = ""
+    if is_simulation:
+        outbox_name = f"email_{tipe}_{cert['nid']}_{cert.get('kode_sertifikasi') or cert['id_sertifikasi']}.html"
+        outbox_path = _write_outbox(outbox_name, html)
+
     status_kirim, err, mode = "SENT", None, "OUTBOX_SIMULATION"
-    if smtp is not None:
+    if use_oauth:
         try:
-            smtp.send(msg, [to_email] + ([cc_email] if cc_email else []))
+            adapter = transport_adapter if isinstance(transport_adapter, GoogleOAuthEmailTransportAdapter) else GoogleOAuthEmailTransportAdapter()
+            ok_oauth, msg_oauth = adapter.send_message(msg, [to_email] + cc_allowed, cfg=cfg)
+            if ok_oauth:
+                mode = "LIVE_GMAIL_OAUTH_SENT"
+            else:
+                status_kirim, err, mode = "FAILED", msg_oauth, "GMAIL_OAUTH_ERROR"
+        except Exception as exc:
+            status_kirim, err, mode = "FAILED", f"{type(exc).__name__}: {exc}", "GMAIL_OAUTH_ERROR"
+    elif is_ms_graph:
+        ok_graph, msg_graph = transport_adapter.send_message(msg, [to_email] + cc_allowed, cfg=cfg)
+        if ok_graph:
+            mode = "MS_GRAPH_SIMULATED" if settings.pln_testing else "LIVE_MS_GRAPH_SENT"
+        else:
+            status_kirim, err, mode = "FAILED", msg_graph, "MS_GRAPH_ERROR"
+    elif smtp is not None:
+        try:
+            smtp.send(msg, [to_email] + cc_allowed)
             mode = "LIVE_SMTP_SENT"
         except Exception as exc:
             status_kirim, err, mode = "FAILED", f"{type(exc).__name__}: {exc}", "SMTP_ERROR"
-    _finish(db, log_id, status_kirim, err)
+
+    # 3. Simpan status akhir di transaksi singkat terpisah
+    own_fin_db = db is None
+    db_fin = SessionLocal() if own_fin_db else db
+    try:
+        _finish(db_fin, log_id, status_kirim, err)
+    finally:
+        if own_fin_db:
+            db_fin.close()
+
     waktu = iso_utc(now_utc_naive())
     log = {
         "id_notifikasi": log_id, "id_log": log_id, "id": log_id,
@@ -457,10 +926,10 @@ def _deliver(db, cert: Dict[str, Any], tipe: str, key: str, smtp: Optional[_Smtp
         "kode_sertifikasi": cert.get("kode_sertifikasi"), "judul_sertifikasi": cert.get("judul_sertifikasi"),
         "judul": cert.get("judul_sertifikasi"), "tgl_expired": str(cert.get("tgl_expired")),
         "sisa_hari": int(cert["sisa_hari"]), "email_tujuan": to_email, "email": to_email,
-        "cc_tim_perencanaan": cc_email or CC_TIM_PERENCANAAN_TDC, "cc": cc_email,
+        "cc_tim_perencanaan": cc_email or default_cc_str, "cc": cc_email,
         "tipe_pengingat": tipe, "jenis_notifikasi": TIER_LABEL.get(tipe, tipe), "periode_key": key,
         "status_kirim": status_kirim, "status": status_kirim, "delivery_mode": mode,
-        "preview_html_path": outbox_path if os.path.isabs(outbox_path) else outbox_path.replace("\\", "/"),
+        "preview_html_path": (outbox_path if os.path.isabs(outbox_path) else outbox_path.replace("\\", "/")) if outbox_path else None,
         "waktu_kirim": waktu, "tanggal_kirim": waktu, "pesan_error": err,
     }
     return {"skipped": False, "log": log}
@@ -499,21 +968,17 @@ def scan_reminder_candidates(
 ) -> Dict[str, Any]:
     """
     Langkah 1 (Cek / Scan Daftar Jatuh Tempo TANPA Mengirim Email — R-04):
-    Memindai seluruh sertifikat aktif dan mengembalikan daftar kandidat penerima (H-60 & H-30 pada mode TDC_2X,
-    atau semua tier pada mode DEFAULT) beserta status apakah email untuk periode tersebut sudah dikirim atau siap dikirim.
+    Memindai sertifikat jatuh tempo melalui filter SQL (`tgl_expired <= cutoff`) tanpa memuat seluruh tabel.
     """
     from config.database import SessionLocal, init_database
-    from services.sertifikasi_service import list_all_sertifikasi
 
     mode = (schedule_mode or "TDC_2X").strip().upper()
-    certs = list_all_sertifikasi()
-    if only_ids:
-        wanted = {int(i) for i in only_ids}
-        certs = [c for c in certs if int(c["id_sertifikasi"]) in wanted]
-    plan = plan_reminders(certs, schedule_mode=mode)
+    today = today_wib()
     init_database()
     db = SessionLocal()
     try:
+        certs = _query_due_sertifikasi_candidates(db, today=today, schedule_mode=mode, only_ids=only_ids)
+        plan = plan_reminders(certs, today=today, schedule_mode=mode)
         claimed = _already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
     finally:
         db.close()
@@ -593,13 +1058,11 @@ def run_daily_email_reminder_scan(
 ) -> Dict[str, Any]:
     """
     [Scheduler Harian 09.00–10.00 WIB / Tombol Kirim Email]
-    Memindai sertifikat dan mengirim pengingat yang jatuh tempo sesuai `schedule_mode`:
-    - `TDC_2X` (Default operasional & Cron): 2x kirim sebelum expired (1x pada H-60 [sisa 31-60 hari], dan 1x pada H-30 [sisa 20-30 hari]).
-    - `DEFAULT`: H-60 bulanan / H-30 mingguan / H-7 harian / EXPIRED bulanan
-    force_resend=True (khusus Admin) mengabaikan kunci periode — dipakai untuk uji kirim ulang.
+    Memindai sertifikat jatuh tempo via filter SQL (`tgl_expired <= cutoff`), memuat `Setting` 1x per batch,
+    dan MELEPAS sesi DB sebelum panggilan jaringan SMTP/OAuth (F-13, ENT-13).
     """
     from config.database import SessionLocal, init_database
-    from services.sertifikasi_service import list_all_sertifikasi, update_kpi_snapshot
+    from services.sertifikasi_service import update_kpi_snapshot
 
     started = time.monotonic()
     if schedule_mode is None:
@@ -607,20 +1070,40 @@ def run_daily_email_reminder_scan(
     else:
         mode = schedule_mode.strip().upper()
     max_batch = int(max_batch or MAX_PER_RUN)
-    certs = list_all_sertifikasi()
-    if only_ids:
-        wanted = {int(i) for i in only_ids}
-        certs = [c for c in certs if int(c["id_sertifikasi"]) in wanted]
-    plan = plan_reminders(certs, schedule_mode=mode)
+    today = today_wib()
+
     init_database()
     db = SessionLocal()
-    smtp = _SmtpSession() if smtp_enabled() else None
+    try:
+        certs = _query_due_sertifikasi_candidates(db, today=today, schedule_mode=mode, only_ids=only_ids)
+        plan = plan_reminders(certs, today=today, schedule_mode=mode)
+        batch_settings: Dict[str, str] = (
+            _load_db_email_settings(("smtp_", "email_routing_", "google_oauth_", "email_transport_"), db=db)
+            if _should_read_db_settings()
+            else {}
+        )
+        _cleanup_stale_pending(db)
+        claimed = set() if force_resend else _already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
+    finally:
+        # Sesi DB pemindaian WAJIB ditutup sebelum panggilan jaringan SMTP/OAuth
+        db.close()
+
+    use_oauth = google_oauth_enabled(db_settings=batch_settings)
+    c_smtp = smtp_config(db_settings=batch_settings)
+    configured_cc_list = get_cc_tim_perencanaan_list(db_settings=batch_settings)
+    cc_summary_str = ", ".join(configured_cc_list) if configured_cc_list else CC_TIM_PERENCANAAN_TDC
+    transport = get_email_transport_adapter(
+        "google_oauth" if use_oauth else None,
+        db_settings=batch_settings,
+    )
+    use_smtp = (not use_oauth) and (transport.name == "smtp") and bool(c_smtp["host"] and c_smtp["user"] and c_smtp["password"])
+    smtp = _SmtpSession(cfg=c_smtp) if use_smtp else None
+
     sent_logs: List[Dict[str, Any]] = []
     skipped = blocked = deferred = 0
     per_tier = {"H-60": 0, "H-30": 0, "H-20": 0, "H-7": 0, "EXPIRED": 0}
+    ctx_token = _BATCH_SMTP_CFG_VAR.set(c_smtp)
     try:
-        _cleanup_stale_pending(db)
-        claimed = set() if force_resend else _already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
         for cert, tier, key in plan:
             if force_resend:
                 key = f"{key}|FORCE|{now_utc_naive().strftime('%Y%m%d%H%M%S%f')}"
@@ -633,18 +1116,28 @@ def run_daily_email_reminder_scan(
             if len(sent_logs) >= max_batch or (time.monotonic() - started) > TIME_BUDGET_SECONDS:
                 deferred += 1
                 continue
-            res = _deliver(db, cert, tier, key, smtp)
+            res = _deliver(
+                None,
+                cert,
+                tier,
+                key,
+                smtp,
+                use_oauth=use_oauth,
+                cfg=c_smtp,
+                configured_cc_list=configured_cc_list,
+                transport_adapter=transport,
+            )
             if res.get("skipped"):
                 skipped += 1
                 continue
             sent_logs.append(res["log"])
             per_tier[tier] = per_tier.get(tier, 0) + 1
-            if smtp is not None:
+            if smtp is not None or use_oauth:
                 time.sleep(0.3)  # ramah terhadap batas laju Gmail
     finally:
+        _BATCH_SMTP_CFG_VAR.reset(ctx_token)
         if smtp is not None:
             smtp.close()
-        db.close()
     kpi = None
     try:
         kpi = update_kpi_snapshot()
@@ -653,7 +1146,8 @@ def run_daily_email_reminder_scan(
     return {
         "scan_timestamp": now_wib().strftime("%Y-%m-%d %H:%M:%S WIB"),
         "schedule_mode": mode,
-        "smtp_aktif": smtp is not None,
+        "smtp_aktif": (smtp is not None) or use_oauth,
+        "transport_mode": transport.name if use_oauth or transport.name == "ms_graph" else "smtp",
         "allowlist_aktif": bool(_allowlist()),
         "total_certificates_scanned": len(certs),
         "jatuh_tempo_hari_ini": len(plan),
@@ -663,7 +1157,7 @@ def run_daily_email_reminder_scan(
         "blocked_by_allowlist_count": blocked,
         "deferred_to_next_run_count": deferred,
         "per_tipe": per_tier,
-        "cc_tim_perencanaan": CC_TIM_PERENCANAAN_TDC,
+        "cc_tim_perencanaan": cc_summary_str,
         "kpi_snapshot": kpi,
         "sent_details": sent_logs,
     }
@@ -683,18 +1177,39 @@ def send_test_email(to_email: str, tipe: str = "H-30") -> Dict[str, Any]:
             "kode_sertifikasi": "UJI-01", "judul_sertifikasi": "Sertifikat Contoh (Email Uji Coba)",
             "nomor_sertifikat": "No. UJI/TDC/" + str(exp.year), "masa_berlaku_tahun": 3,
             "tgl_terbit": terbit.isoformat(), "tgl_expired": exp.isoformat(), "sisa_hari": sisa}
-    msg, _ = build_message(cert, tipe, to_email, None)
-    msg.replace_header("Subject", "[UJI COBA] " + msg["Subject"])
+    clean_to = sanitize_email_header(to_email)
+    msg, _ = build_message(cert, tipe, clean_to, None)
+    msg.replace_header("Subject", sanitize_email_header("[UJI COBA] " + str(msg["Subject"])))
+    if google_oauth_enabled():
+        ok_oauth, msg_oauth = GoogleOAuthEmailTransportAdapter().send_message(msg, [clean_to])
+        return {
+            "terkirim": ok_oauth,
+            "mode": "LIVE_GMAIL_OAUTH_SENT" if ok_oauth else "GMAIL_OAUTH_ERROR",
+            "ke": clean_to,
+            "tipe": tipe,
+            "pengirim": str(msg.get("From") or ""),
+            "pesan": msg_oauth,
+        }
+    if settings.email_transport_mode == "ms_graph":
+        ok_g, msg_g = MsGraphEmailTransportAdapter().send_message(msg, [clean_to])
+        return {
+            "terkirim": ok_g,
+            "mode": "LIVE_MS_GRAPH_SENT" if ok_g else "MS_GRAPH_ERROR",
+            "ke": clean_to,
+            "tipe": tipe,
+            "pengirim": str(msg.get("From") or ""),
+            "pesan": msg_g,
+        }
     if not smtp_enabled():
         return {"terkirim": False, "mode": "SMTP_BELUM_DIKONFIGURASI",
                 "pesan": "SMTP_HOST / SMTP_USER / SMTP_PASSWORD belum di-set di environment."}
     sess = _SmtpSession()
     try:
-        sess.send(msg, [to_email])
-        return {"terkirim": True, "mode": "LIVE_SMTP_SENT", "ke": to_email, "tipe": tipe,
+        sess.send(msg, [clean_to])
+        return {"terkirim": True, "mode": "LIVE_SMTP_SENT", "ke": clean_to, "tipe": tipe,
                 "pengirim": smtp_config()["from"], "pesan": "Email uji terkirim. Periksa Kotak Masuk / Spam."}
     except Exception as exc:
-        return {"terkirim": False, "mode": "SMTP_ERROR", "ke": to_email, "pesan": f"{type(exc).__name__}: {exc}"}
+        return {"terkirim": False, "mode": "SMTP_ERROR", "ke": clean_to, "pesan": f"{type(exc).__name__}: {exc}"}
     finally:
         sess.close()
 

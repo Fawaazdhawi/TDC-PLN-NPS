@@ -282,7 +282,7 @@ class TestSecurityHardening(unittest.TestCase):
                 "agenda_pic_nid": "8810001A",
             },
         )
-        reg._PENDING_ACTIONS.clear()  # Simulasikan worker baru / restart proses
+        self.assertFalse(hasattr(reg, "_PENDING_ACTIONS"))  # SSOT tunggal di StateBackend (ENT-02)
 
         db = SessionLocal()
         try:
@@ -308,20 +308,28 @@ class TestSecurityHardening(unittest.TestCase):
             db.close()
 
     def test_07_production_gates_and_password_policy(self):
-        # Registrasi dengan password lemah wajib ditolak
-        weak1 = client.post(
+        # Default (ALLOW_PUBLIC_REGISTRATION=0) wajib menolak registrasi mandiri 403
+        reg_disabled = client.post(
             "/auth/register",
-            json={"nid": "7700112A", "fullname": "User Lemah", "email": "lemah1@pln.co.id", "password": "123456"},
+            json={"nid": "7700111A", "fullname": "User Locked", "email": "locked@pln.co.id", "password": "StrongPass#2026"},
         )
-        self.assertEqual(weak1.status_code, 200)
-        self.assertFalse(weak1.json()["status"])
+        self.assertEqual(reg_disabled.status_code, 403)
 
-        weak2 = client.post(
-            "/auth/register",
-            json={"nid": "7700113B", "fullname": "User Weak Dict", "email": "lemah2@pln.co.id", "password": "password123"},
-        )
-        self.assertEqual(weak2.status_code, 200)
-        self.assertFalse(weak2.json()["status"])
+        # Registrasi dengan password lemah wajib ditolak walau ALLOW_PUBLIC_REGISTRATION=1 di dev/test
+        with patch.dict(os.environ, {"ALLOW_PUBLIC_REGISTRATION": "1"}):
+            weak1 = client.post(
+                "/auth/register",
+                json={"nid": "7700112A", "fullname": "User Lemah", "email": "lemah1@pln.co.id", "password": "123456"},
+            )
+            self.assertEqual(weak1.status_code, 200)
+            self.assertFalse(weak1.json()["status"])
+
+            weak2 = client.post(
+                "/auth/register",
+                json={"nid": "7700113B", "fullname": "User Weak Dict", "email": "lemah2@pln.co.id", "password": "password123"},
+            )
+            self.assertEqual(weak2.status_code, 200)
+            self.assertFalse(weak2.json()["status"])
 
         # Pada mode production, /api/auth/registered-accounts & /db-viewer dikunci
         with patch.dict(os.environ, {"APP_ENV": "production"}):
@@ -334,12 +342,18 @@ class TestSecurityHardening(unittest.TestCase):
         from services.reservasi.realtime import realtime_manager
 
         adm = client.post("/api/auth/login", json={"username_nid": "8810001A", "password": "pln12345"}).json()
+        adm_hdr = {"Authorization": f"Bearer {adm['access_token']}"}
+        # Wave 2 (F-23/F-54): `?token=` wajib ditolak; gunakan tiket sekali pakai `/api/ws-ticket` atau cookie HttpOnly
+        r_tkt = client.post("/api/ws-ticket", headers=adm_hdr)
+        self.assertEqual(r_tkt.status_code, 200, r_tkt.text)
+        ws_ticket = r_tkt.json()["ticket"]
+
         with client.websocket_connect("/ws") as ws_pub:
             msg_pub = ws_pub.receive_json()
             self.assertEqual(msg_pub["event"], "connected")
             self.assertEqual(msg_pub["data"]["tier"], "public")
 
-            with client.websocket_connect(f"/ws?token={adm['access_token']}") as ws_priv:
+            with client.websocket_connect(f"/ws?ticket={ws_ticket}") as ws_priv:
                 msg_priv = ws_priv.receive_json()
                 self.assertEqual(msg_priv["event"], "connected")
                 self.assertEqual(msg_priv["data"]["tier"], "privileged")

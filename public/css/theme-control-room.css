@@ -1,41 +1,54 @@
-/* Fase 1 & Impeccable v4.8.0: Sistem Desain "Control Room" PLN NPS (Surface Mode: Operate) */
+/* Sistem Desain "Control Room" PLN NPS (Surface Mode: Operate) — Harmonized with /dashboard */
 html:not([data-theme="dark"]) {
   --pln-blue: #005A9C;
   --pln-blue-hover: #00467A;
+  --pln-blue-soft: #EBF3FA;
+  --pln-accent: #005A9C;
   --pln-navy: #072440;
   --pln-cyan: #007A8C;
   --pln-cyan-text: #006678;
-  --pln-yellow: #FFCC00;
+  --pln-yellow: #FFD200;
   --pln-red: #C81E1E;
-  --bg-app: #F4F6F9;
+  --bg-app: #EAF0F7;
   --bg-sidebar: #072440;
-  --bg-sidebar-hover: rgba(255, 255, 255, 0.09);
-  --bg-sidebar-active: rgba(255, 255, 255, 0.15);
-  --sidebar-text-muted: #B8D0E8;
+  --bg-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --bg-sidebar-active: rgba(56, 189, 248, 0.14);
+  --sidebar-text-muted: #8FB4D8;
+  --bg-card: #F6FAFF;
+  --bg-head: #E3EEFA;
+  --bg-topbar: #DCE8F6;
+  --topbar-border: #B4CBE4;
   --text-main: #0F172A;
   --text-muted: #475569;
-  --text-heading: #0F172A;
-  --table-head-bg: #EEF2F6;
+  --text-heading: #072440;
+  --table-head-bg: #DCE8F6;
   --table-head-text: #334155;
-  --badge-warn-bg: #FFFBEB;
+  --badge-warn-bg: #FEF5E3;
   --badge-warn-text: #92400E;
-  --bg-banner: #FFFFFF;
+  --bg-banner: #F6FAFF;
   --cyan: #007A8C;
-  --cyan-light: #E0F2FE;
-  --teal: #0F172A;
+  --cyan-light: #EBF3FA;
+  --teal: #072440;
   --midblue: #005A9C;
   --focus-ring: 0 0 0 2px rgba(0, 90, 156, 0.35);
 }
 
 html[data-theme="dark"] {
-  --pln-blue: #1F7AE0;
-  --pln-blue-hover: #388BFD;
+  --pln-blue: #005A9C;
+  --pln-blue-hover: #00467A;
+  --pln-blue-soft: rgba(31, 122, 224, 0.16);
+  --pln-accent: #38BDF8;
   --pln-cyan: #38BDF8;
   --pln-cyan-text: #7DD3FC;
   --pln-yellow: #FFCC00;
+  --bg-app: #0D1117;
   --bg-sidebar: #081426;
-  --bg-sidebar-active: rgba(255, 255, 255, 0.14);
-  --badge-warn-text: #FCD34D;
+  --bg-sidebar-active: rgba(56, 189, 248, 0.14);
+  --bg-card: #151B23;
+  --bg-head: #18202B;
+  --bg-topbar: #11161D;
+  --topbar-border: #2A3441;
+  --badge-warn-text: #FBBF24;
   --focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.45);
 }
 
@@ -53,10 +66,36 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
   font-variant-numeric: tabular-nums;
 }
 
-/* Navigasi aktif: indikator kuning PLN tajam 2px, tanpa blok warna berlebihan */
-.nav button.active {
+/* Interactive PLN Electrical Grid Field Canvas (Behind App Content) */
+#pln-grid-field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+.main {
+  background: transparent;
+  position: relative;
+  z-index: 1;
+}
+
+/* Navigasi aktif: indikator kuning PLN tajam 3px + wash cyan selaras Control Room /dashboard */
+.nav button.active,
+.nav-sub-menu button.active {
+  position: relative;
   background: var(--bg-sidebar-active);
-  box-shadow: inset 2px 0 0 var(--pln-yellow);
+  box-shadow: inset 3px 0 0 var(--pln-yellow);
+  color: #FFFFFF;
+  font-weight: 600;
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--pln-blue-hover);
@@ -79,8 +118,8 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
 /* Tombol menu (hamburger) & backdrop — hanya muncul di layar kecil */
 .mobile-nav-btn {
   display: none;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 6px;
   border: 1px solid var(--border-color);
   background: var(--bg-card);
@@ -89,6 +128,10 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+}
+.mobile-nav-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--pln-accent);
 }
 .sb-backdrop {
   display: none;
@@ -123,49 +166,50 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
 .action-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 .action-card {
   text-align: left;
   border-radius: 6px;
-  padding: 12px 16px;
+  padding: 12px 14px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
   font: inherit;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
+  box-shadow: var(--shadow);
   color: var(--text-main);
 }
 .action-card.bad {
-  background: #FEF2F2;
-  border-color: #FCA5A5;
-  box-shadow: inset 0 2px 0 #DC2626;
+  background: #FDECEB;
+  border-color: #F4B4B1;
+  box-shadow: var(--shadow), inset 0 2px 0 #C81E1E;
 }
 .action-card.warn {
-  background: #FFFBEB;
-  border-color: #FCD34D;
-  box-shadow: inset 0 2px 0 #D97706;
+  background: #FEF5E3;
+  border-color: #F5CE78;
+  box-shadow: var(--shadow), inset 0 2px 0 #B45309;
 }
 .action-card.soon {
-  background: #F0F9FF;
-  border-color: #7DD3FC;
-  box-shadow: inset 0 2px 0 #0284C7;
+  background: #EBF3FA;
+  border-color: #B8D5EC;
+  box-shadow: var(--shadow), inset 0 2px 0 #005A9C;
 }
 .action-card.bad:hover {
-  background: #FEE2E2;
-  border-color: #EF4444;
+  background: #FADCD9;
+  border-color: #DC2626;
 }
 .action-card.warn:hover {
-  background: #FEF3C7;
-  border-color: #F59E0B;
+  background: #FCEBC7;
+  border-color: #D97706;
 }
 .action-card.soon:hover {
-  background: #E0F2FE;
-  border-color: #0284C7;
+  background: #DCEBFA;
+  border-color: #005A9C;
 }
 .action-card .ac-top {
   display: flex;
@@ -177,24 +221,24 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text-heading);
 }
 .action-card.bad .ac-label { color: #7F1D1D; }
 .action-card.warn .ac-label { color: #78350F; }
-.action-card.soon .ac-label { color: #0C4A6E; }
+.action-card.soon .ac-label { color: #072440; }
 .action-card .ac-label::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   display: inline-block;
   flex-shrink: 0;
 }
-.action-card.bad .ac-label::before { background: #DC2626; }
-.action-card.warn .ac-label::before { background: #D97706; }
-.action-card.soon .ac-label::before { background: #0284C7; }
+.action-card.bad .ac-label::before { background: #C81E1E; }
+.action-card.warn .ac-label::before { background: #B45309; }
+.action-card.soon .ac-label::before { background: #005A9C; }
 .action-card .ac-body-row {
   display: flex;
   align-items: baseline;
@@ -203,7 +247,7 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
   margin-top: 2px;
 }
 .action-card .ac-num {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -211,9 +255,9 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
   font-family: var(--font-mono);
   color: var(--text-heading);
 }
-.action-card.bad .ac-num { color: #991B1B; }
+.action-card.bad .ac-num { color: #B91C1C; }
 .action-card.warn .ac-num { color: #92400E; }
-.action-card.soon .ac-num { color: #075985; }
+.action-card.soon .ac-num { color: #005A9C; }
 .action-card .ac-hint {
   font-size: 12px;
   font-weight: 500;
@@ -228,9 +272,9 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
   color: var(--text-sub);
   transition: color 0.15s ease;
 }
-.action-card.bad .ac-go { color: #991B1B; }
+.action-card.bad .ac-go { color: #B91C1C; }
 .action-card.warn .ac-go { color: #92400E; }
-.action-card.soon .ac-go { color: #075985; }
+.action-card.soon .ac-go { color: #005A9C; }
 .action-card:hover .ac-go {
   text-decoration: underline;
 }
@@ -239,17 +283,17 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
 [data-theme="dark"] .action-card.bad {
   background: rgba(127, 29, 29, 0.24);
   border-color: rgba(248, 113, 113, 0.45);
-  box-shadow: inset 0 2px 0 #EF4444;
+  box-shadow: var(--shadow), inset 0 2px 0 #EF4444;
 }
 [data-theme="dark"] .action-card.warn {
   background: rgba(120, 53, 15, 0.24);
   border-color: rgba(251, 191, 36, 0.45);
-  box-shadow: inset 0 2px 0 #F59E0B;
+  box-shadow: var(--shadow), inset 0 2px 0 #F59E0B;
 }
 [data-theme="dark"] .action-card.soon {
   background: rgba(12, 74, 110, 0.28);
   border-color: rgba(56, 189, 248, 0.45);
-  box-shadow: inset 0 2px 0 #38BDF8;
+  box-shadow: var(--shadow), inset 0 2px 0 #38BDF8;
 }
 [data-theme="dark"] .action-card.bad:hover {
   background: rgba(127, 29, 29, 0.36);

@@ -11,11 +11,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
+from config.settings import is_strict_env, settings
 from services.auth_service import (
     fetch_user_by_nid,
     verify_password,
     verify_dummy_password,
     is_weak_password,
+    validate_password_policy,
     hash_password,
     create_access_token,
     decode_access_token,
@@ -34,6 +36,8 @@ from services.rbac_middleware import (
     require_tdc_auth,
     get_tdc_user_optional,
     invalidate_account_cache,
+    _enforce_cookie_csrf,
+    _extract_auth_source,
 )
 from services.audit_service import record_audit, _client_ip
 from services.state_backend import get_state_backend
@@ -64,14 +68,15 @@ def _set_auth_cookies(
     request: Optional[Request],
     response: Response,
     access_token: str,
-    max_age: int = 86400 * 7,
+    max_age: Optional[int] = None,
 ) -> str:
+    effective_max_age = int(max_age) if max_age is not None else (settings.jwt_expire_hours * 3600)
     secure_flag = _is_https_request(request)
     csrf_tok = secrets.token_urlsafe(32)
     response.set_cookie(
         key="access_token",
         value=access_token,
-        max_age=max_age,
+        max_age=effective_max_age,
         httponly=True,
         samesite="lax",
         secure=secure_flag,
@@ -80,7 +85,7 @@ def _set_auth_cookies(
     response.set_cookie(
         key="pln_csrf_token",
         value=csrf_tok,
-        max_age=max_age,
+        max_age=effective_max_age,
         httponly=False,
         samesite="lax",
         secure=secure_flag,
@@ -89,9 +94,9 @@ def _set_auth_cookies(
     return csrf_tok
 
 
-def _revoke_request_token(request: Optional[Request]) -> None:
+def _revoke_request_token(request: Optional[Request]) -> Optional[Dict[str, Any]]:
     if request is None:
-        return
+        return None
     tok = None
     auth_hdr = request.headers.get("Authorization", "")
     if auth_hdr.lower().startswith("bearer "):
@@ -99,15 +104,16 @@ def _revoke_request_token(request: Optional[Request]) -> None:
     if not tok:
         tok = (request.cookies.get("access_token") or "").strip()
     if not tok:
-        return
+        return None
     try:
         payload = decode_access_token(tok)
         revoke_token_jti(payload.get("jti"), payload.get("exp"))
         uid = payload.get("id_user") or payload.get("user_id")
         if uid:
             invalidate_account_cache(int(uid))
+        return payload
     except Exception:
-        pass
+        return None
 
 
 def _authenticate_core(
@@ -143,16 +149,16 @@ def _authenticate_core(
     if not user_record:
         verify_dummy_password(pwd_clean)
         record_login_attempt(nid_clean, client_ip, False)
-        return _fail(status.HTTP_401_UNAUTHORIZED, "NID_NOT_FOUND", "NID atau password salah. Silakan periksa kembali.")
+        record_audit("LOGIN_GAGAL", "Auth", nid_clean[:40], "Percobaan login gagal (kredensial tidak valid)", {"nid": nid_clean[:30]}, request=request)
+        return _fail(status.HTTP_401_UNAUTHORIZED, "INVALID_CREDENTIALS", "NID atau password salah. Silakan periksa kembali.")
 
-    if not user_record.get("is_active", 1) and verify_password(pwd_clean, user_record["password_hash"]):
-        return _fail(status.HTTP_403_FORBIDDEN, "ACCOUNT_INACTIVE", "Akun Anda sedang dinonaktifkan. Silakan hubungi Admin TDC.")
-
-    if not verify_password(pwd_clean, user_record["password_hash"]):
+    pwd_valid = verify_password(pwd_clean, user_record["password_hash"])
+    if not pwd_valid or not user_record.get("is_active", 1):
         record_login_attempt(nid_clean, client_ip, False)
-        return _fail(status.HTTP_401_UNAUTHORIZED, "INVALID_PASSWORD", "NID atau password salah. Silakan periksa kembali.", "password")
+        record_audit("LOGIN_GAGAL", "Auth", user_record["username_nid"], "Percobaan login gagal (password salah atau akun nonaktif)", user_record, request=request)
+        return _fail(status.HTTP_401_UNAUTHORIZED, "INVALID_CREDENTIALS", "NID atau password salah. Silakan periksa kembali.")
 
-    if is_production() and (
+    if is_strict_env() and (
         user_record.get("password_hash") == DEFAULT_BCRYPT_HASH or pwd_clean == "pln12345"
     ):
         return _fail(
@@ -166,6 +172,7 @@ def _authenticate_core(
     record_login_attempt(nid_clean, client_ip, True)
     role = user_record["role"]
     r_role = user_record.get("reservasi_role") or role
+    record_audit("LOGIN_SUKSES", "Auth", user_record["username_nid"], f"Login berhasil ({role}/{r_role})", user_record, request=request)
     role_meta = ROLE_ROUTING_AND_PERMISSIONS.get(role, ROLE_ROUTING_AND_PERMISSIONS["viewer"])
 
     csrf_tok = ""
@@ -174,7 +181,7 @@ def _authenticate_core(
             request,
             response,
             access_token,
-            max_age=86400 * 7 if payload.remember else 86400,
+            max_age=settings.jwt_expire_hours * 3600,
         )
 
     unified_user = {
@@ -206,11 +213,9 @@ def _authenticate_core(
     }
 
     login_role_text = role_meta["role_label"] if strict_http else unified_user["reservasi_label"]
-    return {
+    body: Dict[str, Any] = {
         "status": "success" if strict_http else True,
         "message": f"Login berhasil sebagai {login_role_text}.",
-        "access_token": access_token,
-        "token_type": "Bearer",
         "user": unified_user,
         "data": unified_user,
         "routing": {
@@ -226,6 +231,12 @@ def _authenticate_core(
             "next_view": role_meta["target_view"],
         },
     }
+    if not set_cookies:
+        body["access_token"] = access_token
+        body["token_type"] = "Bearer"
+    else:
+        body["csrf_token"] = csrf_tok
+    return body
 
 
 @router.post("/login", summary="Login Pengguna & Routing Otomatis 4 Aktor (MVC 1)")
@@ -239,21 +250,23 @@ def tdc_login(payload: LoginRequest, request: Request, response: Response) -> Di
     return _authenticate_core(payload, request, response, strict_http=False, set_cookies=True)
 
 
-@tdc_auth_router.get("/auth/logout", summary="Logout Redirect SSO")
-@tdc_auth_router.get("/logout")
-def tdc_logout_redirect(request: Request):
-    _revoke_request_token(request)
-    resp = RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
-    resp.delete_cookie(key="access_token", path="/")
-    resp.delete_cookie(key="pln_csrf_token", path="/")
-    return resp
-
-
 @router.post("/logout", summary="Logout API SSO & Cabut JWT")
-@router.get("/logout", summary="Logout API SSO (GET)")
 @tdc_auth_router.post("/auth/logout", summary="Logout API SSO")
+@tdc_auth_router.post("/logout", summary="Logout SSO")
 def tdc_logout_api(request: Request, response: Response) -> Dict[str, Any]:
-    _revoke_request_token(request)
+    _, auth_source = _extract_auth_source(request)
+    if auth_source == "cookie":
+        _enforce_cookie_csrf(request)
+    revoked_payload = _revoke_request_token(request)
+    if revoked_payload:
+        record_audit(
+            "LOGOUT",
+            "Auth",
+            revoked_payload.get("nid") or revoked_payload.get("sub"),
+            "Logout sesi SSO & pencabutan JWT",
+            revoked_payload,
+            request=request,
+        )
     response.delete_cookie(key="access_token", path="/")
     response.delete_cookie(key="pln_csrf_token", path="/")
     return {"status": True, "message": "Berhasil logout SSO"}
@@ -274,7 +287,7 @@ def get_session_status(
         response.set_cookie(
             key="pln_csrf_token",
             value=csrf_tok,
-            max_age=86400 * 7,
+            max_age=settings.jwt_expire_hours * 3600,
             httponly=False,
             samesite="lax",
             secure=_is_https_request(request),
@@ -313,6 +326,30 @@ class RegisterRequest(BaseModel):
 
 @tdc_auth_router.post("/auth/register", summary="Registrasi Mandiri Pegawai SSO (Viewer)")
 def register_account(payload: RegisterRequest, request: Request, response: Response) -> Dict[str, Any]:
+    if not settings.allow_public_registration:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "status": False,
+                "error_code": "REGISTRATION_DISABLED",
+                "message": "Registrasi mandiri dinonaktifkan. Hubungi Admin TDC untuk aktivasi akun.",
+            },
+        )
+
+    ip = _client_ip(request) or "127.0.0.1"
+    ok, _, _ = get_state_backend().check_and_increment_rate_limit(
+        f"rl:register:{ip}", limit=15, window_seconds=300
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "status": False,
+                "error_code": "TOO_MANY_ATTEMPTS",
+                "message": "Terlalu banyak percobaan registrasi dari alamat IP ini. Coba lagi nanti.",
+            },
+        )
+
     from sqlalchemy import func
     from config.database import SessionLocal, ensure_tables_and_seed
     from models import User, Pegawai, KodeJabatan
@@ -331,10 +368,12 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
         return {"status": False, "message": "Nama lengkap wajib diisi."}
     if not email_clean or "@" not in email_clean or "." not in email_clean:
         return {"status": False, "message": "Format alamat email tidak valid."}
-    if len(pwd) < 8 or is_weak_password(pwd):
-        return {"status": False, "message": "Kata sandi minimal 8 karakter dan tidak boleh memakai password umum/bawaan."}
+    pwd_err = validate_password_policy(pwd)
+    if pwd_err:
+        return {"status": False, "message": pwd_err}
 
     ensure_tables_and_seed()
+    from sqlalchemy.exc import IntegrityError
     db = SessionLocal()
     try:
         if db.query(User).filter(func.upper(User.username_nid) == uname).first():
@@ -343,27 +382,36 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
             return {"status": False, "message": f"Email '{email_clean}' sudah terdaftar."}
 
         peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == uname).first()
-        if not peg:
-            j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
-            if not j_default:
-                j_default = KodeJabatan(
-                    kode_jabatan="JBT-UMUM-01",
-                    nama_jabatan="Pegawai / Pengguna Layanan TDC",
-                    divisi_unit="Unit Layanan Terpadu",
-                    level_struktural="Staf",
-                )
-                db.add(j_default)
-                db.flush()
-            peg = Pegawai(
-                nid=uname,
-                nama_lengkap=fullname,
-                id_jabatan=j_default.id_jabatan,
-                email_korporat=email_clean,
-                unit_kerja="Pengguna Layanan TDC",
-                status_aktif=1,
+        if peg:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "status": False,
+                    "error_code": "ACCOUNT_REQUIRES_ADMIN_ACTIVATION",
+                    "message": "NID pegawai sudah terdaftar di data kepegawaian. Aktivasi akun wajib melalui Admin TDC.",
+                },
             )
-            db.add(peg)
+
+        j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
+        if not j_default:
+            j_default = KodeJabatan(
+                kode_jabatan="JBT-UMUM-01",
+                nama_jabatan="Pegawai / Pengguna Layanan TDC",
+                divisi_unit="Unit Layanan Terpadu",
+                level_struktural="Staf",
+            )
+            db.add(j_default)
             db.flush()
+        peg = Pegawai(
+            nid=uname,
+            nama_lengkap=fullname,
+            id_jabatan=j_default.id_jabatan,
+            email_korporat=email_clean,
+            unit_kerja="Pengguna Layanan TDC",
+            status_aktif=1,
+        )
+        db.add(peg)
+        db.flush()
 
         p_hash = hash_password(pwd)
         new_user = User(id_pegawai=peg.id_pegawai, username_nid=uname, password_hash=p_hash, role="viewer", is_active=1)
@@ -378,16 +426,29 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
             can_manage_master=0,
             catatan_skenario="Self-Registration SSO",
         ))
+        record_audit(
+            "REGISTER_AKUN",
+            "Akun",
+            uname,
+            f"Registrasi mandiri SSO viewer untuk '{fullname}'",
+            {"id_user": new_user.id_user, "nid": uname, "nama": fullname, "role": "viewer"},
+            request=request,
+            db=db,
+        )
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        return {"status": False, "message": f"NID/Username '{uname}' atau email '{email_clean}' sudah terdaftar."}
     finally:
         db.close()
 
     user_record = fetch_user_by_nid(uname)
     access_token = create_access_token(user_record)
-    _set_auth_cookies(request, response, access_token, max_age=86400 * 7)
+    csrf_tok = _set_auth_cookies(request, response, access_token, max_age=settings.jwt_expire_hours * 3600)
     return {
         "status": True,
         "message": f"Akun '{fullname}' berhasil didaftarkan (SSO Terpadu).",
+        "csrf_token": csrf_tok,
         "data": {
             "user_id": user_record["id_user"],
             "id_user": user_record["id_user"],
@@ -404,7 +465,6 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
             "user_type": 2,
             "group": "Pengguna / Pegawai",
         },
-        "access_token": access_token,
     }
 
 
@@ -420,38 +480,45 @@ class ChangePasswordRequest(BaseModel):
 @tdc_auth_router.post("/auth/change-password", summary="Alias Ganti Password SSO")
 def change_my_password(
     payload: ChangePasswordRequest,
-    current_user: Dict[str, Any] = Depends(require_tdc_auth)
+    request: Request,
+    response: Response,
+    current_user: Dict[str, Any] = Depends(require_tdc_auth),
 ) -> Dict[str, Any]:
-    """Mengganti password akun yang sedang login (mendukung Monitoring & Manajemen TDC)."""
+    """Mengganti password akun yang sedang login (mendukung Monitoring & Manajemen TDC) + cabut JTI segera."""
     from config.database import SessionLocal
     from models import User
 
     old_pwd = (payload.password_lama if payload.password_lama is not None else payload.current_password) or ""
     new_pwd = (payload.password_baru if payload.password_baru is not None else payload.new_password) or ""
-    is_mon_style = payload.password_baru is not None
 
     if not old_pwd:
         raise HTTPException(status_code=400, detail={"status": "error", "error_code": "EMPTY_PASSWORD", "message": "Password lama wajib diisi."})
-    min_len = 8 if is_mon_style else 8
-    if len(new_pwd) < min_len:
-        raise HTTPException(status_code=422, detail={"status": "error", "error_code": "PASSWORD_TOO_SHORT", "message": f"Password baru minimal {min_len} karakter."})
     if payload.confirm_password is not None and new_pwd != payload.confirm_password:
         raise HTTPException(status_code=400, detail={"status": "error", "error_code": "PASSWORD_MISMATCH", "message": "Konfirmasi kata sandi baru tidak cocok."})
-    if is_weak_password(new_pwd) or new_pwd == old_pwd:
+    pwd_err = validate_password_policy(new_pwd)
+    if pwd_err:
+        code = "PASSWORD_TOO_SHORT" if len(new_pwd.strip()) < 8 else "WEAK_PASSWORD"
+        http_code = 422 if code == "PASSWORD_TOO_SHORT" else 400
+        raise HTTPException(status_code=http_code, detail={"status": "error", "error_code": code, "message": pwd_err})
+    if new_pwd == old_pwd:
         raise HTTPException(status_code=400, detail={"status": "error", "error_code": "WEAK_PASSWORD",
-                            "message": "Password baru tidak boleh sama dengan password lama atau password bawaan."})
+                            "message": "Password baru tidak boleh sama dengan password lama."})
     db = SessionLocal()
     try:
-        user = db.query(User).filter(User.id_user == int(current_user["id_user"])).first()
+        user = db.query(User).filter(User.id_user == int(current_user["id_user"]), User.deleted_at.is_(None)).first()
         if not user or not verify_password(old_pwd, user.password_hash):
             raise HTTPException(status_code=401, detail={"status": "error", "error_code": "INVALID_PASSWORD",
                                 "message": "Password lama salah."})
         user.password_hash = hash_password(new_pwd)
-        record_audit("GANTI_PASSWORD", "Akun", user.username_nid, "Mengganti password akun sendiri", current_user, db=db)
+        record_audit("GANTI_PASSWORD", "Akun", user.username_nid, "Mengganti password akun sendiri", current_user, request, db=db)
         db.commit()
         invalidate_account_cache(user.id_user)
     finally:
         db.close()
+    revoke_token_jti(current_user.get("jti"), current_user.get("exp"))
+    _revoke_request_token(request)
+    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(key="pln_csrf_token", path="/")
     return {"status": "success", "message": "Password berhasil diganti. Silakan login kembali dengan password baru."}
 
 
@@ -491,14 +558,14 @@ def get_registered_accounts(
     ALLOW_PUBLIC_ACCOUNT_DIRECTORY=1 diaktifkan secara eksplisit.
     Di lingkungan lokal/test tetap tersedia dengan rate-limit per IP.
     """
-    if is_production() and os.getenv("ALLOW_PUBLIC_ACCOUNT_DIRECTORY", "0") != "1":
+    if is_strict_env() and not settings.allow_public_account_directory:
         if not current_user or current_user.get("role") != "admin":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={
                     "status": "error",
                     "error_code": "DIRECTORY_PROTECTED_IN_PRODUCTION",
-                    "message": "Direktori akun dinonaktifkan untuk publik di produksi.",
+                    "message": "Direktori akun dinonaktifkan untuk publik di staging/produksi.",
                 },
             )
     ip = _client_ip(request) or "127.0.0.1"
@@ -518,7 +585,7 @@ def get_registered_accounts(
             users = (
                 db.query(User)
                 .join(Pegawai, User.id_pegawai == Pegawai.id_pegawai)
-                .filter(User.is_active == 1)
+                .filter(User.is_active == 1, User.deleted_at.is_(None), Pegawai.deleted_at.is_(None))
                 .order_by(Pegawai.nama_lengkap.asc())
                 .all()
             )

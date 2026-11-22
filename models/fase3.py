@@ -8,7 +8,7 @@ Model tambahan FASE 3 (backend hardening)
 4. KpiSnapshot   : satu baris per bulan untuk tren KPI dashboard (diperbarui cron harian, gratis).
 """
 
-from sqlalchemy import Column, Integer, String, Text, DateTime, SmallInteger, LargeBinary, func
+from sqlalchemy import Column, Integer, String, Text, DateTime, SmallInteger, LargeBinary, Index, func
 from sqlalchemy.orm import deferred
 from config.database import Base
 from config.timeutil import iso_utc
@@ -16,14 +16,19 @@ from config.timeutil import iso_utc
 
 class Dokumen(Base):
     __tablename__ = "dokumen"
+    __table_args__ = (
+        Index("ix_dokumen_ref", "kategori", "ref_id"),
+    )
 
     id_dokumen = Column(Integer, primary_key=True, autoincrement=True)
-    kategori = Column(String(20), nullable=False, index=True)        # 'sertifikasi' | 'pelatihan'
+    kategori = Column(String(20), nullable=False)                     # 'sertifikasi' | 'pelatihan' | 'sertifikat_eksternal'
     ref_id = Column(Integer, nullable=False, index=True)              # id_sertifikasi / id_pelatihan asal
     id_pegawai = Column(Integer, nullable=True, index=True)
     file_name = Column(String(255), nullable=False)
     mime_type = Column(String(100), nullable=False, default="application/pdf")
-    isi = deferred(Column(LargeBinary, nullable=False))               # BYTEA di PostgreSQL (tanpa overhead base64)
+    isi = deferred(Column(LargeBinary, nullable=True))                # BYTEA di PostgreSQL (nullable untuk S3/NAS seam)
+    storage_backend = Column(String(40), nullable=False, default="database", server_default="database")
+    storage_key = Column(String(500), nullable=True)
     ukuran = Column(Integer, nullable=False)                          # ukuran tersimpan (byte)
     ukuran_asli = Column(Integer, nullable=True)                      # ukuran sebelum kompresi (byte)
     sha256 = Column(String(64), nullable=False, index=True)
@@ -37,6 +42,8 @@ class Dokumen(Base):
             "ref_id": self.ref_id,
             "file_name": self.file_name,
             "mime_type": self.mime_type,
+            "storage_backend": self.storage_backend or "database",
+            "storage_key": self.storage_key,
             "ukuran": self.ukuran,
             "ukuran_asli": self.ukuran_asli,
             "sha256": self.sha256,
@@ -46,6 +53,9 @@ class Dokumen(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_log"
+    __table_args__ = (
+        Index("ix_audit_log_entitas_nid_modul", "entitas", "nid", "modul"),
+    )
 
     id_audit = Column(Integer, primary_key=True, autoincrement=True)
     waktu = Column(DateTime, server_default=func.now(), index=True)
@@ -58,9 +68,13 @@ class AuditLog(Base):
     entitas_id = Column(String(40), nullable=True)
     rincian = Column(Text, nullable=True)
     ip = Column(String(64), nullable=True)
+    modul = Column(String(40), nullable=False, default="sertifikasi", server_default="sertifikasi", index=True)
+    request_id = Column(String(64), nullable=True)
+    user_agent = Column(String(255), nullable=True)
+    changes_json = Column(Text, nullable=True)
 
-    def to_dict(self):
-        return {
+    def to_dict(self, include_ip: bool = False):
+        data = {
             "id_audit": self.id_audit,
             "waktu": iso_utc(self.waktu),
             "id_user": self.id_user,
@@ -71,7 +85,14 @@ class AuditLog(Base):
             "entitas": self.entitas,
             "entitas_id": self.entitas_id,
             "rincian": self.rincian,
+            "modul": self.modul or "sertifikasi",
+            "request_id": self.request_id,
+            "user_agent": self.user_agent,
+            "changes_json": self.changes_json,
         }
+        if include_ip:
+            data["ip"] = self.ip
+        return data
 
 
 class LoginAttempt(Base):

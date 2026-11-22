@@ -30,7 +30,9 @@ from models.tdc_reservasi import (
 )
 from services.auth_service import hash_password
 
-SQLITE_SOURCE = "/home/dapp/Projects/plntdc-reservasiruangan/backend/writable/tdc_database.db"
+from config.settings import settings
+
+SQLITE_SOURCE = settings.sqlite_migration_source or os.path.join(ROOT_DIR, "storage", "tdc_database.db")
 
 
 def _parse_dt(val):

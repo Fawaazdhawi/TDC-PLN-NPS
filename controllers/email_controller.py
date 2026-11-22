@@ -4,30 +4,44 @@ PIC: Ahmad Dafa Salam (Dafa)
 """
 
 import hmac
+import logging
 import os
 import re
+import uuid
 from typing import Dict, Any, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from config.settings import is_strict_env, settings
 from services.rbac_middleware import require_admin, require_admin_or_staff, require_report_access
-from services.auth_service import is_production
 from services.audit_service import record_audit
 from services import email_service as mail
+from services.task_queue_backend import get_task_queue_backend
+
+logger = logging.getLogger("tdc.email.cron")
 
 
-def verify_cron_secret(authorization: Optional[str] = Header(None)) -> None:
+def verify_cron_secret(request: Request, authorization: Optional[str] = Header(None)) -> None:
     """
     Endpoint cron hanya boleh dipanggil penjadwal resmi.
-    Vercel Cron otomatis mengirim 'Authorization: Bearer <CRON_SECRET>' bila env CRON_SECRET di-set.
+    - Di staging/production (is_strict_env): CRON_SECRET wajib diset dan cocok Bearer.
+    - Di dev/test jika CRON_SECRET kosong: hanya izinkan loopback (127.0.0.1 / ::1 / localhost / testclient).
     """
-    secret = os.getenv("CRON_SECRET", "").strip()
+    secret = settings.cron_secret
     if not secret:
-        if is_production():
-            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                                detail="CRON_SECRET belum di-set di environment Vercel; pengingat otomatis tidak dijalankan.")
+        if is_strict_env():
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="CRON_SECRET belum di-set di environment staging/produksi; pengingat otomatis tidak dijalankan.",
+            )
+        client_host = (request.client.host if request.client else "").strip().lower()
+        if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="CRON_SECRET wajib diisi untuk akses cron non-loopback.",
+            )
         return
     expected = f"Bearer {secret}"
     if not authorization or not hmac.compare_digest(authorization.strip(), expected):
@@ -54,8 +68,10 @@ def _summary_message(r: Dict[str, Any], prefix: str) -> str:
 @router.post("/trigger-scan", summary="Jalankan pemindaian pengingat sekarang (idempoten, default TDC_2X: H-60 & H-30)")
 def trigger_email_reminder_scan(
     request: Request,
+    background_tasks: BackgroundTasks,
     force_resend: bool = False,
     schedule_mode: str = "TDC_2X",
+    async_job: bool = Query(False, description="true = jalankan scan & kirim email di TaskQueue secara asinkron"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
@@ -65,11 +81,30 @@ def trigger_email_reminder_scan(
     """
     if force_resend and current_user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Kirim ulang paksa hanya untuk Admin TDC.")
-    result = mail.run_daily_email_reminder_scan(force_resend=force_resend, schedule_mode=schedule_mode)
+    queue = get_task_queue_backend()
+    if async_job:
+        job_id = queue.enqueue(
+            mail.run_daily_email_reminder_scan,
+            force_resend=force_resend,
+            schedule_mode=schedule_mode,
+            background_tasks=background_tasks,
+            task_name="email_trigger_scan",
+            owner_user_id=current_user.get("id_user"),
+        )
+        record_audit("PINDAI_PENGINGAT", "Email", job_id, f"Pemindaian asinkron dijadwalkan ({schedule_mode})", current_user, request)
+        return {"status": "queued", "job_id": job_id, "message": "Pemindaian email dijadwalkan pada TaskQueue."}
+    job_id, result = queue.run_tracked(
+        mail.run_daily_email_reminder_scan,
+        force_resend=force_resend,
+        schedule_mode=schedule_mode,
+        task_name="email_trigger_scan",
+        owner_user_id=current_user.get("id_user"),
+    )
     record_audit("PINDAI_PENGINGAT", "Email", None,
                  _summary_message(result, "Pemindaian manual" + (" (paksa)" if force_resend else "")), current_user, request)
     return {
         "status": "success",
+        "job_id": job_id,
         "message": _summary_message(result, "Pemindaian selesai"),
         "result": result,
         "mvc_trace": {"view_origin": "ReminderPanelView", "controller": "EmailNotificationController.trigger_scan",
@@ -98,9 +133,11 @@ class SendRemindersRequest(BaseModel):
 @router.post("/send-reminders", summary="Langkah 2: Kirim email notifikasi untuk kandidat jatuh tempo (H-60 & H-30)")
 def send_email_reminders(
     request: Request,
+    background_tasks: BackgroundTasks,
     payload: Optional[SendRemindersRequest] = None,
     schedule_mode: str = "TDC_2X",
     force_resend: bool = False,
+    async_job: bool = Query(False, description="true = jalankan di TaskQueue secara asinkron"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     mode = payload.schedule_mode if payload else schedule_mode
@@ -108,10 +145,26 @@ def send_email_reminders(
     only_ids = payload.only_ids if payload else None
     if force and current_user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Kirim ulang paksa hanya untuk Admin TDC.")
-    result = mail.run_daily_email_reminder_scan(
+    queue = get_task_queue_backend()
+    if async_job:
+        job_id = queue.enqueue(
+            mail.run_daily_email_reminder_scan,
+            force_resend=force,
+            only_ids=only_ids,
+            schedule_mode=mode,
+            background_tasks=background_tasks,
+            task_name="email_send_reminders",
+            owner_user_id=current_user.get("id_user"),
+        )
+        record_audit("KIRIM_PENGINGAT_TDC", "Email", job_id, f"Pengiriman email mode {mode} dijadwalkan", current_user, request)
+        return {"status": "queued", "job_id": job_id, "message": f"Pengiriman email ({mode}) dijadwalkan."}
+    job_id, result = queue.run_tracked(
+        mail.run_daily_email_reminder_scan,
         force_resend=force,
         only_ids=only_ids,
         schedule_mode=mode,
+        task_name="email_send_reminders",
+        owner_user_id=current_user.get("id_user"),
     )
     record_audit(
         "KIRIM_PENGINGAT_TDC",
@@ -123,6 +176,7 @@ def send_email_reminders(
     )
     return {
         "status": "success",
+        "job_id": job_id,
         "message": _summary_message(result, f"Pengiriman email ({mode}) selesai"),
         "total_emails_dispatched": result.get("emails_triggered_count", 0),
         "emails_triggered_count": result.get("emails_triggered_count", 0),
@@ -136,11 +190,24 @@ def get_email_notification_logs(
     current_user: Dict[str, Any] = Depends(require_report_access),
 ) -> Dict[str, Any]:
     logs = mail.list_email_notification_logs(limit=min(max(1, limit), 2000))
+    cfg = mail.smtp_config()
+    oauth_on = mail.google_oauth_enabled()
+    smtp_from = cfg.get("from", "")
+    if oauth_on:
+        try:
+            from services.reservasi.google_oauth_email import get_google_oauth_status
+            oauth_email = get_google_oauth_status().get("email", "")
+            if oauth_email:
+                smtp_from = oauth_email
+        except Exception:
+            pass
     return {
         "status": "success",
         "total_logs": len(logs),
-        "cc_tim_perencanaan_default": mail.CC_TIM_PERENCANAAN_TDC,
+        "cc_tim_perencanaan_default": mail.get_cc_tim_perencanaan_tdc(),
         "smtp_aktif": mail.smtp_enabled(),
+        "smtp_source": "google_oauth" if oauth_on else cfg.get("source", "env"),
+        "smtp_from": smtp_from,
         "allowlist_aktif": bool(mail._allowlist()),
         "allowlist": mail.allowlist_masked(),
         "jadwal": {
@@ -158,12 +225,13 @@ def get_reminder_plan(
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     from config.database import SessionLocal, init_database
-    from services.sertifikasi_service import list_all_sertifikasi
+    from config.timeutil import today_wib
     mode = (schedule_mode or "TDC_2X").strip().upper()
-    plan = mail.plan_reminders(list_all_sertifikasi(), schedule_mode=mode)
     init_database()
     db = SessionLocal()
     try:
+        due_certs = mail._query_due_sertifikasi_candidates(db, today=today_wib(), schedule_mode=mode)
+        plan = mail.plan_reminders(due_certs, schedule_mode=mode)
         claimed = mail._already_claimed_keys(db, [int(c["id_sertifikasi"]) for c, _, _ in plan])
     finally:
         db.close()
@@ -214,16 +282,71 @@ def preview_email(tipe: str = "H-30", current_user: Dict[str, Any] = Depends(req
 
 @router.get("/cron-daily", summary="Vercel Cron harian 09.00–10.00 WIB (02:00 UTC) — Jadwal TDC 2x (H-60 & H-30)")
 def cron_daily_email_reminder(
+    background_tasks: BackgroundTasks,
     schedule_mode: str = "TDC_2X",
+    async_job: bool = Query(False, description="true = jadwalkan cron via TaskQueue"),
     _: None = Depends(verify_cron_secret),
 ) -> Dict[str, Any]:
     """Dipanggil Vercel Cron. Dilindungi CRON_SECRET dan SELALU idempoten (mode TDC_2X: hanya H-60 & H-30, masing-masing 1x)."""
+    retention_res: Dict[str, Any] = {"status": "skipped"}
+    queue = get_task_queue_backend()
+    if async_job:
+        job_id = queue.enqueue(
+            mail.run_daily_email_reminder_scan,
+            force_resend=False,
+            schedule_mode=schedule_mode,
+            background_tasks=background_tasks,
+            task_name="cron_daily_email",
+        )
+        return {"status": "queued", "job_id": job_id, "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian · TDC_2X: H-60 & H-30)"}
     try:
-        result = mail.run_daily_email_reminder_scan(force_resend=False, schedule_mode=schedule_mode)
+        job_id, result = queue.run_tracked(
+            mail.run_daily_email_reminder_scan,
+            force_resend=False,
+            schedule_mode=schedule_mode,
+            task_name="cron_daily_email",
+        )
         record_audit("CRON_PENGINGAT", "Email", None, _summary_message(result, "Cron harian"))
-        return {"status": "success", "message": _summary_message(result, "Vercel Cron harian"),
-                "result": result, "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian · TDC_2X: H-60 & H-30)"}
-    except Exception as exc:
-        print(f"[CRON] Scan pengingat gagal: {exc!r}")
-        return {"status": "partial_error", "message": "Eksekusi scan pengingat menghadapi kendala. Periksa log Vercel.",
-                "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian · TDC_2X: H-60 & H-30)"}
+        try:
+            from services.reservasi.presensi_service import run_presensi_photo_retention_purge
+
+            ret_days = settings.presensi_photo_retention_days
+            _, retention_res = queue.run_tracked(
+                run_presensi_photo_retention_purge,
+                retention_days=ret_days,
+                task_name="cron_presensi_photo_retention",
+            )
+            if retention_res.get("purged_photos", 0) > 0:
+                record_audit(
+                    "CRON_PURGE_FOTO_PRESENSI",
+                    "Presensi",
+                    None,
+                    f"Auto-purge retensi H+{ret_days}: {retention_res['purged_photos']} foto dari {retention_res['purged_agendas']} agenda ({retention_res['freed_bytes']} bytes dibebaskan).",
+                )
+        except Exception:
+            err_id = uuid.uuid4().hex[:10]
+            logger.exception("[CRON] Retensi foto presensi gagal [%s]", err_id)
+            retention_res = {
+                "status": "error",
+                "message": "Retensi foto presensi mengalami kendala internal.",
+                "error_id": err_id,
+            }
+
+        return {
+            "status": "success",
+            "job_id": job_id,
+            "message": _summary_message(result, "Vercel Cron harian"),
+            "result": result,
+            "presensi_photo_retention": retention_res,
+            "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian · TDC_2X: H-60 & H-30)",
+        }
+    except Exception:
+        err_id = uuid.uuid4().hex[:10]
+        logger.exception("[CRON] Scan pengingat gagal [%s]", err_id)
+        return {
+            "status": "partial_error",
+            "message": f"Eksekusi scan pengingat menghadapi kendala internal (ref: {err_id}).",
+            "error_id": err_id,
+            "presensi_photo_retention": retention_res,
+            "cron_schedule": "02:00 UTC / 09.00–10.00 WIB (Harian · TDC_2X: H-60 & H-30)",
+        }

@@ -43,9 +43,9 @@ class _FakeHttpResp:
 
 
 def _login_tdc(username: str, pw: str = "pln12345"):
-    r = client.post("/auth/login", json={"username": username, "password": pw})
+    r = client.post("/api/auth/login", json={"username_nid": username, "password": pw})
     client.cookies.clear()
-    assert r.status_code == 200 and r.json().get("status"), r.text
+    assert r.status_code == 200 and r.json().get("access_token"), r.text
     return r.json()
 
 

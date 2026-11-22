@@ -5,7 +5,7 @@ Aturan Bisnis: Menyimpan arsip sertifikat & PDF lama saat perpanjangan agar hist
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
-from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, Index, func
 from sqlalchemy.orm import relationship
 from config.database import Base
 from config.timeutil import iso_utc
@@ -13,11 +13,18 @@ from config.timeutil import iso_utc
 
 class RiwayatSertifikasi(Base):
     __tablename__ = "riwayat_sertifikasi"
+    __table_args__ = (
+        Index("ix_riwayat_id_pegawai", "id_pegawai"),
+    )
 
-    id_riwayat = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_riwayat = Column(Integer, primary_key=True, autoincrement=True)
     id_sertifikasi_asal = Column(Integer, ForeignKey("sertifikasi.id_sertifikasi", ondelete="CASCADE"), nullable=False)
     id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), nullable=False)
-    id_jenis_sertifikasi = Column(Integer, nullable=False)
+    id_jenis_sertifikasi = Column(
+        Integer,
+        ForeignKey("master_jenis_sertifikasi.id_jenis_sertifikasi", ondelete="RESTRICT", name="fk_riwayat_id_jenis_sertifikasi"),
+        nullable=False,
+    )
     nomor_sertifikat_lama = Column(String(100), nullable=False)
     judul_sertifikasi_lama = Column(String(200), nullable=False)
     tahun_sertifikasi_lama = Column(Integer, nullable=False)

@@ -6,7 +6,7 @@ Unique Constraint: (id_pegawai, judul_pelatihan, tahun_pelaksanaan)
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
-from sqlalchemy import Column, Integer, String, Date, DateTime, SmallInteger, Boolean, ForeignKey, UniqueConstraint, func
+from sqlalchemy import Column, Integer, String, Date, DateTime, SmallInteger, Boolean, ForeignKey, Index, UniqueConstraint, func
 from sqlalchemy.orm import relationship
 from config.database import Base
 from config.timeutil import iso_utc
@@ -17,9 +17,10 @@ class Pelatihan(Base):
     __tablename__ = "pelatihan"
     __table_args__ = (
         UniqueConstraint("id_pegawai", "judul_pelatihan", "tahun_pelaksanaan", name="uq_pelatihan_anti_duplikat"),
+        Index("ix_pelatihan_tahun_pelaksanaan", "tahun_pelaksanaan"),
     )
 
-    id_pelatihan = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    id_pelatihan = Column(Integer, primary_key=True, autoincrement=True)
     id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), nullable=False)
     judul_pelatihan = Column(String(200), nullable=False)
     penyelenggara = Column(String(150), nullable=True)
@@ -29,7 +30,7 @@ class Pelatihan(Base):
     file_sertifikat_path = Column(String(255), nullable=True)
     id_dokumen = Column(Integer, nullable=True, index=True)  # FASE 3: PDF bukti di tabel `dokumen`
     is_non_expired = Column(SmallInteger, default=1, nullable=False)  # Selalu 1
-    qr_token = Column(String(100), unique=True, nullable=True, index=True)
+    qr_token = Column(String(100), unique=True, nullable=True)
     nomor_sertifikat = Column(String(100), nullable=True, index=True)
     kota_terbit = Column(String(100), nullable=True)
     predikat = Column(String(100), nullable=True)
@@ -38,6 +39,7 @@ class Pelatihan(Base):
     unit_penandatangan = Column(String(150), nullable=True)
     id_template = Column(Integer, nullable=True)
     is_revoked = Column(Boolean, default=False)
+    deleted_at = Column(DateTime, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
 
     pegawai = relationship("Pegawai", back_populates="pelatihan")

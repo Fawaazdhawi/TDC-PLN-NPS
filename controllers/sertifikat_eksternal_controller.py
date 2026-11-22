@@ -10,15 +10,28 @@ import time
 import urllib.parse
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from config.database import get_db
+from config.database import SessionLocal, get_db
 from models.sertifikat_eksternal import SertifikatEksternal
 from services.dokumen_service import read_dokumen
+from services.export_security import (
+    MAX_EXPORT_ROWS,
+    build_content_disposition,
+    make_write_only_cell,
+    sanitize_spreadsheet_row,
+)
 from services.rbac_middleware import require_admin_or_staff, require_any_authenticated, require_manajemen_access
 from services.state_backend import get_state_backend
+from services.task_queue_backend import get_task_queue_backend
+from services.upload_security import (
+    DEFAULT_MAX_UPLOAD_BYTES,
+    MAX_IMAGE_UPLOAD_BYTES,
+    read_upload_bytes_sync,
+)
 from services import sertifikat_eksternal_service as svc
 
 router = APIRouter(prefix="/api/sertifikat-eksternal", tags=["Sertifikat Pelatihan Eksternal (Non-NID)"])
@@ -50,11 +63,11 @@ class SingleGenerateRequest(BaseModel):
     judul_pelatihan: str = Field(..., description="Judul program pelatihan")
     tgl_pelaksanaan: Optional[str] = Field(default="", description="Rentang tanggal pelaksanaan, mis. 4–7 Mei 2026")
     tgl_terbit: Optional[str] = Field(default="", description="Tanggal terbit YYYY-MM-DD")
-    kota_terbit: Optional[str] = Field(default="Surabaya", description="Kota penerbitan")
+    kota_terbit: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_city, description="Kota penerbitan")
     masa_berlaku_tahun: Optional[int] = Field(default=0, description="Masa berlaku dalam tahun (0 = Selamanya)")
     predikat: Optional[str] = Field(default="Lulus Kompeten", description="Predikat kelulusan")
-    nama_penandatangan: Optional[str] = Field(default="WILLY SISKA", description="Nama atasan penandatangan")
-    jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
+    nama_penandatangan: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_signer_name, description="Nama atasan penandatangan")
+    jabatan_penandatangan: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_signer_title, description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
     layout_override: Optional[Dict[str, Any]] = Field(default=None, description="Override tata letak teks untuk uji coba")
@@ -63,6 +76,12 @@ class SingleGenerateRequest(BaseModel):
 
 class TemplateLayoutPreviewRequest(BaseModel):
     layout: Optional[Dict[str, Any]] = Field(default=None, description="Konfigurasi tata letak teks untuk uji coba")
+
+
+class TemplateMetadataUpdateRequest(BaseModel):
+    nama_template: Optional[str] = Field(default=None, description="Nama template desain")
+    kategori_template: Optional[str] = Field(default=None, description="Kategori katalog template")
+    catatan: Optional[str] = Field(default=None, description="Catatan perubahan template")
 
 
 class UpdateCertificateRequest(BaseModel):
@@ -75,11 +94,11 @@ class UpdateCertificateRequest(BaseModel):
     judul_pelatihan: str = Field(..., description="Judul program pelatihan")
     tgl_pelaksanaan: Optional[str] = Field(default="", description="Rentang tanggal pelaksanaan")
     tgl_terbit: Optional[str] = Field(default="", description="Tanggal terbit YYYY-MM-DD")
-    kota_terbit: Optional[str] = Field(default="Surabaya", description="Kota penerbitan")
+    kota_terbit: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_city, description="Kota penerbitan")
     masa_berlaku_tahun: Optional[int] = Field(default=0, description="Masa berlaku dalam tahun (0 = Selamanya)")
     predikat: Optional[str] = Field(default="Lulus Kompeten", description="Predikat kelulusan")
-    nama_penandatangan: Optional[str] = Field(default="WILLY SISKA", description="Nama atasan penandatangan")
-    jabatan_penandatangan: Optional[str] = Field(default="Director Human Capital", description="Jabatan atasan")
+    nama_penandatangan: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_signer_name, description="Nama atasan penandatangan")
+    jabatan_penandatangan: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_signer_title, description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
     base_url: Optional[str] = Field(default="", description="Base URL aplikasi untuk link QR Code")
@@ -142,19 +161,52 @@ def generate_internal_pelatihan_certificate(
     return {"status": "ok", "message": "Sertifikat pelatihan internal pegawai berhasil diterbitkan.", "data": res}
 
 
+def _run_bulk_pelatihan_cert_job(rows: List[Dict[str, Any]], meta: Dict[str, Any], current_user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    with SessionLocal() as job_db:
+        return svc.bulk_create_internal_pelatihan_certificates(job_db, rows, meta, current_user=current_user)
+
+
+def _run_bulk_external_cert_job(rows: List[Dict[str, Any]], meta: Dict[str, Any], current_user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    with SessionLocal() as job_db:
+        return svc.bulk_create_certificates(db=job_db, rows=rows, default_meta=meta, current_user=current_user)
+
+
 @router.post("/bulk-generate-pelatihan", summary="Generate Massal Sertifikat Pelatihan Internal dari CSV/Excel")
 def bulk_generate_internal_pelatihan_certificates(
     payload: BulkGenerateRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
+    async_job: bool = Query(False, description="true = jalankan di TaskQueue secara asinkron"),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
     meta = dict(payload.default_meta or {})
     if not meta.get("base_url"):
         meta["base_url"] = str(request.base_url).rstrip("/")
-    res = svc.bulk_create_internal_pelatihan_certificates(db, payload.rows, meta, current_user=current_user)
+    queue = get_task_queue_backend()
+    if async_job:
+        job_id = queue.enqueue(
+            _run_bulk_pelatihan_cert_job,
+            payload.rows,
+            meta,
+            current_user,
+            background_tasks=background_tasks,
+            task_name="bulk_generate_pelatihan_cert",
+            owner_user_id=current_user.get("id_user"),
+        )
+        return {"status": "queued", "job_id": job_id, "message": "Penerbitan massal sertifikat pelatihan dijadwalkan."}
+    job_id, res = queue.run_tracked(
+        svc.bulk_create_internal_pelatihan_certificates,
+        db,
+        payload.rows,
+        meta,
+        current_user=current_user,
+        task_name="bulk_generate_pelatihan_cert",
+        owner_user_id=current_user.get("id_user"),
+    )
     return {
         "status": "ok",
+        "job_id": job_id,
         "message": f"Berhasil menerbitkan {res['total_berhasil']} sertifikat pelatihan internal.",
         "result": res,
     }
@@ -201,11 +253,11 @@ def preview_sample_certificate(
 
 
 @router.post("/parse-csv", summary="Parse Berkas CSV/Excel Peserta Eksternal")
-async def parse_external_csv(
+def parse_external_csv(
     file: UploadFile = File(...),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
-    raw = await file.read()
+    raw = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
     if not raw:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas kosong.")
     rows = svc.parse_participant_file(raw, file.filename or "data.csv")
@@ -216,19 +268,36 @@ async def parse_external_csv(
 def bulk_generate_certificates(
     payload: BulkGenerateRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
+    async_job: bool = Query(False, description="true = jalankan di TaskQueue secara asinkron"),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
     meta = dict(payload.default_meta or {})
     if not meta.get("base_url"):
         meta["base_url"] = str(request.base_url).rstrip("/")
-    res = svc.bulk_create_certificates(
+    queue = get_task_queue_backend()
+    if async_job:
+        job_id = queue.enqueue(
+            _run_bulk_external_cert_job,
+            payload.rows,
+            meta,
+            current_user,
+            background_tasks=background_tasks,
+            task_name="bulk_generate_external_cert",
+            owner_user_id=current_user.get("id_user"),
+        )
+        return {"status": "queued", "job_id": job_id, "message": "Penerbitan massal sertifikat eksternal dijadwalkan."}
+    job_id, res = queue.run_tracked(
+        svc.bulk_create_certificates,
         db=db,
         rows=payload.rows,
         default_meta=meta,
         current_user=current_user,
+        task_name="bulk_generate_external_cert",
+        owner_user_id=current_user.get("id_user"),
     )
-    return {"status": "ok", "message": f"Berhasil membuat {res['total_berhasil']} sertifikat.", "result": res}
+    return {"status": "ok", "job_id": job_id, "message": f"Berhasil membuat {res['total_berhasil']} sertifikat.", "result": res}
 
 
 @router.get("/template-csv", summary="Unduh Template CSV Baku Peserta Eksternal")
@@ -239,7 +308,7 @@ def download_csv_template():
         content=csv_text.encode("utf-8-sig"),
         media_type="text/csv",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": build_content_disposition(filename),
             "Cache-Control": "no-store",
         }
     )
@@ -256,32 +325,53 @@ def export_certificates_to_excel(
     current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
     import openpyxl
-    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
 
-    res = svc.list_certificates(db, q=q, judul=judul, instansi=instansi, status_filter=status, tahun=tahun, page=1, per_page=1000)
-    items = res["items"]
+    items: List[Dict[str, Any]] = []
+    curr_page = 1
+    while len(items) < MAX_EXPORT_ROWS:
+        res = svc.list_certificates(
+            db,
+            q=q,
+            judul=judul,
+            instansi=instansi,
+            status_filter=status,
+            tahun=tahun,
+            page=curr_page,
+            per_page=200,
+        )
+        batch = res.get("items") or []
+        if not batch:
+            break
+        items.extend(batch)
+        if curr_page >= int(res.get("total_pages") or 1):
+            break
+        curr_page += 1
+    items = items[:MAX_EXPORT_ROWS]
 
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Sertifikat Eksternal TDC"
+    wb = openpyxl.Workbook(write_only=True)
+    ws = wb.create_sheet(title="Sertifikat Eksternal TDC")
 
     headers = [
         "No", "Nomor Sertifikat", "Nama Peserta", "Instansi / Perusahaan",
         "Email", "No. Telepon", "Judul Pelatihan", "Pelaksanaan",
-        "Tanggal Terbit", "Masa Berlaku", "Status", "Predikat"
+        "Tanggal Terbit", "Masa Berlaku", "Status", "Predikat",
     ]
-    ws.append(headers)
+    widths = [6, 24, 28, 28, 28, 18, 36, 22, 16, 16, 16, 22]
+    for col_idx, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = w
 
     header_fill = PatternFill(start_color="072440", end_color="072440", fill_type="solid")
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    for col_idx in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=col_idx)
-        cell.fill = header_fill
-        cell.font = header_font
-        cell.alignment = Alignment(horizontal="center", vertical="center")
+    header_align = Alignment(horizontal="center", vertical="center")
+    ws.append([
+        make_write_only_cell(ws, h, font=header_font, fill=header_fill, alignment=header_align)
+        for h in headers
+    ])
 
     for i, item in enumerate(items, start=1):
-        ws.append([
+        ws.append(sanitize_spreadsheet_row([
             i,
             item["nomor_sertifikat"],
             item["nama_peserta"],
@@ -291,27 +381,20 @@ def export_certificates_to_excel(
             item["judul_pelatihan"],
             item["tgl_pelaksanaan"],
             item["tgl_terbit"],
-            f"{item['masa_berlaku_tahun']} Tahun" if item['masa_berlaku_tahun'] > 0 else "Selamanya",
+            f"{item['masa_berlaku_tahun']} Tahun" if item["masa_berlaku_tahun"] > 0 else "Selamanya",
             item["status_masa_berlaku"],
             item["predikat"],
-        ])
-
-    # Auto-adjust column widths
-    for col in ws.columns:
-        max_len = max(len(str(cell.value or "")) for cell in col)
-        col_letter = openpyxl.utils.get_column_letter(col[0].column)
-        ws.column_dimensions[col_letter].width = max(max_len + 3, 12)
+        ]))
 
     buf = io.BytesIO()
     wb.save(buf)
-    buf.seek(0)
 
     filename = "rekap_sertifikat_eksternal_pln_tdc.xlsx"
     return Response(
         content=buf.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": build_content_disposition(filename),
             "Cache-Control": "no-store",
         }
     )
@@ -327,29 +410,9 @@ def download_external_certificate_pdf(
     if not cert:
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
 
-    raw_bytes = None
-    try:
-        raw_bytes = svc.generate_certificate_pdf({
-            "nomor_sertifikat": cert.nomor_sertifikat,
-            "nama_peserta": cert.nama_peserta,
-            "nid": cert.nid,
-            "instansi": cert.instansi,
-            "judul_pelatihan": cert.judul_pelatihan,
-            "tgl_pelaksanaan": cert.tgl_pelaksanaan,
-            "tgl_terbit": cert.tgl_terbit,
-            "kota_terbit": cert.kota_terbit,
-            "nama_penandatangan": cert.nama_penandatangan,
-            "jabatan_penandatangan": cert.jabatan_penandatangan,
-            "unit_penandatangan": cert.unit_penandatangan,
-            "id_template": cert.id_template,
-            "qr_token": cert.qr_token,
-        }, db=db)
-    except Exception:
-        if cert.id_dokumen:
-            doc = read_dokumen(db, cert.id_dokumen)
-            if doc:
-                raw_bytes = doc["bytes"]
-
+    raw_bytes, presigned_url, dl_name = svc.get_or_generate_certificate_pdf(db, cert, prefer_presigned=True)
+    if presigned_url:
+        return RedirectResponse(url=presigned_url, status_code=307, headers={"Cache-Control": "private, no-store"})
     if not raw_bytes:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
 
@@ -358,7 +421,7 @@ def download_external_certificate_pdf(
         content=raw_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="{clean_fn}"; filename*=UTF-8\'\'{urllib.parse.quote(clean_fn)}',
+            "Content-Disposition": build_content_disposition(clean_fn or dl_name, disposition="attachment", fallback="sertifikat.pdf"),
             "Cache-Control": "private, no-store",
         }
     )
@@ -397,23 +460,24 @@ def preview_template_design_image(
 
 
 @router.post("/template-desain/upload", summary="Unggah Desain Template Sertifikat Baru")
-async def upload_template_design(
+def upload_template_design(
     file: UploadFile = File(...),
     sample_file: Optional[UploadFile] = File(None),
     catatan: str = Form(""),
     nama_template: str = Form(""),
+    kategori_template: str = Form("Umum / Korporat"),
     gemini_api_key: str = Form(""),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
-    raw_bytes = await file.read()
+    raw_bytes = read_upload_bytes_sync(file, max_bytes=MAX_IMAGE_UPLOAD_BYTES)
     if not raw_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas gambar template tidak boleh kosong.")
 
     sample_bytes = None
     sample_fn = None
     if sample_file and sample_file.filename:
-        sample_bytes = await sample_file.read()
+        sample_bytes = read_upload_bytes_sync(sample_file, max_bytes=MAX_IMAGE_UPLOAD_BYTES)
         sample_fn = sample_file.filename
 
     res = svc.upload_custom_template(
@@ -423,6 +487,7 @@ async def upload_template_design(
         content_type=file.content_type or "image/png",
         catatan=catatan,
         nama_template=nama_template,
+        kategori_template=kategori_template,
         sample_bytes=sample_bytes,
         sample_filename=sample_fn,
         current_user=current_user,
@@ -447,7 +512,27 @@ def list_template_designs(
 ):
     """Mengembalikan daftar semua template desain: default resmi dan template kustom tersimpan."""
     templates = svc.list_available_templates(db)
-    return {"status": "ok", "data": templates}
+    categories = svc.collect_template_categories(templates)
+    return {"status": "ok", "data": templates, "categories": categories}
+
+
+@router.patch("/template-desain/{id_template}/meta", summary="Perbarui Metadata & Kategori Template Kustom")
+def update_template_design_metadata(
+    id_template: int,
+    payload: TemplateMetadataUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """Memperbarui nama, kategori katalog, dan catatan template kustom tanpa mengunggah ulang gambar."""
+    res = svc.update_template_metadata(
+        db=db,
+        id_template=id_template,
+        nama_template=payload.nama_template,
+        kategori_template=payload.kategori_template,
+        catatan=payload.catatan,
+        current_user=current_user,
+    )
+    return {"status": "ok", "message": "Metadata & kategori template berhasil diperbarui.", "data": res}
 
 
 @router.get("/template-desain/{id_template}/preview-image", summary="Pratinjau Gambar Spesifik Template Desain")
@@ -512,7 +597,7 @@ def update_template_layout_config(
 
 
 @router.post("/template-desain/{id_template}/auto-layout", summary="Deteksi Otomatis Tata Letak Teks untuk Template")
-async def auto_detect_template_layout_config(
+def auto_detect_template_layout_config(
     id_template: int,
     sample_file: Optional[UploadFile] = File(None),
     gemini_api_key: str = Form(""),
@@ -522,7 +607,7 @@ async def auto_detect_template_layout_config(
     sample_bytes = None
     sample_fn = None
     if sample_file and sample_file.filename:
-        sample_bytes = await sample_file.read()
+        sample_bytes = read_upload_bytes_sync(sample_file, max_bytes=MAX_IMAGE_UPLOAD_BYTES)
         sample_fn = sample_file.filename
     res = svc.recalculate_template_layout(
         db=db,
@@ -601,29 +686,9 @@ def preview_external_certificate_pdf(
     if not cert:
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
 
-    raw_bytes = None
-    try:
-        raw_bytes = svc.generate_certificate_pdf({
-            "nomor_sertifikat": cert.nomor_sertifikat,
-            "nama_peserta": cert.nama_peserta,
-            "nid": cert.nid,
-            "instansi": cert.instansi,
-            "judul_pelatihan": cert.judul_pelatihan,
-            "tgl_pelaksanaan": cert.tgl_pelaksanaan,
-            "tgl_terbit": cert.tgl_terbit,
-            "kota_terbit": cert.kota_terbit,
-            "nama_penandatangan": cert.nama_penandatangan,
-            "jabatan_penandatangan": cert.jabatan_penandatangan,
-            "unit_penandatangan": cert.unit_penandatangan,
-            "id_template": cert.id_template,
-            "qr_token": cert.qr_token,
-        }, db=db)
-    except Exception:
-        if cert.id_dokumen:
-            doc = read_dokumen(db, cert.id_dokumen)
-            if doc:
-                raw_bytes = doc["bytes"]
-
+    raw_bytes, presigned_url, _ = svc.get_or_generate_certificate_pdf(db, cert, prefer_presigned=True)
+    if presigned_url:
+        return RedirectResponse(url=presigned_url, status_code=307, headers={"Cache-Control": "private, no-store"})
     if not raw_bytes:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
 
@@ -632,7 +697,7 @@ def preview_external_certificate_pdf(
         content=raw_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'inline; filename="{clean_fn}"',
+            "Content-Disposition": build_content_disposition(clean_fn, disposition="inline", fallback="preview.pdf"),
             "Cache-Control": "private, no-store",
         }
     )
@@ -701,12 +766,11 @@ def download_verified_certificate_pdf(
     if not res:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
     pdf_bytes, filename = res
-    quoted_fn = urllib.parse.quote(filename)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="{quoted_fn}"; filename*=UTF-8\'\'{quoted_fn}',
+            "Content-Disposition": build_content_disposition(filename, disposition="attachment", fallback="sertifikat.pdf"),
             "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
@@ -723,12 +787,11 @@ def inline_verified_certificate_pdf(
     if not res:
         raise HTTPException(status_code=404, detail="Berkas PDF sertifikat tidak ditemukan.")
     pdf_bytes, filename = res
-    quoted_fn = urllib.parse.quote(filename)
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'inline; filename="{quoted_fn}"',
+            "Content-Disposition": build_content_disposition(filename, disposition="inline", fallback="sertifikat.pdf"),
             "Cache-Control": "no-cache, no-store, must-revalidate",
         }
     )
@@ -741,6 +804,17 @@ def preview_verified_certificate_png(
     db: Session = Depends(get_db),
 ):
     _check_api_verify_rate(request)
+    etag = svc.compute_certificate_preview_etag(db, token)
+    if not etag:
+        raise HTTPException(status_code=404, detail="Pratinjau gambar sertifikat tidak ditemukan.")
+    if request.headers.get("if-none-match") == etag:
+        return Response(
+            status_code=status.HTTP_304_NOT_MODIFIED,
+            headers={
+                "ETag": etag,
+                "Cache-Control": "public, max-age=3600",
+            },
+        )
     png_bytes = svc.render_certificate_preview_image_by_token(db, token)
     if not png_bytes:
         raise HTTPException(status_code=404, detail="Pratinjau gambar sertifikat tidak ditemukan.")
@@ -748,7 +822,8 @@ def preview_verified_certificate_png(
         content=png_bytes,
         media_type="image/png",
         headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "ETag": etag,
+            "Cache-Control": "public, max-age=3600",
         }
     )
 

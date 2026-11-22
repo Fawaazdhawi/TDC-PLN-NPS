@@ -17,17 +17,22 @@ Pembagian Router Controller (Terintegrasi Dafa & Theo):
 """
 
 import asyncio
+import json
 import os
+import secrets
 from typing import Any, Dict, Tuple
+from urllib.parse import urlparse
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from config.database import get_db, test_db_connection
 from config.paths import PUBLIC_TDC_DIR
+from config.settings import is_strict_env, settings, validate_startup_settings
 from controllers.auth_controller import router as auth_router, tdc_auth_router
 from controllers.sertifikasi_controller import router as sertifikasi_router
 from controllers.email_controller import router as email_router
@@ -40,6 +45,7 @@ from controllers.admin_controller import router as admin_router
 from controllers.sertifikat_eksternal_controller import router as sertifikat_eksternal_router
 from controllers.reservasi.room_controller import router as tdc_room_router
 from controllers.reservasi.agenda_controller import router as tdc_agenda_router
+from controllers.reservasi.presensi_controller import router as tdc_presensi_router
 from controllers.reservasi.dashboard_controller import router as tdc_dashboard_router
 from controllers.reservasi.slideshow_controller import router as tdc_slideshow_router
 from controllers.reservasi.setting_controller import router as tdc_setting_router
@@ -52,23 +58,22 @@ from services.reservasi.realtime import realtime_manager
 app = FastAPI(
     title="Portal Terpadu Divisi TDC — PT PLN Nusantara Power Services",
     version="3.0.0-TERPADU",
+    root_path=settings.app_root_path,
     description="Gateway Terpadu Manajemen TDC (Reservasi Ruangan) & Sistem Monitoring Sertifikat/Pelatihan dengan SSO & Dual-Role RBAC."
 )
 
 def _allowed_cors_origins() -> list[str]:
-    env_origins = [o.strip().rstrip("/") for o in (os.getenv("ALLOWED_ORIGINS") or "").split(",") if o.strip()]
+    env_origins = settings.allowed_origins
     if env_origins:
         return env_origins
     origins: list[str] = []
-    for key in ("PUBLIC_BASE_URL", "APP_BASE_URL"):
-        val = (os.getenv(key) or "").strip().rstrip("/")
-        if val.startswith(("http://", "https://")):
-            origins.append(val)
-    vercel_url = (os.getenv("VERCEL_URL") or "").strip()
+    pub_url = settings.public_base_url
+    if pub_url.startswith(("http://", "https://")):
+        origins.append(pub_url)
+    vercel_url = settings.vercel_url
     if vercel_url:
         origins.append(f"https://{vercel_url}")
-    is_prod = os.getenv("VERCEL_ENV", "").lower() == "production" or os.getenv("APP_ENV", "").lower() == "production"
-    if not is_prod:
+    if not is_strict_env():
         origins.extend([
             "http://127.0.0.1:8602",
             "http://localhost:8602",
@@ -79,6 +84,30 @@ def _allowed_cors_origins() -> list[str]:
     return list(dict.fromkeys(origins))
 
 
+class _ConditionalProxyHeadersMiddleware:
+    """
+    Wrapper ASGI untuk `uvicorn.middleware.proxy_headers.ProxyHeadersMiddleware`:
+    hanya mempercayai `X-Forwarded-For` / `X-Forwarded-Proto` saat `TRUST_PROXY_HEADERS=1`
+    dan hanya dari daftar proxy tepercaya `FORWARDED_ALLOW_IPS` (F-15, ENT-18).
+    """
+
+    def __init__(self, app_asgi):
+        self.app = app_asgi
+        self._cached_hosts: str = ""
+        self._proxy_mw = None
+
+    async def __call__(self, scope, receive, send):
+        if settings.trust_proxy_headers:
+            allow_ips = settings.forwarded_allow_ips or "127.0.0.1"
+            if self._proxy_mw is None or self._cached_hosts != allow_ips:
+                trusted = [h.strip() for h in allow_ips.split(",") if h.strip()] or ["127.0.0.1"]
+                self._proxy_mw = ProxyHeadersMiddleware(self.app, trusted_hosts=trusted)
+                self._cached_hosts = allow_ips
+            await self._proxy_mw(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
@@ -87,6 +116,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-AI-Provider", "X-AI-API-Key", "X-AI-Model", "X-AI-Base-URL"],
 )
+app.add_middleware(_ConditionalProxyHeadersMiddleware)
 
 # ==============================================================================
 # REGISTRASI ROUTER TERPADU (MONITORING + MANAJEMEN TDC)
@@ -104,6 +134,7 @@ app.include_router(admin_router)
 app.include_router(sertifikat_eksternal_router)
 app.include_router(tdc_room_router)
 app.include_router(tdc_agenda_router)
+app.include_router(tdc_presensi_router)
 app.include_router(tdc_dashboard_router)
 app.include_router(tdc_slideshow_router)
 app.include_router(tdc_setting_router)
@@ -114,26 +145,60 @@ app.include_router(ai_copilot_router)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-@app.get("/images/carousels/{filename}", include_in_schema=False)
-def serve_carousel_image(filename: str, db: Session = Depends(get_db)):
-    """Sajikan gambar carousel dari disk, dengan fallback ke `reservasi.slideshow_media` BYTEA (Vercel-safe)."""
+def _serve_uploaded_media(folder: str, filename: str, db: Session):
+    """Sajikan media unggahan dari `DocumentStorageAdapter`/`SlideshowMedia` terlebih dahulu (anti-stale pod disk), lalu fallback aset statis."""
     safe_name = os.path.basename(filename or "")
-    for sub in (("images", "carousels"), ("assets", "images", "carousels")):
+    if not safe_name:
+        raise HTTPException(status_code=404, detail="Gambar media tidak ditemukan.")
+    try:
+        from services.reservasi.media_helper import read_uploaded_media
+
+        loaded = read_uploaded_media(folder, safe_name, db, prefer_presigned=True)
+        if loaded is not None:
+            content, mime_type, presigned_url = loaded
+            if presigned_url:
+                return RedirectResponse(
+                    url=presigned_url,
+                    status_code=307,
+                    headers={"Cache-Control": "public, max-age=300"},
+                )
+            if content:
+                return Response(
+                    content=content,
+                    media_type=mime_type,
+                    headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=86400"},
+                )
+    except Exception:
+        pass
+    for sub in (("images", folder), ("assets", "images", folder)):
         candidate = os.path.join(PUBLIC_TDC_DIR, *sub, safe_name)
         if os.path.isfile(candidate):
             return FileResponse(candidate, headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=86400"})
-    try:
-        from models.tdc_reservasi import SlideshowMedia
-        media = db.query(SlideshowMedia).filter(SlideshowMedia.filename == safe_name).first()
-        if media and media.isi:
-            return Response(
-                content=bytes(media.isi),
-                media_type=media.mime_type or "image/jpeg",
-                headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=86400"},
-            )
-    except Exception:
-        pass
-    raise HTTPException(status_code=404, detail="Gambar slideshow tidak ditemukan.")
+    raise HTTPException(status_code=404, detail="Gambar media tidak ditemukan.")
+
+
+@app.get("/api/jobs/{job_id}", summary="Status Eksekusi Background Job (TaskQueueAdapter)")
+def get_task_job_status(job_id: str, current_user: Dict[str, Any] = Depends(require_any_authenticated)):
+    from services.task_queue_backend import get_job_status
+
+    job = get_job_status(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Status job tidak ditemukan atau sudah kedaluwarsa.")
+    role = str(current_user.get("role") or "").lower()
+    owner_id = job.get("owner_user_id")
+    if role not in ("admin", "staff") and owner_id != current_user.get("id_user"):
+        raise HTTPException(status_code=403, detail="Akses ditolak untuk melihat job pengguna lain.")
+    return {"status": True, "data": job}
+
+
+@app.get("/images/carousels/{filename}", include_in_schema=False)
+def serve_carousel_image(filename: str, db: Session = Depends(get_db)):
+    return _serve_uploaded_media("carousels", filename, db)
+
+
+@app.get("/images/rooms/{filename}", include_in_schema=False)
+def serve_room_image(filename: str, db: Session = Depends(get_db)):
+    return _serve_uploaded_media("rooms", filename, db)
 
 
 # Mount folder statis Monitoring & Manajemen TDC
@@ -154,18 +219,43 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    path = request.url.path
+    if path in ("/dashboard", "/oauth-popup-result"):
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+    else:
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
     response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 
-    path = request.url.path
     if path.startswith("/verify/cert/") or path.startswith("/sertifikat/verifikasi/"):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+        )
+    elif path.startswith("/presensi/"):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; "
+            "img-src 'self' data: blob:; "
+            "font-src 'self' https://fonts.gstatic.com data:; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "script-src 'self' 'unsafe-inline'; "
+            "connect-src 'self'; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'; "
+            "frame-ancestors 'self'"
+        )
+    elif path == "/oauth-popup-result":
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
         )
     elif path.startswith("/api/"):
         # Data API bersifat pribadi: jangan pernah di-cache oleh CDN/browser bersama
@@ -237,7 +327,7 @@ async def global_unhandled_exception_handler(request: Request, exc: Exception):
     from fastapi.responses import JSONResponse
     err_id = uuid.uuid4().hex[:10]
     logging.getLogger("tdc.app").exception("Unhandled error [%s] on %s %s", err_id, request.method, request.url.path)
-    is_prod = os.getenv("VERCEL_ENV", "").lower() == "production" or os.getenv("APP_ENV", "").lower() == "production"
+    is_prod = is_strict_env()
     msg = (
         f"Terjadi kesalahan internal server (ref: {err_id})."
         if is_prod
@@ -266,26 +356,124 @@ def serve_local_certificate(file_path: str, current_user: Dict[str, Any] = Depen
 
 @app.on_event("startup")
 async def _bind_realtime_loop():
+    validate_startup_settings()
     try:
         realtime_manager.set_loop(asyncio.get_running_loop())
     except Exception:
         pass
 
 
+@app.on_event("shutdown")
+async def _shutdown_realtime():
+    try:
+        await realtime_manager.shutdown()
+    except Exception:
+        pass
+
+
+def _is_ws_origin_allowed(websocket: WebSocket) -> bool:
+    origin = (websocket.headers.get("origin") or "").strip()
+    if not origin:
+        # Di staging/production wajib menyertakan Origin yang sah; di dev/test client non-browser boleh kosong
+        return not is_strict_env()
+    if origin.lower() == "null":
+        return False
+    norm_origin = origin.rstrip("/")
+    allowed = {o.rstrip("/").lower() for o in _allowed_cors_origins()}
+    if norm_origin.lower() in allowed:
+        return True
+    orig_host = (urlparse(norm_origin).hostname or "").lower()
+    if not orig_host:
+        return False
+    host_candidates = set()
+    raw_host = (websocket.headers.get("host") or "").split(":")[0].strip().lower()
+    if raw_host:
+        host_candidates.add(raw_host)
+    if settings.trust_proxy_headers:
+        xfh = (websocket.headers.get("x-forwarded-host") or "").strip()
+        if xfh:
+            first_xfh = xfh.split(",")[0].strip().split(":")[0].lower()
+            if first_xfh:
+                host_candidates.add(first_xfh)
+    return orig_host in host_candidates
+
+
+@app.post("/api/ws-ticket", summary="Terbitkan Tiket WebSocket Sekali Pakai (30 Detik)")
+def issue_ws_ticket(current_user: Dict[str, Any] = Depends(require_any_authenticated)):
+    from services.state_backend import get_state_backend
+
+    ticket = secrets.token_urlsafe(24)
+    get_state_backend().set_json(
+        f"ws_ticket:{ticket}",
+        {
+            "id_user": int(current_user.get("id_user") or 0),
+            "role": str(current_user.get("role") or "viewer"),
+            "reservasi_role": str(current_user.get("reservasi_role") or current_user.get("role") or "viewer"),
+            "can_access_dashboard": bool(current_user.get("can_access_dashboard")),
+        },
+        ttl_seconds=30,
+    )
+    return {"status": True, "ticket": ticket, "expires_in": 30}
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     from services.auth_service import decode_access_token, is_token_jti_revoked
     from services.audit_service import _client_ip as _safe_client_ip
-    raw_token = websocket.cookies.get("access_token") or websocket.query_params.get("token")
+    from services.rbac_middleware import resolve_live_account_and_reservasi
+    from services.state_backend import get_state_backend
+
+    # F-23 / F-54: tolak total `?token=` di query string agar JWT tidak bocor ke log proxy/browser
+    if "token" in websocket.query_params:
+        await websocket.close(code=1008)
+        return
+
+    # Validasi Origin terhadap ALLOWED_ORIGINS / same-host
+    if not _is_ws_origin_allowed(websocket):
+        await websocket.close(code=1008)
+        return
+
     tier = "public"
-    if raw_token:
-        payload = decode_access_token(raw_token)
-        if payload and not is_token_jti_revoked(payload.get("jti")):
-            role = str(payload.get("role") or "").strip().lower()
-            if role in ("admin", "staff", "manajemen"):
-                tier = "privileged"
-            elif role:
-                tier = "viewer"
+    ticket_param = (websocket.query_params.get("ticket") or "").strip()
+    if ticket_param:
+        ticket_data = get_state_backend().pop_json(f"ws_ticket:{ticket_param}")
+        if not ticket_data:
+            await websocket.close(code=1008)
+            return
+        try:
+            live = resolve_live_account_and_reservasi({"id_user": ticket_data.get("id_user")})
+        except Exception:
+            live = None
+        if live is not None and not live.get("is_active"):
+            await websocket.close(code=1008)
+            return
+        r_role = str((live or ticket_data).get("reservasi_role") or "").strip().lower()
+        can_dash = bool((live or ticket_data).get("can_access_dashboard"))
+        if r_role in ("admin", "staff", "manajemen") or can_dash:
+            tier = "privileged"
+        else:
+            tier = "viewer"
+    else:
+        raw_cookie = (websocket.cookies.get("access_token") or "").strip()
+        if raw_cookie:
+            try:
+                payload = decode_access_token(raw_cookie)
+            except Exception:
+                payload = None
+            if payload and payload.get("pv") and not is_token_jti_revoked(payload.get("jti")):
+                try:
+                    live = resolve_live_account_and_reservasi(payload)
+                except Exception:
+                    live = None
+                if live is not None:
+                    live_pv = live.get("pv") or ""
+                    if live.get("is_active") and (not live_pv or payload.get("pv") == live_pv):
+                        r_role = str(live.get("reservasi_role") or "").strip().lower()
+                        if r_role in ("admin", "staff", "manajemen") or bool(live.get("can_access_dashboard")):
+                            tier = "privileged"
+                        else:
+                            tier = "viewer"
+
     ip = _safe_client_ip(websocket) or (websocket.client.host if websocket.client else "127.0.0.1") or "127.0.0.1"
     accepted = await realtime_manager.connect(websocket, tier=tier, client_ip=ip)
     if not accepted:
@@ -308,19 +496,12 @@ async def websocket_endpoint(websocket: WebSocket):
 @app.get("/api/health")
 def health_check():
     db_status = test_db_connection()
-    try:
-        from sqlalchemy import text as _t
-        from config.database import engine as _eng
-        with _eng.connect() as _c:
-            db_status["schema_version"] = _c.execute(_t("SELECT version_num FROM alembic_version")).scalar()
-    except Exception:
-        db_status["schema_version"] = None
+    connected = bool(db_status.get("connected"))
     return {
-        "status": "ok",
-        "service": "Portal Terpadu PLN NPS Divisi TDC (Manajemen TDC + Monitoring Sertifikat)",
+        "status": "ok" if connected else "degraded",
+        "service": "Portal Terpadu PLN NPS Divisi TDC",
         "actors": ["admin", "staff", "manajemen", "viewer"],
-        "modules": ["manajemen_tdc", "monitoring_sertifikat", "sso_dual_rbac"],
-        "database": db_status
+        "database": {"connected": connected},
     }
 
 
@@ -329,7 +510,7 @@ _ASSET_VER_CACHE: Dict[str, Any] = {"sig": None, "ver": ""}
 
 def _asset_version() -> str:
     """Versi aset untuk cache-busting: commit Vercel bila ada, atau cache SHA1 berbasis mtime_ns+size."""
-    sha = os.getenv("VERCEL_GIT_COMMIT_SHA", "")
+    sha = settings.vercel_git_commit_sha
     if sha:
         return sha[:10]
     import hashlib
@@ -444,6 +625,88 @@ def serve_tdc_control_room():
         return HTMLResponse(content=_read_tdc_view("dashboard.html"))
     except FileNotFoundError:
         return HTMLResponse("<h1>Control Room TDC</h1><p>views/reservasi/dashboard.html tidak ditemukan.</p>", status_code=500)
+
+
+@app.get("/oauth-popup-result", include_in_schema=False)
+def serve_oauth_popup_result(nonce: str = ""):
+    """
+    Halaman penutup pop-up Google OAuth 2.0 (F-56):
+    Wajib memvalidasi nonce sekali pakai di StateBackend agar URL tidak dapat dipalsukan/spoofed.
+    """
+    import html as _html
+    from services.state_backend import get_state_backend
+
+    clean_nonce = (nonce or "").strip()
+    verified = get_state_backend().pop_json(f"oauth_popup:{clean_nonce}") if clean_nonce else None
+    if not isinstance(verified, dict):
+        err_doc = """<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sesi OAuth Tidak Valid</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+  .card { max-width:420px; width:100%; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:8px; padding:24px; text-align:center; }
+  .pill { display:inline-block; background:#C81E1E; color:#FFFFFF; font-size:12px; font-weight:700; padding:4px 12px; border-radius:99px; margin-bottom:12px; }
+  h1 { font-size:17px; margin:0 0 8px; color:#072440; }
+  p { font-size:13px; line-height:1.5; color:#475569; margin:0; }
+</style></head>
+<body><div class="card"><div class="pill">TIDAK VALID</div><h1>Sesi OAuth Kedaluwarsa</h1>
+<p>Tautan hasil otorisasi tidak valid atau sudah digunakan. Silakan ulangi dari Control Room.</p></div></body></html>"""
+        return HTMLResponse(content=err_doc, status_code=400)
+
+    status_val = str(verified.get("status") or "error").strip().lower()
+    email_val = str(verified.get("email") or "").strip()
+    reason_val = str(verified.get("reason") or "").strip()
+    is_ok = status_val == "connected"
+    title = "Akun Google Terhubung" if is_ok else "Koneksi Google OAuth Gagal"
+    badge_bg = "#0D7A52" if is_ok else "#C81E1E"
+    body_msg = (
+        f"Akun <strong>{_html.escape(email_val or 'Google')}</strong> berhasil terhubung sebagai pengirim email. Jendela ini akan tertutup otomatis."
+        if is_ok
+        else _html.escape(reason_val or "Otorisasi dibatalkan atau gagal.")
+    )
+    js_payload = json.dumps(
+        {
+            "type": "tdc_google_oauth_done",
+            "status": "connected" if is_ok else "error",
+            "email": email_val,
+            "reason": reason_val,
+        },
+        ensure_ascii=False,
+    ).replace("</", "<\\/")
+    html_doc = f"""<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{_html.escape(title)}</title>
+<style>
+  body {{ margin:0; font-family:system-ui,-apple-system,sans-serif; background:#F8FAFC; color:#0F172A; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }}
+  .card {{ max-width:420px; width:100%; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:8px; padding:24px; text-align:center; }}
+  .pill {{ display:inline-block; background:{badge_bg}; color:#FFFFFF; font-size:12px; font-weight:700; padding:4px 12px; border-radius:99px; margin-bottom:12px; }}
+  h1 {{ font-size:17px; margin:0 0 8px; color:#072440; }}
+  p {{ font-size:13px; line-height:1.5; color:#475569; margin:0 0 18px; }}
+  button {{ background:#005A9C; color:#FFFFFF; border:none; border-radius:6px; padding:9px 16px; font-size:13px; font-weight:600; cursor:pointer; }}
+</style></head>
+<body>
+  <div class="card">
+    <div class="pill">{'BERHASIL' if is_ok else 'PERHATIAN'}</div>
+    <h1>{_html.escape(title)}</h1>
+    <p>{body_msg}</p>
+    <button type="button" id="btnClose">Tutup Jendela</button>
+  </div>
+  <script>
+    (function () {{
+      var payload = {js_payload};
+      payload.ts = Date.now();
+      try {{ localStorage.setItem('tdc_google_oauth_event', JSON.stringify(payload)); }} catch (e) {{}}
+      try {{
+        if (window.opener && !window.opener.closed) {{
+          window.opener.postMessage(payload, window.location.origin);
+        }}
+      }} catch (e) {{}}
+      document.getElementById('btnClose').addEventListener('click', function () {{ window.close(); }});
+      setTimeout(function () {{ try {{ window.close(); }} catch (e) {{}} }}, 450);
+    }})();
+  </script>
+</body></html>"""
+    return HTMLResponse(content=html_doc)
 
 
 @app.get("/monitoring", include_in_schema=False)

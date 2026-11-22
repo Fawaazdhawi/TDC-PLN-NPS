@@ -15,17 +15,18 @@ import json
 import secrets
 import threading
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, case, func, or_
+from sqlalchemy.orm import Session, joinedload
 
 from config.timeutil import today_wib
 from models import Pegawai, Pelatihan, Sertifikasi, SertifikatEksternal, User
 from models.tdc_reservasi import Agenda, PortalUserAccess, Room
 from services.audit_service import list_audit, record_audit
-from services.auth_service import hash_password
+from services.auth_service import hash_password, validate_password_policy
+from services.crypto_service import decrypt_secret, encrypt_secret
 from services.rbac_middleware import invalidate_account_cache
 from services.reservasi.bridge_service import (
     get_pegawai_autofill,
@@ -38,6 +39,7 @@ from services.reservasi.email_service import (
     send_reservation_rejected_notification,
 )
 from services.reservasi.realtime import broadcast_event
+from services.task_queue_backend import get_task_queue_backend
 
 from controllers.reservasi.agenda_controller import (
     _extract_date,
@@ -54,8 +56,7 @@ _CONFIRM_TTL_SEC = 300.0
 _CACHE_LOCK = threading.Lock()
 _READ_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 
-_CONFIRM_LOCK = threading.Lock()
-_PENDING_ACTIONS: Dict[str, Dict[str, Any]] = {}
+_HITL_STATE_PREFIX = "hitl:"
 
 
 def invalidate_copilot_cache() -> None:
@@ -105,6 +106,7 @@ def resolve_copilot_caps(user: Optional[Dict[str, Any]], client_key: str = "gues
             "res_role": "guest",
             "is_super_admin": False,
             "can_user_admin": False,
+            "can_view_audit": False,
             "can_access_dashboard": False,
             "can_mon_all": False,
             "can_mon_write": False,
@@ -114,7 +116,10 @@ def resolve_copilot_caps(user: Optional[Dict[str, Any]], client_key: str = "gues
 
     mon_role = str(user.get("monitoring_role") or user.get("role") or "viewer").strip().lower()
     res_role = str(user.get("reservasi_role") or "viewer").strip().lower()
-    can_approve = bool(user.get("can_approve_reservasi")) or res_role in ("admin", "staff")
+    if "can_approve_reservasi" in user and user["can_approve_reservasi"] is not None:
+        can_approve = bool(user["can_approve_reservasi"])
+    else:
+        can_approve = res_role in ("admin", "staff")
     can_manage_master = bool(user.get("can_manage_master")) or res_role == "admin"
     is_admin = bool(user.get("is_admin")) or mon_role == "admin" or res_role == "admin"
     can_dash = bool(user.get("can_access_dashboard")) or res_role in ("admin", "staff", "manajemen") or can_approve
@@ -144,13 +149,14 @@ def resolve_copilot_caps(user: Optional[Dict[str, Any]], client_key: str = "gues
         "owner_key": f"user:{uid or nid}",
         "mon_role": mon_role,
         "res_role": res_role,
-        "is_super_admin": is_admin,
-        "can_user_admin": mon_role == "admin" or res_role == "admin" or can_manage_master,
+        "is_super_admin": mon_role == "admin",
+        "can_user_admin": mon_role == "admin",
+        "can_view_audit": mon_role == "admin",
         "can_access_dashboard": can_dash,
         "can_mon_all": mon_role in ("admin", "staff", "manajemen"),
         "can_mon_write": mon_role in ("admin", "staff"),
         "can_res_all": res_role in ("admin", "staff", "manajemen") or can_approve,
-        "can_res_approve": res_role in ("admin", "staff") or can_approve,
+        "can_res_approve": can_approve,
     }
 
 
@@ -162,7 +168,7 @@ def _create_pending_action(
     payload: Dict[str, Any],
     risk_level: str = "medium",
 ) -> Dict[str, Any]:
-    now = time.monotonic()
+    now_wall = time.time()
     action_id = "act_" + secrets.token_urlsafe(12)
     record = {
         "action_id": action_id,
@@ -173,23 +179,16 @@ def _create_pending_action(
         "summary_lines": summary_lines[:8],
         "payload": payload,
         "risk_level": risk_level,
-        "created_at": now,
-        "expires_at": now + _CONFIRM_TTL_SEC,
+        "created_at": now_wall,
+        "wall_expires_at": now_wall + _CONFIRM_TTL_SEC,
     }
-    with _CONFIRM_LOCK:
-        stale = [k for k, v in _PENDING_ACTIONS.items() if now >= v["expires_at"]]
-        for k in stale:
-            _PENDING_ACTIONS.pop(k, None)
-        _PENDING_ACTIONS[action_id] = record
-    try:
-        from services.state_backend import get_state_backend
-        get_state_backend().set_json(
-            f"hitl:{action_id}",
-            {**record, "wall_expires_at": time.time() + _CONFIRM_TTL_SEC},
-            ttl_seconds=int(_CONFIRM_TTL_SEC),
-        )
-    except Exception:
-        pass
+    from services.state_backend import get_state_backend
+
+    get_state_backend().set_json(
+        f"{_HITL_STATE_PREFIX}{action_id}",
+        record,
+        ttl_seconds=int(_CONFIRM_TTL_SEC),
+    )
     return {
         "action_id": action_id,
         "action_type": action_type,
@@ -521,7 +520,7 @@ def _tool_get_my_reservations(db: Session, caps: Dict[str, Any], _user: Any, _ar
     rooms_map = {str(r.room_id): r.room_nama for r in db.query(Room).all()}
     cond = [Agenda.user_id == uid] if uid else []
     if nid:
-        cond.append(func.upper(Agenda.agenda_pic_nid) == nid)
+        cond.append(Agenda.agenda_pic_nid == nid.strip().upper())
     if not cond:
         return {"total_matched": 0, "items": []}
     q = db.query(Agenda).filter(or_(*cond)).order_by(Agenda.agenda_id.desc())
@@ -546,7 +545,7 @@ def _tool_get_my_reservations(db: Session, caps: Dict[str, Any], _user: Any, _ar
 
 def _tool_get_my_certificates_summary(db: Session, caps: Dict[str, Any], _user: Any, _args: Dict[str, Any]) -> Dict[str, Any]:
     nid = caps["nid"]
-    peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == nid).first() if nid else None
+    peg = db.query(Pegawai).filter(Pegawai.nid == nid.strip().upper()).first() if nid else None
     if not peg:
         return {"nid": nid, "message": "Data kepegawaian tidak ditemukan untuk NID akun Anda.", "sertifikasi": [], "pelatihan": []}
     serts = (
@@ -590,7 +589,7 @@ def _tool_cancel_own_booking_preview(db: Session, caps: Dict[str, Any], current_
     if ident.isdigit():
         ag = db.query(Agenda).filter(Agenda.agenda_id == int(ident)).first()
     if not ag:
-        ag = db.query(Agenda).filter(func.upper(Agenda.agenda_kode) == ident.upper()).first()
+        ag = db.query(Agenda).filter(Agenda.agenda_kode == ident.strip().upper()).first()
     if not ag:
         return {"error": f"Reservasi '{ident}' tidak ditemukan."}
 
@@ -686,7 +685,12 @@ def _tool_search_monitoring_overview(db: Session, _caps: Dict[str, Any], _user: 
     if cached is not None:
         return cached
 
-    qry = db.query(Sertifikasi).join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai).filter(Pegawai.deleted_at.is_(None))
+    qry = (
+        db.query(Sertifikasi)
+        .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+        .options(joinedload(Sertifikasi.pegawai))
+        .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None))
+    )
     if unit_q:
         qry = qry.filter(Pegawai.unit_kerja.ilike(f"%{unit_q}%"))
     if q_str:
@@ -742,10 +746,34 @@ def _tool_get_employee_certificates(db: Session, _caps: Dict[str, Any], _user: A
     if not pegs:
         return {"total_matched": 0, "employees": []}
 
+    peg_ids = [p.id_pegawai for p in pegs]
+    sert_rows = (
+        db.query(Sertifikasi)
+        .filter(Sertifikasi.id_pegawai.in_(peg_ids), Sertifikasi.deleted_at.is_(None))
+        .order_by(Sertifikasi.tgl_expired.asc())
+        .all()
+    )
+    lat_rows = (
+        db.query(Pelatihan)
+        .filter(Pelatihan.id_pegawai.in_(peg_ids), Pelatihan.deleted_at.is_(None))
+        .order_by(Pelatihan.tahun_pelaksanaan.desc())
+        .all()
+    )
+    sert_map: Dict[int, List[Sertifikasi]] = {}
+    for s in sert_rows:
+        bucket = sert_map.setdefault(int(s.id_pegawai), [])
+        if len(bucket) < 10:
+            bucket.append(s)
+    lat_map: Dict[int, List[Pelatihan]] = {}
+    for l in lat_rows:
+        bucket = lat_map.setdefault(int(l.id_pegawai), [])
+        if len(bucket) < 5:
+            bucket.append(l)
+
     out = []
     for peg in pegs:
-        serts = db.query(Sertifikasi).filter(Sertifikasi.id_pegawai == peg.id_pegawai).order_by(Sertifikasi.tgl_expired.asc()).limit(10).all()
-        lats = db.query(Pelatihan).filter(Pelatihan.id_pegawai == peg.id_pegawai).order_by(Pelatihan.tahun_pelaksanaan.desc()).limit(5).all()
+        serts = sert_map.get(int(peg.id_pegawai), [])
+        lats = lat_map.get(int(peg.id_pegawai), [])
         out.append({
             "nid": peg.nid,
             "nama": peg.nama_lengkap,
@@ -836,29 +864,77 @@ def _tool_get_compliance_kpi(db: Session, _caps: Dict[str, Any], _user: Any, _ar
     if cached is not None:
         return cached
 
-    today_str = today_wib().isoformat()
-    total_peg = db.query(Pegawai).filter(Pegawai.deleted_at.is_(None)).count()
-    serts = db.query(Sertifikasi).join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai).filter(Pegawai.deleted_at.is_(None)).all()
-    s_counts = {"AKTIF": 0, "WARNING": 0, "EXPIRED": 0, "ALWAYS_ACTIVE": 0}
-    for s in serts:
-        st = "ALWAYS_ACTIVE" if s.is_permanent() else (s.status_masa_berlaku or "AKTIF")
-        s_counts[st] = s_counts.get(st, 0) + 1
-    total_sert = len(serts)
-    compliant = s_counts["AKTIF"] + s_counts["ALWAYS_ACTIVE"] + s_counts["WARNING"]
+    today = today_wib()
+    today_str = today.isoformat()
+    total_peg = db.query(func.count(Pegawai.id_pegawai)).filter(Pegawai.deleted_at.is_(None)).scalar() or 0
+    sert_agg = (
+        db.query(
+            func.count(Sertifikasi.id_sertifikasi),
+            func.coalesce(func.sum(case((Sertifikasi.tgl_expired >= date(9999, 1, 1), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((Sertifikasi.tgl_expired < today, 1), else_=0)), 0),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                Sertifikasi.tgl_expired >= today,
+                                Sertifikasi.tgl_expired <= today + timedelta(days=60),
+                            ),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+        )
+        .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+        .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None))
+        .one()
+    )
+    total_sert = int(sert_agg[0] or 0)
+    always_active_cnt = int(sert_agg[1] or 0)
+    expired_cnt = int(sert_agg[2] or 0)
+    warning_cnt = int(sert_agg[3] or 0)
+    aktif_cnt = max(0, total_sert - always_active_cnt - expired_cnt - warning_cnt)
+    s_counts = {
+        "AKTIF": aktif_cnt,
+        "WARNING": warning_cnt,
+        "EXPIRED": expired_cnt,
+        "ALWAYS_ACTIVE": always_active_cnt,
+    }
+    compliant = aktif_cnt + always_active_cnt + warning_cnt
+
+    agenda_agg = db.query(
+        func.coalesce(func.sum(case((Agenda.jenis_agenda == 0, 1), else_=0)), 0),
+        func.coalesce(
+            func.sum(
+                case(
+                    (
+                        and_(
+                            Agenda.jenis_agenda == 1,
+                            Agenda.tgl_agenda <= today_str,
+                            func.coalesce(Agenda.tgl_selesai, Agenda.tgl_agenda) >= today_str,
+                        ),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ),
+            0,
+        ),
+    ).one()
+
     res = {
         "tanggal_wib": today_str,
-        "total_pegawai": total_peg,
+        "total_pegawai": int(total_peg),
         "total_sertifikasi": total_sert,
         "sertifikasi_breakdown": s_counts,
         "kepatuhan_aktif_pct": round((compliant / total_sert) * 100, 1) if total_sert else 100.0,
-        "total_pelatihan": db.query(Pelatihan).count(),
-        "total_sertifikat_eksternal": db.query(SertifikatEksternal).count(),
-        "reservasi_menunggu": db.query(Agenda).filter(Agenda.jenis_agenda == 0).count(),
-        "reservasi_disetujui_hari_ini": db.query(Agenda).filter(
-            Agenda.jenis_agenda == 1,
-            Agenda.tgl_agenda <= today_str,
-            func.coalesce(Agenda.tgl_selesai, Agenda.tgl_agenda) >= today_str,
-        ).count(),
+        "total_pelatihan": db.query(func.count(Pelatihan.id_pelatihan)).filter(Pelatihan.deleted_at.is_(None)).scalar() or 0,
+        "total_sertifikat_eksternal": db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal)).scalar() or 0,
+        "reservasi_menunggu": int(agenda_agg[0] or 0),
+        "reservasi_disetujui_hari_ini": int(agenda_agg[1] or 0),
     }
     return _cache_set(cache_key, res, ttl=45.0)
 
@@ -876,7 +952,7 @@ def _tool_preview_batch_approval(db: Session, caps: Dict[str, Any], _user: Any, 
             if s_ident.isdigit():
                 row = db.query(Agenda).filter(Agenda.agenda_id == int(s_ident)).first()
             if not row:
-                row = db.query(Agenda).filter(func.upper(Agenda.agenda_kode) == s_ident.upper()).first()
+                row = db.query(Agenda).filter(Agenda.agenda_kode == s_ident.strip().upper()).first()
             if row:
                 pending_rows.append(row)
 
@@ -935,7 +1011,7 @@ def _tool_reject_agenda_preview(db: Session, caps: Dict[str, Any], _user: Any, a
         return {"error": "Sebutkan ID atau kode reservasi yang akan ditolak."}
     ag = db.query(Agenda).filter(Agenda.agenda_id == int(ident)).first() if ident.isdigit() else None
     if not ag:
-        ag = db.query(Agenda).filter(func.upper(Agenda.agenda_kode) == ident.upper()).first()
+        ag = db.query(Agenda).filter(Agenda.agenda_kode == ident.strip().upper()).first()
     if not ag:
         return {"error": f"Reservasi '{ident}' tidak ditemukan."}
 
@@ -989,7 +1065,13 @@ def _tool_bridge_jadwal_sync_preview(db: Session, caps: Dict[str, Any], _user: A
 def _tool_list_user_accounts_admin(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     q = str(args.get("search_query") or "").strip().lower()
     role_f = str(args.get("role") or "").strip().lower()
-    users = db.query(User).order_by(User.id_user.asc()).all()
+    users = (
+        db.query(User)
+        .options(joinedload(User.pegawai))
+        .filter(User.deleted_at.is_(None))
+        .order_by(User.id_user.asc())
+        .all()
+    )
     acc_map = {a.id_user: a for a in db.query(PortalUserAccess).all()}
     items: List[Dict[str, Any]] = []
     for u in users:
@@ -1015,8 +1097,8 @@ def _tool_list_user_accounts_admin(db: Session, _caps: Dict[str, Any], _user: An
 def _tool_get_audit_logs_admin(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     q = str(args.get("search_query") or "").strip() or None
     aksi = str(args.get("aksi") or "").strip() or None
-    rows, total = list_audit(db=db, page=1, page_size=15, aksi=aksi, q=q)
-    return {"total_matched": total, "items": [r.to_dict() for r in rows]}
+    res = list_audit(db=db, page=1, page_size=15, aksi=aksi, q=q)
+    return {"total_matched": int(res.get("total") or 0), "items": list(res.get("data") or [])}
 
 
 def _tool_reset_user_password_admin_preview(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -1024,9 +1106,11 @@ def _tool_reset_user_password_admin_preview(db: Session, caps: Dict[str, Any], _
     custom_pw = str(args.get("custom_password") or "").strip()
     if not nid:
         return {"error": "Sebutkan NID pengguna target untuk reset password."}
-    if custom_pw and len(custom_pw) < 6:
-        return {"error": "Password baru kustom minimal 6 karakter."}
-    target = db.query(User).filter(func.upper(User.username_nid) == nid).first()
+    if custom_pw:
+        pwd_err = validate_password_policy(custom_pw)
+        if pwd_err:
+            return {"error": pwd_err}
+    target = db.query(User).filter(User.username_nid == nid.strip().upper(), User.deleted_at.is_(None)).first()
     if not target:
         return {"error": f"Akun dengan NID '{nid}' tidak ditemukan."}
 
@@ -1040,7 +1124,11 @@ def _tool_reset_user_password_admin_preview(db: Session, caps: Dict[str, Any], _
             "Catatan Keamanan: Password lama bersifat hash satu-arah (tidak dapat dibaca).",
             "Mode: " + ("Password kustom baru dari Admin" if custom_pw else "Generate password sementara acak (tampil 1x)"),
         ],
-        payload={"nid": target.username_nid, "has_custom_password": bool(custom_pw), "custom_password": custom_pw},
+        payload={
+            "nid": target.username_nid,
+            "has_custom_password": bool(custom_pw),
+            "custom_password_enc": encrypt_secret(custom_pw) if custom_pw else "",
+        },
         risk_level="high",
     )
     return {"status": "awaiting_confirmation", "pending_action": action}
@@ -1497,44 +1585,20 @@ def execute_confirmed_action(
     current_user: Optional[Dict[str, Any]],
     background_tasks: Any = None,
 ) -> Dict[str, Any]:
-    """Memverifikasi pemilik & hak RBAC lalu mengeksekusi action single-use sekali saja."""
-    with _CONFIRM_LOCK:
-        record = _PENDING_ACTIONS.get(action_id)
-        from_state_backend = False
-        if record is None:
-            try:
-                from services.state_backend import get_state_backend
-                record = get_state_backend().pop_json(f"hitl:{action_id}")
-                from_state_backend = True
-            except Exception:
-                record = None
-        else:
-            _PENDING_ACTIONS.pop(action_id, None)
-            try:
-                from services.state_backend import get_state_backend
-                get_state_backend().delete(f"hitl:{action_id}")
-            except Exception:
-                pass
-        if not record:
-            raise ValueError("Action ID tidak ditemukan atau sudah kedaluwarsa / diproses.")
-        if record["owner_key"] != caps["owner_key"]:
-            # Kembalikan jika salah pemilik agar pemilik asli masih bisa merespons
-            if not from_state_backend:
-                _PENDING_ACTIONS[action_id] = record
-            try:
-                from services.state_backend import get_state_backend
-                rem_ttl = max(5, int(float(record.get("wall_expires_at", time.time() + 60)) - time.time()))
-                get_state_backend().set_json(f"hitl:{action_id}", record, ttl_seconds=rem_ttl)
-            except Exception:
-                pass
-            raise PermissionError("Action ini hanya dapat dikonfirmasi oleh pemilik sesi pembuatnya.")
-        expired_now = (
-            time.time() >= float(record.get("wall_expires_at") or (time.time() + 1))
-            if from_state_backend
-            else time.monotonic() >= float(record["expires_at"])
-        )
-        if expired_now:
-            raise ValueError("Konfirmasi telah melewati batas waktu 5 menit. Silakan minta ulang di Copilot.")
+    """Memverifikasi pemilik & hak RBAC lalu mengeksekusi action single-use sekali saja (StateBackend SSOT tunggal)."""
+    from services.state_backend import get_state_backend
+
+    sb = get_state_backend()
+    record = sb.pop_json(f"{_HITL_STATE_PREFIX}{action_id}")
+    if not record:
+        raise ValueError("Action ID tidak ditemukan atau sudah kedaluwarsa / diproses.")
+    if record.get("owner_key") != caps["owner_key"]:
+        # Kembalikan ke StateBackend jika salah pemilik agar pemilik asli masih bisa merespons
+        rem_ttl = max(5, int(float(record.get("wall_expires_at", time.time() + 60)) - time.time()))
+        sb.set_json(f"{_HITL_STATE_PREFIX}{action_id}", record, ttl_seconds=rem_ttl)
+        raise PermissionError("Action ini hanya dapat dikonfirmasi oleh pemilik sesi pembuatnya.")
+    if time.time() >= float(record.get("wall_expires_at") or 0):
+        raise ValueError("Konfirmasi telah melewati batas waktu 5 menit. Silakan minta ulang di Copilot.")
 
     if decision.strip().lower() in ("cancel", "batal", "reject", "no"):
         return {"status": "cancelled", "action_id": action_id, "message": "Aksi dibatalkan oleh pengguna."}
@@ -1556,32 +1620,45 @@ def execute_confirmed_action(
         if conflict:
             raise ValueError(f"Ruangan sudah terisi oleh '{conflict.agenda_nama}'.")
 
-        today_str = datetime.now().strftime("%Y%m%d")
-        seq_num = (db.query(func.max(Agenda.agenda_id)).scalar() or 0) + 1
-        kode = f"REV-{today_str}-{seq_num:04d}"
-        while db.query(Agenda).filter(Agenda.agenda_kode == kode).first():
-            seq_num += 1
-            kode = f"REV-{today_str}-{seq_num:04d}"
+        from sqlalchemy.exc import IntegrityError
+        from controllers.reservasi.agenda_controller import generate_agenda_kode, _resolve_room_id_fk
 
         uid = caps["uid"] or 0
         final_status = 1 if caps["can_res_approve"] else 0
-        ag = Agenda(
-            agenda_kode=kode,
-            agenda_nama=p["agenda_nama"],
-            agenda_detail=p["agenda_detail"],
-            agenda_tempat=str(p["room_id"]),
-            tgl_agenda=p["tgl_agenda"],
-            tgl_selesai=p["tgl_selesai"],
-            waktu=p["waktu"],
-            waktu_selesai=p["waktu_selesai"],
-            agenda_pic_nama=p["agenda_pic_nama"],
-            agenda_pic_kontak=p["agenda_pic_kontak"],
-            agenda_pic_email=p["agenda_pic_email"],
-            agenda_pic_nid=p["agenda_pic_nid"],
-            jenis_agenda=final_status,
-            user_id=uid,
-        )
-        db.add(ag)
+        room_fk_id = _resolve_room_id_fk(db, p["room_id"])
+        ag = None
+        kode = ""
+        for _attempt in range(5):
+            kode = generate_agenda_kode("REV")
+            cand = Agenda(
+                agenda_kode=kode,
+                agenda_nama=p["agenda_nama"],
+                agenda_detail=p["agenda_detail"],
+                agenda_tempat=str(p["room_id"]),
+                room_id=room_fk_id,
+                tgl_agenda=p["tgl_agenda"],
+                tgl_selesai=p["tgl_selesai"],
+                waktu=p["waktu"],
+                waktu_selesai=p["waktu_selesai"],
+                agenda_pic_nama=p["agenda_pic_nama"],
+                agenda_pic_kontak=p["agenda_pic_kontak"],
+                agenda_pic_email=p["agenda_pic_email"],
+                agenda_pic_nid=p["agenda_pic_nid"],
+                jenis_agenda=final_status,
+                user_id=uid,
+            )
+            if final_status == 1:
+                from services.reservasi.presensi_service import ensure_agenda_presensi_token
+                ensure_agenda_presensi_token(cand, db)
+            try:
+                with db.begin_nested():
+                    db.add(cand)
+                    db.flush()
+                ag = cand
+                break
+            except IntegrityError:
+                if _attempt == 4:
+                    raise ValueError("Gagal menghasilkan kode reservasi unik. Silakan coba kembali.")
         record_audit(
             "COPILOT_RESERVASI",
             "Agenda",
@@ -1598,6 +1675,7 @@ def execute_confirmed_action(
             "agenda_id": ag.agenda_id,
             "agenda_kode": ag.agenda_kode,
             "agenda_nama": ag.agenda_nama,
+            "presensi_token": ag.presensi_token if final_status == 1 else None,
             "agenda_detail": ag.agenda_detail,
             "agenda_tempat": ag.agenda_tempat,
             "tgl_agenda": str(ag.tgl_agenda),
@@ -1610,7 +1688,14 @@ def execute_confirmed_action(
         }
         if background_tasks is not None:
             fn = send_reservation_approved_notification if final_status == 1 else send_reservation_received_notification
-            background_tasks.add_task(fn, ag_dict, p["room_nama"])
+            get_task_queue_backend().enqueue(
+                fn,
+                ag_dict,
+                p["room_nama"],
+                background_tasks=background_tasks,
+                task_name="copilot_email_reservation",
+                owner_user_id=(current_user or {}).get("id_user"),
+            )
         broadcast_event("reservation_created", {"agenda_id": ag.agenda_id, "agenda_kode": kode, "jenis_agenda": final_status})
         return {
             "status": "executed",
@@ -1662,12 +1747,14 @@ def execute_confirmed_action(
                 skipped.append(ag.agenda_kode or str(ag.agenda_id))
                 continue
             ag.jenis_agenda = 1
+            from services.reservasi.presensi_service import ensure_agenda_presensi_token
+            ensure_agenda_presensi_token(ag, db)
             code = ag.agenda_kode or str(ag.agenda_id)
             approved_codes.append(code)
             record_audit("COPILOT_APPROVE", "Agenda", code, f"Approval massal via TDC Copilot ruang {ag.agenda_tempat}", current_user, db=db)
             if background_tasks is not None:
                 room_name = rooms_map.get(str(ag.agenda_tempat), str(ag.agenda_tempat))
-                background_tasks.add_task(
+                get_task_queue_backend().enqueue(
                     send_reservation_approved_notification,
                     {
                         "agenda_id": ag.agenda_id,
@@ -1679,8 +1766,13 @@ def execute_confirmed_action(
                         "waktu_selesai": ag.waktu_selesai,
                         "agenda_pic_nama": ag.agenda_pic_nama,
                         "agenda_pic_email": ag.agenda_pic_email,
+                        "presensi_token": ag.presensi_token,
+                        "presensi_wajib_foto": bool(ag.presensi_wajib_foto),
                     },
                     room_name,
+                    background_tasks=background_tasks,
+                    task_name="copilot_batch_approve_email",
+                    owner_user_id=(current_user or {}).get("id_user"),
                 )
         db.commit()
         invalidate_copilot_cache()
@@ -1707,11 +1799,14 @@ def execute_confirmed_action(
         rooms_map = {str(r.room_id): r.room_nama for r in db.query(Room).all()}
         room_name = rooms_map.get(str(ag.agenda_tempat), str(ag.agenda_tempat))
         if background_tasks is not None:
-            background_tasks.add_task(
+            get_task_queue_backend().enqueue(
                 send_reservation_rejected_notification,
                 {"agenda_id": ag.agenda_id, "agenda_kode": ag.agenda_kode, "agenda_nama": ag.agenda_nama, "agenda_pic_nama": ag.agenda_pic_nama, "agenda_pic_email": ag.agenda_pic_email},
                 room_name,
                 reason,
+                background_tasks=background_tasks,
+                task_name="copilot_reject_email",
+                owner_user_id=(current_user or {}).get("id_user"),
             )
         broadcast_event("reservation_rejected", {"agenda_id": ag.agenda_id, "jenis_agenda": 2})
         return {"status": "executed", "action_type": atype, "message": f"Reservasi {code} ditolak."}
@@ -1745,11 +1840,16 @@ def execute_confirmed_action(
     if atype == "reset_user_password":
         if not caps["can_user_admin"]:
             raise PermissionError("Hanya Admin TDC yang diizinkan mereset password pengguna.")
-        target = db.query(User).filter(func.upper(User.username_nid) == str(p["nid"]).upper()).first()
+        target = db.query(User).filter(User.username_nid == str(p["nid"]).strip().upper()).first()
         if not target:
             raise ValueError("Akun target tidak ditemukan.")
-        is_custom = bool(p.get("has_custom_password") and p.get("custom_password"))
-        new_pw = p["custom_password"] if is_custom else _temp_password()
+        raw_custom_pw = decrypt_secret(p.get("custom_password_enc") or "") or str(p.get("custom_password") or "")
+        is_custom = bool(p.get("has_custom_password") and raw_custom_pw)
+        if is_custom:
+            pwd_err = validate_password_policy(raw_custom_pw)
+            if pwd_err:
+                raise ValueError(pwd_err)
+        new_pw = raw_custom_pw if is_custom else _temp_password()
         target.password_hash = hash_password(new_pw)
         record_audit(
             "RESET_PASSWORD_AI",
