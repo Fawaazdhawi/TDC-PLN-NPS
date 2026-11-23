@@ -6,19 +6,26 @@ import logging
 import uuid
 from typing import Any, Dict
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from config.database import SessionLocal, get_db
+from config.settings import settings
 from models import User
 from services import reset_service
 from services import backup_monitoring_service
 from services.audit_service import record_audit
 from services.auth_service import verify_password
 from services.rbac_middleware import require_admin, invalidate_account_cache
+from services.restore_service import (
+    MAX_WEB_RESTORE_UPLOAD_BYTES,
+    execute_restore,
+    preview_restore,
+)
 from services.task_queue_backend import get_task_queue_backend
+from services.upload_security import read_upload_bytes_sync
 
 logger = logging.getLogger("tdc.admin")
 router = APIRouter(prefix="/api/admin", tags=["Administrasi & Zona Uji (Admin)"])
@@ -104,7 +111,11 @@ def list_monitoring_backups(
     db: Session = Depends(get_db),
     _: Dict[str, Any] = Depends(require_admin),
 ) -> Dict[str, Any]:
-    return {"status": "success", **backup_monitoring_service.get_monitoring_overview(db)}
+    return {
+        "status": "success",
+        "restore_enabled": settings.allow_web_db_restore,
+        **backup_monitoring_service.get_monitoring_overview(db),
+    }
 
 
 def _run_monitoring_backup_job(created_by: str, include_pdfs: bool) -> Dict[str, Any]:
@@ -201,4 +212,56 @@ def remove_monitoring_backup(
     record_audit("HAPUS_BACKUP_MONITORING", "Database Monitoring", None, f"Menghapus {filename}", current_user, request, db=db)
     db.commit()
     return {"status": "success", "message": f"Berkas cadangan '{filename}' dihapus.", **res}
+
+
+@router.post("/backups/restore/preview", summary="Dry-Run Pratinjau Pemulihan Snapshot Monitoring (.json.gz)")
+def preview_monitoring_restore(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+) -> Dict[str, Any]:
+    if not settings.allow_web_db_restore:
+        raise HTTPException(
+            status_code=403,
+            detail="Restore database melalui web dinonaktifkan di lingkungan ini (ALLOW_WEB_DB_RESTORE=0). Gunakan CLI scripts/restore_snapshot.py.",
+        )
+    raw_bytes = read_upload_bytes_sync(file, max_bytes=MAX_WEB_RESTORE_UPLOAD_BYTES)
+    data = preview_restore(db, "monitoring", raw_bytes, current_user=current_user)
+    return {"status": "success", **data}
+
+
+@router.post("/backups/restore/execute", summary="Eksekusi Pemulihan Snapshot Monitoring Atomik (Admin + Step-Up)")
+def execute_monitoring_restore(
+    request: Request,
+    file: UploadFile = File(...),
+    preview_token: str = Form(...),
+    password: str = Form(...),
+    konfirmasi: str = Form(...),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+) -> Dict[str, Any]:
+    if not settings.allow_web_db_restore:
+        raise HTTPException(
+            status_code=403,
+            detail="Restore database melalui web dinonaktifkan di lingkungan ini (ALLOW_WEB_DB_RESTORE=0). Gunakan CLI scripts/restore_snapshot.py.",
+        )
+    raw_bytes = read_upload_bytes_sync(file, max_bytes=MAX_WEB_RESTORE_UPLOAD_BYTES)
+    res = execute_restore(
+        db,
+        "monitoring",
+        raw_bytes,
+        current_user=current_user,
+        request=request,
+        preview_token=preview_token,
+        password=password,
+        konfirmasi=konfirmasi,
+    )
+    return {
+        "status": "success",
+        "message": (
+            f"Pemulihan database Monitoring selesai "
+            f"(+{res['totals']['inserted']} baru, {res['totals']['updated']} diperbarui)."
+        ),
+        "data": res,
+    }
 

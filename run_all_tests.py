@@ -127,8 +127,17 @@ def main():
     # 30. Wave 9: Hermetic Regression Suite (Security, Enterprise Adapters, Alembic 0004, Subpath & /api/v1/)
     run_command("WAVE 9 FINALIZATION REGRESSION: Hermetic Isolation, RBAC, SSRF, nh3, CSRF, 413, Atomic RL, Alembic 0004 & /tdc + /api/v1/", f'"{py}" -m unittest tests/test_finalization_security_enterprise.py')
 
+    # 31. Wave 10 (Fase 1-4): CMS Raw HTML + vendor/, Mobile Verify/Presensi, CMS Kontak 01-04 & TV Signage Today
+    run_command("WAVE 10 (FASE 1-4): Vendor Assets, Mobile Verify/Presensi, CMS Kontak 01-04 & TV Signage Today", f'"{py}" -m unittest tests/test_wave10_fases1_to_4.py')
+
+    # 32. Wave 10 (Fase 5): Certificate Layout Studio v2 (Validasi, Clamp, Audit, Preview PDF & Regresi v1)
+    run_command("WAVE 10 (FASE 5): Certificate Layout Studio v2, Clamp, AuditLog, Preview PDF & Regresi v1", f'"{py}" -m unittest tests/test_wave10_cert_studio.py')
+
+    # 33. Wave 10 (Fase 6): Controlled Database Restore (RBAC, Feature Flag, Anti-Gzip-Bomb, Atomisitas, Round-Trip & CLI)
+    run_command("WAVE 10 (FASE 6): Controlled Database Restore, Anti-Bomb, Protected Audit/Secrets, Rollback & CLI", f'"{py}" -m unittest tests/test_wave10_restore.py')
+
     print("\n" + "*" * 80)
-    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 9 TELAH LULUS 100%!")
+    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 10 (FASE 1-6) TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
     print("*" * 80 + "\n")
 

@@ -588,11 +588,12 @@ def get_template_layout_config(
 @router.put("/template-desain/{id_template}/layout", summary="Perbarui Konfigurasi Tata Letak Template")
 def update_template_layout_config(
     id_template: int,
+    request: Request,
     payload: Dict[str, Any] = Body(...),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
-    res = svc.update_template_layout(db, id_template, payload, current_user)
+    res = svc.update_template_layout(db, id_template, payload, current_user, request=request)
     return {"status": "ok", "message": "Konfigurasi tata letak template berhasil diperbarui.", "data": res}
 
 

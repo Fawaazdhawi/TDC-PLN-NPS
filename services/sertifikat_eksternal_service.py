@@ -68,6 +68,7 @@ def _record_ext_audit(
     entitas: str,
     entitas_id: Any,
     rincian: str,
+    request: Any = None,
 ) -> None:
     """Catat baris audit nyata ke `audit_log` menggunakan `record_audit` dan commit atomik."""
     try:
@@ -77,6 +78,7 @@ def _record_ext_audit(
             entitas_id=str(entitas_id) if entitas_id is not None else None,
             rincian=rincian,
             user=current_user,
+            request=request,
             db=db,
         )
         db.commit()
@@ -504,6 +506,189 @@ DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
         "with_logo": True,
     },
 }
+
+
+_HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_VALID_LAYOUT_ALIGNS = frozenset({"left", "center", "right"})
+_LAYOUT_TEXT_FIELDS = (
+    "nomor",
+    "subtitle",
+    "nama",
+    "nid",
+    "instansi",
+    "recognition",
+    "judul",
+    "penyelenggara_div",
+    "penyelenggara_corp",
+    "pelaksanaan",
+    "kota_tgl",
+)
+_LAYOUT_EDITABLE_TEXT_FIELDS = frozenset({"subtitle", "recognition"})
+
+
+def _resolve_pdf_font(base_font: str, field_cfg: Optional[Dict[str, Any]]) -> str:
+    """Memetakan kombinasi bold/italic pada konfigurasi field ke font built-in PyMuPDF."""
+    default_bold = base_font in ("hebo", "hebi")
+    default_italic = base_font in ("heit", "hebi")
+    cfg = field_cfg if isinstance(field_cfg, dict) else {}
+    bold = bool(cfg["bold"]) if isinstance(cfg.get("bold"), bool) else default_bold
+    italic = bool(cfg["italic"]) if isinstance(cfg.get("italic"), bool) else default_italic
+    if bold and italic:
+        return "hebi"
+    if bold:
+        return "hebo"
+    if italic:
+        return "heit"
+    return "helv"
+
+
+def _parse_hex_color(hex_str: Any, fallback: Tuple[float, float, float]) -> Tuple[float, float, float]:
+    """Mengonversi warna #RRGGBB tervalidasi menjadi tuple RGB skala 0..1 untuk PyMuPDF."""
+    if isinstance(hex_str, str):
+        cleaned = hex_str.strip()
+        if _HEX_COLOR_RE.match(cleaned):
+            r = int(cleaned[1:3], 16) / 255.0
+            g = int(cleaned[3:5], 16) / 255.0
+            b = int(cleaned[5:7], 16) / 255.0
+            return (round(r, 4), round(g, 4), round(b, 4))
+    return fallback
+
+
+def _clamp_layout_float(val: Any, min_v: float, max_v: float) -> Optional[float]:
+    if isinstance(val, bool):
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    if num != num:  # NaN guard
+        return None
+    return round(max(min_v, min(max_v, num)), 2)
+
+
+def _sanitize_layout_config(raw: Any) -> Dict[str, Any]:
+    """Menyaring dan membatasi konfigurasi tata letak ke batas kanvas A4 Landscape (841.92 x 595.32 pt)."""
+    if not isinstance(raw, dict):
+        return {}
+    clean: Dict[str, Any] = {}
+
+    if "layout_version" in raw:
+        try:
+            ver = int(raw["layout_version"])
+            clean["layout_version"] = 2 if ver >= 2 else 1
+        except (TypeError, ValueError):
+            pass
+
+    for bkey in ("cover_nomor_box", "show_subtitle", "show_signer", "cover_signer_box", "show_qr", "qr_with_logo"):
+        if bkey in raw and isinstance(raw[bkey], bool):
+            clean[bkey] = raw[bkey]
+
+    for rkey in ("cover_nomor_rect", "cover_rect"):
+        rval = raw.get(rkey)
+        if isinstance(rval, dict):
+            rclean: Dict[str, Any] = {}
+            x1 = _clamp_layout_float(rval.get("x1"), 0.0, 841.92)
+            x2 = _clamp_layout_float(rval.get("x2"), 0.0, 841.92)
+            y1 = _clamp_layout_float(rval.get("y1"), 0.0, 595.32)
+            y2 = _clamp_layout_float(rval.get("y2"), 0.0, 595.32)
+            if x1 is not None:
+                rclean["x1"] = x1
+            if x2 is not None:
+                rclean["x2"] = round(max(x2, (x1 if x1 is not None else 0.0) + 4.0), 2)
+                if rclean["x2"] > 841.92:
+                    rclean["x2"] = 841.92
+            if y1 is not None:
+                rclean["y1"] = y1
+            if y2 is not None:
+                rclean["y2"] = round(max(y2, (y1 if y1 is not None else 0.0) + 4.0), 2)
+                if rclean["y2"] > 595.32:
+                    rclean["y2"] = 595.32
+            if isinstance(rval.get("visible"), bool):
+                rclean["visible"] = rval["visible"]
+            if rclean:
+                clean[rkey] = rclean
+
+    for fkey in _LAYOUT_TEXT_FIELDS:
+        fval = raw.get(fkey)
+        if not isinstance(fval, dict):
+            continue
+        fclean: Dict[str, Any] = {}
+        xv = _clamp_layout_float(fval.get("x"), 0.0, 841.92)
+        yv = _clamp_layout_float(fval.get("y"), 0.0, 595.32)
+        sv = _clamp_layout_float(fval.get("size"), 6.0, 72.0)
+        if xv is not None:
+            fclean["x"] = xv
+        if yv is not None:
+            fclean["y"] = yv
+        if sv is not None:
+            fclean["size"] = sv
+        align = fval.get("align")
+        if isinstance(align, str) and align.strip().lower() in _VALID_LAYOUT_ALIGNS:
+            fclean["align"] = align.strip().lower()
+        color = fval.get("color")
+        if isinstance(color, str) and _HEX_COLOR_RE.match(color.strip()):
+            fclean["color"] = color.strip().upper()
+        for bk in ("bold", "italic", "visible"):
+            if isinstance(fval.get(bk), bool):
+                fclean[bk] = fval[bk]
+        if fkey in _LAYOUT_EDITABLE_TEXT_FIELDS and isinstance(fval.get("text"), str):
+            fclean["text"] = fval["text"].strip()[:200]
+        if fclean:
+            clean[fkey] = fclean
+
+    sval = raw.get("signer")
+    if isinstance(sval, dict):
+        sclean: Dict[str, Any] = {}
+        sx = _clamp_layout_float(sval.get("x"), 0.0, 841.92)
+        if sx is not None:
+            sclean["x"] = sx
+        for yk in ("y_nama", "y_jabatan", "y_unit"):
+            yv = _clamp_layout_float(sval.get(yk), 0.0, 595.32)
+            if yv is not None:
+                sclean[yk] = yv
+        for sk in ("size_nama", "size_jabatan", "size_unit"):
+            sv = _clamp_layout_float(sval.get(sk), 6.0, 72.0)
+            if sv is not None:
+                sclean[sk] = sv
+        lg = _clamp_layout_float(sval.get("line_gap"), 6.0, 48.0)
+        if lg is not None:
+            sclean["line_gap"] = lg
+        align = sval.get("align")
+        if isinstance(align, str) and align.strip().lower() in _VALID_LAYOUT_ALIGNS:
+            sclean["align"] = align.strip().lower()
+        color = sval.get("color")
+        if isinstance(color, str) and _HEX_COLOR_RE.match(color.strip()):
+            sclean["color"] = color.strip().upper()
+        for bk in ("bold", "italic", "visible"):
+            if isinstance(sval.get(bk), bool):
+                sclean[bk] = sval[bk]
+        if sclean:
+            clean["signer"] = sclean
+
+    qval = raw.get("qr_code")
+    if isinstance(qval, dict):
+        qclean: Dict[str, Any] = {}
+        qx = _clamp_layout_float(qval.get("x"), 0.0, 817.92)
+        qy = _clamp_layout_float(qval.get("y"), 0.0, 571.32)
+        qs = _clamp_layout_float(qval.get("size"), 24.0, 220.0)
+        qcs = _clamp_layout_float(qval.get("caption_size"), 5.0, 18.0)
+        if qx is not None:
+            qclean["x"] = qx
+        if qy is not None:
+            qclean["y"] = qy
+        if qs is not None:
+            qclean["size"] = qs
+        if qcs is not None:
+            qclean["caption_size"] = qcs
+        for bk in ("show_caption", "with_logo", "visible"):
+            if isinstance(qval.get(bk), bool):
+                qclean[bk] = qval[bk]
+        if isinstance(qval.get("caption"), str):
+            qclean["caption"] = qval["caption"].strip()[:200]
+        if qclean:
+            clean["qr_code"] = qclean
+
+    return clean
 
 
 def _merge_layout_dicts(target: Dict[str, Any], source: Dict[str, Any]):
@@ -1930,6 +2115,7 @@ def update_template_layout(
     id_template: int,
     layout_data: Dict[str, Any],
     current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
 ) -> Dict[str, Any]:
     """Menyimpan konfigurasi tata letak kustom untuk template tertentu."""
     if id_template <= 0:
@@ -1943,7 +2129,8 @@ def update_template_layout(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template tidak ditemukan.")
 
     base_layout = get_template_layout(db, id_template)
-    _merge_layout_dicts(base_layout, layout_data)
+    clean_layout = _sanitize_layout_config(layout_data)
+    _merge_layout_dicts(base_layout, clean_layout)
 
     tpl.layout_config = json.dumps(base_layout)
     db.commit()
@@ -1957,6 +2144,7 @@ def update_template_layout(
         "template_sertifikat_eksternal",
         str(id_template),
         f"Memperbarui tata letak teks untuk template: '{tpl.nama_template}' (ID {id_template})",
+        request=request,
     )
 
     return {
@@ -2232,12 +2420,15 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
 
     override = data.get("layout_override")
     if override and isinstance(override, dict):
-        _merge_layout_dicts(cfg, override)
+        _merge_layout_dicts(cfg, _sanitize_layout_config(override))
+
+    is_v2 = int(cfg.get("layout_version") or 1) >= 2
 
     nama_signer = str(data.get("nama_penandatangan") or "WILLY SISKA").strip().upper()
     jabatan_signer = str(data.get("jabatan_penandatangan") or "Director Human Capital").strip()
     unit_signer = str(data.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip()
-    show_signer = bool(cfg.get("show_signer", True))
+    cfg_signer_early = cfg.get("signer", {}) if isinstance(cfg.get("signer"), dict) else {}
+    show_signer = bool(cfg.get("show_signer", True)) and (cfg_signer_early.get("visible") is not False)
 
     det_signer_cx = 418.0
     det_signer_y_nama = 534.5
@@ -2308,9 +2499,9 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     pos_signer_nama_size = float(cfg_signer.get("size_nama", 13.0))
     pos_signer_jabatan_size = float(cfg_signer.get("size_jabatan", 10.5))
     pos_signer_unit_size = float(cfg_signer.get("size_unit", 10.5))
-    pos_signer_align = cfg_signer.get("align", "center")
-    pos_signer_x = float(cfg_signer.get("x", 420.96)) if "x" in cfg_signer else None
-    show_signer = bool(cfg.get("show_signer", True))
+    pos_signer_align = str(cfg_signer.get("align", "center") or "center").lower()
+    pos_signer_x = float(cfg_signer.get("x", 420.96)) if "x" in cfg_signer else (420.96 if is_v2 else None)
+    show_signer = bool(cfg.get("show_signer", True)) and (cfg_signer.get("visible") is not False)
 
     font_bold = pymupdf.Font(fontname="hebo")
 
@@ -2327,18 +2518,22 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     ):
         if not text:
             return
-        align = str(field_cfg.get("align", default_align) or default_align).lower()
-        x_cfg = float(field_cfg.get("x", default_x))
-        font = pymupdf.Font(fontname=fontname)
+        if isinstance(field_cfg, dict) and field_cfg.get("visible") is False:
+            return
+        resolved_font = _resolve_pdf_font(fontname, field_cfg)
+        resolved_color = _parse_hex_color(field_cfg.get("color") if isinstance(field_cfg, dict) else None, color)
+        align = str((field_cfg.get("align") if isinstance(field_cfg, dict) else None) or default_align).lower()
+        x_cfg = float(field_cfg.get("x", default_x)) if isinstance(field_cfg, dict) else float(default_x)
+        font = pymupdf.Font(fontname=resolved_font)
         w = font.text_length(text, fontsize=fontsize)
         if align == "left":
             x = x_cfg
         elif align == "right":
             x = max(20.0, x_cfg - w)
         else:
-            center_x = x_cfg if abs(x_cfg - 420.96) > 45.0 else 420.96
+            center_x = x_cfg if is_v2 else (x_cfg if abs(x_cfg - 420.96) > 45.0 else 420.96)
             x = center_x - (w / 2.0)
-        page.insert_text((x, y), text, fontsize=fontsize, fontname=fontname, color=color)
+        page.insert_text((x, y), text, fontsize=fontsize, fontname=resolved_font, color=resolved_color)
 
     # 3. Nomor Sertifikat
     if cfg.get("cover_nomor_box", False):
@@ -2356,13 +2551,14 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         draw_field(cfg_nomor, pos_nomor_y, nomor, pos_nomor_size, "hebo", (0.05, 0.05, 0.05), default_align="center", default_x=420.96)
 
     # 4. Subtitle / Pengantar
-    if show_subtitle:
+    if show_subtitle and cfg_sub.get("visible") is not False:
         draw_field(cfg_sub, pos_sub_y, sub_text, pos_sub_size, "helv", (0.05, 0.05, 0.05))
 
     # 5. Nama Peserta (Navy PLN NPS)
     nama = str(data.get("nama_peserta") or "NAMA PESERTA").strip().upper()
+    nama_font = pymupdf.Font(fontname=_resolve_pdf_font("hebo", cfg_nama))
     name_size = pos_nama_size
-    w_name = font_bold.text_length(nama, fontsize=name_size)
+    w_name = nama_font.text_length(nama, fontsize=name_size)
     if w_name > 520.0:
         name_size = max(pos_nama_size - 7.0, 16.0)
     elif w_name > 420.0:
@@ -2373,7 +2569,12 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     nid = str(data.get("nid") or "").strip()
     instansi = str(data.get("instansi") or "").strip()
 
-    if nid and instansi:
+    if is_v2:
+        if nid:
+            draw_field(cfg_nid, pos_nid_y, nid, pos_nid_size, "hebo", (0.15, 0.15, 0.15))
+        if instansi:
+            draw_field(cfg_instansi, pos_instansi_y, instansi.upper(), pos_instansi_size, "helv", (0.25, 0.25, 0.25))
+    elif nid and instansi:
         nid_draw_y = min(pos_nid_y - 1.5, pos_rec_y - 26.5)
         inst_draw_y = min(max(pos_instansi_y, nid_draw_y + 12.0), pos_rec_y - 14.0)
         draw_field(cfg_nid, nid_draw_y, nid, pos_nid_size, "hebo", (0.15, 0.15, 0.15))
@@ -2388,17 +2589,19 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
 
     # 8. Judul Program Pelatihan (Navy PLN)
     judul = str(data.get("judul_pelatihan") or "PELATIHAN KOMPETENSI").strip().upper()
-    w_judul = font_bold.text_length(judul, fontsize=pos_judul_size)
-    if w_judul > 620.0:
-        words = judul.split(" ")
-        mid = len(words) // 2
-        line1 = " ".join(words[:mid])
-        line2 = " ".join(words[mid:])
-        draw_field(cfg_judul, pos_judul_y - (pos_judul_size * 0.4), line1, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
-        draw_field(cfg_judul, pos_judul_y + (pos_judul_size * 0.5), line2, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
-    else:
-        title_size = pos_judul_size if w_judul <= 540.0 else max(pos_judul_size - 3.0, 16.0)
-        draw_field(cfg_judul, pos_judul_y, judul, title_size, "hebo", (0.04, 0.15, 0.32))
+    if cfg_judul.get("visible") is not False:
+        judul_font = pymupdf.Font(fontname=_resolve_pdf_font("hebo", cfg_judul))
+        w_judul = judul_font.text_length(judul, fontsize=pos_judul_size)
+        if w_judul > 620.0:
+            words = judul.split(" ")
+            mid = len(words) // 2
+            line1 = " ".join(words[:mid])
+            line2 = " ".join(words[mid:])
+            draw_field(cfg_judul, pos_judul_y - (pos_judul_size * 0.4), line1, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
+            draw_field(cfg_judul, pos_judul_y + (pos_judul_size * 0.5), line2, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
+        else:
+            title_size = pos_judul_size if w_judul <= 540.0 else max(pos_judul_size - 3.0, 16.0)
+            draw_field(cfg_judul, pos_judul_y, judul, title_size, "hebo", (0.04, 0.15, 0.32))
 
     # 9. Penyelenggara
     penyelenggara_div = str(data.get("divisi_penyelenggara") or "Training Development Centre").strip()
@@ -2446,24 +2649,44 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         )
         page.draw_rect(cover_rect, color=(1, 1, 1), fill=(1, 1, 1))
 
-    if show_signer or cfg.get("cover_signer_box"):
-        if pos_signer_align == "center":
-            draw_field({"align": "center", "x": 420.96}, pos_signer_nama_y, nama_signer, pos_signer_nama_size, "hebo", (0.04, 0.15, 0.32))
-            w_signer = font_bold.text_length(nama_signer, fontsize=pos_signer_nama_size)
-            line_w = max(w_signer * 0.9, 120.0)
-            line_x1 = (841.92 - line_w) / 2
-            line_x2 = (841.92 + line_w) / 2
-            page.draw_line(pymupdf.Point(line_x1, pos_signer_nama_y + 6.0), pymupdf.Point(line_x2, pos_signer_nama_y + 6.0), color=(0.85, 0.65, 0.15), width=1.2)
-            draw_field({"align": "center", "x": 420.96}, pos_signer_jabatan_y, jabatan_signer, pos_signer_jabatan_size, "helv", (0.2, 0.2, 0.2))
-            draw_field({"align": "center", "x": 420.96}, pos_signer_unit_y, unit_signer, pos_signer_unit_size, "helv", (0.04, 0.15, 0.32))
-        else:
-            sx = pos_signer_x or 600.0
-            page.insert_text((sx, pos_signer_nama_y), nama_signer, fontsize=pos_signer_nama_size, fontname="hebo", color=(0.04, 0.15, 0.32))
-            w_signer = font_bold.text_length(nama_signer, fontsize=pos_signer_nama_size)
-            page.draw_line(pymupdf.Point(sx, pos_signer_nama_y + 6.0), pymupdf.Point(sx + max(w_signer, 100.0), pos_signer_nama_y + 6.0), color=(0.85, 0.65, 0.15), width=1.2)
-            page.insert_text((sx, pos_signer_jabatan_y), jabatan_signer, fontsize=pos_signer_jabatan_size, fontname="helv", color=(0.2, 0.2, 0.2))
-            page.insert_text((sx, pos_signer_unit_y), unit_signer, fontsize=pos_signer_unit_size, fontname="helv", color=(0.04, 0.15, 0.32))
-    else:
+    if show_signer or (not is_v2 and cfg.get("cover_signer_box")):
+        if is_v2 or pos_signer_align in ("center", "left", "right"):
+            sx = pos_signer_x if pos_signer_x is not None else (420.96 if pos_signer_align == "center" else 600.0)
+            signer_color = cfg_signer.get("color") if isinstance(cfg_signer.get("color"), str) else None
+            nama_cfg = {"align": pos_signer_align, "x": sx}
+            if signer_color:
+                nama_cfg["color"] = signer_color
+            if isinstance(cfg_signer.get("bold"), bool):
+                nama_cfg["bold"] = cfg_signer["bold"]
+            if isinstance(cfg_signer.get("italic"), bool):
+                nama_cfg["italic"] = cfg_signer["italic"]
+            sub_cfg = {"align": pos_signer_align, "x": sx}
+            if signer_color:
+                sub_cfg["color"] = signer_color
+
+            draw_field(nama_cfg, pos_signer_nama_y, nama_signer, pos_signer_nama_size, "hebo", (0.04, 0.15, 0.32), default_align=pos_signer_align, default_x=sx)
+            signer_nama_font = pymupdf.Font(fontname=_resolve_pdf_font("hebo", nama_cfg))
+            w_signer = signer_nama_font.text_length(nama_signer, fontsize=pos_signer_nama_size)
+            line_w = max(w_signer * 0.9, 120.0) if pos_signer_align == "center" else max(w_signer, 100.0)
+            if pos_signer_align == "center":
+                center_sx = sx if is_v2 else (sx if abs(sx - 420.96) > 45.0 else 420.96)
+                line_x1 = center_sx - (line_w / 2.0)
+                line_x2 = center_sx + (line_w / 2.0)
+            elif pos_signer_align == "right":
+                line_x2 = sx
+                line_x1 = max(20.0, sx - line_w)
+            else:
+                line_x1 = sx
+                line_x2 = sx + line_w
+            page.draw_line(
+                pymupdf.Point(line_x1, pos_signer_nama_y + 6.0),
+                pymupdf.Point(line_x2, pos_signer_nama_y + 6.0),
+                color=(0.85, 0.65, 0.15),
+                width=1.2,
+            )
+            draw_field(sub_cfg, pos_signer_jabatan_y, jabatan_signer, pos_signer_jabatan_size, "helv", (0.2, 0.2, 0.2), default_align=pos_signer_align, default_x=sx)
+            draw_field(sub_cfg, pos_signer_unit_y, unit_signer, pos_signer_unit_size, "helv", (0.04, 0.15, 0.32), default_align=pos_signer_align, default_x=sx)
+    elif not is_v2:
         # Template sudah memiliki blok TTD bawaan (WILLY SISKA) di bagian bawah gambar:
         # Piksel teks lama sudah dihapus secara mulus baris-demi-baris dengan warna latar asli (_detect_and_erase_prebuilt_signer)
         # tanpa menggambar kotak putih (white box). Sekarang tulis nama/jabatan baru tepat di baseline garis emas template ini.
@@ -2493,9 +2716,9 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
             )
 
     # 13. QR Code Verifikasi Keaslian Sertifikat Digital
-    show_qr = bool(cfg.get("show_qr", True))
+    cfg_qr = cfg.get("qr_code", {}) if isinstance(cfg.get("qr_code"), dict) else {}
+    show_qr = bool(cfg.get("show_qr", True)) and (cfg_qr.get("visible") is not False)
     if show_qr:
-        cfg_qr = cfg.get("qr_code", {})
         pos_qr_x = float(cfg_qr.get("x", 75.0))
         pos_qr_y = float(cfg_qr.get("y", 475.0))
         pos_qr_size = float(cfg_qr.get("size", 62.0))

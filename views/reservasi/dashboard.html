@@ -623,10 +623,54 @@
             }
         }
         @media (max-width: 600px) {
+            html, body {
+                overflow-x: clip;
+                max-width: 100%;
+            }
             .ctrl-kpi-grid.cols-6,
             .ctrl-kpi-grid.cols-4 {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 8px;
+            }
+            .ctrl-topbar .v-toolbar__content {
+                padding: 0 10px !important;
+                gap: 6px;
+            }
+            .ctrl-crumb {
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+            .ctrl-top-btn {
+                min-width: 36px;
+                min-height: 36px;
+            }
+            .ctrl-topbar .v-app-bar__nav-icon {
+                width: 36px !important;
+                height: 36px !important;
+            }
+            .workbench-sheet {
+                max-width: 100%;
+            }
+            .workbench-sheet .v-data-table__wrapper {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            .workbench-head {
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 10px 12px;
+            }
+            .workbench-head .v-input,
+            .workbench-head .v-select,
+            .workbench-head .v-text-field {
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+        }
+        @media (max-width: 540px) {
+            .ctrl-top-clock,
+            .ctrl-badge-role .ctrl-mono {
+                display: none !important;
             }
         }
         .ctrl-kpi {
@@ -1844,6 +1888,516 @@
             line-height: 1;
             font-variant-numeric: tabular-nums;
         }
+        /* Tipografi Pratinjau CMS Halaman Publik */
+        .cms-prose {
+            color: var(--text-main, #0F172A);
+            line-height: 1.65;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        .cms-prose > *:first-child { margin-top: 0; }
+        .cms-prose > *:last-child { margin-bottom: 0; }
+        .cms-prose p { margin: 0 0 0.85em; }
+        .cms-prose h1, .cms-prose h2, .cms-prose h3, .cms-prose h4 {
+            color: var(--text-heading, #072440);
+            font-weight: 700;
+            line-height: 1.3;
+            margin: 1.1em 0 0.4em;
+        }
+        .cms-prose h1 { font-size: 1.3rem; }
+        .cms-prose h2 { font-size: 1.15rem; }
+        .cms-prose h3 { font-size: 1.02rem; }
+        .cms-prose h4 { font-size: 0.95rem; }
+        .cms-prose ul, .cms-prose ol {
+            padding-left: 1.4em;
+            margin: 0 0 0.85em;
+        }
+        .cms-prose li { margin-bottom: 0.35em; }
+        .cms-prose blockquote {
+            margin: 0.85em 0;
+            padding: 8px 14px;
+            border-left: 3px solid #005A9C;
+            background: var(--bg-card, #F6FAFF);
+            border-radius: 0 6px 6px 0;
+        }
+        .cms-prose a {
+            color: var(--pln-blue, #005A9C);
+            text-decoration: underline;
+            font-weight: 600;
+        }
+
+        /* ======================================================== */
+        /* MODE LAYAR TV / DIGITAL SIGNAGE (ZERO GRADIENT, WCAG AA) */
+        /* ======================================================== */
+        .tv-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 10px 14px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+        .tv-toolbar-group {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .tv-signage-stage {
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            min-height: 620px;
+        }
+        .tv-signage-stage.theme-dark {
+            background: #071B30;
+            color: #F8FAFC;
+            border-color: #163759;
+        }
+        .tv-signage-stage.theme-light {
+            background: #F1F5F9;
+            color: #0F172A;
+            border-color: #CBD5E1;
+        }
+        .tv-signage-stage.is-fullscreen {
+            position: fixed;
+            inset: 0;
+            z-index: 2500;
+            border-radius: 0;
+            border: 0;
+            min-height: 100vh;
+            height: 100vh;
+            overflow-y: auto;
+        }
+        .tv-header {
+            background: #072440;
+            color: #FFFFFF;
+            border-bottom: 4px solid #FFCC00;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+        .tv-header-brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+        }
+        .tv-header-logo {
+            height: 42px;
+            width: auto;
+            background: #FFFFFF;
+            padding: 4px 6px;
+            border-radius: 6px;
+            object-fit: contain;
+            flex-shrink: 0;
+        }
+        .tv-header-kicker {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            font-weight: 700;
+            color: #FFCC00;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .tv-header-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #FFFFFF;
+            line-height: 1.2;
+        }
+        .tv-header-right {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .tv-ws-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #0D3559;
+            border: 1px solid #1E4E79;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 11px;
+            font-weight: 600;
+            color: #E2E8F0;
+        }
+        .tv-ws-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .tv-clock-box {
+            background: #0B2D4E;
+            border: 1px solid #1E4E79;
+            border-radius: 6px;
+            padding: 6px 14px;
+            text-align: right;
+        }
+        .tv-clock-date {
+            font-size: 11.5px;
+            color: #BAE6FD;
+            font-weight: 600;
+        }
+        .tv-clock-time {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 22px;
+            font-weight: 700;
+            color: #FFCC00;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
+        }
+        .tv-exit-fs-btn {
+            padding: 6px 11px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.08);
+            color: #F8FAFC;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .tv-exit-fs-btn:hover {
+            background: rgba(255, 255, 255, 0.18);
+        }
+        .tv-summary-strip {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            padding: 16px 24px 8px;
+        }
+        .tv-stat-box {
+            border-radius: 8px;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .theme-dark .tv-stat-box {
+            background: #0D2642;
+            border: 1px solid #1E4268;
+        }
+        .theme-light .tv-stat-box {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+        }
+        .tv-stat-label {
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .theme-dark .tv-stat-label { color: #CBD5E1; }
+        .theme-light .tv-stat-label { color: #475569; }
+        .tv-stat-val {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 26px;
+            font-weight: 700;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        .tv-progress-wrap {
+            margin: 6px 24px 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 12px;
+            font-family: 'IBM Plex Mono', monospace;
+        }
+        .tv-progress-track {
+            flex: 1;
+            height: 5px;
+            border-radius: 999px;
+            overflow: hidden;
+            background: rgba(148, 163, 184, 0.25);
+        }
+        .tv-progress-fill {
+            height: 100%;
+            background: #FFCC00;
+            transition: width 0.2s linear;
+        }
+        .tv-body {
+            padding: 14px 24px 26px;
+            flex: 1;
+        }
+        .tv-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+        }
+        @media (max-width: 1180px) {
+            .tv-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 760px) {
+            .tv-summary-strip {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                padding: 12px 14px 6px;
+            }
+            .tv-body {
+                padding: 12px 14px 20px;
+            }
+            .tv-header {
+                padding: 12px 14px;
+            }
+            .tv-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .tv-card {
+            border-radius: 10px;
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+            cursor: pointer;
+            transition: transform 0.14s ease, border-color 0.14s ease;
+            min-width: 0;
+            outline: none;
+        }
+        .theme-dark .tv-card {
+            background: #0D2642;
+            border: 1px solid #1E4268;
+            color: #F8FAFC;
+        }
+        .theme-dark .tv-card:hover,
+        .theme-dark .tv-card:focus-visible {
+            border-color: #FFCC00;
+            transform: translateY(-2px);
+        }
+        .theme-light .tv-card {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+            color: #0F172A;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+        }
+        .theme-light .tv-card:hover,
+        .theme-light .tv-card:focus-visible {
+            border-color: #005B94;
+            transform: translateY(-2px);
+        }
+        .tv-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .tv-card-time {
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            font-variant-numeric: tabular-nums;
+        }
+        .theme-dark .tv-card-time { color: #FFCC00; }
+        .theme-light .tv-card-time { color: #072440; }
+        .tv-status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 5px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: #FFFFFF;
+        }
+        .tv-status-badge.is-ongoing { background: #15803D; }
+        .tv-status-badge.is-upcoming_soon { background: #B45309; }
+        .tv-status-badge.is-upcoming { background: #005B94; }
+        .tv-status-badge.is-finished { background: #475569; }
+        .tv-card-title {
+            font-size: 18px;
+            font-weight: 700;
+            line-height: 1.3;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .tv-card-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            font-size: 13.5px;
+        }
+        .theme-dark .tv-card-meta { color: #CBD5E1; }
+        .theme-light .tv-card-meta { color: #334155; }
+        .tv-card-meta-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+        }
+        .tv-card-meta-row span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .tv-card-foot {
+            padding-top: 10px;
+            border-top: 1px solid rgba(148, 163, 184, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+        }
+        .tv-attend-pill {
+            font-family: 'IBM Plex Mono', monospace;
+            font-weight: 700;
+            font-size: 12px;
+            padding: 3px 8px;
+            border-radius: 4px;
+        }
+        .theme-dark .tv-attend-pill { background: #123357; color: #BAE6FD; }
+        .theme-light .tv-attend-pill { background: #EBF3FA; color: #005A9C; }
+        .tv-empty-box {
+            border-radius: 10px;
+            padding: 34px 24px;
+            text-align: center;
+        }
+        .theme-dark .tv-empty-box {
+            background: #0D2642;
+            border: 1px solid #1E4268;
+        }
+        .theme-light .tv-empty-box {
+            background: #FFFFFF;
+            border: 1px solid #CBD5E1;
+        }
+        .tv-upcoming-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 20px;
+            text-align: left;
+        }
+        @media (max-width: 860px) {
+            .tv-upcoming-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        /* Detail & QR Modal inside TV Stage (works in both CSS & Native Fullscreen) */
+        .tv-detail-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 2600;
+            background: rgba(7, 20, 38, 0.82);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            overflow-y: auto;
+        }
+        .tv-detail-modal {
+            width: 100%;
+            max-width: 920px;
+            border-radius: 12px;
+            overflow: hidden;
+            background: var(--bg-card, #FFFFFF);
+            color: var(--text-main, #0F172A);
+            border: 1px solid var(--border-color, #CBD5E1);
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+        }
+        .tv-detail-head {
+            background: #072440;
+            color: #FFFFFF;
+            border-bottom: 3px solid #FFCC00;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .tv-detail-body {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+            gap: 20px;
+            padding: 22px;
+        }
+        @media (max-width: 820px) {
+            .tv-detail-body {
+                grid-template-columns: 1fr;
+                padding: 16px;
+            }
+        }
+        .tv-detail-qr-panel {
+            background: var(--bg-subtle, #F1F5F9);
+            border: 1px solid var(--border-color, #CBD5E1);
+            border-radius: 10px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 10px;
+        }
+        .tv-detail-qr-frame {
+            background: #FFFFFF;
+            border: 3px solid #072440;
+            border-radius: 10px;
+            padding: 12px;
+            width: 260px;
+            height: 260px;
+            max-width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tv-detail-qr-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            image-rendering: pixelated;
+        }
+        .restore-dropzone {
+            border: 2px dashed var(--border-color);
+            border-radius: 8px;
+            background: var(--bg-subtle);
+            padding: 20px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .restore-dropzone:hover,
+        .restore-dropzone.is-dragover {
+            border-color: #005A9C;
+            background: rgba(0, 90, 156, 0.06);
+        }
+        .restore-warn-box {
+            background: #FFFBEB;
+            color: #92400E;
+            border: 1px solid #FDE68A;
+            border-radius: 6px;
+            padding: 10px 14px;
+            font-size: 12px;
+        }
+        .theme--dark .restore-warn-box {
+            background: #422006;
+            color: #FDE68A;
+            border-color: #92400E;
+        }
     </style>
     <link href="__BASE_PATH__/assets/css/tdc_copilot.css?v=__ASSET_VERSION__" rel="stylesheet">
 </head>
@@ -1941,6 +2495,15 @@
                             <v-list-item-title>Pusat Presensi Digital</v-list-item-title>
                         </v-list-item-content>
                         <span v-if="!toggleMini && presensiOpenTodayCount > 0" class="ctrl-nav-badge" style="background: #15803D; color: #FFFFFF;">{{ presensiOpenTodayCount }}</span>
+                    </v-list-item>
+
+                    <v-list-item link @click="setView('tv_signage')" class="ctrl-nav-item" :class="currentView === 'tv_signage' ? 'v-item--active v-list-item--active' : ''" title="Layar TV Jadwal Hari Ini">
+                        <v-list-item-icon>
+                            <v-icon>mdi-television-classic</v-icon>
+                        </v-list-item-icon>
+                        <v-list-item-content>
+                            <v-list-item-title>Layar TV Jadwal Hari Ini</v-list-item-title>
+                        </v-list-item-content>
                     </v-list-item>
 
                     <v-list-item link @click="setView('bridge')" class="ctrl-nav-item" :class="currentView === 'bridge' ? 'v-item--active v-list-item--active' : ''" title="Bridge Jadwal Pelatihan">
@@ -3784,6 +4347,99 @@
                                 </div>
                             </v-col>
 
+                            <!-- DIREKTORI SALURAN RESMI SEKRETARIAT & LOKASI KANTOR (KONTAK KAMI 01–04) -->
+                            <v-col cols="12" class="pa-2">
+                                <div class="workbench-sheet">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-card-account-phone-outline</v-icon>
+                                                Direktori Saluran Resmi Sekretariat &amp; Lokasi Kantor (Kontak Kami 01&ndash;04)
+                                            </div>
+                                            <div class="workbench-head-sub">Sinkron real-time ke tab <code>Kontak Kami</code> dan modal <code>Lupa Password</code> pada portal publik.</div>
+                                        </div>
+                                        <v-btn height="34" small class="ctrl-btn-primary" @click="saveSettingsForm()" :loading="settingsLoading">
+                                            <v-icon left x-small>mdi-content-save</v-icon> Simpan Direktori Kontak
+                                        </v-btn>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <!-- 01 // CONTACT PERSON & PIC RESERVASI -->
+                                            <v-col cols="12" md="6" class="pa-2">
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
+                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">01 // CONTACT PERSON &amp; PIC RESERVASI</div>
+                                                    <v-text-field v-model="settingsForm.contact_pic_name" label="Nama PIC Sekretariat" outlined dense maxlength="160" class="mb-2"></v-text-field>
+                                                    <v-text-field v-model="settingsForm.contact_pic_role" label="Jabatan / Unit PIC" outlined dense maxlength="160" class="mb-2"></v-text-field>
+                                                    <v-row dense>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field
+                                                                v-model="settingsForm.contact_whatsapp_display"
+                                                                label="Nomor WhatsApp Tampilan"
+                                                                placeholder="0812 3486 9737"
+                                                                outlined dense maxlength="160"
+                                                                @input="onWhatsappDisplayInput"
+                                                            ></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field
+                                                                v-model="settingsForm.contact_whatsapp_number"
+                                                                label="Nomor WA Link (wa.me)"
+                                                                placeholder="6281234869737"
+                                                                hint="Format digit internasional (otomatis 62...)"
+                                                                persistent-hint outlined dense maxlength="24"
+                                                                @input="onWhatsappNumberInput"
+                                                            ></v-text-field>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+                                            </v-col>
+
+                                            <!-- 02 // ALAMAT EMAIL RESMI -->
+                                            <v-col cols="12" md="6" class="pa-2">
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
+                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">02 // ALAMAT EMAIL RESMI</div>
+                                                    <v-text-field v-model="settingsForm.contact_email_primary" label="Email Utama Sekretariat" placeholder="tdc@pln-npservices.com" outlined dense maxlength="160" class="mb-2"></v-text-field>
+                                                    <v-text-field v-model="settingsForm.contact_email_marketing" label="Email Pemasaran" placeholder="marketing@pln-npservices.com" outlined dense maxlength="160" class="mb-2"></v-text-field>
+                                                    <v-text-field v-model="settingsForm.contact_email_general" label="Email Umum" placeholder="info@pln-npservices.com" outlined dense maxlength="160" hide-details></v-text-field>
+                                                </div>
+                                            </v-col>
+
+                                            <!-- 03 // HEAD OFFICE & GEDUNG TDC -->
+                                            <v-col cols="12" md="6" class="pa-2">
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
+                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">03 // HEAD OFFICE &amp; GEDUNG TDC</div>
+                                                    <v-textarea v-model="settingsForm.company_address" label="Alamat Head Office / Gedung TDC" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
+                                                    <v-row dense>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field v-model="settingsForm.company_telp" label="Nomor Telepon" placeholder="031-8548391 / 031-8557909" outlined dense maxlength="160" hide-details></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field v-model="settingsForm.contact_fax" label="Nomor Fax" placeholder="031-85483060" outlined dense maxlength="160" hide-details></v-text-field>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+                                            </v-col>
+
+                                            <!-- 04 // JAKARTA OFFICE & JAM LAYANAN -->
+                                            <v-col cols="12" md="6" class="pa-2">
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
+                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">04 // JAKARTA OFFICE &amp; JAM LAYANAN</div>
+                                                    <v-textarea v-model="settingsForm.contact_jakarta_address" label="Alamat Jakarta Office" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
+                                                    <v-row dense>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field v-model="settingsForm.operational_hours" label="Jam Layanan" placeholder="Senin – Jumat: 07.30 – 16.30 WIB" outlined dense maxlength="160" hide-details></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field v-model="settingsForm.company_website" label="URL Website Resmi" placeholder="https://www.pln-npservices.com" outlined dense maxlength="300" hide-details></v-text-field>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+                            </v-col>
+
                             <!-- KOLOM 2: INTEGRASI LAYANAN EMAIL PENGIRIM (GOOGLE OAUTH / SMTP) -->
                             <v-col cols="12" lg="6" class="pa-2">
                                 <div class="workbench-sheet fill-height">
@@ -4187,12 +4843,12 @@
 
                                             <v-text-field
                                                 v-model="changePwdForm.new_password"
-                                                label="Kata Sandi Baru (Minimal 6 Karakter) *"
+                                                label="Kata Sandi Baru (Minimal 8 Karakter) *"
                                                 outlined dense class="mb-2"
                                                 :type="showNewPwd ? 'text' : 'password'"
                                                 :append-icon="showNewPwd ? 'mdi-eye' : 'mdi-eye-off'"
                                                 @click:append="showNewPwd = !showNewPwd"
-                                                placeholder="Minimal 6 karakter"
+                                                placeholder="Minimal 8 karakter"
                                                 hint="Gunakan kombinasi huruf, angka, atau simbol"
                                                 persistent-hint
                                             ></v-text-field>
@@ -4444,6 +5100,131 @@
                                 </template>
                             </v-data-table>
                         </div>
+
+                        <div v-if="canManageMaster" class="workbench-sheet mt-4">
+                            <div class="workbench-head">
+                                <div>
+                                    <div class="workbench-head-title">
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-database-import-outline</v-icon>
+                                        Import &amp; Pemulihan Snapshot Reservasi (.json)
+                                    </div>
+                                    <div class="workbench-head-sub">Alur terkendali 2-langkah (Dry-Run Preview &rarr; Verifikasi Step-Up Admin) dengan auto safety snapshot &amp; proteksi secret terenkripsi.</div>
+                                </div>
+                                <span class="ctrl-status-pill" :class="backupRestoreEnabled ? 'is-info' : 'is-pending'">
+                                    {{ backupRestoreEnabled ? 'Siap Pemulihan' : 'Web Restore Nonaktif' }}
+                                </span>
+                            </div>
+                            <div class="pa-4">
+                                <div v-if="!backupRestoreEnabled" class="pa-3 rounded" style="background: var(--bg-subtle); border: 1px solid var(--border-color); font-size: 12.5px; color: var(--text-sub);">
+                                    Pemulihan basis data via web dinonaktifkan oleh kebijakan server (<code>ALLOW_WEB_DB_RESTORE=0</code>). Untuk skenario Disaster Recovery atau snapshot &gt; 4 MB, jalankan CLI:
+                                    <code>.venv/bin/python scripts/restore_snapshot.py --scope reservasi --file &lt;path.json&gt; --dry-run</code>
+                                </div>
+                                <template v-else>
+                                    <input type="file" ref="restoreFileInput" accept=".json,application/json" style="display:none;" @change="onReservasiRestoreFileChange">
+                                    <div
+                                        class="restore-dropzone"
+                                        :class="{ 'is-dragover': restoreDragActive }"
+                                        tabindex="0"
+                                        role="button"
+                                        @click="$refs.restoreFileInput && $refs.restoreFileInput.click()"
+                                        @keydown.enter.prevent="$refs.restoreFileInput && $refs.restoreFileInput.click()"
+                                        @dragover.prevent="restoreDragActive = true"
+                                        @dragleave.prevent="restoreDragActive = false"
+                                        @drop.prevent="onReservasiRestoreDrop"
+                                    >
+                                        <v-icon large :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'" class="mb-1">mdi-cloud-upload-outline</v-icon>
+                                        <div class="font-weight-bold" style="font-size: 13.5px; color: var(--text-heading);">
+                                            Tarik &amp; lepaskan berkas snapshot <code>.json</code> di sini
+                                        </div>
+                                        <div style="font-size: 12px; color: var(--text-muted);">
+                                            atau klik untuk memilih berkas (maks 4 MB via web; arsip lebih besar gunakan CLI <code>scripts/restore_snapshot.py</code>)
+                                        </div>
+                                    </div>
+
+                                    <div v-if="restorePreviewing" class="mt-3 pa-3 rounded" style="background: var(--bg-subtle); border: 1px solid var(--border-color); font-size: 12.5px;">
+                                        Menganalisis struktur snapshot &amp; membandingkan baris database (Dry-Run)...
+                                    </div>
+                                    <div v-if="restoreError" class="mt-3 pa-3 rounded" style="background: var(--badge-err-bg); color: var(--badge-err-text); border: 1px solid var(--badge-err-border); font-size: 12.5px;">
+                                        {{ restoreError }}
+                                    </div>
+
+                                    <div v-if="restorePreview" class="mt-4">
+                                        <div class="d-flex align-center justify-space-between flex-wrap mb-2" style="gap: 8px;">
+                                            <div style="font-size: 12.5px;">
+                                                <strong>Pratinjau Dry-Run:</strong> {{ restoreFile ? restoreFile.name : 'snapshot.json' }}
+                                                <span class="ctrl-mono ml-2" style="font-size: 11px; color: var(--text-muted);">SHA-256: {{ (restorePreview.sha256 || '').slice(0, 20) }}...</span>
+                                            </div>
+                                            <v-btn small outlined @click="resetReservasiRestore">Batal / Ganti Berkas</v-btn>
+                                        </div>
+
+                                        <div v-if="restorePreview.warnings && restorePreview.warnings.length" class="restore-warn-box mb-3">
+                                            <div v-for="(w, wIdx) in restorePreview.warnings" :key="wIdx">&bull; {{ w }}</div>
+                                        </div>
+
+                                        <div style="overflow-x: auto; border: 1px solid var(--border-color); border-radius: 6px;">
+                                            <table class="ctrl-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="text-align:left; padding: 8px 10px;">Tabel / Entitas</th>
+                                                        <th style="text-align:right; padding: 8px 10px;">Di Berkas</th>
+                                                        <th style="text-align:right; padding: 8px 10px;">Di DB</th>
+                                                        <th style="text-align:right; padding: 8px 10px;">Tambah</th>
+                                                        <th style="text-align:right; padding: 8px 10px;">Perbarui</th>
+                                                        <th style="text-align:right; padding: 8px 10px;">Dilindungi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr v-for="tbl in (restorePreview.tables || [])" :key="tbl.table" style="border-top: 1px solid var(--border-color);">
+                                                        <td style="padding: 7px 10px;"><strong>{{ tbl.label || tbl.table }}</strong> <span class="ctrl-mono" style="font-size:11px; color:var(--text-muted);">({{ tbl.table }})</span></td>
+                                                        <td style="text-align:right; padding: 7px 10px;" class="ctrl-mono">{{ tbl.rows_in_file }}</td>
+                                                        <td style="text-align:right; padding: 7px 10px;" class="ctrl-mono">{{ tbl.rows_in_db }}</td>
+                                                        <td style="text-align:right; padding: 7px 10px;" class="ctrl-mono">+{{ tbl.to_insert }}</td>
+                                                        <td style="text-align:right; padding: 7px 10px;" class="ctrl-mono">{{ tbl.to_update }}</td>
+                                                        <td style="text-align:right; padding: 7px 10px;" class="ctrl-mono">{{ tbl.skipped_protected }}</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        <v-row class="mt-3" dense>
+                                            <v-col cols="12" sm="6">
+                                                <v-text-field
+                                                    v-model="restorePassword"
+                                                    label="Password Admin Aktif (Step-Up Verifikasi)"
+                                                    type="password"
+                                                    outlined
+                                                    dense
+                                                    hide-details
+                                                    autocomplete="current-password"
+                                                ></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6">
+                                                <v-text-field
+                                                    v-model="restoreConfirmText"
+                                                    label="Ketik persis: PULIHKAN DATABASE"
+                                                    outlined
+                                                    dense
+                                                    hide-details
+                                                    autocomplete="off"
+                                                ></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                        <div class="d-flex justify-end flex-wrap mt-3" style="gap: 8px;">
+                                            <v-btn small class="ctrl-btn-outline" @click="resetReservasiRestore">Batal</v-btn>
+                                            <v-btn
+                                                small
+                                                color="error"
+                                                depressed
+                                                :loading="restoreExecuting"
+                                                @click="executeReservasiRestore()"
+                                            >
+                                                <v-icon x-small left>mdi-database-refresh</v-icon> Jalankan Pemulihan Data
+                                            </v-btn>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- ======================================================== -->
@@ -4583,6 +5364,331 @@
                                     dense
                                     @input="loadAuditReservasi"
                                 ></v-pagination>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- TAB 11: LAYAR TV JADWAL HARI INI (DIGITAL SIGNAGE)       -->
+                    <!-- ======================================================== -->
+                    <div v-show="currentView === 'tv_signage'">
+                        <!-- Toolbar Kontrol Operator Signage -->
+                        <div class="tv-toolbar">
+                            <div class="tv-toolbar-group">
+                                <v-btn small height="34" class="ctrl-btn-primary" @click="enterTvFullscreen">
+                                    <v-icon left small>mdi-fullscreen</v-icon> Mode Layar Penuh TV
+                                </v-btn>
+                                <button
+                                    type="button"
+                                    class="ctrl-top-btn"
+                                    @click="tvTheme = (tvTheme === 'dark' ? 'light' : 'dark')"
+                                    title="Ganti Tema Kanvas Signage"
+                                >
+                                    <v-icon small :color="tvTheme === 'dark' ? '#FFCC00' : '#072440'">{{ tvTheme === 'dark' ? 'mdi-weather-night' : 'mdi-weather-sunny' }}</v-icon>
+                                    <span>Tema: {{ tvTheme === 'dark' ? 'Dark Lobby' : 'Light Clean' }}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="ctrl-top-btn"
+                                    @click="tvAutoPageEnabled = !tvAutoPageEnabled"
+                                    :style="tvAutoPageEnabled ? 'border-color: var(--pln-blue); color: var(--pln-blue);' : ''"
+                                    title="Rotasi otomatis halaman setiap 15 detik bila jadwal &gt; 6"
+                                >
+                                    <v-icon small>mdi-play-box-multiple-outline</v-icon>
+                                    <span>Auto-Halaman (15d): {{ tvAutoPageEnabled ? 'Aktif' : 'Mati' }}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="ctrl-top-btn"
+                                    @click="toggleTvWakeLock"
+                                    :style="tvWakeLockActive ? 'border-color: var(--ok-green); color: var(--ok-green);' : ''"
+                                    title="Jaga layar TV/laptop tetap menyala selama mode signage"
+                                >
+                                    <v-icon small>{{ tvWakeLockActive ? 'mdi-television-shimmer' : 'mdi-sleep-off' }}</v-icon>
+                                    <span>{{ tvWakeLockActive ? 'Layar Terjaga' : 'Jaga Layar Tetap Menyala' }}</span>
+                                </button>
+                            </div>
+                            <div class="tv-toolbar-group">
+                                <v-btn small height="32" class="ctrl-btn-outline" @click="loadTvSignageToday(false)" :loading="tvLoading">
+                                    <v-icon left x-small>mdi-refresh</v-icon> Segarkan Data
+                                </v-btn>
+                            </div>
+                        </div>
+
+                        <!-- Kanvas TV 16:9 -->
+                        <div
+                            ref="tvSignageStage"
+                            class="tv-signage-stage"
+                            :class="[tvTheme === 'dark' ? 'theme-dark' : 'theme-light', tvFullscreen ? 'is-fullscreen' : '']"
+                            :style="presensiDisplayDialog ? 'z-index: 150;' : ''"
+                        >
+                            <!-- Header Bar Solid Navy + Aksen Emas -->
+                            <header class="tv-header">
+                                <div class="tv-header-brand">
+                                    <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PT PLN Nusantara Power Services" class="tv-header-logo" />
+                                    <div>
+                                        <div class="tv-header-kicker">PT PLN NUSANTARA POWER SERVICES</div>
+                                        <div class="tv-header-title">JADWAL KEGIATAN HARI INI &middot; DIVISI TDC</div>
+                                    </div>
+                                </div>
+                                <div class="tv-header-right">
+                                    <span class="tv-ws-pill">
+                                        <span class="tv-ws-dot" :style="{ backgroundColor: isLiveConnected ? '#22C55E' : '#F59E0B' }"></span>
+                                        <span>{{ isLiveConnected ? 'LIVE WS' : 'AUTO SYNC' }}</span>
+                                    </span>
+                                    <div class="tv-clock-box">
+                                        <div class="tv-clock-date">{{ tvSignageData.today_label || 'Jadwal Hari Ini (WIB)' }}</div>
+                                        <div id="tvSignageClock" class="tv-clock-time">--:--:-- WIB</div>
+                                    </div>
+                                    <button
+                                        v-if="tvFullscreen"
+                                        type="button"
+                                        class="tv-exit-fs-btn"
+                                        @click="exitTvFullscreen"
+                                        title="Keluar dari Mode Layar Penuh (Esc)"
+                                    >
+                                        <v-icon x-small color="#FFFFFF">mdi-fullscreen-exit</v-icon>
+                                        <span>Keluar Fullscreen / Esc</span>
+                                    </button>
+                                </div>
+                            </header>
+
+                            <!-- Strip Ringkasan Status -->
+                            <div class="tv-summary-strip">
+                                <div class="tv-stat-box">
+                                    <span class="tv-stat-label">Total Kegiatan</span>
+                                    <span class="tv-stat-val" :style="{ color: tvTheme === 'dark' ? '#FFFFFF' : '#072440' }">{{ tvSummaryCounts.total }}</span>
+                                </div>
+                                <div class="tv-stat-box">
+                                    <span class="tv-stat-label">Sedang Berlangsung</span>
+                                    <span class="tv-stat-val" style="color: #16A34A;">{{ tvSummaryCounts.ongoing }}</span>
+                                </div>
+                                <div class="tv-stat-box">
+                                    <span class="tv-stat-label">Akan Datang</span>
+                                    <span class="tv-stat-val" :style="{ color: tvTheme === 'dark' ? '#38BDF8' : '#005B94' }">{{ tvSummaryCounts.upcoming_soon + tvSummaryCounts.upcoming }}</span>
+                                </div>
+                                <div class="tv-stat-box">
+                                    <span class="tv-stat-label">Selesai</span>
+                                    <span class="tv-stat-val" :style="{ color: tvTheme === 'dark' ? '#94A3B8' : '#475569' }">{{ tvSummaryCounts.finished }}</span>
+                                </div>
+                            </div>
+
+                            <!-- Progress Auto-Halaman bila > 6 item -->
+                            <div v-if="tvTotalPages > 1" class="tv-progress-wrap">
+                                <span>Halaman {{ tvCurrentPage + 1 }} / {{ tvTotalPages }} ({{ tvSortedItems.length }} kegiatan)</span>
+                                <div class="tv-progress-track">
+                                    <div class="tv-progress-fill" :style="{ width: (tvAutoPageEnabled ? tvPageProgress : 100) + '%' }"></div>
+                                </div>
+                                <div class="d-flex align-center" style="gap: 4px;">
+                                    <button type="button" class="ctrl-top-btn" style="height: 24px; min-width: 24px; padding: 0 6px;" @click="prevTvPage" aria-label="Halaman Sebelumnya">&lsaquo;</button>
+                                    <button type="button" class="ctrl-top-btn" style="height: 24px; min-width: 24px; padding: 0 6px;" @click="nextTvPage" aria-label="Halaman Berikutnya">&rsaquo;</button>
+                                </div>
+                            </div>
+
+                            <!-- Body Jadwal -->
+                            <div class="tv-body">
+                                <div v-if="tvLoading && tvSortedItems.length === 0" class="tv-empty-box">
+                                    <v-progress-circular indeterminate color="#FFCC00" size="40"></v-progress-circular>
+                                    <div class="mt-3 font-weight-bold" style="font-size: 16px;">Memuat jadwal kegiatan hari ini...</div>
+                                </div>
+
+                                <div v-else-if="tvSortedItems.length === 0" class="tv-empty-box">
+                                    <v-icon size="52" :color="tvTheme === 'dark' ? '#38BDF8' : '#005A9C'">mdi-calendar-blank-outline</v-icon>
+                                    <h2 class="mt-3 font-weight-bold" style="font-size: 22px;">Tidak Ada Agenda Terjadwal Hari Ini</h2>
+                                    <p class="mt-1 mb-0" :style="{ color: tvTheme === 'dark' ? '#CBD5E1' : '#475569', fontSize: '14px' }">
+                                        Seluruh ruangan fasilitas Divisi TDC dalam kondisi siaga.
+                                    </p>
+
+                                    <div v-if="tvNextUpcoming.length > 0" class="mt-6">
+                                        <div class="ctrl-mono font-weight-bold mb-2" :style="{ color: tvTheme === 'dark' ? '#FFCC00' : '#005A9C', fontSize: '12px', letterSpacing: '0.06em' }">
+                                            AGENDA TERDEKAT BERIKUTNYA
+                                        </div>
+                                        <div class="tv-upcoming-grid">
+                                            <div v-for="up in tvNextUpcoming" :key="'up-' + up.agenda_id" class="tv-card" style="cursor: default; padding: 14px 16px;">
+                                                <div class="tv-card-top">
+                                                    <span class="ctrl-mono font-weight-bold" :style="{ color: tvTheme === 'dark' ? '#FFCC00' : '#005A9C', fontSize: '13px' }">{{ up.tgl_agenda }}</span>
+                                                    <span class="tv-status-badge is-upcoming">{{ up.waktu }} &ndash; {{ up.waktu_selesai }}</span>
+                                                </div>
+                                                <div class="tv-card-title" style="font-size: 15px;">{{ up.agenda_nama }}</div>
+                                                <div class="tv-card-meta" style="font-size: 12.5px;">
+                                                    <div class="tv-card-meta-row">
+                                                        <v-icon x-small :color="tvTheme === 'dark' ? '#38BDF8' : '#005A9C'">mdi-door-open</v-icon>
+                                                        <span>{{ up.room.room_nama }} (Lt. {{ up.room.room_lantai }})</span>
+                                                    </div>
+                                                    <div class="tv-card-meta-row">
+                                                        <v-icon x-small :color="tvTheme === 'dark' ? '#38BDF8' : '#005A9C'">mdi-account-tie</v-icon>
+                                                        <span>{{ up.agenda_pic_nama }}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Grid Kartu Jadwal Hari Ini -->
+                                <div v-else class="tv-grid">
+                                    <div
+                                        v-for="item in tvPagedItems"
+                                        :key="'tv-' + item.agenda_id"
+                                        class="tv-card"
+                                        role="button"
+                                        tabindex="0"
+                                        @click="openTvDetail(item)"
+                                        @keydown.enter.prevent="openTvDetail(item)"
+                                        @keydown.space.prevent="openTvDetail(item)"
+                                    >
+                                        <div>
+                                            <div class="tv-card-top">
+                                                <span class="tv-card-time">{{ item.waktu }} &ndash; {{ item.waktu_selesai }} WIB</span>
+                                                <span class="tv-status-badge" :class="'is-' + item.time_status">
+                                                    {{ tvStatusLabel(item.time_status) }}
+                                                </span>
+                                            </div>
+                                            <div class="tv-card-title mt-3">{{ item.agenda_nama }}</div>
+                                        </div>
+
+                                        <div class="tv-card-meta">
+                                            <div class="tv-card-meta-row">
+                                                <v-icon small :color="tvTheme === 'dark' ? '#38BDF8' : '#005A9C'">mdi-office-building-marker-outline</v-icon>
+                                                <span><strong>{{ item.room.room_nama }}</strong> &middot; Lantai {{ item.room.room_lantai }}</span>
+                                            </div>
+                                            <div class="tv-card-meta-row">
+                                                <v-icon small :color="tvTheme === 'dark' ? '#38BDF8' : '#005A9C'">mdi-account-tie-outline</v-icon>
+                                                <span>PIC: {{ item.agenda_pic_nama }}</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="tv-card-foot">
+                                            <span class="tv-attend-pill">
+                                                {{ item.presensi.hadir_hari_ini }}<span v-if="item.estimasi_peserta || item.room.room_kapasitas"> / {{ item.estimasi_peserta || item.room.room_kapasitas }}</span> hadir
+                                            </span>
+                                            <span :style="{ color: tvTheme === 'dark' ? '#93C5FD' : '#005A9C', fontWeight: 600 }">
+                                                Klik untuk Detail &amp; QR &rarr;
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Modal Detail Kegiatan & QR Presensi (berjalan di mode preview & fullscreen) -->
+                            <div
+                                v-if="tvDetailModalOpen && tvSelectedItem"
+                                class="tv-detail-backdrop"
+                                role="dialog"
+                                aria-modal="true"
+                                aria-label="Detail Kegiatan dan QR Presensi"
+                                @click.self="closeTvDetail"
+                            >
+                                <div class="tv-detail-modal">
+                                    <div class="tv-detail-head">
+                                        <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                                            <span class="ctrl-mono font-weight-bold" style="color: #FFCC00; font-size: 13px;">{{ tvSelectedItem.agenda_kode }}</span>
+                                            <span class="tv-status-badge" :class="'is-' + tvSelectedItem.time_status">{{ tvStatusLabel(tvSelectedItem.time_status) }}</span>
+                                        </div>
+                                        <button type="button" class="tv-exit-fs-btn" @click="closeTvDetail" aria-label="Tutup Detail Kegiatan">
+                                            <v-icon small color="#FFFFFF">mdi-close</v-icon> Tutup
+                                        </button>
+                                    </div>
+                                    <div class="tv-detail-body">
+                                        <!-- Kolom Kiri: Detail Lengkap -->
+                                        <div>
+                                            <h2 style="font-size: 22px; font-weight: 700; color: var(--text-heading); line-height: 1.3; margin-bottom: 14px;">
+                                                {{ tvSelectedItem.agenda_nama }}
+                                            </h2>
+                                            <div class="d-flex flex-column" style="gap: 10px; font-size: 13.5px;">
+                                                <div class="d-flex align-start" style="gap: 10px;">
+                                                    <v-icon small color="#005A9C" class="mt-1">mdi-door-open</v-icon>
+                                                    <div>
+                                                        <div class="font-weight-bold" style="color: var(--text-heading);">
+                                                            {{ tvSelectedItem.room.room_nama }} (Lantai {{ tvSelectedItem.room.room_lantai }})
+                                                        </div>
+                                                        <div class="caption" style="color: var(--text-muted);">
+                                                            {{ tvSelectedItem.room.room_lokasi }} &middot; Kapasitas {{ tvSelectedItem.room.room_kapasitas }} orang
+                                                        </div>
+                                                        <div v-if="tvSelectedItem.room.room_fasilitas" class="caption mt-1" style="color: var(--text-muted);">
+                                                            Fasilitas: {{ tvSelectedItem.room.room_fasilitas }}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="d-flex align-start" style="gap: 10px;">
+                                                    <v-icon small color="#005A9C" class="mt-1">mdi-calendar-clock</v-icon>
+                                                    <div>
+                                                        <div class="font-weight-bold" style="color: var(--text-heading);">
+                                                            {{ formatDate(tvSelectedItem.tgl_agenda) }}<span v-if="tvSelectedItem.tgl_selesai && tvSelectedItem.tgl_selesai !== tvSelectedItem.tgl_agenda"> s/d {{ formatDate(tvSelectedItem.tgl_selesai) }}</span>
+                                                        </div>
+                                                        <div class="ctrl-mono font-weight-bold" style="color: var(--pln-blue);">
+                                                            {{ tvSelectedItem.waktu }} &ndash; {{ tvSelectedItem.waktu_selesai }} WIB
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="d-flex align-start" style="gap: 10px;">
+                                                    <v-icon small color="#005A9C" class="mt-1">mdi-account-tie</v-icon>
+                                                    <div>
+                                                        <div class="caption" style="color: var(--text-muted);">PIC Penyelenggara</div>
+                                                        <div class="font-weight-bold" style="color: var(--text-heading);">{{ tvSelectedItem.agenda_pic_nama }}</div>
+                                                    </div>
+                                                </div>
+                                                <div v-if="tvSelectedItem.agenda_detail" class="pa-3 rounded" style="background: var(--bg-subtle); border: 1px solid var(--border-color);">
+                                                    <div class="caption font-weight-bold mb-1" style="color: var(--text-muted);">Deskripsi Kegiatan</div>
+                                                    <div style="font-size: 13px; line-height: 1.5; color: var(--text-main); white-space: pre-line;">{{ tvSelectedItem.agenda_detail }}</div>
+                                                </div>
+                                                <div class="pa-3 rounded d-flex align-center justify-space-between flex-wrap" style="background: var(--pln-blue-soft); border: 1px solid var(--border-color); gap: 8px;">
+                                                    <div>
+                                                        <div class="caption font-weight-bold" style="color: var(--pln-blue);">STATISTIK KEHADIRAN HARI INI</div>
+                                                        <div class="ctrl-mono font-weight-bold" style="font-size: 16px; color: var(--text-heading);">
+                                                            {{ tvSelectedItem.presensi.hadir_hari_ini }} hadir hari ini
+                                                            <span v-if="tvSelectedItem.estimasi_peserta"> / {{ tvSelectedItem.estimasi_peserta }} target</span>
+                                                            <span v-else-if="tvSelectedItem.room.room_kapasitas"> / kap. {{ tvSelectedItem.room.room_kapasitas }}</span>
+                                                        </div>
+                                                    </div>
+                                                    <span class="ctrl-status-pill is-info ctrl-mono">Total: {{ tvSelectedItem.presensi.total_hadir }}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Kolom Kanan: QR Code Presensi Interaktif -->
+                                        <div class="tv-detail-qr-panel">
+                                            <span class="ctrl-status-pill" :class="tvSelectedItem.presensi.gate_status === 'open' ? 'is-approved' : (tvSelectedItem.presensi.gate_status === 'upcoming' ? 'is-pending' : 'is-rejected')">
+                                                <span class="dot-indicator"></span>{{ tvSelectedItem.presensi.gate_label }}
+                                            </span>
+                                            <template v-if="tvSelectedItem.presensi.has_token">
+                                                <div class="tv-detail-qr-frame">
+                                                    <img
+                                                        :src="assetUrl(tvSelectedItem.presensi.qr_image_url + '?v=' + tvQrBust)"
+                                                        :alt="'QR Code Presensi ' + tvSelectedItem.agenda_nama"
+                                                    />
+                                                </div>
+                                                <div class="caption ctrl-mono" style="word-break: break-all; color: var(--text-muted);">
+                                                    {{ tvSelectedItem.presensi.presensi_path }}
+                                                </div>
+                                                <v-btn block height="38" class="ctrl-btn-primary" @click="openPresensiDisplayFromSignage(tvSelectedItem)">
+                                                    <v-icon left small>mdi-fullscreen</v-icon> Perbesar QR Layar Penuh
+                                                </v-btn>
+                                                <v-btn block small height="34" class="ctrl-btn-outline" @click="copyTvPresensiLink(tvSelectedItem)">
+                                                    <v-icon left x-small>mdi-content-copy</v-icon> Salin Tautan Presensi
+                                                </v-btn>
+                                            </template>
+                                            <template v-else>
+                                                <div class="py-6">
+                                                    <v-icon size="48" color="grey">mdi-qrcode-remove</v-icon>
+                                                    <div class="font-weight-bold mt-2" style="color: var(--text-heading);">QR Presensi Belum Aktif</div>
+                                                    <div class="caption mt-1" style="color: var(--text-muted);">
+                                                        Aktifkan token QR untuk menampilkan kode absensi peserta pada kegiatan ini.
+                                                    </div>
+                                                    <v-btn
+                                                        v-if="canApproveReservasi"
+                                                        small height="36"
+                                                        class="ctrl-btn-primary mt-4"
+                                                        :loading="tvActivatingQr"
+                                                        @click="activateTvPresensiToken(tvSelectedItem)"
+                                                    >
+                                                        <v-icon left small>mdi-qrcode-plus</v-icon> Aktifkan QR Presensi
+                                                    </v-btn>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -5006,7 +6112,7 @@
                         </div>
                         <div v-show="pageDialogTab === 1" class="pa-4 rounded" style="min-height: 210px; border: 1px solid var(--border-color); background: var(--bg-subtle); color: var(--text-main); line-height: 1.65; font-size: 13.5px;">
                             <h3 class="subtitle-1 font-weight-bold mb-2" style="color: var(--text-heading);">{{ pageForm.page_title || 'Judul Halaman' }}</h3>
-                            <div v-html="pagePreviewHtml"></div>
+                            <div class="cms-prose" v-html="pagePreviewHtml"></div>
                         </div>
                     </v-card-text>
                     <div class="ctrl-modal-foot d-flex align-center justify-end" style="gap: 8px;">
@@ -5872,12 +6978,24 @@
 
                 // Settings State
                 settingsLoading: false,
+                _waNumberManualOverride: false,
                 settingsForm: {
                     app_name: 'TDC PLN',
                     company_name: 'PT PLN NPS',
-                    company_telp: '031-8548391',
+                    company_telp: '031-8548391 / 031-8557909',
                     company_email: 'info@pln-npservices.com',
                     company_address: 'Jl. Raya Bandara Juanda No. 17, Desa Semambung, Kec. Gedangan, Kabupaten Sidoarjo, Jawa Timur 61254',
+                    company_website: 'https://www.pln-npservices.com',
+                    operational_hours: 'Senin – Jumat: 07.30 – 16.30 WIB',
+                    contact_pic_name: 'Ismawan Juniadi',
+                    contact_pic_role: 'Divisi Training Development Center PLN NPS',
+                    contact_whatsapp_display: '0812 3486 9737',
+                    contact_whatsapp_number: '6281234869737',
+                    contact_email_primary: 'tdc@pln-npservices.com',
+                    contact_email_marketing: 'marketing@pln-npservices.com',
+                    contact_email_general: 'info@pln-npservices.com',
+                    contact_fax: '031-85483060',
+                    contact_jakarta_address: 'Jl. Tebet Utara IV No. 6A, Tebet Timur - Jakarta Selatan 12810',
                     smtp_host: 'smtp.gmail.com',
                     smtp_port: 587,
                     smtp_user: '',
@@ -5944,6 +7062,15 @@
                 backupLoading: false,
                 backingUp: false,
                 backingUpStream: false,
+                backupRestoreEnabled: true,
+                restoreDragActive: false,
+                restoreFile: null,
+                restorePreview: null,
+                restorePreviewing: false,
+                restoreExecuting: false,
+                restorePassword: '',
+                restoreConfirmText: '',
+                restoreError: '',
 
                 // Agenda Master State
                 agendaList: [],
@@ -5977,6 +7104,28 @@
                 approveTarget: null,
                 approveWajibFoto: false,
                 approveEstimasiPeserta: '',
+
+                // Mode Layar TV Signage State
+                tvLoading: false,
+                tvFullscreen: false,
+                tvTheme: 'dark',
+                tvAutoPageEnabled: true,
+                tvWakeLockActive: false,
+                tvCurrentPage: 0,
+                tvPageProgress: 0,
+                tvNowMinuteTick: 0,
+                tvQrBust: Date.now(),
+                tvDetailModalOpen: false,
+                tvSelectedItem: null,
+                tvActivatingQr: false,
+                tvSignageData: {
+                    today_wib: '',
+                    today_label: '',
+                    server_time_wib: '',
+                    summary: { total: 0, ongoing: 0, upcoming_soon: 0, upcoming: 0, finished: 0 },
+                    items: [],
+                    next_upcoming: []
+                },
                 approveSubmitting: false,
 
                 // Force Delete Agenda (409 Conflict) State
@@ -6177,6 +7326,7 @@
                         'approvals': { tag: 'ANTRIAN VERIFIKASI', title: 'Persetujuan Reservasi Ruangan', subtitle: 'Verifikasi, validasi jadwal bebas bentrok, dan persetujuan permohonan reservasi ruangan TDC.', icon: 'mdi-clipboard-check-outline' },
                         'agenda': { tag: 'KALENDER KEGIATAN', title: 'Manajemen Agenda & Reservasi', subtitle: 'Kelola seluruh agenda kegiatan, jadwal pelatihan, dan status pelaksanaan di TDC.', icon: 'mdi-calendar-month' },
                         'presensi': { tag: 'PRESENSI DIGITAL QR', title: 'Pusat Presensi Digital', subtitle: 'Katalog kegiatan disetujui, distribusi QR & tautan WhatsApp, daftar hadir real-time, dan paket handoff arsip.', icon: 'mdi-qrcode-scan' },
+                        'tv_signage': { tag: 'LAYAR TV LOBBY // SIGNAGE', title: 'Layar TV Jadwal Kegiatan Hari Ini', subtitle: 'Tampilan jadwal real-time Lantai 1 Gedung TDC PLN NPS beserta detail ruangan & QR Code presensi.', icon: 'mdi-television-classic' },
                         'bridge': { tag: 'BRIDGE DUAL-PORTAL', title: 'Sinkronisasi Jadwal Pelatihan <-> Ruang TDC', subtitle: 'Hubungkan agenda pelatihan Portal Monitoring Sertifikat secara langsung ke ruangan kelas TDC bebas bentrok.', icon: 'mdi-link-variant' },
                         'rooms': { tag: 'MASTER FASILITAS', title: 'Master Data Katalog Ruangan', subtitle: 'Kelola inventaris ruangan, kapasitas peserta, dan fasilitas pendukung diklat.', icon: 'mdi-office-building' },
                         'slideshow': { tag: 'BANNER PORTAL', title: 'Manajemen Slideshow Beranda', subtitle: 'Kelola gambar banner carousel, judul, dan urutan tampilan pada portal publik.', icon: 'mdi-image-multiple' },
@@ -6188,6 +7338,50 @@
                         'log_sertifikasi': { tag: 'AUDIT TRAIL // MONITORING', title: 'Log Aktivitas Monitoring Sertifikat', subtitle: 'Rekaman riwayat penambahan, perpanjangan, edit status sertifikasi, dan data pegawai.', icon: 'mdi-certificate' }
                     };
                     return metaMap[this.currentView] || metaMap['overview'];
+                },
+                tvSortedItems() {
+                    void this.tvNowMinuteTick;
+                    const raw = (this.tvSignageData && this.tvSignageData.items) || [];
+                    const now = new Date();
+                    const wibMs = now.getTime() + (now.getTimezoneOffset() * 60000) + (7 * 3600000);
+                    const wibDate = new Date(wibMs);
+                    const nowMinutes = wibDate.getHours() * 60 + wibDate.getMinutes();
+                    const parseMin = (hhmm, defVal) => {
+                        const s = String(hhmm || '').trim();
+                        const m = /^(\d{1,2}):(\d{2})/.exec(s);
+                        if (!m) return defVal;
+                        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+                    };
+                    const orderMap = { ongoing: 0, upcoming_soon: 1, upcoming: 2, finished: 3 };
+                    return raw.map(item => {
+                        const sMin = parseMin(item.waktu, 480);
+                        const eMin = Math.max(sMin + 1, parseMin(item.waktu_selesai, 1020));
+                        let ts = 'finished';
+                        if (nowMinutes >= sMin && nowMinutes < eMin) ts = 'ongoing';
+                        else if (nowMinutes < sMin) ts = (sMin - nowMinutes) <= 60 ? 'upcoming_soon' : 'upcoming';
+                        return { ...item, time_status: ts, _sMin: sMin };
+                    }).sort((a, b) => (orderMap[a.time_status] ?? 9) - (orderMap[b.time_status] ?? 9) || a._sMin - b._sMin || a.agenda_id - b.agenda_id);
+                },
+                tvTotalPages() {
+                    return Math.max(1, Math.ceil(this.tvSortedItems.length / 6));
+                },
+                tvPagedItems() {
+                    const page = Math.min(this.tvCurrentPage, this.tvTotalPages - 1);
+                    const start = Math.max(0, page * 6);
+                    return this.tvSortedItems.slice(start, start + 6);
+                },
+                tvSummaryCounts() {
+                    const c = { total: 0, ongoing: 0, upcoming_soon: 0, upcoming: 0, finished: 0 };
+                    this.tvSortedItems.forEach(it => {
+                        c.total += 1;
+                        if (Object.prototype.hasOwnProperty.call(c, it.time_status)) {
+                            c[it.time_status] += 1;
+                        }
+                    });
+                    return c;
+                },
+                tvNextUpcoming() {
+                    return (this.tvSignageData && this.tvSignageData.next_upcoming) || [];
                 },
                 roomOptions() {
                     const list = [{ text: 'Semua Ruangan', value: '' }];
@@ -6244,15 +7438,60 @@
                     });
                 },
                 pagePreviewHtml() {
-                    const raw = String((this.pageForm && this.pageForm.page_body) || '');
+                    let raw = String((this.pageForm && this.pageForm.page_body) || '');
+                    if (/^\s*[^<]*&lt;(?:p|strong|em|b|i|u|br|ul|ol|li|h[1-6]|div|span|a|blockquote)\b/i.test(raw)) {
+                        const dec = document.createElement('textarea');
+                        dec.innerHTML = raw;
+                        raw = dec.value;
+                    }
+                    const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'];
+                    const ALLOWED_ATTR = ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'];
+                    const SAFE_URI_RE = /^(?:(?:https?|mailto):|\/[^/])/i;
                     if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
                         return window.DOMPurify.sanitize(raw, {
-                            ALLOWED_TAGS: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'],
-                            ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'],
-                            ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|\/[^/])/i
+                            ALLOWED_TAGS: ALLOWED_TAGS,
+                            ALLOWED_ATTR: ALLOWED_ATTR,
+                            ALLOWED_URI_REGEXP: SAFE_URI_RE
                         });
                     }
-                    return raw.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                    try {
+                        const doc = new DOMParser().parseFromString(raw, 'text/html');
+                        const tagSet = new Set(ALLOWED_TAGS);
+                        const attrSet = new Set(ALLOWED_ATTR);
+                        const cleanNode = (node) => {
+                            if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || '');
+                            if (node.nodeType !== Node.ELEMENT_NODE) return null;
+                            const tag = node.tagName.toLowerCase();
+                            if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'svg' || tag === 'math') {
+                                return null;
+                            }
+                            const out = tagSet.has(tag) ? document.createElement(tag) : document.createDocumentFragment();
+                            if (out.nodeType === Node.ELEMENT_NODE) {
+                                for (const attr of Array.from(node.attributes || [])) {
+                                    const name = attr.name.toLowerCase();
+                                    if (!attrSet.has(name) || name.startsWith('on')) continue;
+                                    if ((name === 'href' || name === 'src') && !SAFE_URI_RE.test(String(attr.value || '').trim())) continue;
+                                    out.setAttribute(name, attr.value);
+                                }
+                                if (tag === 'a' && out.getAttribute('target') === '_blank') {
+                                    out.setAttribute('rel', 'noopener noreferrer');
+                                }
+                            }
+                            for (const child of Array.from(node.childNodes || [])) {
+                                const cleaned = cleanNode(child);
+                                if (cleaned) out.appendChild(cleaned);
+                            }
+                            return out;
+                        };
+                        const container = document.createElement('div');
+                        for (const child of Array.from((doc.body && doc.body.childNodes) || [])) {
+                            const cleaned = cleanNode(child);
+                            if (cleaned) container.appendChild(cleaned);
+                        }
+                        return container.innerHTML;
+                    } catch (_e) {
+                        return raw.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                    }
                 },
                 filteredUserList() {
                     const q = (this.userSearch || '').toLowerCase().trim();
@@ -6408,10 +7647,32 @@
                 this._syncStatusTimer = setInterval(() => {
                     if (!document.hidden) this.updateSyncStatusText();
                 }, 30000);
+                this._tvKeydownHandler = (ev) => {
+                    if (ev.key === 'Escape' && this.currentView === 'tv_signage') {
+                        if (this.tvDetailModalOpen) {
+                            this.closeTvDetail();
+                        } else if (this.tvFullscreen) {
+                            this.exitTvFullscreen();
+                        }
+                    }
+                };
+                window.addEventListener('keydown', this._tvKeydownHandler);
+                this._tvFullscreenChangeHandler = () => {
+                    if (!document.fullscreenElement && this._tvNativeFsEntered) {
+                        this._tvNativeFsEntered = false;
+                        this.tvFullscreen = false;
+                    }
+                };
+                document.addEventListener('fullscreenchange', this._tvFullscreenChangeHandler);
                 window.addEventListener('pagehide', () => {
                     this.stopWsHeartbeat();
                     if (this._wsPollTimer) clearInterval(this._wsPollTimer);
                     if (this._syncStatusTimer) clearInterval(this._syncStatusTimer);
+                    this.stopTvSignageTimers();
+                    if (this._tvWakeLockSentinel) {
+                        try { this._tvWakeLockSentinel.release(); } catch (_e) {}
+                        this._tvWakeLockSentinel = null;
+                    }
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
@@ -6759,7 +8020,7 @@
                     const qpOAuth = (qp.get('oauth') || '').trim().toLowerCase();
                     const qpOAuthReason = (qp.get('reason') || '').trim();
                     const rawHash = (window.location.hash || '').replace('#', '').trim().toLowerCase();
-                    const validViews = ['overview', 'approvals', 'agenda', 'presensi', 'bridge', 'rooms', 'ruangan', 'slideshow', 'pages', 'users', 'user', 'settings', 'backup', 'log_reservasi'];
+                    const validViews = ['overview', 'approvals', 'agenda', 'presensi', 'tv_signage', 'bridge', 'rooms', 'ruangan', 'slideshow', 'pages', 'users', 'user', 'settings', 'backup', 'log_reservasi'];
                     let targetView = 'overview';
                     const requested = validViews.includes(qpView) ? qpView : rawHash;
                     if (validViews.includes(requested)) {
@@ -6783,6 +8044,9 @@
                         this.getAnalytics();
                     }
                     this.setView(targetView, true);
+                    if (targetView === 'tv_signage' && qp.get('kiosk') === '1') {
+                        this.tvFullscreen = true;
+                    }
                     if (targetView === 'presensi' && qpAgendaId > 0) {
                         this.openPresensiWorkspace(qpAgendaId);
                     }
@@ -6820,8 +8084,12 @@
                     if (viewName !== 'presensi' && this.presensiActiveAgendaId) {
                         this.presensiActiveAgendaId = null;
                     }
+                    if (viewName !== 'tv_signage') {
+                        this.stopTvSignageTimers();
+                        if (this.tvFullscreen) this.exitTvFullscreen();
+                    }
                     this.currentView = viewName;
-                    const viewMap = ['overview', 'approvals', 'agenda', 'presensi', 'bridge', 'rooms', 'slideshow', 'pages', 'users', 'settings', 'backup', 'log_reservasi'];
+                    const viewMap = ['overview', 'approvals', 'agenda', 'presensi', 'tv_signage', 'bridge', 'rooms', 'slideshow', 'pages', 'users', 'settings', 'backup', 'log_reservasi'];
                     this.dashboardTab = Math.max(0, viewMap.indexOf(viewName));
 
                     if (viewName !== 'overview') {
@@ -6850,6 +8118,9 @@
                         this.loadAgendaData();
                     } else if (viewName === 'presensi') {
                         this.loadAgendaData(this.agendaList.length > 0);
+                    } else if (viewName === 'tv_signage') {
+                        this.loadTvSignageToday(false);
+                        this.startTvSignageTimers();
                     } else if (viewName === 'bridge') {
                         this.loadJadwalBridge();
                     } else if (viewName === 'rooms') {
@@ -7830,6 +9101,19 @@
                         this.settingsForm.smtp_use_ssl = false;
                     }
                 },
+                _normalizeWaDigitsClient(raw) {
+                    let digits = String(raw || '').replace(/\D+/g, '');
+                    if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+                    return digits.slice(0, 24);
+                },
+                onWhatsappDisplayInput(val) {
+                    if (this._waNumberManualOverride) return;
+                    const normalized = this._normalizeWaDigitsClient(val);
+                    if (normalized) this.settingsForm.contact_whatsapp_number = normalized;
+                },
+                onWhatsappNumberInput() {
+                    this._waNumberManualOverride = true;
+                },
                 loadSettings() {
                     this.settingsLoading = true;
                     axios.get('/api/settings').then(res => {
@@ -7844,18 +9128,33 @@
                                 smtp_use_tls: d.smtp_use_tls === undefined ? this.settingsForm.smtp_use_tls : ['true', '1', 'yes'].includes(String(d.smtp_use_tls).toLowerCase()),
                                 smtp_use_ssl: d.smtp_use_ssl === undefined ? this.settingsForm.smtp_use_ssl : ['true', '1', 'yes'].includes(String(d.smtp_use_ssl).toLowerCase())
                             };
+                            const autoSynced = this._normalizeWaDigitsClient(this.settingsForm.contact_whatsapp_display);
+                            this._waNumberManualOverride = Boolean(
+                                this.settingsForm.contact_whatsapp_number &&
+                                autoSynced &&
+                                this.settingsForm.contact_whatsapp_number !== autoSynced
+                            );
                         }
                         this.loadEmailLogs();
                     }).catch(() => { this.settingsLoading = false; });
                 },
                 saveSettingsForm(modeOverride = null) {
                     this.settingsLoading = true;
-                    const payload = { ...this.settingsForm };
-                    delete payload.has_smtp_password;
-                    delete payload.has_ai_api_key;
-                    delete payload.has_google_oauth_token;
-                    Object.keys(payload).forEach(k => {
-                        if (k.startsWith('google_oauth_')) delete payload[k];
+                    const ALLOWLIST = [
+                        'app_name', 'company_name', 'company_address', 'company_telp', 'company_email',
+                        'company_website', 'company_whatsapp', 'portal_tagline', 'portal_footer', 'operational_hours',
+                        'contact_pic_name', 'contact_pic_role', 'contact_whatsapp_number', 'contact_whatsapp_display',
+                        'contact_email_primary', 'contact_email_marketing', 'contact_email_general',
+                        'contact_fax', 'contact_jakarta_address',
+                        'email_transport_mode', 'smtp_host', 'smtp_port', 'smtp_user', 'smtp_password',
+                        'smtp_from_email', 'smtp_from_name', 'smtp_use_tls', 'smtp_use_ssl', 'smtp_mock',
+                        'email_routing_contact_to', 'email_routing_booking_notify_to', 'email_routing_cert_cc'
+                    ];
+                    const payload = {};
+                    ALLOWLIST.forEach(k => {
+                        if (Object.prototype.hasOwnProperty.call(this.settingsForm, k) && this.settingsForm[k] !== undefined) {
+                            payload[k] = this.settingsForm[k];
+                        }
                     });
                     if (modeOverride === 'smtp') {
                         payload.email_transport_mode = 'smtp';
@@ -7866,7 +9165,7 @@
                         .then(() => {
                             this.settingsLoading = false;
                             this.settingsForm.smtp_password = '';
-                            this.showNotification('Pengaturan sistem, pengirim email, dan routing penerima berhasil disimpan', '#16A34A', 'mdi-check-circle');
+                            this.showNotification('Pengaturan sistem, direktori kontak, dan email berhasil disimpan', '#16A34A', 'mdi-check-circle');
                             this.loadSettings();
                         })
                         .catch(err => {
@@ -8175,7 +9474,10 @@
                     this.backupLoading = true;
                     axios.get('/api/backup').then(res => {
                         this.backupLoading = false;
-                        if (res.data.status) this.backupList = res.data.data || [];
+                        if (res.data.status) {
+                            this.backupList = res.data.data || [];
+                            this.backupRestoreEnabled = res.data.restore_enabled !== false;
+                        }
                     }).catch(() => { this.backupLoading = false; });
                 },
                 createBackupNow() {
@@ -8230,6 +9532,83 @@
                         })
                         .catch(err => {
                             this.showNotification('Gagal mengunduh berkas cadangan: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                onReservasiRestoreFileChange(ev) {
+                    const file = ev && ev.target && ev.target.files ? ev.target.files[0] : null;
+                    if (file) this.previewReservasiRestore(file);
+                },
+                onReservasiRestoreDrop(ev) {
+                    this.restoreDragActive = false;
+                    const file = ev && ev.dataTransfer && ev.dataTransfer.files ? ev.dataTransfer.files[0] : null;
+                    if (file) this.previewReservasiRestore(file);
+                },
+                resetReservasiRestore() {
+                    this.restoreFile = null;
+                    this.restorePreview = null;
+                    this.restorePreviewing = false;
+                    this.restoreExecuting = false;
+                    this.restorePassword = '';
+                    this.restoreConfirmText = '';
+                    this.restoreError = '';
+                    if (this.$refs.restoreFileInput) {
+                        this.$refs.restoreFileInput.value = '';
+                    }
+                },
+                previewReservasiRestore(file) {
+                    this.restoreFile = file;
+                    this.restorePreview = null;
+                    this.restoreError = '';
+                    this.restorePreviewing = true;
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    axios.post('/api/backup/restore/preview', fd)
+                        .then(res => {
+                            this.restorePreviewing = false;
+                            if (res.data && res.data.status) {
+                                this.restorePreview = res.data.data || null;
+                            } else {
+                                this.restoreError = (res.data && res.data.message) || 'Gagal memvalidasi snapshot.';
+                            }
+                        })
+                        .catch(err => {
+                            this.restorePreviewing = false;
+                            this.restoreError = this.extractApiError(err, 'Berkas snapshot tidak valid.');
+                        });
+                },
+                executeReservasiRestore() {
+                    if (!this.restoreFile || !this.restorePreview || !this.restorePreview.preview_token) {
+                        this.showNotification('Silakan unggah berkas snapshot dan jalankan pratinjau terlebih dahulu.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    if (!this.restorePassword) {
+                        this.showNotification('Masukkan password Admin aktif untuk verifikasi step-up.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    if ((this.restoreConfirmText || '').trim().toUpperCase() !== 'PULIHKAN DATABASE') {
+                        this.showNotification('Ketik persis "PULIHKAN DATABASE" pada kolom konfirmasi.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    this.restoreExecuting = true;
+                    const fd = new FormData();
+                    fd.append('file', this.restoreFile);
+                    fd.append('preview_token', this.restorePreview.preview_token);
+                    fd.append('password', this.restorePassword);
+                    fd.append('konfirmasi', this.restoreConfirmText);
+                    axios.post('/api/backup/restore/execute', fd, { timeout: 120000 })
+                        .then(res => {
+                            this.restoreExecuting = false;
+                            this.showNotification((res.data && res.data.message) || 'Pemulihan database Reservasi berhasil dijalankan.', '#16A34A', 'mdi-check-circle');
+                            this.resetReservasiRestore();
+                            this.loadBackups();
+                            this.loadRooms();
+                            this.loadAgendaData(true);
+                            this.loadSettings();
+                            this.loadPages();
+                        })
+                        .catch(err => {
+                            this.restoreExecuting = false;
+                            this.showNotification('Pemulihan gagal: ' + this.extractApiError(err, 'Terjadi kesalahan'), '#DC2626', 'mdi-alert');
                         });
                 },
 
@@ -8709,6 +10088,16 @@
                     this.lastSyncTime = new Date();
                     this.syncStatusText = 'Tersimpan di Server · Baru Saja';
 
+                    if (
+                        this.currentView === 'tv_signage' &&
+                        [
+                            'reservation_created', 'reservation_approved', 'reservation_rejected',
+                            'agenda_created', 'agenda_updated', 'agenda_approved', 'agenda_rejected', 'agenda_deleted',
+                            'presensi_updated', 'presensi_checkin', 'presensi_deleted', 'rooms_updated'
+                        ].includes(evt)
+                    ) {
+                        this.loadTvSignageToday(true);
+                    }
                     if (evt === 'reservation_created') {
                         this.snackbar = true;
                         this.snackbarColor = '#005A9C';
@@ -8745,6 +10134,12 @@
                         this.loadUsers();
                     } else if (evt === 'backup_updated') {
                         this.loadBackups();
+                    } else if (evt === 'backup_restored') {
+                        this.loadBackups();
+                        this.loadRooms();
+                        this.loadAgendaData(true);
+                        this.loadSettings();
+                        this.loadPages();
                     } else if (evt === 'settings_updated') {
                         this.loadSettings();
                     } else if (evt === 'presensi_updated') {
@@ -9031,6 +10426,216 @@
                     if (!this.presensiAgendaInfo) return;
                     this.presensiDisplayDialog = true;
                     this.loadPresensiRekap(true);
+                },
+                tvStatusLabel(st) {
+                    const map = {
+                        ongoing: 'BERLANGSUNG',
+                        upcoming_soon: 'SEGERA',
+                        upcoming: 'TERJADWAL',
+                        finished: 'SELESAI'
+                    };
+                    return map[st] || 'TERJADWAL';
+                },
+                _wibTodayIso() {
+                    const now = new Date();
+                    const wib = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (7 * 3600000));
+                    const y = wib.getFullYear();
+                    const m = String(wib.getMonth() + 1).padStart(2, '0');
+                    const d = String(wib.getDate()).padStart(2, '0');
+                    return `${y}-${m}-${d}`;
+                },
+                _updateTvSignageClockDom() {
+                    const el = document.getElementById('tvSignageClock');
+                    if (!el) return;
+                    const now = new Date();
+                    const wib = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (7 * 3600000));
+                    const hh = String(wib.getHours()).padStart(2, '0');
+                    const mm = String(wib.getMinutes()).padStart(2, '0');
+                    const ss = String(wib.getSeconds()).padStart(2, '0');
+                    el.textContent = `${hh}:${mm}:${ss} WIB`;
+                },
+                startTvSignageTimers() {
+                    this.stopTvSignageTimers();
+                    this._updateTvSignageClockDom();
+                    this._tvClockTimer = setInterval(() => {
+                        this._updateTvSignageClockDom();
+                    }, 1000);
+                    this._tvTickTimer = setInterval(() => {
+                        if (this.currentView !== 'tv_signage') return;
+                        this.tvNowMinuteTick += 1;
+                        const curDay = this._wibTodayIso();
+                        if (this.tvSignageData && this.tvSignageData.today_wib && curDay !== this.tvSignageData.today_wib) {
+                            this.loadTvSignageToday(true);
+                        }
+                    }, 30000);
+                    this._tvSyncTimer = setInterval(() => {
+                        if (document.hidden || this.currentView !== 'tv_signage') return;
+                        this.loadTvSignageToday(true);
+                    }, 60000);
+                    this._tvAutoPageElapsed = 0;
+                    this._tvPageTimer = setInterval(() => {
+                        if (document.hidden || this.currentView !== 'tv_signage' || !this.tvAutoPageEnabled || this.tvTotalPages <= 1 || this.tvDetailModalOpen) {
+                            return;
+                        }
+                        this._tvAutoPageElapsed = (this._tvAutoPageElapsed || 0) + 500;
+                        this.tvPageProgress = Math.min(100, Math.round((this._tvAutoPageElapsed / 15000) * 100));
+                        if (this._tvAutoPageElapsed >= 15000) {
+                            this._tvAutoPageElapsed = 0;
+                            this.tvPageProgress = 0;
+                            this.tvCurrentPage = (this.tvCurrentPage + 1) % this.tvTotalPages;
+                        }
+                    }, 500);
+                },
+                stopTvSignageTimers() {
+                    if (this._tvClockTimer) { clearInterval(this._tvClockTimer); this._tvClockTimer = null; }
+                    if (this._tvTickTimer) { clearInterval(this._tvTickTimer); this._tvTickTimer = null; }
+                    if (this._tvSyncTimer) { clearInterval(this._tvSyncTimer); this._tvSyncTimer = null; }
+                    if (this._tvPageTimer) { clearInterval(this._tvPageTimer); this._tvPageTimer = null; }
+                },
+                prevTvPage() {
+                    if (this.tvTotalPages <= 1) return;
+                    this._tvAutoPageElapsed = 0;
+                    this.tvPageProgress = 0;
+                    this.tvCurrentPage = (this.tvCurrentPage - 1 + this.tvTotalPages) % this.tvTotalPages;
+                },
+                nextTvPage() {
+                    if (this.tvTotalPages <= 1) return;
+                    this._tvAutoPageElapsed = 0;
+                    this.tvPageProgress = 0;
+                    this.tvCurrentPage = (this.tvCurrentPage + 1) % this.tvTotalPages;
+                },
+                loadTvSignageToday(silent = false) {
+                    if (!silent) this.tvLoading = true;
+                    return axios.get('/api/reservasi/signage/today')
+                        .then(res => {
+                            this.tvLoading = false;
+                            if (res.data && res.data.status) {
+                                this.tvSignageData = res.data;
+                                this.tvQrBust = Date.now();
+                                if (this.tvCurrentPage >= this.tvTotalPages) {
+                                    this.tvCurrentPage = 0;
+                                }
+                                if (this.tvDetailModalOpen && this.tvSelectedItem) {
+                                    const updated = (res.data.items || []).find(it => it.agenda_id === this.tvSelectedItem.agenda_id);
+                                    if (updated) this.tvSelectedItem = updated;
+                                }
+                            }
+                        })
+                        .catch(err => {
+                            this.tvLoading = false;
+                            if (!silent) {
+                                this.showNotification('Gagal memuat jadwal signage TV: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                            }
+                        });
+                },
+                enterTvFullscreen() {
+                    this.tvFullscreen = true;
+                    const stage = this.$refs && this.$refs.tvSignageStage;
+                    if (stage && typeof stage.requestFullscreen === 'function' && !document.fullscreenElement) {
+                        stage.requestFullscreen().then(() => {
+                            this._tvNativeFsEntered = true;
+                        }).catch(() => {
+                            this._tvNativeFsEntered = false;
+                        });
+                    }
+                },
+                exitTvFullscreen() {
+                    this.tvFullscreen = false;
+                    this._tvNativeFsEntered = false;
+                    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+                        document.exitFullscreen().catch(() => {});
+                    }
+                },
+                async toggleTvWakeLock() {
+                    if (this.tvWakeLockActive) {
+                        if (this._tvWakeLockSentinel) {
+                            try { await this._tvWakeLockSentinel.release(); } catch (_e) {}
+                            this._tvWakeLockSentinel = null;
+                        }
+                        this.tvWakeLockActive = false;
+                        return;
+                    }
+                    if (!('wakeLock' in navigator) || !navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') {
+                        this.showNotification('Browser ini tidak mendukung Screen Wake Lock API.', '#D97706', 'mdi-information');
+                        return;
+                    }
+                    try {
+                        this._tvWakeLockSentinel = await navigator.wakeLock.request('screen');
+                        this.tvWakeLockActive = true;
+                        this._tvWakeLockSentinel.addEventListener('release', () => {
+                            this.tvWakeLockActive = false;
+                        });
+                    } catch (_err) {
+                        this.tvWakeLockActive = false;
+                        this.showNotification('Gagal mengaktifkan Wake Lock layar.', '#D97706', 'mdi-alert');
+                    }
+                },
+                openTvDetail(item) {
+                    if (!item) return;
+                    this.tvSelectedItem = item;
+                    this.tvDetailModalOpen = true;
+                },
+                closeTvDetail() {
+                    this.tvDetailModalOpen = false;
+                    this.tvSelectedItem = null;
+                },
+                openPresensiDisplayFromSignage(item) {
+                    if (!item || !item.presensi || !item.presensi.has_token) return;
+                    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+                        document.exitFullscreen().catch(() => {});
+                        this._tvNativeFsEntered = false;
+                    }
+                    this.tvDetailModalOpen = false;
+                    this.presensiActiveAgendaId = item.agenda_id;
+                    this.presensiAgendaInfo = {
+                        agenda_id: item.agenda_id,
+                        agenda_kode: item.agenda_kode,
+                        agenda_nama: item.agenda_nama,
+                        room_nama: (item.room && item.room.room_nama) || 'Ruangan TDC',
+                        tgl_agenda: item.tgl_agenda,
+                        tgl_selesai: item.tgl_selesai,
+                        waktu: item.waktu,
+                        waktu_selesai: item.waktu_selesai,
+                        presensi_token: 'active',
+                        presensi_url: window.location.origin + this.assetUrl(item.presensi.presensi_path || ''),
+                        gate_status: item.presensi.gate_status || 'open',
+                        presensi_wajib_foto: Boolean(item.presensi.wajib_foto)
+                    };
+                    this.presensiSummary = {
+                        total_hadir: item.presensi.total_hadir || 0,
+                        hadir_hari_ini: item.presensi.hadir_hari_ini || 0,
+                        kapasitas_ruangan: (item.room && item.room.room_kapasitas) || ''
+                    };
+                    this.presensiQrBust = Date.now();
+                    this.presensiDisplayDialog = true;
+                    this.loadPresensiRekap(true);
+                },
+                copyTvPresensiLink(item) {
+                    if (!item || !item.presensi || !item.presensi.presensi_path) return;
+                    const fullUrl = window.location.origin + this.assetUrl(item.presensi.presensi_path);
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(fullUrl).then(() => {
+                            this.showNotification('Tautan presensi disalin: ' + fullUrl, '#0D7A52', 'mdi-check-circle');
+                        }).catch(() => {
+                            this.showNotification('Tautan presensi: ' + fullUrl, '#005A9C', 'mdi-link');
+                        });
+                    } else {
+                        this.showNotification('Tautan presensi: ' + fullUrl, '#005A9C', 'mdi-link');
+                    }
+                },
+                activateTvPresensiToken(item) {
+                    if (!item || !item.agenda_id) return;
+                    this.tvActivatingQr = true;
+                    axios.post('/api/reservasi/presensi/' + item.agenda_id + '/regenerate-token', {})
+                        .then(() => {
+                            this.tvActivatingQr = false;
+                            this.showNotification('QR Presensi berhasil diaktifkan.', '#0D7A52', 'mdi-check-circle');
+                            this.loadTvSignageToday(true);
+                        })
+                        .catch(err => {
+                            this.tvActivatingQr = false;
+                            this.showNotification('Gagal mengaktifkan QR Presensi: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
                 },
                 _escapeHtml(str) {
                     return String(str == null ? '' : str)

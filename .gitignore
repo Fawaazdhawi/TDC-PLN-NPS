@@ -7,7 +7,9 @@ Desktop.ini
 
 # Node / Python / Env secrets & caches
 node_modules/
-vendor/
+/vendor/
+!frontend_tdc_public/assets/vendor/
+!frontend_tdc_public/assets/vendor/**
 __pycache__/
 *.pyc
 .pytest_cache/

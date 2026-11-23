@@ -223,6 +223,12 @@ class Settings:
     def allow_data_reset(self) -> str:
         return _get_str("ALLOW_DATA_RESET", "")
 
+    @property
+    def allow_web_db_restore(self) -> bool:
+        """Feature flag terkendali untuk Web DB Restore: default OFF di staging/production, ON di dev/test."""
+        default = False if self.is_strict_env else True
+        return _get_bool("ALLOW_WEB_DB_RESTORE", default)
+
     # ------------------------------------------------------------------
     # 4. DATABASE & POOLING
     # ------------------------------------------------------------------

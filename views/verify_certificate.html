@@ -37,6 +37,11 @@
       padding: 0;
     }
 
+    html, body {
+      overflow-x: clip;
+      max-width: 100%;
+    }
+
     body {
       font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: #EFF4FA;
@@ -70,6 +75,10 @@
       gap: 14px;
       text-decoration: none;
       color: inherit;
+      min-width: 0;
+    }
+    .brand-text {
+      min-width: 0;
     }
     .brand-logo {
       height: 42px;
@@ -151,6 +160,7 @@
       flex-shrink: 0;
       width: 58px;
       height: 58px;
+      padding: 10px;
       background: rgba(255, 255, 255, 0.15);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.3);
@@ -159,6 +169,10 @@
       align-items: center;
       justify-content: center;
       color: #34d399;
+    }
+    .hero-text {
+      min-width: 0;
+      flex: 1;
     }
     .hero-text h2 {
       font-size: 1.45rem;
@@ -287,6 +301,9 @@
       .content-grid {
         grid-template-columns: 1fr;
       }
+      .preview-card {
+        order: -1;
+      }
     }
 
     /* Card Panels */
@@ -296,6 +313,7 @@
       border-radius: 14px;
       padding: 24px;
       box-shadow: var(--card-shadow);
+      min-width: 0;
     }
     .card-head {
       display: flex;
@@ -324,6 +342,7 @@
       display: flex;
       flex-direction: column;
       gap: 3px;
+      min-width: 0;
     }
     .data-label {
       font-size: 0.75rem;
@@ -363,6 +382,7 @@
       box-shadow: var(--card-shadow);
       display: flex;
       flex-direction: column;
+      min-width: 0;
     }
     .preview-img-wrap {
       position: relative;
@@ -439,9 +459,8 @@
 
     /* Security Notice Box */
     .security-notice {
-      background: #f8fafc;
-      border: 1px solid var(--neutral-200);
-      border-left: 4px solid var(--pln-blue);
+      background: #f0f6fc;
+      border: 1px solid #bfdbfe;
       border-radius: 8px;
       padding: 14px 18px;
       margin-top: 14px;
@@ -574,6 +593,147 @@
       .info-card, .preview-card, .indicator-card {
         box-shadow: none !important;
         border: 1px solid #cbd5e1 !important;
+      }
+    }
+
+    /* Mobile Responsive Optimization (QR Scan Priority) */
+    @media (max-width: 640px) {
+      .top-header {
+        padding: 10px 14px;
+      }
+      .header-container {
+        gap: 10px;
+      }
+      .brand-logo {
+        height: 34px;
+      }
+      .brand-text h1 {
+        font-size: 0.9rem;
+      }
+      .brand-text p {
+        font-size: 0.72rem;
+      }
+      .header-badge {
+        padding: 4px 10px;
+        font-size: 0.72rem;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .main-wrapper {
+        margin: 14px auto 32px;
+        padding: 0 12px;
+      }
+      .hero-banner {
+        padding: 18px 16px;
+        border-radius: 14px;
+        margin-bottom: 16px;
+      }
+      .hero-content {
+        flex-direction: column;
+        gap: 12px;
+      }
+      .shield-badge {
+        width: 44px;
+        height: 44px;
+        padding: 8px;
+        border-radius: 10px;
+      }
+      .hero-text {
+        width: 100%;
+        min-width: 0;
+      }
+      .hero-text h2 {
+        font-size: 1.15rem;
+        gap: 6px;
+        line-height: 1.3;
+      }
+      .hero-text p {
+        font-size: 0.85rem;
+        overflow-wrap: break-word;
+      }
+      .verified-pill {
+        max-width: 100%;
+        white-space: normal;
+        line-height: 1.3;
+        font-size: 0.72rem;
+      }
+      .token-chip-wrap {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        margin-top: 12px;
+      }
+      .token-chip {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        word-break: break-all;
+        font-size: 0.75rem;
+        padding: 7px 10px;
+      }
+      .indicator-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .indicator-card {
+        padding: 12px 14px;
+      }
+      .ind-title {
+        font-size: 0.72rem;
+      }
+      .ind-value {
+        font-size: 0.98rem;
+      }
+      .ind-desc {
+        font-size: 0.78rem;
+      }
+      .info-card, .preview-card {
+        padding: 16px;
+      }
+      .card-head {
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 14px;
+      }
+      .data-val, .data-val.mono {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .action-bar .btn-full {
+        min-height: 46px;
+      }
+      .action-bar .btn-outline {
+        min-height: 44px;
+        flex: 1 1 130px;
+      }
+      #toastMsg {
+        left: 14px;
+        right: 14px;
+        bottom: 16px;
+        text-align: center;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .header-container {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .brand-text h1 {
+        font-size: 0.84rem;
+      }
+      .header-badge {
+        padding: 4px 9px;
+        font-size: 0.72rem;
+      }
+    }
+
+    @media (max-width: 350px) {
+      .indicator-grid {
+        grid-template-columns: 1fr;
       }
     }
   </style>
@@ -850,7 +1010,7 @@
   <!-- Footer -->
   <footer>
     <p>
-      Hak Cipta &copy; 2026 <b>PT PLN Nusantara Power Services</b> · Divisi Talent Development Center (TDC).<br>
+      Hak Cipta &copy; 2026 <b>PT PLN Nusantara Power Services</b> · Divisi Training &amp; Development Center (TDC).<br>
       Sistem Informasi Monitoring Pelatihan &amp; Sertifikasi Pegawai Korporat.
     </p>
   </footer>

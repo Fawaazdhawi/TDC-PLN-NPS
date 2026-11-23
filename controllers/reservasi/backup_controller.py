@@ -2,12 +2,13 @@ import io
 import json
 import os
 from typing import Any, Dict, Iterator, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from config.database import get_db
 from config.paths import BACKUP_DIR
+from config.settings import settings
 from config.timeutil import iso_utc, now_wib
 from models.tdc_reservasi import (
     Agenda,
@@ -25,9 +26,15 @@ from services.audit_service import record_audit
 from services.export_security import build_content_disposition
 from services.rbac_middleware import require_reservasi_admin
 from services.reservasi.realtime import broadcast_event
+from services.restore_service import (
+    MAX_WEB_RESTORE_UPLOAD_BYTES,
+    execute_restore,
+    preview_restore,
+)
 from services.state_backend import get_state_backend
 from services.storage_backend import get_storage_backend, get_storage_backend_for_name
 from services.task_queue_backend import get_task_queue_backend
+from services.upload_security import read_upload_bytes_sync
 
 router = APIRouter(tags=["Manajemen TDC - Backup DB"])
 
@@ -378,7 +385,12 @@ def list_backups(admin=Depends(require_reservasi_admin)):
                     "created_at": now_wib().fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
                     "download_url": f"/api/backup/download/{f}",
                 })
-    return {"status": True, "message": "Daftar cadangan berhasil dimuat", "data": files}
+    return {
+        "status": True,
+        "message": "Daftar cadangan berhasil dimuat",
+        "restore_enabled": settings.allow_web_db_restore,
+        "data": files,
+    }
 
 
 @router.post("/api/backup/create", summary="Buat Snapshot JSON Schema Reservasi (Cloud-Safe)")
@@ -512,3 +524,55 @@ def download_backup(
         )
 
     raise HTTPException(status_code=404, detail="Berkas cadangan tidak ditemukan")
+
+
+@router.post("/api/backup/restore/preview", summary="Dry-Run Pratinjau Pemulihan Snapshot Reservasi (.json)")
+def preview_reservasi_restore(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    admin=Depends(require_reservasi_admin),
+):
+    if not settings.allow_web_db_restore:
+        raise HTTPException(
+            status_code=403,
+            detail="Restore database melalui web dinonaktifkan di lingkungan ini (ALLOW_WEB_DB_RESTORE=0). Gunakan CLI scripts/restore_snapshot.py.",
+        )
+    raw_bytes = read_upload_bytes_sync(file, max_bytes=MAX_WEB_RESTORE_UPLOAD_BYTES)
+    data = preview_restore(db, "reservasi", raw_bytes, current_user=admin)
+    return {"status": True, "message": "Pratinjau pemulihan berhasil dianalisis (dry-run).", "data": data}
+
+
+@router.post("/api/backup/restore/execute", summary="Eksekusi Pemulihan Snapshot Reservasi Atomik (Admin + Step-Up)")
+def execute_reservasi_restore(
+    request: Request,
+    file: UploadFile = File(...),
+    preview_token: str = Form(...),
+    password: str = Form(...),
+    konfirmasi: str = Form(...),
+    db: Session = Depends(get_db),
+    admin=Depends(require_reservasi_admin),
+):
+    if not settings.allow_web_db_restore:
+        raise HTTPException(
+            status_code=403,
+            detail="Restore database melalui web dinonaktifkan di lingkungan ini (ALLOW_WEB_DB_RESTORE=0). Gunakan CLI scripts/restore_snapshot.py.",
+        )
+    raw_bytes = read_upload_bytes_sync(file, max_bytes=MAX_WEB_RESTORE_UPLOAD_BYTES)
+    res = execute_restore(
+        db,
+        "reservasi",
+        raw_bytes,
+        current_user=admin,
+        request=request,
+        preview_token=preview_token,
+        password=password,
+        konfirmasi=konfirmasi,
+    )
+    return {
+        "status": True,
+        "message": (
+            f"Pemulihan database Reservasi selesai "
+            f"(+{res['totals']['inserted']} baru, {res['totals']['updated']} diperbarui)."
+        ),
+        "data": res,
+    }

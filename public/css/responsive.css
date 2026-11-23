@@ -410,12 +410,23 @@
     align-items: flex-end;
   }
   .modal,
-  .modal.modal-wide {
+  .modal.modal-wide,
+  .modal.modal-fullscreen {
     width: 100% !important;
     max-width: 100% !important;
     max-height: 92dvh;
     border-radius: 14px 14px 0 0;
     padding: 14px 14px 22px;
+  }
+  .modal.modal-fullscreen {
+    height: 92dvh;
+    overflow-y: auto;
+  }
+  .ce-main {
+    grid-template-columns: 1fr !important;
+  }
+  .ce-workspace {
+    min-height: 260px;
   }
   .dossier-head {
     flex-direction: column;

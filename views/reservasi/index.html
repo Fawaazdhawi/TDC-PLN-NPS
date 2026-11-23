@@ -4035,6 +4035,7 @@
             overflow: hidden;
             box-shadow: var(--shadow-card);
             background: var(--color-surface);
+            min-width: 0;
         }
 
         .hm-dispatch-dir__head {
@@ -4079,6 +4080,8 @@
             font-weight: 700;
             color: var(--color-ink);
             line-height: 1.45;
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .hm-dispatch-row__sub {
@@ -4086,6 +4089,8 @@
             color: var(--color-ink-2);
             line-height: 1.5;
             margin-top: 3px;
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .hm-titleblock {
@@ -4094,6 +4099,12 @@
             overflow: hidden;
             box-shadow: var(--shadow-card);
             background: var(--color-surface);
+            min-width: 0;
+        }
+
+        .hm-titleblock__body {
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .hm-titleblock__head {
@@ -4985,8 +4996,50 @@
                 min-height: 210px;
             }
 
-            .hm-ops-metrics {
+            .hm-ops-metrics,
+            .hm-dispatch-split {
                 grid-template-columns: minmax(0, 1fr);
+            }
+
+            .hm-subhero__bar {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 12px;
+            }
+
+            .hm-subhero__bar > div:last-child {
+                width: 100%;
+            }
+
+            .hm-subhero__bar .hm-key {
+                min-height: 40px;
+            }
+
+            .hm-cal-surface,
+            .hm-list-table-wrap,
+            .hm-matrix-wrap {
+                max-width: 100%;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+
+            .v-dialog > .v-card > .v-card__title {
+                padding: 12px 16px !important;
+                font-size: 0.95rem !important;
+            }
+
+            .v-dialog > .v-card > .v-card__text {
+                padding: 16px !important;
+            }
+
+            .v-dialog > .v-card > .v-card__actions {
+                padding: 10px 16px !important;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            .v-dialog .v-btn:not(.v-btn--icon) {
+                min-height: 44px;
             }
         }
 
@@ -5074,6 +5127,70 @@
             background: #16202E;
             border-color: #2A3441;
             color: #94A3B8;
+        }
+        /* Tipografi Konten CMS Terstruktur (Syarat, Privasi, Info Publik) */
+        .cms-prose {
+            color: var(--color-ink, #072440);
+            line-height: 1.65;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        .cms-prose > *:first-child { margin-top: 0; }
+        .cms-prose > *:last-child { margin-bottom: 0; }
+        .cms-prose p { margin: 0 0 0.85em; }
+        .cms-prose h1, .cms-prose h2, .cms-prose h3, .cms-prose h4 {
+            color: var(--color-ink, #072440);
+            font-weight: 700;
+            line-height: 1.3;
+            margin: 1.15em 0 0.45em;
+        }
+        .cms-prose h1 { font-size: 1.35rem; }
+        .cms-prose h2 { font-size: 1.18rem; }
+        .cms-prose h3 { font-size: 1.05rem; }
+        .cms-prose h4 { font-size: 0.96rem; }
+        .cms-prose ul, .cms-prose ol {
+            padding-left: 1.4em;
+            margin: 0 0 0.85em;
+        }
+        .cms-prose li { margin-bottom: 0.35em; }
+        .cms-prose blockquote {
+            margin: 0.9em 0;
+            padding: 8px 14px;
+            border-left: 3px solid #005A9C;
+            background: var(--color-surface, #F5F9FF);
+            color: var(--color-ink-2, #243B55);
+            border-radius: 0 6px 6px 0;
+        }
+        .cms-prose a {
+            color: var(--color-accent, #005A9C);
+            text-decoration: underline;
+            font-weight: 600;
+        }
+        .cms-prose table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 0.9em;
+            font-size: 0.9em;
+        }
+        .cms-prose th, .cms-prose td {
+            border: 1px solid var(--color-rule, #C5D5E8);
+            padding: 6px 10px;
+            text-align: left;
+        }
+        .theme--dark .cms-prose,
+        .theme--dark .cms-prose h1,
+        .theme--dark .cms-prose h2,
+        .theme--dark .cms-prose h3,
+        .theme--dark .cms-prose h4 {
+            color: #F1F5F9;
+        }
+        .theme--dark .cms-prose blockquote {
+            background: #0F2034;
+            color: #CBD5E1;
+            border-left-color: #38BDF8;
+        }
+        .theme--dark .cms-prose a {
+            color: #38BDF8;
         }
     </style>
     <script>
@@ -5992,7 +6109,7 @@
                                         dan LMS berbasis AI.
                                     </p>
                                     <div v-if="cmsPages.about && cmsPages.about.body"
-                                        class="pa-4 mt-3 rounded caption hm-ink-2"
+                                        class="pa-4 mt-3 rounded caption hm-ink-2 cms-prose"
                                         style="border: 1px solid var(--color-rule); background: var(--color-surface); line-height: 1.55;"
                                         v-html="sanitizeCmsHtml(cmsPages.about.body)">
                                     </div>
@@ -6602,7 +6719,7 @@
                                     <h1 class="hm-subhero__title">
                                         Agenda Harian &amp; <span class="hm-subhero__title-accent">Kalender TDC</span>
                                     </h1>
-                                    <p class="hm-subhero__lead" v-if="cmsPages.today && cmsPages.today.body" v-html="sanitizeCmsHtml(cmsPages.today.body)"></p>
+                                    <div class="hm-subhero__lead cms-prose" v-if="cmsPages.today && cmsPages.today.body" v-html="sanitizeCmsHtml(cmsPages.today.body)"></div>
                                     <p class="hm-subhero__lead" v-else>
                                         Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time.
                                     </p>
@@ -7151,14 +7268,14 @@
                                         Koordinasi penjadwalan pelatihan, simulator/workshop, serta informasi kemitraan PT PLN NPS.
                                     </p>
                                     <div v-if="cmsPages.contact && cmsPages.contact.body"
-                                        class="pa-4 mt-3 rounded caption hm-ink-2"
+                                        class="pa-4 mt-3 rounded caption hm-ink-2 cms-prose"
                                         style="border: 1px solid var(--color-rule); background: var(--color-surface); line-height: 1.55;"
                                         v-html="sanitizeCmsHtml(cmsPages.contact.body)">
                                     </div>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
                                     <a class="hm-key hm-key--gold hm-key--sm"
-                                        href="https://wa.me/6281234869737?text=Halo%20Sekretariat%20TDC%20PLN%20NPS,%20saya%20ingin%20bertanya%20mengenai%20reservasi%20ruangan"
+                                        :href="contactDir.whatsappHeroUrl"
                                         target="_blank" rel="noopener noreferrer">
                                         <v-icon left x-small color="#072440">mdi-whatsapp</v-icon> WhatsApp Sekretariat
                                     </a>
@@ -7194,23 +7311,23 @@
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <div class="hm-dispatch-row__v hm-mono-num hm-status-ok-text"
                                             style="font-size: 16px;">
-                                            0812 3486 9737
+                                            {{ contactDir.whatsappDisplay }}
                                         </div>
                                         <div class="d-flex" style="gap: 6px;">
                                             <button type="button" class="hm-seg-btn"
                                                 style="min-height: 30px; padding: 0 10px; font-size: 11.5px;"
-                                                @click="copyContactValue('081234869737', 'Nomor WhatsApp')">
+                                                @click="copyContactValue(contactDir.whatsappCopy, 'Nomor WhatsApp')">
                                                 Salin
                                             </button>
                                             <a class="hm-dir-action" style="padding: 5px 10px;"
-                                                href="https://wa.me/6281234869737" target="_blank"
+                                                :href="contactDir.whatsappUrl" target="_blank"
                                                 rel="noopener noreferrer">
                                                 Chat WA &rarr;
                                             </a>
                                         </div>
                                     </div>
                                     <div class="hm-dispatch-row__sub">
-                                        <strong>Ismawan Juniadi</strong> — Divisi Training Development Center PLN NPS
+                                        <strong>{{ contactDir.picName }}</strong> — {{ contactDir.picRole }}
                                     </div>
                                 </div>
 
@@ -7219,16 +7336,16 @@
                                     <div class="hm-dispatch-row__k">02 // ALAMAT EMAIL RESMI</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <span class="hm-dispatch-row__v hm-mono-num"
-                                            style="color: var(--color-accent);">tdc@pln-npservices.com</span>
+                                            style="color: var(--color-accent);">{{ contactDir.emailPrimary }}</span>
                                         <button type="button" class="hm-seg-btn"
                                             style="min-height: 30px; padding: 0 10px; font-size: 11.5px;"
-                                            @click="copyContactValue('tdc@pln-npservices.com', 'Email Sekretariat')">
+                                            @click="copyContactValue(contactDir.emailPrimary, 'Email Sekretariat')">
                                             Salin
                                         </button>
                                     </div>
                                     <div class="hm-dispatch-row__sub">
-                                        Pemasaran: <strong>marketing@pln-npservices.com</strong> &bull; Umum:
-                                        info@pln-npservices.com
+                                        Pemasaran: <strong>{{ contactDir.emailMarketing }}</strong> &bull; Umum:
+                                        {{ contactDir.emailGeneral }}
                                     </div>
                                 </div>
 
@@ -7238,15 +7355,15 @@
                                         <span class="hm-dispatch-row__k">03 // HEAD OFFICE &amp; GEDUNG TDC</span>
                                         <button type="button" class="hm-seg-btn"
                                             style="min-height: 28px; padding: 0 9px; font-size: 11px;"
-                                            @click="copyContactValue('Jl. Raya Bandara Juanda No. 17, Desa Semambung, Kec. Gedangan, Kabupaten Sidoarjo, Jawa Timur 61254', 'Alamat Gedung TDC')">
+                                            @click="copyContactValue(contactDir.addressHeadOffice, 'Alamat Gedung TDC')">
                                             Salin
                                         </button>
                                     </div>
                                     <div class="hm-dispatch-row__v" style="font-size: 13px; margin-top: 4px;">
-                                        Jl. Raya Bandara Juanda No. 17, Semambung, Gedangan, Sidoarjo, Jawa Timur 61254
+                                        {{ contactDir.addressHeadOffice }}
                                     </div>
                                     <div class="hm-dispatch-row__sub hm-mono-num">
-                                        TELP: 031-8548391 / 031-8557909 &bull; FAX: 031-85483060
+                                        TELP: {{ contactDir.telp }} &bull; FAX: {{ contactDir.fax }}
                                     </div>
                                 </div>
 
@@ -7254,15 +7371,15 @@
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
                                     <div class="hm-dispatch-row__k">04 // JAKARTA OFFICE &amp; JAM LAYANAN</div>
                                     <div class="hm-dispatch-row__v" style="font-size: 13px;">
-                                        Jl. Tebet Utara IV No. 6A, Tebet Timur - Jakarta Selatan 12810
+                                        {{ contactDir.addressJakarta }}
                                     </div>
                                     <div class="hm-dispatch-row__sub d-flex align-center justify-space-between flex-wrap"
                                         style="gap: 8px; margin-top: 6px;">
-                                        <span>Senin – Jumat: 07.30 – 16.30 WIB</span>
+                                        <span>{{ contactDir.operationalHours }}</span>
                                         <span>
-                                            Web: <a href="https://www.pln-npservices.com" target="_blank"
+                                            Web: <a :href="contactDir.websiteUrl" target="_blank"
                                                 rel="noopener noreferrer"
-                                                style="color: var(--color-accent); font-weight: 700;">pln-npservices.com</a>
+                                                style="color: var(--color-accent); font-weight: 700;">{{ contactDir.websiteLabel }}</a>
                                         </span>
                                     </div>
                                 </div>
@@ -8075,15 +8192,15 @@
                             </p>
                             <div class="pa-3 rounded-lg contact-wa-box">
                                 <div class="caption font-weight-bold">Kontak Sekretariat TDC</div>
-                                <div class="body-2 font-weight-bold mt-1">WhatsApp: 0812 3486 9737 (Ismawan Juniadi)
+                                <div class="body-2 font-weight-bold mt-1">WhatsApp: {{ contactDir.whatsappDisplay }} ({{ contactDir.picName }})
                                 </div>
-                                <div class="caption">Email: tdc@pln-npservices.com</div>
+                                <div class="caption">Email: {{ contactDir.emailPrimary }}</div>
                             </div>
                         </v-card-text>
                         <v-card-actions class="px-5 py-3">
                             <v-spacer></v-spacer>
                             <v-btn text @click="modalForgotInfo = false">Tutup</v-btn>
-                            <v-btn small color="#16A34A" dark href="https://wa.me/6281234869737" target="_blank" rel="noopener noreferrer">
+                            <v-btn small color="#16A34A" dark :href="contactDir.whatsappUrl" target="_blank" rel="noopener noreferrer">
                                 <v-icon left x-small>mdi-whatsapp</v-icon> Hubungi Admin
                             </v-btn>
                         </v-card-actions>
@@ -8495,7 +8612,7 @@
                             </v-btn>
                         </v-card-title>
                         <v-card-text class="pa-6" style="max-height: 70vh; line-height: 1.65; color: var(--color-ink);">
-                            <div v-html="sanitizeCmsHtml(activeCmsPage.body || '')"></div>
+                            <div class="cms-prose" v-html="sanitizeCmsHtml(activeCmsPage.body || '')"></div>
                         </v-card-text>
                         <v-card-actions class="py-3 px-6 hm-card-foot">
                             <v-spacer></v-spacer>
@@ -9137,6 +9254,43 @@
                     const unit = (acc.unit || '').toLowerCase();
                     return nama.includes(q) || nid.includes(q) || unit.includes(q);
                 }).slice(0, 8);
+            },
+            contactDir() {
+                const s = this.publicSettings || {};
+                const pick = (key, fallback) => {
+                    const v = String(s[key] !== undefined && s[key] !== null ? s[key] : '').trim();
+                    return v || fallback;
+                };
+                const rawWa = pick('contact_whatsapp_number', pick('company_whatsapp', '6281234869737')).replace(/\D+/g, '');
+                const waDigits = rawWa.startsWith('0') ? ('62' + rawWa.slice(1)) : (rawWa || '6281234869737');
+                const waDisplay = pick('contact_whatsapp_display', '0812 3486 9737');
+                const waCopy = waDisplay.replace(/\s+/g, '') || ('0' + waDigits.replace(/^62/, ''));
+                let webRaw = pick('company_website', 'https://www.pln-npservices.com');
+                if (/^(?:javascript|data|vbscript|file):/i.test(webRaw)) {
+                    webRaw = 'https://www.pln-npservices.com';
+                } else if (!/^https?:\/\//i.test(webRaw)) {
+                    webRaw = 'https://' + webRaw.replace(/^\/+/, '');
+                }
+                const webLabel = webRaw.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/+$/, '') || 'pln-npservices.com';
+                return {
+                    picName: pick('contact_pic_name', 'Ismawan Juniadi'),
+                    picRole: pick('contact_pic_role', 'Divisi Training Development Center PLN NPS'),
+                    whatsappDisplay: waDisplay,
+                    whatsappNumber: waDigits,
+                    whatsappCopy: waCopy,
+                    whatsappUrl: 'https://wa.me/' + encodeURIComponent(waDigits),
+                    whatsappHeroUrl: 'https://wa.me/' + encodeURIComponent(waDigits) + '?text=Halo%20Sekretariat%20TDC%20PLN%20NPS,%20saya%20ingin%20bertanya%20mengenai%20reservasi%20ruangan',
+                    emailPrimary: pick('contact_email_primary', pick('company_email', 'tdc@pln-npservices.com')),
+                    emailMarketing: pick('contact_email_marketing', 'marketing@pln-npservices.com'),
+                    emailGeneral: pick('contact_email_general', pick('company_email', 'info@pln-npservices.com')),
+                    addressHeadOffice: pick('company_address', 'Jl. Raya Bandara Juanda No. 17, Desa Semambung, Kec. Gedangan, Kabupaten Sidoarjo, Jawa Timur 61254'),
+                    telp: pick('company_telp', '031-8548391 / 031-8557909'),
+                    fax: pick('contact_fax', '031-85483060'),
+                    addressJakarta: pick('contact_jakarta_address', 'Jl. Tebet Utara IV No. 6A, Tebet Timur - Jakarta Selatan 12810'),
+                    operationalHours: pick('operational_hours', 'Senin – Jumat: 07.30 – 16.30 WIB'),
+                    websiteUrl: webRaw,
+                    websiteLabel: webLabel
+                };
             }
         };
 
@@ -9166,6 +9320,7 @@
             this.getEvent();
             this.getRoom();
             this.getPublicPages();
+            this.loadPublicSettings();
         };
 
         var mountedVue = function () {
@@ -9660,6 +9815,7 @@
             roomCategories: ['Workshop', 'Simulator', 'Kelas & Auditorium'],
             roomFloors: ['1', '2', '3', '4'],
             cmsPages: {},
+            publicSettings: {},
             customPublicPages: [],
             cmsPageDialog: false,
             activeCmsPage: { title: '', body: '', slug: '' },
@@ -10927,6 +11083,15 @@
                     })
                     .catch(() => {});
             },
+            loadPublicSettings() {
+                axios.get('/api/setting')
+                    .then(res => {
+                        if (res.data && res.data.status && res.data.data) {
+                            this.publicSettings = res.data.data || {};
+                        }
+                    })
+                    .catch(() => {});
+            },
             openCmsPageModal(slug) {
                 const key = String(slug || '').trim();
                 const page = (this.cmsPages && this.cmsPages[key]) || (this.customPublicPages || []).find(p => p.slug === key);
@@ -10935,15 +11100,62 @@
                 this.cmsPageDialog = true;
             },
             sanitizeCmsHtml(raw) {
-                const txt = String(raw || '');
+                let txt = String(raw || '');
+                // Single-pass decode jika string terlanjur ter-entity-encode tanpa tag mentah
+                if (/^\s*[^<]*&lt;(?:p|strong|em|b|i|u|br|ul|ol|li|h[1-6]|div|span|a|blockquote)\b/i.test(txt)) {
+                    const dec = document.createElement('textarea');
+                    dec.innerHTML = txt;
+                    txt = dec.value;
+                }
+                const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'];
+                const ALLOWED_ATTR = ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'];
+                const SAFE_URI_RE = /^(?:(?:https?|mailto):|\/[^/])/i;
                 if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
                     return window.DOMPurify.sanitize(txt, {
-                        ALLOWED_TAGS: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'],
-                        ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'],
-                        ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|\/[^/])/i
+                        ALLOWED_TAGS: ALLOWED_TAGS,
+                        ALLOWED_ATTR: ALLOWED_ATTR,
+                        ALLOWED_URI_REGEXP: SAFE_URI_RE
                     });
                 }
-                return txt.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                // Fallback offline aman berbasis DOMParser (tanpa membuang tag HTML sah menjadi teks mentah)
+                try {
+                    const doc = new DOMParser().parseFromString(txt, 'text/html');
+                    const tagSet = new Set(ALLOWED_TAGS);
+                    const attrSet = new Set(ALLOWED_ATTR);
+                    const cleanNode = (node) => {
+                        if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || '');
+                        if (node.nodeType !== Node.ELEMENT_NODE) return null;
+                        const tag = node.tagName.toLowerCase();
+                        if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'svg' || tag === 'math') {
+                            return null;
+                        }
+                        const out = tagSet.has(tag) ? document.createElement(tag) : document.createDocumentFragment();
+                        if (out.nodeType === Node.ELEMENT_NODE) {
+                            for (const attr of Array.from(node.attributes || [])) {
+                                const name = attr.name.toLowerCase();
+                                if (!attrSet.has(name) || name.startsWith('on')) continue;
+                                if ((name === 'href' || name === 'src') && !SAFE_URI_RE.test(String(attr.value || '').trim())) continue;
+                                out.setAttribute(name, attr.value);
+                            }
+                            if (tag === 'a' && out.getAttribute('target') === '_blank') {
+                                out.setAttribute('rel', 'noopener noreferrer');
+                            }
+                        }
+                        for (const child of Array.from(node.childNodes || [])) {
+                            const cleaned = cleanNode(child);
+                            if (cleaned) out.appendChild(cleaned);
+                        }
+                        return out;
+                    };
+                    const container = document.createElement('div');
+                    for (const child of Array.from((doc.body && doc.body.childNodes) || [])) {
+                        const cleaned = cleanNode(child);
+                        if (cleaned) container.appendChild(cleaned);
+                    }
+                    return container.innerHTML;
+                } catch (_e) {
+                    return txt.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                }
             },
             closeIfRangeSelected(val) {
                 if (Array.isArray(val) && val.length === 2) {
@@ -11528,6 +11740,8 @@
                     this.getSlideshow();
                 } else if (evt === 'pages_updated') {
                     this.getPublicPages();
+                } else if (evt === 'settings_updated') {
+                    this.loadPublicSettings();
                 }
             }
         };

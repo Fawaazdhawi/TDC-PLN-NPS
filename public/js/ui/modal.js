@@ -4,18 +4,23 @@
  */
 let lastFocus = null;
 let onCloseCb = null;
+let beforeCloseCb = null;
+let closingModal = false;
 
 function focusables(root) {
   return Array.from(root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"])'))
     .filter((el) => el.offsetParent !== null || el.tagName === 'IFRAME');
 }
 
-export function openModal(innerHtml, { onClose, wide = false, label = 'Dialog' } = {}) {
+export function openModal(innerHtml, { onClose, beforeClose = null, wide = false, fullscreen = false, label = 'Dialog' } = {}) {
   const overlay = document.getElementById('overlay');
   const body = document.getElementById('modalBody');
   lastFocus = document.activeElement;
   onCloseCb = onClose || null;
+  beforeCloseCb = typeof beforeClose === 'function' ? beforeClose : null;
+  closingModal = false;
   body.classList.toggle('modal-wide', !!wide);
+  body.classList.toggle('modal-fullscreen', !!fullscreen);
   body.setAttribute('role', 'dialog');
   body.setAttribute('aria-modal', 'true');
   body.setAttribute('aria-label', label);
@@ -26,14 +31,45 @@ export function openModal(innerHtml, { onClose, wide = false, label = 'Dialog' }
   return body;
 }
 
-export function closeModal() {
+function finalizeCloseModal() {
   const overlay = document.getElementById('overlay');
-  if (!overlay.classList.contains('show')) return;
+  const body = document.getElementById('modalBody');
   overlay.classList.remove('show');
-  document.getElementById('modalBody').innerHTML = '';
+  body.classList.remove('modal-wide', 'modal-fullscreen');
+  body.innerHTML = '';
+  beforeCloseCb = null;
   const cb = onCloseCb; onCloseCb = null;
   if (cb) { try { cb(); } catch (e) { console.error(e); } }
   if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+}
+
+export function closeModal({ force = false } = {}) {
+  const overlay = document.getElementById('overlay');
+  if (!overlay.classList.contains('show')) return;
+  if (!force && beforeCloseCb) {
+    if (closingModal) return;
+    closingModal = true;
+    try {
+      const verdict = beforeCloseCb();
+      if (verdict && typeof verdict.then === 'function') {
+        return verdict
+          .then((ok) => {
+            closingModal = false;
+            if (ok !== false) finalizeCloseModal();
+          })
+          .catch((e) => {
+            closingModal = false;
+            console.error(e);
+          });
+      }
+      closingModal = false;
+      if (verdict === false) return;
+    } catch (e) {
+      closingModal = false;
+      console.error(e);
+    }
+  }
+  finalizeCloseModal();
 }
 
 export function isModalOpen() {

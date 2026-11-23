@@ -1,12 +1,13 @@
 """
-Uji asap E2E Playwright 4 Rute Aktif (butuh Playwright + server berjalan):
+Uji asap E2E Playwright 5 Rute Aktif (butuh Playwright + server berjalan):
     python tests/e2e/smoke_playwright.py --base http://127.0.0.1:8705 --out /tmp/e2e_out [--readonly]
 
-Menguji seluruh 4 rute aktif pasca Wave 1-8:
-  1. `/`                  — Portal Publik Reservasi TDC + dialog `modalTrack` (Lacak Status)
-  2. `/monitoring`        — Login `#loginNid`/`#loginPass`, RBAC per peran, navigasi view, tanpa handler inline
-  3. `/dashboard`         — Redirect anonim -> `/?login=1` + Control Room terautentikasi (`#ctrlLiveClockText`)
-  4. `/presensi/{token}`  — Form presensi mobile (`390x844`, `#presensiForm`, 0 horizontal overflow)
+Menguji seluruh 5 rute aktif pasca Wave 1-10:
+  1. `/`                  — Portal Publik Reservasi TDC + dialog `modalTrack` + cek mobile overflow
+  2. `/dashboard`         — Redirect anonim -> `/?login=1` + Control Room terautentikasi + cek mobile overflow
+  3. `/presensi/{token}`  — Form presensi mobile (`390x844` & `360x800`, `#presensiForm`, 0 horizontal overflow)
+  4. `/verify/cert/{tok}` — Verifikasi QR sertifikat (`1440x900`, `390x844`, `360x800`, bounding-box `.token-chip`, 0 overflow)
+  5. `/monitoring`        — Login `#loginNid`/`#loginPass`, RBAC per peran, navigasi view, tanpa handler inline
 
 TIDAK untuk produksi kecuali `--readonly` (hanya membaca, tanpa menulis data).
 """
@@ -32,6 +33,7 @@ IGNORED = (
     "fonts.gstatic",
     "cdnjs.cloudflare.com",
     "maps.google.com",
+    "google.com/maps",
     "ERR_TUNNEL",
     "ERR_NAME_NOT_RESOLVED",
     "ERR_CONNECTION",
@@ -147,6 +149,39 @@ def _ensure_presensi_token(context, base_url, password, explicit_token=""):
     return ptok, akode
 
 
+def _ensure_verify_cert_token(context, base_url, password, explicit_token=""):
+    if explicit_token:
+        return explicit_token
+    api = context.request
+    r_login = api.post(f"{base_url}/api/auth/login", data={"username_nid": "8810001A", "password": password})
+    if r_login.status != 200:
+        return ""
+    token_jwt = r_login.json().get("access_token", "")
+    headers = {"Authorization": f"Bearer {token_jwt}"}
+
+    r_list = api.get(f"{base_url}/api/sertifikat-eksternal?per_page=5", headers=headers)
+    if r_list.status == 200:
+        items = (r_list.json() or {}).get("items") or (r_list.json() or {}).get("data") or []
+        for it in items:
+            if it.get("qr_token"):
+                return it["qr_token"]
+
+    r_gen = api.post(
+        f"{base_url}/api/sertifikat-eksternal/generate",
+        headers=headers,
+        data={
+            "nama_peserta": "Peserta Uji E2E Mobile",
+            "instansi": "PT PLN Nusantara Power Services",
+            "judul_pelatihan": "Pelatihan Operasi & Pemeliharaan PLTU Berbasis Standar Korporat",
+            "tgl_pelaksanaan": "20-23 November 2026",
+        },
+    )
+    if r_gen.status in (200, 201):
+        data = (r_gen.json() or {}).get("data") or {}
+        return data.get("qr_token") or ""
+    return ""
+
+
 def check_public_portal_and_track(browser, base_url, out_dir, agenda_kode, check, report):
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
@@ -188,6 +223,21 @@ def check_public_portal_and_track(browser, base_url, out_dir, agenda_kode, check
     report["errors"] += [f"route '/': {e}" for e in errs]
     ctx.close()
 
+    # Mobile check pada `/` (390x844 & 360x800)
+    for vw, vh in ((390, 844), (360, 800)):
+        ctx_m = browser.new_context(viewport={"width": vw, "height": vh}, is_mobile=True, has_touch=True)
+        pm = ctx_m.new_page()
+        m_errs = []
+        _attach_error_listeners(pm, m_errs)
+        pm.goto(base_url + "/", wait_until="domcontentloaded")
+        pm.wait_for_selector("#app", state="visible", timeout=15000)
+        pm.wait_for_timeout(800)
+        overflow = pm.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        check(f"route '/' (mobile {vw}x{vh}): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
+        check(f"route '/' (mobile {vw}x{vh}): tanpa error konsol/HTTP", not m_errs, "; ".join(m_errs[:5]))
+        report["errors"] += [f"route '/' ({vw}): {e}" for e in m_errs]
+        ctx_m.close()
+
 
 def check_dashboard_guard_and_control_room(browser, base_url, password, out_dir, check, report):
     # 1. Anonim mengakses /dashboard wajib redirect ke /?login=1
@@ -222,6 +272,25 @@ def check_dashboard_guard_and_control_room(browser, base_url, password, out_dir,
     report["errors"] += [f"route '/dashboard': {e}" for e in errs]
     ctx_auth.close()
 
+    # Mobile check pada `/dashboard` terautentikasi (390x844)
+    ctx_m = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    r_login_m = ctx_m.request.post(
+        f"{base_url}/api/auth/login",
+        data={"username_nid": "8810001A", "password": password, "set_cookie": True},
+    )
+    if r_login_m.status == 200:
+        pm = ctx_m.new_page()
+        m_errs = []
+        _attach_error_listeners(pm, m_errs)
+        pm.goto(base_url + "/dashboard", wait_until="domcontentloaded")
+        pm.wait_for_selector("#app", state="visible", timeout=15000)
+        pm.wait_for_timeout(900)
+        overflow = pm.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        check("route '/dashboard' (mobile 390x844): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
+        check("route '/dashboard' (mobile 390x844): tanpa error konsol/HTTP", not m_errs, "; ".join(m_errs[:5]))
+        report["errors"] += [f"route '/dashboard' (390): {e}" for e in m_errs]
+    ctx_m.close()
+
 
 def check_presensi_mobile_route(browser, base_url, presensi_token, out_dir, check, report):
     if not presensi_token:
@@ -252,6 +321,55 @@ def check_presensi_mobile_route(browser, base_url, presensi_token, out_dir, chec
     ctx.close()
 
 
+def check_verify_cert_route(browser, base_url, cert_token, out_dir, check, report):
+    if not cert_token:
+        check("route '/verify/cert/{token}': token sertifikat tersedia", False, "Token kosong")
+        return
+    viewports = [
+        ("desktop", 1440, 900, False),
+        ("mobile_390", 390, 844, True),
+        ("mobile_360", 360, 800, True),
+    ]
+    for label, vw, vh, is_mob in viewports:
+        ctx = browser.new_context(
+            viewport={"width": vw, "height": vh},
+            is_mobile=is_mob,
+            has_touch=is_mob,
+        )
+        page = ctx.new_page()
+        errs = []
+        _attach_error_listeners(page, errs)
+        page.goto(f"{base_url}/verify/cert/{cert_token}", wait_until="domcontentloaded")
+        page.wait_for_selector(".hero-banner", state="visible", timeout=15000)
+        page.wait_for_timeout(400)
+        inline = page.evaluate(
+            "() => Array.from(document.querySelectorAll('*')).filter(e => Array.from(e.attributes).some(x => /^on/.test(x.name))).length"
+        )
+        overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        box_ok = page.evaluate(
+            """() => {
+                const banner = document.querySelector('.hero-banner')?.getBoundingClientRect();
+                const chip = document.querySelector('.token-chip')?.getBoundingClientRect();
+                const heroText = document.querySelector('.hero-text')?.getBoundingClientRect();
+                if (!banner || !chip || !heroText) return { ok: false, reason: 'missing element' };
+                const chipOk = chip.x >= banner.x - 1 && (chip.x + chip.width) <= (banner.x + banner.width + 1);
+                const textOk = heroText.x >= banner.x - 1 && (heroText.x + heroText.width) <= (banner.x + banner.width + 1);
+                return {
+                    ok: chipOk && textOk,
+                    reason: `banner=[${banner.x.toFixed(1)}..${(banner.x+banner.width).toFixed(1)}] chip=[${chip.x.toFixed(1)}..${(chip.x+chip.width).toFixed(1)}] text=[${heroText.x.toFixed(1)}..${(heroText.x+heroText.width).toFixed(1)}]`
+                };
+            }"""
+        )
+        check(f"route '/verify/cert/{label}': tanpa handler inline", inline == 0, str(inline))
+        check(f"route '/verify/cert/{label}': tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
+        check(f"route '/verify/cert/{label}': token-chip & hero-text di dalam hero-banner", bool(box_ok.get("ok")), box_ok.get("reason", ""))
+        if label == "mobile_390":
+            page.screenshot(path=os.path.join(out_dir, "route_verify_cert_mobile.png"), full_page=False)
+        check(f"route '/verify/cert/{label}': tanpa error konsol/HTTP", not errs, "; ".join(errs[:5]))
+        report["errors"] += [f"route '/verify/cert/{label}': {e}" for e in errs]
+        ctx.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8705")
@@ -262,6 +380,7 @@ def main():
     ap.add_argument("--roles", default="admin,staff,manajemen,viewer")
     ap.add_argument("--devices", default="desktop,mobile")
     ap.add_argument("--presensi-token", default="")
+    ap.add_argument("--cert-token", default="")
     a = ap.parse_args()
     a.base = a.base.rstrip("/")
     os.makedirs(a.out, exist_ok=True)
@@ -275,12 +394,16 @@ def main():
         exec_path = _find_chromium_executable()
         browser = p.chromium.launch(executable_path=exec_path)
 
-        # Persiapkan presensi_token jika tidak readonly dan belum diberikan
+        # Persiapkan presensi_token & cert_token jika tidak readonly dan belum diberikan
         presensi_token = a.presensi_token
+        cert_token = a.cert_token
         agenda_kode = None
-        if not presensi_token and not a.readonly:
+        if not a.readonly and (not presensi_token or not cert_token):
             prep_ctx = browser.new_context()
-            presensi_token, agenda_kode = _ensure_presensi_token(prep_ctx, a.base, a.password)
+            if not presensi_token:
+                presensi_token, agenda_kode = _ensure_presensi_token(prep_ctx, a.base, a.password)
+            if not cert_token:
+                cert_token = _ensure_verify_cert_token(prep_ctx, a.base, a.password)
             prep_ctx.close()
 
         # Rute 1: `/` Portal Publik & modalTrack
@@ -293,7 +416,11 @@ def main():
         if presensi_token or not a.readonly:
             check_presensi_mobile_route(browser, a.base, presensi_token, a.out, check, report)
 
-        # Rute 4: `/monitoring` (4 Peran x Desktop/Mobile)
+        # Rute 4: `/verify/cert/{token}` Halaman Verifikasi QR Sertifikat
+        if cert_token or not a.readonly:
+            check_verify_cert_route(browser, a.base, cert_token, a.out, check, report)
+
+        # Rute 5: `/monitoring` (4 Peran x Desktop/Mobile)
         devices = [d.strip() for d in a.devices.split(",") if d.strip()]
         roles = [r.strip() for r in a.roles.split(",") if r.strip()]
         for device in devices:
@@ -466,6 +593,47 @@ def admin_flow(page, a, check):
     page.evaluate("location.hash = '#kode'")
     page.wait_for_selector("#kodeMasterTable tbody tr")
     page.screenshot(path=os.path.join(a.out, "flow_kode.png"), full_page=True)
+    # Studio Tata Letak Sertifikat (Canva-style)
+    page.evaluate("location.hash = '#generateSertifikat'")
+    page.wait_for_selector("#view-generateSertifikat.active", timeout=12000)
+    page.click("#tabGenMenuTemplate")
+    page.wait_for_selector("#tplGalleryGrid", state="visible", timeout=12000)
+    if page.locator("#tplGalleryGrid [data-action='openLayoutAdjusterModal']").count() == 0:
+        # Unggah template kustom uji sementara via API konteks aktif (cookie admin + CSRF header)
+        import io as _io
+        from PIL import Image as _PilImage
+        _buf = _io.BytesIO()
+        _PilImage.new("RGB", (842, 595), (248, 250, 252)).save(_buf, format="PNG")
+        tiny_png = _buf.getvalue()
+        csrf_tok = next((c["value"] for c in page.context.cookies() if c.get("name") == "pln_csrf_token"), "")
+        r_tpl = page.request.post(
+            f"{a.base}/api/sertifikat-eksternal/template-desain/upload",
+            headers={"X-CSRF-Token": csrf_tok} if csrf_tok else {},
+            multipart={
+                "file": {"name": "smoke_studio.png", "mimeType": "image/png", "buffer": tiny_png},
+                "nama_template": "Template Smoke Studio",
+                "kategori_template": "Umum / Korporat",
+            },
+        )
+        check("cert studio: unggah template kustom uji berhasil", r_tpl.status == 200, str(r_tpl.status))
+        page.click("[data-action='refreshTemplateGallery']")
+        page.wait_for_selector("#tplGalleryGrid [data-action='openLayoutAdjusterModal']", timeout=12000)
+    page.locator("#tplGalleryGrid [data-action='openLayoutAdjusterModal']").first.click()
+    page.wait_for_selector("#modalBody .ce-studio", timeout=15000)
+    layer_cnt = page.locator("#modalBody .ce-layer-row").count()
+    check("cert studio: 14 layer tampil di inspector", layer_cnt == 14, str(layer_cnt))
+    page.click("#modalBody [data-mode='pdf']")
+    page.wait_for_function(
+        "() => { const f = document.querySelector('#modalBody .ce-pdf-iframe'); return !!(f && f.getAttribute('src') && f.getAttribute('src').startsWith('blob:')); }",
+        timeout=20000,
+    )
+    check("cert studio: mode Verifikasi PDF Asli memuat blob PDF", True)
+    page.screenshot(path=os.path.join(a.out, "flow_cert_studio.png"))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+    if page.locator("#modalBody .ce-studio").count() > 0:
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
 
 
 if __name__ == "__main__":

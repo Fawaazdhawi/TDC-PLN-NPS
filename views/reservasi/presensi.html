@@ -87,7 +87,7 @@
 
     .brand-strip {
       background-color: var(--brand-navy);
-      border-bottom: 3px solid var(--brand-yellow);
+      border-bottom: 2px solid var(--brand-yellow);
       color: #FFFFFF;
       position: sticky;
       top: 0;
@@ -256,6 +256,9 @@
       font-weight: 600;
       color: var(--text-primary);
       text-align: right;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .meta-val--mono {
@@ -663,7 +666,22 @@
       font-weight: 600;
       color: var(--text-primary);
       text-align: right;
+      min-width: 0;
+      overflow-wrap: anywhere;
       word-break: break-word;
+    }
+
+    @media (max-width: 380px) {
+      .meta-row,
+      .receipt-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+      }
+      .meta-val,
+      .receipt-row__v {
+        text-align: left;
+      }
     }
 
     .receipt-note {
@@ -865,7 +883,7 @@
               {% endif %}
             </div>
             <span id="foto-hint" class="field-hint">Ambil foto di ruangan atau pilih dari galeri. Otomatis dikompresi ringan (~30&ndash;50 KB) di perangkat Anda.</span>
-            <input type="file" id="fotoInput" name="foto" accept="image/*" capture="environment" class="file-input-hidden">
+            <input type="file" id="fotoInput" name="foto" accept="image/*" class="file-input-hidden">
             <button type="button" id="fotoTriggerBtn" class="photo-picker-btn">Ambil / Pilih Foto Kehadiran</button>
 
             <div id="fotoPreviewWrap" class="photo-preview">

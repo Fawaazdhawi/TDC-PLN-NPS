@@ -145,6 +145,15 @@ _PUBLIC_SETTING_ALLOWLIST = frozenset({
     "portal_tagline",
     "portal_footer",
     "operational_hours",
+    "contact_pic_name",
+    "contact_pic_role",
+    "contact_whatsapp_number",
+    "contact_whatsapp_display",
+    "contact_email_primary",
+    "contact_email_marketing",
+    "contact_email_general",
+    "contact_fax",
+    "contact_jakarta_address",
 })
 
 _SAVEABLE_SETTING_ALLOWLIST = _PUBLIC_SETTING_ALLOWLIST | frozenset({
@@ -228,6 +237,54 @@ def get_settings(db: Session = Depends(get_db), admin=Depends(require_reservasi_
     return cached_call("setting:admin", _load, ttl_seconds=20.0)
 
 
+_LONG_TEXT_SETTINGS = frozenset({"company_address", "contact_jakarta_address", "portal_footer"})
+_MEDIUM_TEXT_SETTINGS = frozenset({
+    "app_name",
+    "company_name",
+    "company_telp",
+    "company_email",
+    "portal_tagline",
+    "operational_hours",
+    "contact_pic_name",
+    "contact_pic_role",
+    "contact_whatsapp_display",
+    "contact_email_primary",
+    "contact_email_marketing",
+    "contact_email_general",
+    "contact_fax",
+})
+
+
+def _normalize_website_url(raw_val: str) -> str:
+    val = str(raw_val or "").strip()
+    if not val:
+        return ""
+    low = val.lower()
+    if low.startswith(("javascript:", "data:", "vbscript:", "file:")):
+        raise HTTPException(status_code=400, detail="Skema URL website tidak diizinkan.")
+    if "://" in val:
+        if not low.startswith(("http://", "https://")):
+            raise HTTPException(status_code=400, detail="URL website wajib diawali http:// atau https://.")
+    else:
+        if re.match(r"^[a-z][a-z0-9+.-]*:", low):
+            raise HTTPException(status_code=400, detail="Skema URL website tidak valid.")
+        val = "https://" + val.lstrip("/")
+    if len(val) > 300:
+        raise HTTPException(status_code=400, detail="URL website maksimal 300 karakter.")
+    return val
+
+
+def _normalize_wa_digits(raw_val: str) -> str:
+    digits = re.sub(r"\D+", "", str(raw_val or ""))
+    if not digits:
+        return ""
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    if len(digits) > 24:
+        raise HTTPException(status_code=400, detail="Nomor WhatsApp maksimal 24 digit.")
+    return digits
+
+
 @router.post("/api/settings/save", summary="Simpan Pengaturan Aplikasi (Admin)")
 def save_settings(
     request: Request,
@@ -240,6 +297,7 @@ def save_settings(
         settings_dict = {}
 
     touched_email_keys = []
+    touched_general_keys = []
     for var_name, var_val in settings_dict.items():
         v_key = str(var_name or "").strip()
         if not v_key:
@@ -255,6 +313,19 @@ def save_settings(
                 detail=f"Kunci pengaturan tidak diizinkan: {v_key}",
             )
         val_str = str(var_val) if var_val is not None else ""
+        if v_key in _LONG_TEXT_SETTINGS:
+            val_str = val_str.strip()
+            if len(val_str) > 300:
+                raise HTTPException(status_code=400, detail=f"Panjang {v_key} maksimal 300 karakter.")
+        elif v_key in _MEDIUM_TEXT_SETTINGS:
+            val_str = val_str.strip()
+            if len(val_str) > 160:
+                raise HTTPException(status_code=400, detail=f"Panjang {v_key} maksimal 160 karakter.")
+        elif v_key == "company_website":
+            val_str = _normalize_website_url(val_str)
+        elif v_key in ("contact_whatsapp_number", "company_whatsapp"):
+            val_str = _normalize_wa_digits(val_str)
+
         if v_key == "email_transport_mode":
             mode_norm = val_str.strip().lower()
             if mode_norm not in ("smtp", "google_oauth"):
@@ -285,6 +356,9 @@ def save_settings(
                 touched_email_keys.append(f"{v_key}(updated)")
         elif v_key.startswith("smtp_"):
             touched_email_keys.append(v_key)
+        else:
+            touched_general_keys.append(v_key)
+
         s = db.query(Setting).filter(Setting.setting_variable == v_key).first()
         if s:
             s.setting_value = val_str
@@ -296,6 +370,16 @@ def save_settings(
             "Pengaturan",
             None,
             f"Memperbarui konfigurasi Pengirim / Routing Email ({', '.join(sorted(set(touched_email_keys)))})",
+            admin,
+            request,
+            db=db,
+        )
+    if touched_general_keys:
+        record_audit(
+            "UPDATE_SYSTEM_SETTINGS",
+            "Pengaturan",
+            None,
+            f"Memperbarui profil instansi & direktori kontak ({', '.join(sorted(set(touched_general_keys)))})",
             admin,
             request,
             db=db,

@@ -53,7 +53,7 @@ from services.reservasi.presensi_service import (
     get_presensi_url,
     parse_room_capacity,
 )
-from services.reservasi.room_meta import COLOR_PALETTE, ROOM_COLOR_MAP, serialize_room
+from services.reservasi.room_meta import COLOR_PALETTE, ROOM_COLOR_MAP, infer_room_defaults, serialize_room
 
 router = APIRouter(tags=["Manajemen TDC - Agenda & Reservasi"])
 
@@ -1402,3 +1402,207 @@ def export_to_excel_direct(db: Session = Depends(get_db), current_user=Depends(r
     rooms = {str(r.room_id): r.room_nama for r in db.query(Room).all()}
     filename = f"Laporan_Reservasi_Ruangan_TDC_{now_wib().strftime('%Y%m%d_%H%M%S')}.xlsx"
     return _stream_excel_response(agendas, rooms, filename)
+
+
+_SIGNAGE_DAYS_ID = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
+_SIGNAGE_MONTHS_ID = (
+    "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+)
+_SIGNAGE_GATE_LABELS = {
+    "open": "Dibuka Hari Ini",
+    "upcoming": "Belum Dibuka",
+    "closed": "Ditutup",
+    "inactive": "Tidak Aktif",
+}
+
+
+def _safe_hhmm_minutes(raw: Optional[str], default_min: int) -> int:
+    s = str(raw or "").strip()
+    if ":" not in s:
+        return default_min
+    try:
+        parts = s.split(":")
+        hh = int(parts[0])
+        mm = int(parts[1])
+        if 0 <= hh <= 23 and 0 <= mm <= 59:
+            return hh * 60 + mm
+    except (ValueError, IndexError):
+        pass
+    return default_min
+
+
+def _classify_signage_time_status(waktu_start: Optional[str], waktu_end: Optional[str], now_minutes: int) -> str:
+    start_min = _safe_hhmm_minutes(waktu_start, 8 * 60)
+    end_min = max(start_min + 1, _safe_hhmm_minutes(waktu_end, 17 * 60))
+    if start_min <= now_minutes < end_min:
+        return "ongoing"
+    if now_minutes < start_min:
+        if (start_min - now_minutes) <= 60:
+            return "upcoming_soon"
+        return "upcoming"
+    return "finished"
+
+
+def _serialize_signage_room(room_obj: Optional[Room], agenda: Agenda) -> Dict[str, Any]:
+    if room_obj is not None:
+        rm = serialize_room(room_obj)
+        return {
+            "room_id": rm["room_id"],
+            "room_nama": rm["room_nama"],
+            "room_lantai": rm["room_lantai"],
+            "room_lokasi": rm["room_lokasi"],
+            "room_kapasitas": rm["room_kapasitas"],
+            "room_kategori": rm["room_kategori"],
+            "room_warna": rm["room_warna"],
+            "room_fasilitas": rm["room_fasilitas"],
+        }
+    raw_tempat = str(agenda.agenda_tempat or "").strip()
+    fallback_name = "Ruang Serbaguna TDC" if (not raw_tempat or raw_tempat.isdigit()) else raw_tempat
+    defaults = infer_room_defaults(None, fallback_name)
+    return {
+        "room_id": agenda.room_id,
+        "room_nama": fallback_name,
+        "room_lantai": defaults["room_lantai"],
+        "room_lokasi": defaults["room_lokasi"],
+        "room_kapasitas": "20",
+        "room_kategori": defaults["room_kategori"],
+        "room_warna": defaults["room_warna"],
+        "room_fasilitas": defaults["room_fasilitas"],
+    }
+
+
+@router.get("/api/reservasi/signage/today", summary="Jadwal Kegiatan Hari Ini untuk Layar TV Lobi (Tanpa PII Sensitif)")
+def get_signage_today(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_reservasi_analytics),
+):
+    now_dt = now_wib()
+    today_dt = now_dt.date()
+    today_str = today_dt.isoformat()
+    now_minutes = now_dt.hour * 60 + now_dt.minute
+    today_label = f"{_SIGNAGE_DAYS_ID[today_dt.weekday()]}, {today_dt.day} {_SIGNAGE_MONTHS_ID[today_dt.month]} {today_dt.year}"
+    server_time_wib = now_dt.strftime("%H:%M:%S WIB")
+
+    effective_end_date = case(
+        ((Agenda.tgl_selesai.isnot(None)) & (Agenda.tgl_selesai != ""), Agenda.tgl_selesai),
+        else_=Agenda.tgl_agenda,
+    )
+
+    pres_agg = (
+        db.query(
+            PresensiPeserta.agenda_id.label("agenda_id"),
+            func.count(PresensiPeserta.presensi_id).label("total_hadir"),
+            func.coalesce(
+                func.sum(case((PresensiPeserta.tgl_presensi == today_str, 1), else_=0)),
+                0,
+            ).label("hadir_hari_ini"),
+        )
+        .group_by(PresensiPeserta.agenda_id)
+        .subquery()
+    )
+
+    today_rows = (
+        db.query(
+            Agenda,
+            Room,
+            pres_agg.c.total_hadir,
+            pres_agg.c.hadir_hari_ini,
+        )
+        .outerjoin(
+            Room,
+            (Room.room_id == Agenda.room_id) | (func.cast(Room.room_id, String) == Agenda.agenda_tempat),
+        )
+        .outerjoin(pres_agg, pres_agg.c.agenda_id == Agenda.agenda_id)
+        .filter(
+            Agenda.jenis_agenda == 1,
+            Agenda.tgl_agenda <= today_str,
+            effective_end_date >= today_str,
+        )
+        .order_by(Agenda.waktu.asc(), Agenda.agenda_id.asc())
+        .limit(100)
+        .all()
+    )
+
+    items = []
+    summary = {"total": 0, "ongoing": 0, "upcoming_soon": 0, "upcoming": 0, "finished": 0}
+    priority_order = {"ongoing": 0, "upcoming_soon": 1, "upcoming": 2, "finished": 3}
+
+    for ag, rm_obj, total_hadir, hadir_hari_ini in today_rows:
+        time_status = _classify_signage_time_status(ag.waktu, ag.waktu_selesai, now_minutes)
+        summary["total"] += 1
+        summary[time_status] += 1
+
+        token = (ag.presensi_token or "").strip()
+        has_token = bool(token)
+        gate = evaluate_presensi_gate(ag, ref_date=today_dt)
+        gate_status = gate.get("gate_status", "open")
+        pic_name = str(ag.agenda_pic_nama or "").strip()
+        if not pic_name or pic_name == "-":
+            pic_name = "Sekretariat TDC"
+
+        items.append({
+            "agenda_id": ag.agenda_id,
+            "agenda_kode": ag.agenda_kode or f"REV-{ag.agenda_id}",
+            "agenda_nama": ag.agenda_nama,
+            "agenda_detail": ag.agenda_detail or "",
+            "tgl_agenda": str(ag.tgl_agenda or ""),
+            "tgl_selesai": str(ag.tgl_selesai or ag.tgl_agenda or ""),
+            "waktu": (ag.waktu or "08:00")[:5],
+            "waktu_selesai": (ag.waktu_selesai or "17:00")[:5],
+            "agenda_pic_nama": pic_name,
+            "estimasi_peserta": ag.estimasi_peserta,
+            "room": _serialize_signage_room(rm_obj, ag),
+            "presensi": {
+                "has_token": has_token,
+                "gate_status": gate_status,
+                "gate_label": _SIGNAGE_GATE_LABELS.get(gate_status, "Tidak Aktif"),
+                "wajib_foto": bool(int(ag.presensi_wajib_foto or 0)),
+                "qr_image_url": f"/api/reservasi/presensi/{ag.agenda_id}/qr.png" if has_token else "",
+                "presensi_path": f"/presensi/{token}" if has_token else "",
+                "hadir_hari_ini": int(hadir_hari_ini or 0),
+                "total_hadir": int(total_hadir or 0),
+            },
+            "time_status": time_status,
+        })
+
+    items.sort(key=lambda it: (priority_order.get(it["time_status"], 9), _safe_hhmm_minutes(it["waktu"], 480), it["agenda_id"]))
+
+    next_rows = (
+        db.query(Agenda, Room)
+        .outerjoin(
+            Room,
+            (Room.room_id == Agenda.room_id) | (func.cast(Room.room_id, String) == Agenda.agenda_tempat),
+        )
+        .filter(
+            Agenda.jenis_agenda == 1,
+            Agenda.tgl_agenda > today_str,
+        )
+        .order_by(Agenda.tgl_agenda.asc(), Agenda.waktu.asc(), Agenda.agenda_id.asc())
+        .limit(3)
+        .all()
+    )
+    next_upcoming = []
+    for ag, rm_obj in next_rows:
+        pic_name = str(ag.agenda_pic_nama or "").strip() or "Sekretariat TDC"
+        next_upcoming.append({
+            "agenda_id": ag.agenda_id,
+            "agenda_kode": ag.agenda_kode or f"REV-{ag.agenda_id}",
+            "agenda_nama": ag.agenda_nama,
+            "tgl_agenda": str(ag.tgl_agenda or ""),
+            "tgl_selesai": str(ag.tgl_selesai or ag.tgl_agenda or ""),
+            "waktu": (ag.waktu or "08:00")[:5],
+            "waktu_selesai": (ag.waktu_selesai or "17:00")[:5],
+            "agenda_pic_nama": pic_name,
+            "room": _serialize_signage_room(rm_obj, ag),
+        })
+
+    return {
+        "status": True,
+        "today_wib": today_str,
+        "today_label": today_label,
+        "server_time_wib": server_time_wib,
+        "summary": summary,
+        "items": items,
+        "next_upcoming": next_upcoming,
+    }
