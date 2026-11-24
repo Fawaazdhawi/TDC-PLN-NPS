@@ -57,7 +57,7 @@ class SingleGenerateRequest(BaseModel):
     nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat (kosongkan untuk otomatis)")
     nama_peserta: str = Field(..., description="Nama lengkap peserta eksternal")
     nid: Optional[str] = Field(default="", description="NID peserta jika ada")
-    instansi: str = Field(..., description="Instansi / Perusahaan / Lembaga asal")
+    instansi: Optional[str] = Field(default="", description="Instansi / Perusahaan / Lembaga asal (opsional)")
     email: Optional[str] = Field(default="", description="Email peserta")
     no_telepon: Optional[str] = Field(default="", description="Nomor telepon/HP")
     judul_pelatihan: str = Field(..., description="Judul program pelatihan")
@@ -70,12 +70,14 @@ class SingleGenerateRequest(BaseModel):
     jabatan_penandatangan: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_signer_title, description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
+    id_dokumen_ttd: Optional[int] = Field(default=None, description="ID dokumen tanda tangan digital (opsional)")
     layout_override: Optional[Dict[str, Any]] = Field(default=None, description="Override tata letak teks untuk uji coba")
     base_url: Optional[str] = Field(default="", description="Base URL aplikasi untuk link QR Code")
 
 
 class TemplateLayoutPreviewRequest(BaseModel):
     layout: Optional[Dict[str, Any]] = Field(default=None, description="Konfigurasi tata letak teks untuk uji coba")
+    id_dokumen_ttd: Optional[int] = Field(default=None, description="Override ID tanda tangan digital untuk pratinjau PDF")
 
 
 class TemplateMetadataUpdateRequest(BaseModel):
@@ -88,7 +90,7 @@ class UpdateCertificateRequest(BaseModel):
     nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat")
     nama_peserta: str = Field(..., description="Nama lengkap peserta")
     nid: Optional[str] = Field(default="", description="NID peserta jika ada")
-    instansi: str = Field(..., description="Instansi / Perusahaan")
+    instansi: Optional[str] = Field(default="", description="Instansi / Perusahaan (opsional)")
     email: Optional[str] = Field(default="", description="Email peserta")
     no_telepon: Optional[str] = Field(default="", description="Nomor telepon/HP")
     judul_pelatihan: str = Field(..., description="Judul program pelatihan")
@@ -101,6 +103,7 @@ class UpdateCertificateRequest(BaseModel):
     jabatan_penandatangan: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_signer_title, description="Jabatan atasan")
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
+    id_dokumen_ttd: Optional[int] = Field(default=None, description="ID dokumen tanda tangan digital (opsional)")
     base_url: Optional[str] = Field(default="", description="Base URL aplikasi untuk link QR Code")
 
 
@@ -215,10 +218,11 @@ def bulk_generate_internal_pelatihan_certificates(
 @router.post("/test-gemini-key", summary="Uji Konektivitas API Key Google Gemini (Flash-Lite Latest)")
 def test_gemini_connection(
     payload: Optional[Dict[str, Any]] = Body(default=None),
+    db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
     key = str((payload or {}).get("gemini_api_key") or "").strip()
-    return svc.test_gemini_api_key(key)
+    return svc.test_gemini_api_key(key, db=db)
 
 
 @router.post("/backfill-qr", summary="Generate Token QR untuk Seluruh Sertifikat yang Belum Punya / Masih Localhost")
@@ -260,8 +264,16 @@ def parse_external_csv(
     raw = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
     if not raw:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas kosong.")
-    rows = svc.parse_participant_file(raw, file.filename or "data.csv")
-    return {"status": "ok", "total_rows": len(rows), "rows": rows}
+    parsed = svc.parse_participant_file_detailed(raw, file.filename or "data.csv")
+    rows = parsed["rows"]
+    return {
+        "status": "ok",
+        "total_rows": len(rows),
+        "rows": rows,
+        "headers": parsed["headers"],
+        "raw_rows": parsed["raw_rows"],
+        "suggested_mapping": parsed["suggested_mapping"],
+    }
 
 
 @router.post("/bulk-generate", summary="Generate Massal Sertifikat Eksternal dari Data CSV/Excel")
@@ -311,6 +323,71 @@ def download_csv_template():
             "Content-Disposition": build_content_disposition(filename),
             "Cache-Control": "no-store",
         }
+    )
+
+
+@router.get("/template-excel", summary="Unduh Template Excel (.xlsx) Peserta dengan Penanda Wajib vs Opsional")
+def download_excel_template(
+    kategori: str = Query("EKSTERNAL", description="EKSTERNAL atau INTERNAL_PELATIHAN"),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    kat = str(kategori or "EKSTERNAL").strip().upper()
+    xlsx_bytes = svc.generate_participant_excel_template(kat)
+    filename = (
+        "template_pelatihan_internal_pln_tdc.xlsx"
+        if kat == "INTERNAL_PELATIHAN"
+        else "template_peserta_eksternal_pln_tdc.xlsx"
+    )
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": build_content_disposition(filename),
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/upload-signature", summary="Unggah Gambar Tanda Tangan Digital PNG/JPG/WebP")
+def upload_digital_signature(
+    request: Request,
+    file: UploadFile = File(...),
+    remove_white_bg: bool = Form(True),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    raw_bytes = read_upload_bytes_sync(file, max_bytes=svc.MAX_SIGNATURE_UPLOAD_BYTES)
+    if not raw_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas gambar tanda tangan tidak boleh kosong.")
+    res = svc.upload_signature_image(
+        db=db,
+        raw_bytes=raw_bytes,
+        filename=file.filename or "ttd.png",
+        remove_white_bg=remove_white_bg,
+        current_user=current_user,
+        request=request,
+    )
+    return {"status": "ok", "message": "Tanda tangan digital berhasil diunggah.", "data": res}
+
+
+@router.get("/signature/{id_dokumen_ttd}/image", summary="Ambil Gambar Tanda Tangan Digital")
+def get_digital_signature_image(
+    id_dokumen_ttd: int,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    raw_bytes, presigned_url, mime_type = svc.get_signature_image_bytes(db, id_dokumen_ttd, prefer_presigned=True)
+    if presigned_url:
+        return RedirectResponse(url=presigned_url, status_code=307, headers={"Cache-Control": "private, no-store"})
+    if not raw_bytes:
+        raise HTTPException(status_code=404, detail="Tanda tangan digital tidak ditemukan.")
+    return Response(
+        content=raw_bytes,
+        media_type=mime_type or "image/png",
+        headers={
+            "Content-Disposition": build_content_disposition(f"ttd_{id_dokumen_ttd}.png", disposition="inline", fallback="ttd.png"),
+            "Cache-Control": "private, no-store",
+        },
     )
 
 
@@ -582,7 +659,52 @@ def get_template_layout_config(
     current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
     layout = svc.get_template_layout(db, id_template)
-    return {"status": "ok", "id_template": id_template, "data": layout}
+    id_dokumen_ttd = svc.get_template_signature_id(db, id_template)
+    return {"status": "ok", "id_template": id_template, "id_dokumen_ttd": id_dokumen_ttd, "data": layout}
+
+
+@router.post("/template-desain/{id_template}/signature", summary="Tautkan / Unggah TTD Digital Default untuk Template")
+def attach_template_signature(
+    id_template: int,
+    request: Request,
+    file: Optional[UploadFile] = File(None),
+    id_dokumen_ttd: Optional[int] = Form(None),
+    remove_white_bg: bool = Form(True),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    raw_bytes = None
+    fn = "ttd.png"
+    if file and file.filename:
+        raw_bytes = read_upload_bytes_sync(file, max_bytes=svc.MAX_SIGNATURE_UPLOAD_BYTES)
+        fn = file.filename
+    res = svc.attach_signature_to_template(
+        db=db,
+        id_template=id_template,
+        raw_bytes=raw_bytes,
+        filename=fn,
+        remove_white_bg=remove_white_bg,
+        id_dokumen_ttd=id_dokumen_ttd,
+        current_user=current_user,
+        request=request,
+    )
+    return {"status": "ok", "message": "Tanda tangan digital template berhasil diperbarui.", "data": res}
+
+
+@router.delete("/template-desain/{id_template}/signature", summary="Hapus TTD Digital Default dari Template")
+def delete_template_signature(
+    id_template: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    res = svc.detach_signature_from_template(
+        db=db,
+        id_template=id_template,
+        current_user=current_user,
+        request=request,
+    )
+    return {"status": "ok", "message": "Tanda tangan digital dilepaskan dari template.", "data": res}
 
 
 @router.put("/template-desain/{id_template}/layout", summary="Perbarui Konfigurasi Tata Letak Template")
@@ -646,7 +768,13 @@ def post_template_layout_preview_pdf(
     current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
     layout_override = payload.layout if payload else None
-    pdf_bytes = svc.generate_preview_for_template(db, id_template, layout_override=layout_override)
+    sig_id = payload.id_dokumen_ttd if payload else None
+    pdf_bytes = svc.generate_preview_for_template(
+        db,
+        id_template,
+        layout_override=layout_override,
+        id_dokumen_ttd=sig_id,
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

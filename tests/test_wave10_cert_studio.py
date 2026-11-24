@@ -64,6 +64,14 @@ class TestWave10CertStudio(unittest.TestCase):
         assert r.status_code == 200, r.text
         cls.tpl_id = int(r.json()["data"]["id_template"])
 
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            client.delete(f"/api/sertifikat-eksternal/template-desain/{cls.tpl_id}", headers=cls.admin_hdr)
+            client.post("/api/sertifikat-eksternal/template-desain/reset-default", headers=cls.admin_hdr)
+        except Exception:
+            pass
+
     def test_01_v2_layout_save_clamp_audit_and_preview_pdf(self):
         payload = {
             "layout_version": 2,
@@ -87,6 +95,14 @@ class TestWave10CertStudio(unittest.TestCase):
                 "italic": False,
                 "visible": True,
             },
+            "signature_image": {
+                "x": 365.96,
+                "y": 412.0,
+                "width": 999.0,
+                "height": 4.0,
+                "keep_aspect": True,
+                "visible": True,
+            },
             "show_signer": True,
             "show_qr": True,
             "qr_with_logo": False,
@@ -103,6 +119,8 @@ class TestWave10CertStudio(unittest.TestCase):
         self.assertEqual(saved_cfg["nama"]["color"], "#0F766E")
         self.assertEqual(saved_cfg["nama"]["italic"], True)
         self.assertEqual(saved_cfg["nid"]["visible"], False)
+        self.assertEqual(saved_cfg["signature_image"]["width"], 420.0)
+        self.assertEqual(saved_cfg["signature_image"]["height"], 12.0)
         self.assertEqual(saved_cfg["qr_code"]["size"], 88.0)
         # Out-of-bounds clamping check
         self.assertEqual(saved_cfg["pelaksanaan"]["x"], 841.92)
