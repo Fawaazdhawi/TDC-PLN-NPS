@@ -468,10 +468,19 @@ def _tool_create_reservation_preview(
             )
         }
 
+    raw_kat = str(args.get("kategori_pemohon") or "").strip().upper()
+    kategori_pemohon = "EKSTERNAL" if raw_kat == "EKSTERNAL" else "INTERNAL"
+    pic_instansi = str(args.get("agenda_pic_instansi") or "").strip()[:150]
+    if kategori_pemohon == "EKSTERNAL" and not pic_instansi:
+        return {"error": "Asal instansi / perusahaan (agenda_pic_instansi) wajib diisi untuk pemohon kategori EKSTERNAL."}
+
     autofill = get_pegawai_autofill(db, current_user) if current_user else {}
     pic_nama = str(args.get("agenda_pic_nama") or autofill.get("nama_lengkap") or "").strip()
     pic_email = str(args.get("agenda_pic_email") or autofill.get("email_korporat") or "").strip()
-    pic_nid = str(args.get("agenda_pic_nid") or autofill.get("nid") or "").strip()
+    if kategori_pemohon == "EKSTERNAL":
+        pic_nid = str(args.get("agenda_pic_nid") or "").strip()
+    else:
+        pic_nid = str(args.get("agenda_pic_nid") or autofill.get("nid") or "").strip()
     if pic_nid.upper() == "ADMIN" and not args.get("agenda_pic_nid"):
         pic_nid = "ADMIN"
     if not pic_email or "@" not in pic_email:
@@ -492,12 +501,15 @@ def _tool_create_reservation_preview(
         "agenda_pic_email": pic_email,
         "agenda_pic_nid": pic_nid,
         "agenda_pic_kontak": str(args.get("agenda_pic_kontak") or "").strip(),
+        "kategori_pemohon": kategori_pemohon,
+        "agenda_pic_instansi": pic_instansi,
     }
     status_note = (
         "Status awal: Disetujui Otomatis (Operator/Admin TDC)"
         if caps.get("can_res_approve")
         else "Status awal: Menunggu Persetujuan Admin/Staff TDC (Antrean Pending)"
     )
+    kat_label = f"EKSTERNAL ({pic_instansi})" if kategori_pemohon == "EKSTERNAL" else "INTERNAL (PLN Group)"
     action = _create_pending_action(
         caps=caps,
         action_type="create_reservation",
@@ -506,6 +518,7 @@ def _tool_create_reservation_preview(
             f"Kegiatan: {nama_kegiatan}",
             f"Ruangan: {room.room_nama} ({tgl_awal} s.d. {tgl_akhir}, {w_start}–{w_end} WIB)",
             f"Pemohon: {pic_nama} ({pic_email})",
+            f"Kategori Pemohon: {kat_label}",
             status_note,
         ],
         payload=payload,
@@ -1208,6 +1221,15 @@ TOOL_SPECS: Dict[str, Dict[str, Any]] = {
                 "agenda_pic_nama": {"type": "string", "description": "Nama pemohon (auto-fill bila login)"},
                 "agenda_pic_email": {"type": "string", "description": "Email pemohon untuk notifikasi"},
                 "agenda_pic_nid": {"type": "string", "description": "NID pemohon (opsional)"},
+                "kategori_pemohon": {
+                    "type": "string",
+                    "enum": ["INTERNAL", "EKSTERNAL"],
+                    "description": "Kategori pemohon/kegiatan: INTERNAL (PLN Group) atau EKSTERNAL (Mitra/Umum)",
+                },
+                "agenda_pic_instansi": {
+                    "type": "string",
+                    "description": "Asal instansi/perusahaan pemohon (wajib jika kategori_pemohon EKSTERNAL)",
+                },
                 "agenda_detail": {"type": "string", "description": "Catatan singkat kegiatan (opsional)"},
             },
             "required": ["room_id_or_name", "agenda_nama", "tgl_agenda", "waktu", "waktu_selesai"],
@@ -1584,6 +1606,7 @@ def execute_confirmed_action(
     caps: Dict[str, Any],
     current_user: Optional[Dict[str, Any]],
     background_tasks: Any = None,
+    request: Any = None,
 ) -> Dict[str, Any]:
     """Memverifikasi pemilik & hak RBAC lalu mengeksekusi action single-use sekali saja (StateBackend SSOT tunggal)."""
     from services.state_backend import get_state_backend
@@ -1626,6 +1649,9 @@ def execute_confirmed_action(
         uid = caps["uid"] or 0
         final_status = 1 if caps["can_res_approve"] else 0
         room_fk_id = _resolve_room_id_fk(db, p["room_id"])
+        kat_pemohon = "EKSTERNAL" if str(p.get("kategori_pemohon") or "").strip().upper() == "EKSTERNAL" else "INTERNAL"
+        pic_instansi = str(p.get("agenda_pic_instansi") or "").strip()[:150] or None
+
         ag = None
         kode = ""
         for _attempt in range(5):
@@ -1644,6 +1670,8 @@ def execute_confirmed_action(
                 agenda_pic_kontak=p["agenda_pic_kontak"],
                 agenda_pic_email=p["agenda_pic_email"],
                 agenda_pic_nid=p["agenda_pic_nid"],
+                kategori_pemohon=kat_pemohon,
+                agenda_pic_instansi=pic_instansi,
                 jenis_agenda=final_status,
                 user_id=uid,
             )
@@ -1665,6 +1693,7 @@ def execute_confirmed_action(
             kode,
             f"Pengajuan reservasi via TDC Copilot: {p['room_nama']} ({p['tgl_agenda']} {p['waktu']}-{p['waktu_selesai']})",
             current_user,
+            request=request,
             db=db,
         )
         db.commit()
@@ -1684,6 +1713,8 @@ def execute_confirmed_action(
             "waktu_selesai": ag.waktu_selesai,
             "agenda_pic_nama": ag.agenda_pic_nama,
             "agenda_pic_email": ag.agenda_pic_email,
+            "kategori_pemohon": ag.kategori_pemohon,
+            "agenda_pic_instansi": ag.agenda_pic_instansi or "",
             "jenis_agenda": ag.jenis_agenda,
         }
         if background_tasks is not None:
@@ -1701,7 +1732,13 @@ def execute_confirmed_action(
             "status": "executed",
             "action_type": atype,
             "message": f"Reservasi {kode} berhasil dibuat ({_status_agenda_label(final_status)}).",
-            "data": {"agenda_id": ag.agenda_id, "agenda_kode": kode, "status": _status_agenda_label(final_status)},
+            "data": {
+                "agenda_id": ag.agenda_id,
+                "agenda_kode": kode,
+                "kategori_pemohon": ag.kategori_pemohon,
+                "agenda_pic_instansi": ag.agenda_pic_instansi or "",
+                "status": _status_agenda_label(final_status),
+            },
         }
 
     if atype == "cancel_own_booking":

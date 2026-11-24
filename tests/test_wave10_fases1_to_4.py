@@ -78,7 +78,9 @@ class TestWave10Fases1To4(unittest.TestCase):
         verify_src = _read("views/verify_certificate.html")
         self.assertIn("@media (max-width: 640px)", verify_src)
         self.assertIn("overflow-wrap: anywhere;", verify_src)
-        self.assertIn("order: -1;", verify_src)
+        self.assertIn("grid-template-columns: 1fr;", verify_src)
+        self.assertNotIn("preview-card", verify_src)
+        self.assertNotIn("Unduh Sertifikat PDF Resmi", verify_src)
         self.assertIn("Training &amp; Development Center (TDC)", verify_src)
         self.assertNotIn("Talent Development Center", verify_src)
 

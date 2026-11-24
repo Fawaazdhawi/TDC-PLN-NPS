@@ -79,6 +79,7 @@ class AdminAiSettingsRequest(BaseModel):
     ai_api_key: Optional[str] = None
     ai_omniroute_api_key: Optional[str] = None
     ai_gemini_api_key: Optional[str] = None
+    clear_ai_api_key: Optional[bool] = False
 
 
 @router.get("/status", summary="Status & kapabilitas RBAC TDC Copilot")
@@ -139,6 +140,7 @@ def _resolve_ai_config_sync(
     header_api_key: Optional[str],
     header_model: Optional[str],
     header_base_url: Optional[str],
+    allow_provider_override_without_key: bool = False,
 ) -> Dict[str, Any]:
     db = SessionLocal()
     try:
@@ -149,6 +151,7 @@ def _resolve_ai_config_sync(
             header_api_key=header_api_key,
             header_model=header_model,
             header_base_url=header_base_url,
+            allow_provider_override_without_key=allow_provider_override_without_key,
         )
     finally:
         db.close()
@@ -181,6 +184,9 @@ async def ai_test_connection(
         raise HTTPException(status_code=429, detail="Terlalu banyak permintaan uji koneksi AI. Coba lagi sebentar.")
 
     caps = resolve_copilot_caps(current_user, client_key=ip)
+    allow_admin_test_override = bool(
+        caps.get("can_user_admin") and payload and (payload.provider or payload.model or payload.base_url)
+    )
     try:
         cfg = await run_in_threadpool(
             _resolve_ai_config_sync,
@@ -189,6 +195,7 @@ async def ai_test_connection(
             header_api_key=(payload.api_key if payload and payload.api_key else x_ai_api_key),
             header_model=(payload.model if payload and payload.model else x_ai_model),
             header_base_url=(payload.base_url if payload and payload.base_url else x_ai_base_url),
+            allow_provider_override_without_key=allow_admin_test_override,
         )
     except AICopilotUpstreamError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message)
@@ -232,20 +239,46 @@ def get_admin_ai_settings(
 
 @router.post("/settings", summary="Simpan konfigurasi default AI Copilot (Admin TDC)")
 def save_admin_ai_settings(
+    request: Request,
     payload: AdminAiSettingsRequest,
     db: Session = Depends(get_db),
     admin: Dict[str, Any] = Depends(require_reservasi_admin),
 ):
+    secret_vars = {"ai_api_key", "ai_omniroute_api_key", "ai_gemini_api_key"}
+    if payload.clear_ai_api_key:
+        db.query(Setting).filter(Setting.setting_variable.in_(list(secret_vars))).delete(synchronize_session=False)
+
+    raw_generic_key = (payload.ai_api_key or "").strip()
+    raw_provider = (payload.ai_provider or "").strip().lower()
+    existing_base_row = db.query(Setting).filter(Setting.setting_variable == "ai_omniroute_base_url").first()
+    existing_base = str(existing_base_row.setting_value or "").strip().rstrip("/") if existing_base_row else ""
+    req_base = (payload.ai_omniroute_base_url or "").strip().rstrip("/")
+    has_new_custom_base = bool(req_base) and req_base not in ("http://127.0.0.1:20129/v1", existing_base)
+
+    eff_provider = payload.ai_provider
+    eff_gemini_key = payload.ai_gemini_api_key
+    eff_omni_key = payload.ai_omniroute_api_key
+    if raw_generic_key.startswith("AIza") and (not raw_provider or (raw_provider == "omniroute" and not has_new_custom_base)):
+        eff_provider = "gemini"
+        if not (eff_gemini_key or "").strip():
+            eff_gemini_key = raw_generic_key
+    elif raw_generic_key.startswith("AIza") and raw_provider == "gemini" and not (eff_gemini_key or "").strip():
+        eff_gemini_key = raw_generic_key
+    elif raw_generic_key.startswith("sk-") and (not raw_provider or raw_provider == "omniroute") and not (eff_omni_key or "").strip():
+        eff_omni_key = raw_generic_key
+
+    if (eff_gemini_key or "").strip() and (eff_gemini_key or "").strip() != "********" and not (eff_provider or "").strip():
+        eff_provider = "gemini"
+
     updates: Dict[str, Optional[str]] = {
-        "ai_provider": payload.ai_provider,
+        "ai_provider": eff_provider,
         "ai_omniroute_base_url": payload.ai_omniroute_base_url,
         "ai_omniroute_model": payload.ai_omniroute_model,
         "ai_gemini_model": payload.ai_gemini_model,
         "ai_api_key": payload.ai_api_key,
-        "ai_omniroute_api_key": payload.ai_omniroute_api_key,
-        "ai_gemini_api_key": payload.ai_gemini_api_key,
+        "ai_omniroute_api_key": eff_omni_key,
+        "ai_gemini_api_key": eff_gemini_key,
     }
-    secret_vars = {"ai_api_key", "ai_omniroute_api_key", "ai_gemini_api_key"}
 
     for var_name, raw_val in updates.items():
         if raw_val is None:
@@ -277,7 +310,12 @@ def save_admin_ai_settings(
         else:
             db.add(Setting(setting_group="ai", setting_variable=var_name, setting_value=val_str))
 
-    record_audit("SIMPAN_AI_CONFIG", "Settings", "ai", "Memperbarui konfigurasi default AI Copilot", admin, db=db)
+    audit_desc = (
+        "Menghapus override API Key default AI Copilot"
+        if payload.clear_ai_api_key and not any((payload.ai_api_key, payload.ai_omniroute_api_key, payload.ai_gemini_api_key))
+        else "Memperbarui konfigurasi default AI Copilot"
+    )
+    record_audit("SIMPAN_AI_CONFIG", "Settings", "ai", audit_desc, admin, request=request, db=db)
     db.commit()
     invalidate_ai_settings_cache()
     broadcast_event("settings_updated", {"group": "ai"})
@@ -343,6 +381,7 @@ def ai_confirm_action(
             caps=caps,
             current_user=current_user,
             background_tasks=background_tasks,
+            request=request,
         )
         return res
     except PermissionError as exc:
