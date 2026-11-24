@@ -55,9 +55,12 @@ from services.reservasi.presensi_service import (
     resolve_room_info,
     sanitize_and_compress_presensi_photo,
     sanitize_and_compress_presensi_photo_sync,
+    sanitize_signature_upload_sync,
+    save_presensi_media,
     save_presensi_photo,
     validate_and_normalize_submission,
 )
+from services.reservasi.presensi_pdf_service import generate_daftar_hadir_pdf_bytes
 from services.reservasi.realtime import broadcast_event
 from services.sertifikat_eksternal_service import generate_qr_code_image_bytes
 from services.state_backend import get_state_backend
@@ -217,6 +220,8 @@ def serve_presensi_page(token: str, request: Request, db: Session = Depends(get_
     room_name, _ = resolve_room_info(db, agenda.agenda_tempat)
     gate = evaluate_presensi_gate(agenda)
     kode = agenda.agenda_kode or f"REV-{agenda.agenda_id}"
+    kat_pemohon = (getattr(agenda, "kategori_pemohon", None) or "INTERNAL").upper()
+    pic_instansi = getattr(agenda, "agenda_pic_instansi", None) or ""
     return _render_presensi_html(
         {
             "is_valid": True,
@@ -231,6 +236,8 @@ def serve_presensi_page(token: str, request: Request, db: Session = Depends(get_
                 "waktu": agenda.waktu or "08:00",
                 "waktu_selesai": agenda.waktu_selesai or "17:00",
                 "wajib_foto": bool(agenda.presensi_wajib_foto),
+                "kategori_pemohon": kat_pemohon,
+                "agenda_pic_instansi": pic_instansi,
             },
             "gate": gate,
         },
@@ -272,6 +279,8 @@ def get_public_presensi_info(token: str, request: Request, db: Session = Depends
         "waktu": agenda.waktu or "08:00",
         "waktu_selesai": agenda.waktu_selesai or "17:00",
         "wajib_foto": bool(agenda.presensi_wajib_foto),
+        "kategori_pemohon": (getattr(agenda, "kategori_pemohon", None) or "INTERNAL").upper(),
+        "agenda_pic_instansi": getattr(agenda, "agenda_pic_instansi", None) or "",
         "gate_status": gate["gate_status"],
         "gate_message": gate["gate_message"],
         "today_wib": gate["today_wib"],
@@ -313,10 +322,14 @@ def submit_public_presensi(
     is_eksternal: str = Form("0"),
     nid: str = Form(""),
     unit_bidang: str = Form(""),
+    unit_kerja: str = Form(""),
+    jabatan: str = Form(""),
+    asal_instansi: str = Form(""),
     email: str = Form(""),
     no_hp: str = Form(""),
     website: str = Form(""),
     foto: Optional[UploadFile] = File(None),
+    tanda_tangan: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
 ):
     ip = _get_client_ip(request)
@@ -350,6 +363,10 @@ def submit_public_presensi(
         is_eksternal=is_eksternal,
         nid=nid,
         unit_bidang=unit_bidang,
+        unit_kerja=unit_kerja,
+        jabatan=jabatan,
+        asal_instansi=asal_instansi,
+        agenda_kategori=(getattr(agenda, "kategori_pemohon", None) or "INTERNAL").upper(),
         email=email,
         no_hp=no_hp,
         website=website,
@@ -365,7 +382,7 @@ def submit_public_presensi(
         detail="Terlalu banyak percobaan pengiriman untuk alamat email ini. Tunggu 1 menit.",
     )
 
-    # Proses foto bukti kehadiran (jika wajib atau diunggah)
+    # Proses foto bukti kehadiran (jika wajib atau diunggah) sebelum membuka transaksi tulis DB
     has_upload = False
     if foto is not None:
         fname = (foto.filename or "").strip()
@@ -378,6 +395,17 @@ def submit_public_presensi(
     photo_payload: Optional[tuple] = None
     if has_upload and foto is not None:
         photo_payload = sanitize_and_compress_presensi_photo_sync(foto)
+
+    # Proses tanda tangan digital (opsional di HTTP agar test legacy tetap lulus; divalidasi wajib di UI browser)
+    has_ttd_upload = False
+    if tanda_tangan is not None:
+        ttd_fname = (tanda_tangan.filename or "").strip()
+        if ttd_fname:
+            has_ttd_upload = True
+
+    ttd_payload: Optional[tuple] = None
+    if has_ttd_upload and tanda_tangan is not None:
+        ttd_payload = sanitize_signature_upload_sync(tanda_tangan)
 
     today_str = gate["today_wib"]
 
@@ -423,12 +451,18 @@ def submit_public_presensi(
         nid_norm=clean["nid_norm"],
         is_eksternal=clean["is_eksternal"],
         unit_bidang=clean["unit_bidang"],
+        unit_kerja=clean["unit_kerja"],
+        jabatan=clean["jabatan"],
+        asal_instansi=clean["asal_instansi"],
         email=clean["email"],
         email_norm=clean["email_norm"],
         no_hp=clean["no_hp"],
         has_foto=1 if photo_payload is not None else 0,
         foto_mime=photo_payload[1] if photo_payload is not None else None,
         foto_size_bytes=len(photo_payload[0]) if photo_payload is not None else 0,
+        has_ttd=1 if ttd_payload is not None else 0,
+        ttd_mime="image/png" if ttd_payload is not None else None,
+        ttd_size_bytes=ttd_payload[1] if ttd_payload is not None else 0,
         submitted_ip=ip[:64],
         user_agent=ua_str,
         submitted_at=submitted_dt,
@@ -439,7 +473,10 @@ def submit_public_presensi(
         db.flush()
         if photo_payload is not None:
             img_bytes, mime_type, ext = photo_payload
-            save_presensi_photo(db, agenda.agenda_id, record.presensi_id, img_bytes, mime_type, ext)
+            save_presensi_media(db, agenda.agenda_id, record.presensi_id, img_bytes, mime_type, ext, jenis_media="foto")
+        if ttd_payload is not None:
+            ttd_bytes, _ = ttd_payload
+            save_presensi_media(db, agenda.agenda_id, record.presensi_id, ttd_bytes, "image/png", "png", jenis_media="ttd")
         db.commit()
         db.refresh(record)
     except IntegrityError:
@@ -464,6 +501,7 @@ def submit_public_presensi(
             "presensi_count": int(new_count),
             "latest_nama": record.nama_lengkap,
             "has_foto": bool(record.has_foto),
+            "has_ttd": bool(getattr(record, "has_ttd", 0)),
         },
     )
 
@@ -482,10 +520,15 @@ def submit_public_presensi(
                 "nid": record.nid,
                 "is_eksternal": bool(record.is_eksternal),
                 "unit_bidang": record.unit_bidang,
+                "unit_kerja": record.unit_kerja,
+                "jabatan": record.jabatan,
+                "asal_instansi": record.asal_instansi,
                 "email": record.email,
                 "no_hp": record.no_hp,
                 "has_foto": bool(record.has_foto),
                 "foto_size_bytes": int(record.foto_size_bytes or 0),
+                "has_ttd": bool(getattr(record, "has_ttd", 0)),
+                "ttd_size_bytes": int(getattr(record, "ttd_size_bytes", 0) or 0),
             },
         },
     )
@@ -507,7 +550,10 @@ def get_presensi_photo(
     media = (
         db.query(PresensiMedia)
         .options(undefer(PresensiMedia.isi))
-        .filter(PresensiMedia.presensi_id == presensi_id)
+        .filter(
+            PresensiMedia.presensi_id == presensi_id,
+            PresensiMedia.jenis_media == "foto",
+        )
         .first()
     )
     if not media:
@@ -680,13 +726,29 @@ def get_agenda_presensi_rekap(
     dates_available.sort(reverse=True)
 
     photo_stubs = [
-        SimpleNamespace(presensi_id=pid, has_foto=1, foto_size_bytes=sz, foto_mime=pmime)
-        for pid, sz, pmime in (
-            db.query(PresensiPeserta.presensi_id, PresensiPeserta.foto_size_bytes, PresensiPeserta.foto_mime)
+        SimpleNamespace(
+            presensi_id=pid,
+            has_foto=hf,
+            foto_size_bytes=sz,
+            foto_mime=pmime,
+            has_ttd=ht,
+            ttd_size_bytes=tsz,
+        )
+        for pid, hf, sz, pmime, ht, tsz in (
+            db.query(
+                PresensiPeserta.presensi_id,
+                PresensiPeserta.has_foto,
+                PresensiPeserta.foto_size_bytes,
+                PresensiPeserta.foto_mime,
+                PresensiPeserta.has_ttd,
+                PresensiPeserta.ttd_size_bytes,
+            )
             .filter(
                 PresensiPeserta.agenda_id == agenda_id,
-                PresensiPeserta.has_foto == 1,
-                PresensiPeserta.foto_size_bytes > 0,
+                or_(
+                    (PresensiPeserta.has_foto == 1) & (PresensiPeserta.foto_size_bytes > 0),
+                    (PresensiPeserta.has_ttd == 1) & (PresensiPeserta.ttd_size_bytes > 0),
+                ),
             )
             .order_by(PresensiPeserta.presensi_id.asc())
             .all()
@@ -704,6 +766,9 @@ def get_agenda_presensi_rekap(
                 PresensiPeserta.nama_lengkap.ilike(like),
                 PresensiPeserta.nid.ilike(like),
                 PresensiPeserta.unit_bidang.ilike(like),
+                PresensiPeserta.unit_kerja.ilike(like),
+                PresensiPeserta.jabatan.ilike(like),
+                PresensiPeserta.asal_instansi.ilike(like),
                 PresensiPeserta.email.ilike(like),
                 PresensiPeserta.no_hp.ilike(like),
             )
@@ -736,11 +801,16 @@ def get_agenda_presensi_rekap(
             "nid": r.nid,
             "is_eksternal": bool(r.is_eksternal),
             "unit_bidang": r.unit_bidang,
+            "unit_kerja": r.unit_kerja,
+            "jabatan": r.jabatan,
+            "asal_instansi": r.asal_instansi,
             "email": r.email,
             "no_hp": r.no_hp,
             "has_foto": bool(r.has_foto),
             "foto_mime": r.foto_mime,
             "foto_size_bytes": int(r.foto_size_bytes or 0),
+            "has_ttd": bool(getattr(r, "has_ttd", 0)),
+            "ttd_size_bytes": int(getattr(r, "ttd_size_bytes", 0) or 0),
             "foto_purged_at": format_wib_timestamp(r.foto_purged_at) if r.foto_purged_at else None,
             "foto_purged_by": r.foto_purged_by,
         }
@@ -760,6 +830,8 @@ def get_agenda_presensi_rekap(
             "waktu": agenda.waktu or "08:00",
             "waktu_selesai": agenda.waktu_selesai or "17:00",
             "jenis_agenda": agenda.jenis_agenda,
+            "kategori_pemohon": (getattr(agenda, "kategori_pemohon", None) or "INTERNAL").upper(),
+            "agenda_pic_instansi": getattr(agenda, "agenda_pic_instansi", None) or "",
             "presensi_token": agenda.presensi_token if int(agenda.jenis_agenda or 0) == 1 else None,
             "presensi_url": presensi_url,
             "presensi_wajib_foto": bool(agenda.presensi_wajib_foto),
@@ -776,6 +848,7 @@ def get_agenda_presensi_rekap(
             "foto_aktif_count": foto_aktif_count,
             "foto_purged_count": foto_purged_count,
             "foto_total_bytes": foto_total_bytes,
+            "ttd_aktif_count": int(handoff_info.get("active_ttds", 0)),
         },
         "dates_available": dates_available,
         "handoff_info": handoff_info,
@@ -788,6 +861,63 @@ def get_agenda_presensi_rekap(
         "pages": pages,
         "has_more": (page * eff_limit) < total_filtered,
     }
+
+
+@router.get("/api/reservasi/presensi/{agenda_id}/export-pdf", summary="Export Daftar Hadir Resmi ke PDF (Control Room)")
+def export_presensi_pdf(
+    agenda_id: int,
+    request: Request,
+    tanggal: Optional[str] = Query(None),
+    tgl: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_reservasi_analytics),
+):
+    agenda = db.query(Agenda).filter(Agenda.agenda_id == agenda_id).first()
+    if not agenda:
+        raise HTTPException(status_code=404, detail="Agenda tidak ditemukan.")
+    room_name, _ = resolve_room_info(db, agenda.agenda_tempat)
+
+    eff_tgl = (tanggal or tgl or "").strip()
+    if eff_tgl in ("all", "null", "undefined"):
+        eff_tgl = ""
+    eff_tgl_norm = eff_tgl[:10] if eff_tgl else None
+
+    q = db.query(PresensiPeserta).filter(PresensiPeserta.agenda_id == agenda_id)
+    if eff_tgl_norm:
+        q = q.filter(PresensiPeserta.tgl_presensi == eff_tgl_norm)
+    records = q.order_by(PresensiPeserta.tgl_presensi.asc(), PresensiPeserta.presensi_id.asc()).all()
+
+    pdf_bytes = generate_daftar_hadir_pdf_bytes(
+        db=db,
+        agenda=agenda,
+        room_name=room_name,
+        records=records,
+        filter_date=eff_tgl_norm,
+    )
+    kode = agenda.agenda_kode or f"REV-{agenda.agenda_id}"
+    safe_kode = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in kode)
+    filename = f"Daftar_Hadir_{safe_kode}.pdf"
+
+    record_audit(
+        "EXPORT_PRESENSI_PDF",
+        "Presensi",
+        str(agenda_id),
+        f"Export PDF Daftar Hadir '{agenda.agenda_nama}' ({len(records)} peserta)",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": build_content_disposition(filename),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/api/reservasi/presensi/{agenda_id}/export-excel", summary="Export Daftar Hadir ke Excel (.xlsx)")

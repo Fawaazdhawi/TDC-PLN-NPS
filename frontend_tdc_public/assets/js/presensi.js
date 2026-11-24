@@ -87,6 +87,13 @@
     else el.removeAttribute('aria-describedby');
   }
 
+  function resetFieldValidationState(el) {
+    if (!el) return;
+    el.classList.remove('user-invalid-fallback');
+    el.setAttribute('aria-invalid', 'false');
+    linkError(el, false);
+  }
+
   function syncFieldAria(el, announce) {
     if (!el || !el.matches || !el.matches('input.text-input')) return;
     var isInvalid = supportsUserInvalid ? el.matches(':user-invalid') : el.classList.contains('user-invalid-fallback');
@@ -136,38 +143,83 @@
     syncFieldAria(t, false);
   });
 
-  // 3. Checkbox Peserta Eksternal (toggle validasi NID)
+  // 3. Adaptif Internal vs Eksternal + Split Field (NID, Unit/Divisi, Jabatan vs Asal Instansi)
+  var agendaKategori = (form.getAttribute('data-kategori-pemohon') || 'INTERNAL').toUpperCase();
+  var internalFieldsGroup = document.getElementById('internalFieldsGroup');
   var isEksternalCb = document.getElementById('isEksternal');
+  var nidGroup = document.getElementById('nidGroup');
   var nidInput = document.getElementById('nidInput');
-  var nidLabel = document.getElementById('nidLabel');
-  var nidHint = document.getElementById('nid-hint');
+  var unitKerjaGroup = document.getElementById('unitKerjaGroup');
+  var unitKerjaInput = document.getElementById('unitKerjaInput');
+  var jabatanGroup = document.getElementById('jabatanGroup');
+  var jabatanInput = document.getElementById('jabatanInput');
+  var asalInstansiGroup = document.getElementById('asalInstansiGroup');
+  var asalInstansiInput = document.getElementById('asalInstansiInput');
 
-  function updateExternalMode() {
-    var isEks = !!(isEksternalCb && isEksternalCb.checked);
+  function isGuestOrExternal() {
+    if (agendaKategori === 'EKSTERNAL') return true;
+    return !!(isEksternalCb && isEksternalCb.checked);
+  }
+
+  function updateIdentityMode() {
+    var isAgendaEks = agendaKategori === 'EKSTERNAL';
+    var isEks = isGuestOrExternal();
+
+    if (internalFieldsGroup) {
+      internalFieldsGroup.hidden = isAgendaEks;
+    }
+    if (nidGroup) nidGroup.hidden = isEks;
+    if (unitKerjaGroup) unitKerjaGroup.hidden = isEks;
+    if (jabatanGroup) jabatanGroup.hidden = isEks;
+    if (asalInstansiGroup) asalInstansiGroup.hidden = !isEks;
+
     if (isEks) {
-      nidInput.removeAttribute('required');
-      nidInput.removeAttribute('minlength');
-      nidInput.removeAttribute('pattern');
-      nidInput.placeholder = 'Kosongkan jika tidak ada (otomatis EKSTERNAL)';
-      nidLabel.textContent = 'No. Identitas / Instansi (Opsional)';
-      nidHint.textContent = 'Boleh dikosongkan — otomatis tercatat sebagai EKSTERNAL.';
-      nidInput.classList.remove('user-invalid-fallback');
-      nidInput.setAttribute('aria-invalid', 'false');
-      linkError(nidInput, false);
+      if (nidInput) {
+        nidInput.removeAttribute('required');
+        nidInput.removeAttribute('minlength');
+        nidInput.removeAttribute('pattern');
+        resetFieldValidationState(nidInput);
+      }
+      if (unitKerjaInput) {
+        unitKerjaInput.removeAttribute('required');
+        unitKerjaInput.removeAttribute('minlength');
+        resetFieldValidationState(unitKerjaInput);
+      }
+      if (jabatanInput) {
+        jabatanInput.removeAttribute('required');
+        jabatanInput.removeAttribute('minlength');
+        resetFieldValidationState(jabatanInput);
+      }
+      if (asalInstansiInput) {
+        asalInstansiInput.setAttribute('required', 'required');
+        asalInstansiInput.setAttribute('minlength', '2');
+      }
     } else {
-      nidInput.setAttribute('required', 'required');
-      nidInput.setAttribute('minlength', '4');
-      nidInput.setAttribute('pattern', '[A-Za-z0-9._/\\-]{4,32}');
-      nidInput.placeholder = 'Contoh: 8810001A';
-      nidLabel.innerHTML = 'NID Pegawai<span class="req-star" aria-hidden="true">*</span>';
-      nidHint.textContent = 'Minimal 4 karakter alfanumerik (otomatis huruf kapital).';
+      if (nidInput) {
+        nidInput.setAttribute('required', 'required');
+        nidInput.setAttribute('minlength', '4');
+        nidInput.setAttribute('pattern', '[A-Za-z0-9._/\\-]{4,32}');
+      }
+      if (unitKerjaInput) {
+        unitKerjaInput.setAttribute('required', 'required');
+        unitKerjaInput.setAttribute('minlength', '2');
+      }
+      if (jabatanInput) {
+        jabatanInput.setAttribute('required', 'required');
+        jabatanInput.setAttribute('minlength', '2');
+      }
+      if (asalInstansiInput) {
+        asalInstansiInput.removeAttribute('required');
+        asalInstansiInput.removeAttribute('minlength');
+        resetFieldValidationState(asalInstansiInput);
+      }
     }
   }
 
   if (isEksternalCb) {
-    isEksternalCb.addEventListener('change', updateExternalMode);
-    updateExternalMode();
+    isEksternalCb.addEventListener('change', updateIdentityMode);
   }
+  updateIdentityMode();
 
   if (nidInput) {
     nidInput.addEventListener('input', function () {
@@ -182,8 +234,11 @@
     });
   }
 
-  // 4. Client-Side Photo Compression (<canvas> 30-50 KB WebP / JPEG fallback)
+  // 4. Client-Side Photo Compression (<canvas> 30-50 KB WebP / JPEG fallback) & Dual-Path Selfie Camera
   var fotoInput = document.getElementById('fotoInput');
+  var fotoCameraInput = document.getElementById('fotoCameraInput');
+  var fotoPickerActions = document.getElementById('fotoPickerActions');
+  var fotoCameraBtn = document.getElementById('fotoCameraBtn');
   var fotoTriggerBtn = document.getElementById('fotoTriggerBtn');
   var fotoPreviewWrap = document.getElementById('fotoPreviewWrap');
   var fotoPreviewSlot = document.getElementById('fotoPreviewSlot');
@@ -191,10 +246,19 @@
   var fotoChangeBtn = document.getElementById('fotoChangeBtn');
   var fotoRemoveBtn = document.getElementById('fotoRemoveBtn');
 
+  var cameraModal = document.getElementById('cameraModal');
+  var cameraVideoEl = document.getElementById('cameraVideoEl');
+  var cameraSnapBtn = document.getElementById('cameraSnapBtn');
+  var cameraFlipBtn = document.getElementById('cameraFlipBtn');
+  var cameraCloseBtn = document.getElementById('cameraCloseBtn');
+  var cameraErrorText = document.getElementById('cameraErrorText');
+
   var preparedPhotoBlob = null;
   var preparedPhotoName = '';
   var previewObjectUrl = null;
   var photoBusy = false;
+  var activeStream = null;
+  var cameraFacingMode = 'user';
 
   function formatBytes(bytes) {
     if (bytes >= 1024 * 1024) {
@@ -223,9 +287,10 @@
       previewObjectUrl = null;
     }
     if (fotoInput) fotoInput.value = '';
+    if (fotoCameraInput) fotoCameraInput.value = '';
     if (fotoPreviewWrap) fotoPreviewWrap.classList.remove('is-visible');
     renderPreviewThumb(null);
-    if (fotoTriggerBtn) fotoTriggerBtn.style.display = 'inline-flex';
+    if (fotoPickerActions) fotoPickerActions.style.display = 'grid';
   }
 
   function loadImageSource(file) {
@@ -306,9 +371,9 @@
   async function handlePhotoSelected(file) {
     if (!file) return;
     photoBusy = true;
-    fotoPreviewWrap.classList.add('is-visible');
-    fotoTriggerBtn.style.display = 'none';
-    fotoStatText.textContent = 'Mengompresi foto (' + formatBytes(file.size) + ')...';
+    if (fotoPreviewWrap) fotoPreviewWrap.classList.add('is-visible');
+    if (fotoPickerActions) fotoPickerActions.style.display = 'none';
+    if (fotoStatText) fotoStatText.textContent = 'Mengompresi foto (' + formatBytes(file.size) + ')...';
     showAlert('');
 
     try {
@@ -318,16 +383,19 @@
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       previewObjectUrl = URL.createObjectURL(result.blob);
       renderPreviewThumb(previewObjectUrl);
-      fotoStatText.textContent = formatBytes(file.size) + ' \u2192 ' + formatBytes(result.blob.size) + ' \u00b7 Siap kirim';
+      if (fotoStatText) {
+        fotoStatText.textContent = formatBytes(file.size) + ' \u2192 ' + formatBytes(result.blob.size) + ' \u00b7 Siap kirim';
+      }
     } catch (err) {
-      // Fallback: kirim file asli selama <= 2 MB agar diproses Pillow backend
       if (file.size <= 2 * 1024 * 1024) {
         preparedPhotoBlob = file;
         preparedPhotoName = file.name || 'presensi_foto.jpg';
         if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
         previewObjectUrl = URL.createObjectURL(file);
         renderPreviewThumb(previewObjectUrl);
-        fotoStatText.textContent = formatBytes(file.size) + ' \u00b7 Akan dikompresi server';
+        if (fotoStatText) {
+          fotoStatText.textContent = formatBytes(file.size) + ' \u00b7 Akan dikompresi server';
+        }
       } else {
         clearPhoto();
         showAlert('Foto gagal dikompresi dan ukurannya melebihi 2 MB. Pilih foto lain yang lebih kecil.');
@@ -337,11 +405,127 @@
     }
   }
 
+  function stopCameraStream() {
+    if (activeStream) {
+      try {
+        activeStream.getTracks().forEach(function (t) {
+          try { t.stop(); } catch (e) {}
+        });
+      } catch (e) {}
+      activeStream = null;
+    }
+    if (cameraVideoEl) {
+      try { cameraVideoEl.srcObject = null; } catch (e) {}
+    }
+  }
+
+  function closeCameraDialog() {
+    stopCameraStream();
+    if (cameraModal) {
+      if (typeof cameraModal.close === 'function' && cameraModal.open) {
+        cameraModal.close();
+      } else {
+        cameraModal.removeAttribute('open');
+      }
+    }
+  }
+
+  async function startCameraStream(facing) {
+    stopCameraStream();
+    if (cameraErrorText) {
+      cameraErrorText.hidden = true;
+      cameraErrorText.textContent = '';
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      throw new Error('getUserMedia unavailable');
+    }
+    var stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: facing || 'user' },
+        width: { ideal: 1280 },
+        height: { ideal: 960 }
+      },
+      audio: false
+    });
+    activeStream = stream;
+    if (cameraVideoEl) {
+      cameraVideoEl.srcObject = stream;
+      if (typeof cameraVideoEl.play === 'function') {
+        try { await cameraVideoEl.play(); } catch (e) {}
+      }
+    }
+  }
+
+  async function openLiveCameraOrFallback() {
+    if (!cameraModal || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      if (fotoCameraInput) fotoCameraInput.click();
+      return;
+    }
+    try {
+      if (typeof cameraModal.showModal === 'function') {
+        if (!cameraModal.open) cameraModal.showModal();
+      } else {
+        cameraModal.setAttribute('open', 'open');
+      }
+      await startCameraStream(cameraFacingMode);
+    } catch (err) {
+      closeCameraDialog();
+      if (fotoCameraInput) {
+        fotoCameraInput.click();
+      } else {
+        showAlert('Tidak dapat mengakses kamera secara langsung. Gunakan tombol Pilih dari Galeri.');
+      }
+    }
+  }
+
+  if (cameraModal) {
+    cameraModal.addEventListener('close', function () {
+      stopCameraStream();
+    });
+  }
+  if (cameraCloseBtn) {
+    cameraCloseBtn.addEventListener('click', closeCameraDialog);
+  }
+  if (cameraFlipBtn) {
+    cameraFlipBtn.addEventListener('click', async function () {
+      cameraFacingMode = cameraFacingMode === 'user' ? 'environment' : 'user';
+      try {
+        await startCameraStream(cameraFacingMode);
+      } catch (err) {
+        if (cameraErrorText) {
+          cameraErrorText.textContent = 'Kamera alternatif tidak tersedia pada perangkat ini.';
+          cameraErrorText.hidden = false;
+        }
+      }
+    });
+  }
+  if (cameraSnapBtn) {
+    cameraSnapBtn.addEventListener('click', async function () {
+      if (!cameraVideoEl || !cameraVideoEl.videoWidth || !cameraVideoEl.videoHeight) return;
+      var vw = cameraVideoEl.videoWidth;
+      var vh = cameraVideoEl.videoHeight;
+      var snapCanvas = document.createElement('canvas');
+      snapCanvas.width = vw;
+      snapCanvas.height = vh;
+      var ctx = snapCanvas.getContext('2d');
+      ctx.drawImage(cameraVideoEl, 0, 0, vw, vh);
+      var blob = await canvasToBlobAsync(snapCanvas, 'image/jpeg', 0.88);
+      closeCameraDialog();
+      if (blob) {
+        var fileObj = new File([blob], 'selfie_presensi.jpg', { type: 'image/jpeg' });
+        await handlePhotoSelected(fileObj);
+      }
+    });
+  }
+
+  if (fotoCameraBtn) {
+    fotoCameraBtn.addEventListener('click', openLiveCameraOrFallback);
+  }
   if (fotoTriggerBtn) {
-    fotoTriggerBtn.addEventListener('click', function () { fotoInput.click(); });
+    fotoTriggerBtn.addEventListener('click', function () { if (fotoInput) fotoInput.click(); });
   }
   if (fotoChangeBtn) {
-    fotoChangeBtn.addEventListener('click', function () { fotoInput.click(); });
+    fotoChangeBtn.addEventListener('click', clearPhoto);
   }
   if (fotoRemoveBtn) {
     fotoRemoveBtn.addEventListener('click', clearPhoto);
@@ -353,8 +537,141 @@
       }
     });
   }
+  if (fotoCameraInput) {
+    fotoCameraInput.addEventListener('change', function () {
+      if (fotoCameraInput.files && fotoCameraInput.files[0]) {
+        handlePhotoSelected(fotoCameraInput.files[0]);
+      }
+    });
+  }
 
-  // 5. Submit Handler
+  // 5. Touchscreen Signature Pad (Pointer Events + DPR <= 2 + quadraticCurveTo + Transparent PNG)
+  var sigCanvas = document.getElementById('signatureCanvas');
+  var sigClearBtn = document.getElementById('signatureClearBtn');
+  var sigStatus = document.getElementById('signatureStatus');
+  var sigCtx = null;
+  var sigDrawing = false;
+  var sigActivePointerId = null;
+  var sigLastPt = null;
+  var sigMidPt = null;
+  var sigPointCount = 0;
+
+  function updateSignatureStatus() {
+    if (!sigStatus) return;
+    if (sigPointCount >= 6) {
+      sigStatus.textContent = 'Tanda tangan siap';
+      sigStatus.classList.add('sig-status--ready');
+    } else {
+      sigStatus.textContent = 'Belum ditandatangani';
+      sigStatus.classList.remove('sig-status--ready');
+    }
+  }
+
+  function setupSignatureCanvas(preserveClear) {
+    if (!sigCanvas) return;
+    var rect = sigCanvas.getBoundingClientRect();
+    var cssW = Math.max(240, Math.round(rect.width || 360));
+    var cssH = Math.max(140, Math.round(rect.height || 164));
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    sigCanvas.width = Math.round(cssW * dpr);
+    sigCanvas.height = Math.round(cssH * dpr);
+    sigCtx = sigCanvas.getContext('2d');
+    if (sigCtx) {
+      sigCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sigCtx.lineCap = 'round';
+      sigCtx.lineJoin = 'round';
+      sigCtx.strokeStyle = '#072440';
+      sigCtx.lineWidth = 2.4;
+      if (preserveClear) {
+        sigCtx.clearRect(0, 0, cssW, cssH);
+      }
+    }
+  }
+
+  function clearSignature() {
+    sigDrawing = false;
+    sigActivePointerId = null;
+    sigLastPt = null;
+    sigMidPt = null;
+    sigPointCount = 0;
+    if (sigCanvas && sigCtx) {
+      sigCtx.save();
+      sigCtx.setTransform(1, 0, 0, 1, 0, 0);
+      sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      sigCtx.restore();
+    }
+    updateSignatureStatus();
+  }
+
+  function getCanvasPoint(ev) {
+    var rect = sigCanvas.getBoundingClientRect();
+    return {
+      x: ev.clientX - rect.left,
+      y: ev.clientY - rect.top
+    };
+  }
+
+  if (sigCanvas) {
+    setupSignatureCanvas(true);
+    updateSignatureStatus();
+
+    sigCanvas.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== undefined && ev.button !== 0 && ev.pointerType === 'mouse') return;
+      ev.preventDefault();
+      if (!sigCtx) setupSignatureCanvas(false);
+      sigDrawing = true;
+      sigActivePointerId = ev.pointerId;
+      if (typeof sigCanvas.setPointerCapture === 'function') {
+        try { sigCanvas.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+      var pt = getCanvasPoint(ev);
+      sigLastPt = pt;
+      sigMidPt = pt;
+      sigPointCount += 1;
+      sigCtx.beginPath();
+      sigCtx.moveTo(pt.x, pt.y);
+      sigCtx.lineTo(pt.x + 0.01, pt.y + 0.01);
+      sigCtx.stroke();
+      updateSignatureStatus();
+    });
+
+    sigCanvas.addEventListener('pointermove', function (ev) {
+      if (!sigDrawing || ev.pointerId !== sigActivePointerId || !sigCtx) return;
+      ev.preventDefault();
+      var pt = getCanvasPoint(ev);
+      var newMid = {
+        x: (sigLastPt.x + pt.x) / 2,
+        y: (sigLastPt.y + pt.y) / 2
+      };
+      sigCtx.beginPath();
+      sigCtx.moveTo(sigMidPt.x, sigMidPt.y);
+      sigCtx.quadraticCurveTo(sigLastPt.x, sigLastPt.y, newMid.x, newMid.y);
+      sigCtx.stroke();
+      sigLastPt = pt;
+      sigMidPt = newMid;
+      sigPointCount += 1;
+      updateSignatureStatus();
+    });
+
+    function finishStroke(ev) {
+      if (!sigDrawing || ev.pointerId !== sigActivePointerId) return;
+      sigDrawing = false;
+      sigActivePointerId = null;
+      if (typeof sigCanvas.releasePointerCapture === 'function') {
+        try { sigCanvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+      }
+      updateSignatureStatus();
+    }
+
+    sigCanvas.addEventListener('pointerup', finishStroke);
+    sigCanvas.addEventListener('pointercancel', finishStroke);
+  }
+
+  if (sigClearBtn) {
+    sigClearBtn.addEventListener('click', clearSignature);
+  }
+
+  // 6. Submit Handler
   var alertBox = document.getElementById('formAlert');
   var submitBtn = document.getElementById('submitBtn');
   var formSection = document.getElementById('formSection');
@@ -398,7 +715,19 @@
     var wajibFoto = form.getAttribute('data-wajib-foto') === '1';
     if (wajibFoto && !preparedPhotoBlob) {
       showAlert('Foto bukti kehadiran wajib diunggah untuk kegiatan ini.');
-      if (fotoTriggerBtn) fotoTriggerBtn.focus();
+      if (fotoCameraBtn) fotoCameraBtn.focus();
+      return;
+    }
+
+    if (sigCanvas && sigPointCount < 6) {
+      showAlert('Mohon bubuhkan tanda tangan digital Anda pada kotak yang tersedia sebelum mengirim presensi.');
+      sigCanvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    var sigBlob = sigCanvas ? await canvasToBlobAsync(sigCanvas, 'image/png', 1.0) : null;
+    if (sigCanvas && !sigBlob) {
+      showAlert('Gagal memproses tanda tangan digital. Silakan ulangi tanda tangan Anda.');
       return;
     }
 
@@ -407,16 +736,34 @@
     submitBtn.textContent = 'Mengirim Presensi...';
 
     try {
+      var isEks = isGuestOrExternal();
       var fd = new FormData();
       fd.append('nama_lengkap', document.getElementById('namaLengkap').value.trim());
-      fd.append('is_eksternal', isEksternalCb.checked ? '1' : '0');
-      fd.append('nid', nidInput.value.trim());
-      fd.append('unit_bidang', document.getElementById('unitBidang').value.trim());
+      fd.append('is_eksternal', isEks ? '1' : '0');
+      if (isEks) {
+        var asalVal = asalInstansiInput ? asalInstansiInput.value.trim() : '';
+        fd.append('nid', '');
+        fd.append('unit_kerja', '');
+        fd.append('jabatan', '');
+        fd.append('asal_instansi', asalVal);
+        fd.append('unit_bidang', asalVal);
+      } else {
+        var ukVal = unitKerjaInput ? unitKerjaInput.value.trim() : '';
+        var jbVal = jabatanInput ? jabatanInput.value.trim() : '';
+        fd.append('nid', nidInput ? nidInput.value.trim() : '');
+        fd.append('unit_kerja', ukVal);
+        fd.append('jabatan', jbVal);
+        fd.append('asal_instansi', '');
+        fd.append('unit_bidang', ukVal + (jbVal ? ' \u2014 ' + jbVal : ''));
+      }
       fd.append('email', document.getElementById('emailInput').value.trim());
       fd.append('no_hp', document.getElementById('noHpInput').value.trim());
       fd.append('website', document.getElementById('hpWebsite').value || '');
       if (preparedPhotoBlob) {
         fd.append('foto', preparedPhotoBlob, preparedPhotoName || 'presensi_foto.webp');
+      }
+      if (sigBlob) {
+        fd.append('tanda_tangan', sigBlob, 'tanda_tangan.png');
       }
 
       var token = form.getAttribute('data-token');
@@ -447,11 +794,20 @@
       document.getElementById('rcpTimestamp').textContent = d.submitted_at_wib || d.tgl_presensi || '-';
       document.getElementById('rcpNama').textContent = d.nama_lengkap || '-';
       document.getElementById('rcpNid').textContent = d.is_eksternal ? (d.nid + ' (Eksternal)') : (d.nid || '-');
-      document.getElementById('rcpUnit').textContent = d.unit_bidang || '-';
+      var unitDisplay = d.asal_instansi
+        ? d.asal_instansi
+        : (d.unit_kerja ? (d.unit_kerja + (d.jabatan ? ' \u2014 ' + d.jabatan : '')) : (d.unit_bidang || '-'));
+      document.getElementById('rcpUnit').textContent = unitDisplay;
       document.getElementById('rcpEmail').textContent = d.email || '-';
       document.getElementById('rcpFoto').textContent = d.has_foto
         ? ('Tersimpan (' + formatBytes(d.foto_size_bytes || 0) + ')')
         : 'Tidak melampirkan foto';
+      var rcpTtd = document.getElementById('rcpTtd');
+      if (rcpTtd) {
+        rcpTtd.textContent = d.has_ttd
+          ? ('Tersimpan (' + formatBytes(d.ttd_size_bytes || 0) + ')')
+          : '-';
+      }
 
       if (formSection) formSection.style.display = 'none';
       if (receiptSection) {
@@ -459,6 +815,7 @@
         receiptSection.focus();
       }
       clearPhoto();
+      clearSignature();
     } catch (netErr) {
       showAlert('Koneksi terganggu. Periksa jaringan internet Anda lalu coba kirim kembali.');
     } finally {

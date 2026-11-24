@@ -796,12 +796,12 @@ class TestPresensiQR(unittest.TestCase):
             self.assertTrue(any(n.endswith(".csv") for n in names))
             self.assertIn("README_HANDOFF.txt", names)
             readme_txt = zf.read("README_HANDOFF.txt").decode("utf-8")
-            self.assertIn("Bukti_Kehadiran/", readme_txt)
-            foto_entries = [n for n in names if n.startswith("Bukti_Kehadiran/")]
+            self.assertIn("foto kehadiran/", readme_txt)
+            foto_entries = [n for n in names if n.startswith("foto kehadiran/")]
             self.assertEqual(len(foto_entries), 3)
-            self.assertIn("Bukti_Kehadiran/Peserta ZIP 1.jpg", foto_entries)
-            self.assertIn("Bukti_Kehadiran/Peserta ZIP 2.jpg", foto_entries)
-            self.assertIn("Bukti_Kehadiran/Peserta ZIP 3.jpg", foto_entries)
+            self.assertIn("foto kehadiran/Peserta ZIP 1.jpg", foto_entries)
+            self.assertIn("foto kehadiran/Peserta ZIP 2.jpg", foto_entries)
+            self.assertIn("foto kehadiran/Peserta ZIP 3.jpg", foto_entries)
             # Pastikan foto pakai ZIP_STORED, format JPEG valid (\xff\xd8\xff), dan dokumen pakai ZIP_DEFLATED
             for fn in foto_entries:
                 self.assertTrue(fn.endswith(".jpg"))
@@ -825,7 +825,7 @@ class TestPresensiQR(unittest.TestCase):
                 rz = client.get(f"/api/reservasi/presensi/{aid}/handoff-zip?part={p_num}", headers=self.admin_hdr)
                 self.assertEqual(rz.status_code, 200)
                 with zipfile.ZipFile(io.BytesIO(rz.content), "r") as zf:
-                    collected_photos.extend([n for n in zf.namelist() if n.startswith("Bukti_Kehadiran/")])
+                    collected_photos.extend([n for n in zf.namelist() if n.startswith("foto kehadiran/")])
             self.assertEqual(len(collected_photos), 3)
 
         # Purge foto -> biner foto terhapus (404), tapi seluruh 3 baris teks hadir 100% utuh + audit tercatat
@@ -1039,12 +1039,12 @@ class TestPresensiQR(unittest.TestCase):
         rz = client.get(f"/api/reservasi/presensi/{aid}/handoff-zip?part=1", headers=self.admin_hdr)
         self.assertEqual(rz.status_code, 200, rz.text)
         with zipfile.ZipFile(io.BytesIO(rz.content), "r") as zf:
-            fotos = sorted(n for n in zf.namelist() if n.startswith("Bukti_Kehadiran/"))
+            fotos = sorted(n for n in zf.namelist() if n.startswith("foto kehadiran/"))
             expected = sorted([
-                f"Bukti_Kehadiran/Budi Santoso ({self.today_str}).jpg",
-                f"Bukti_Kehadiran/Budi Santoso ({self.today_str}) - 2.jpg",
-                f"Bukti_Kehadiran/Budi Santoso ({day2_str}).jpg",
-                "Bukti_Kehadiran/Siti Rahma Admin.jpg",
+                f"foto kehadiran/Budi Santoso ({self.today_str}).jpg",
+                f"foto kehadiran/Budi Santoso ({self.today_str}) - 2.jpg",
+                f"foto kehadiran/Budi Santoso ({day2_str}).jpg",
+                "foto kehadiran/Siti Rahma Admin.jpg",
             ])
             self.assertEqual(fotos, expected)
             for fn in fotos:
