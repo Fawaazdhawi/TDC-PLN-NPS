@@ -43,6 +43,7 @@ class SertifikatEksternal(Base):
         index=True,
     )
     id_dokumen = Column(Integer, nullable=True, index=True)
+    id_dokumen_ttd = Column(Integer, nullable=True, index=True)
     qr_token = Column(String(100), unique=True, nullable=True)  # Token acak unik untuk link QR Code verifikasi
     file_pdf_path = Column(String(255), nullable=True)
     catatan = Column(Text, nullable=True)
@@ -78,6 +79,7 @@ class SertifikatEksternal(Base):
             "include_competencies": bool(self.include_competencies),
             "id_template": self.id_template,
             "id_dokumen": self.id_dokumen,
+            "id_dokumen_ttd": self.id_dokumen_ttd,
             "qr_token": self.qr_token,
             "verify_url": f"/verify/cert/{self.qr_token}" if self.qr_token else None,
             "is_revoked": bool(self.is_revoked),
@@ -111,6 +113,11 @@ class TemplateSertifikatEksternal(Base):
     is_active = Column(Boolean, default=True, index=True)
     catatan = Column(Text, nullable=True)
     layout_config = Column(Text, nullable=True)  # JSON konfigurasi koordinat tata letak teks hasil analisis sampel
+    id_dokumen_ttd = Column(
+        Integer,
+        ForeignKey("dokumen.id_dokumen", ondelete="SET NULL", name="fk_tpl_sert_eks_id_dokumen_ttd"),
+        nullable=True,
+    )
     uploaded_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -128,6 +135,8 @@ class TemplateSertifikatEksternal(Base):
             "is_active": bool(self.is_active),
             "catatan": self.catatan or "",
             "has_custom_layout": bool(self.layout_config),
+            "id_dokumen_ttd": self.id_dokumen_ttd,
+            "has_signature": bool(self.id_dokumen_ttd),
             "uploaded_by": self.uploaded_by,
             "created_at": iso_utc(self.created_at),
             "updated_at": iso_utc(self.updated_at),

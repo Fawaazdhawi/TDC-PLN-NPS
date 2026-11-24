@@ -285,7 +285,7 @@ class TestFinalizationSecurityEnterprise(unittest.TestCase):
                 command.upgrade(cfg, "head")
                 conn.commit()
                 rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(rev, "0004_enterprise_consolidation")
+                self.assertEqual(rev, "0005_wave11_presensi_sertifikat")
                 tables = set(inspect(conn).get_table_names())
                 self.assertIn("email_log_reservasi", tables)
                 self.assertIn("sys_security_state", tables)
@@ -294,12 +294,12 @@ class TestFinalizationSecurityEnterprise(unittest.TestCase):
                 command.downgrade(cfg, "-1")
                 conn.commit()
                 rev_down = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(rev_down, "0003_fase4")
+                self.assertEqual(rev_down, "0004_enterprise_consolidation")
 
                 command.upgrade(cfg, "head")
                 conn.commit()
                 rev_up = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(rev_up, "0004_enterprise_consolidation")
+                self.assertEqual(rev_up, "0005_wave11_presensi_sertifikat")
             eng.dispose()
 
     def test_11_soft_delete_kepatuhan_dan_pagination_server(self):

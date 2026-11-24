@@ -2,7 +2,7 @@
 -- SKEMA DATABASE POSTGRESQL (Neon / Enterprise) — Portal Terpadu Divisi TDC
 -- PT PLN Nusantara Power Services (Monitoring Sertifikasi + Manajemen TDC)
 --
--- DOKUMEN REFERENSI SSOT (disinkronkan dengan Alembic revisi 0004_enterprise_consolidation).
+-- DOKUMEN REFERENSI SSOT (disinkronkan dengan Alembic revisi 0005_wave11_presensi_sertifikat).
 -- JANGAN dijalankan manual di produksi: skema dikelola penuh oleh migrasi di folder
 -- migrations/ (`alembic upgrade head`).
 --
@@ -254,10 +254,12 @@ CREATE TABLE template_sertifikat_eksternal (
 	is_active BOOLEAN, 
 	catatan TEXT, 
 	layout_config TEXT, 
+	id_dokumen_ttd INTEGER, 
 	uploaded_by INTEGER, 
 	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
 	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
-	PRIMARY KEY (id_template)
+	PRIMARY KEY (id_template), 
+	CONSTRAINT fk_tpl_sert_eks_id_dokumen_ttd FOREIGN KEY(id_dokumen_ttd) REFERENCES dokumen (id_dokumen) ON DELETE SET NULL
 );
 CREATE INDEX ix_template_sertifikat_eksternal_is_active ON template_sertifikat_eksternal (is_active);
 
@@ -303,6 +305,8 @@ CREATE TABLE reservasi.agenda (
 	agenda_pic_kontak VARCHAR(100), 
 	agenda_pic_email VARCHAR(255), 
 	agenda_pic_nid VARCHAR(50), 
+	kategori_pemohon VARCHAR(20) DEFAULT 'INTERNAL' NOT NULL, 
+	agenda_pic_instansi VARCHAR(150), 
 	user_id INTEGER NOT NULL, 
 	id_jadwal_pelatihan INTEGER, 
 	presensi_token VARCHAR(64), 
@@ -317,6 +321,7 @@ CREATE TABLE reservasi.agenda (
 	UNIQUE (id_jadwal_pelatihan), 
 	UNIQUE (presensi_token)
 );
+CREATE INDEX ix_agenda_kategori_pemohon ON reservasi.agenda (kategori_pemohon);
 CREATE INDEX ix_agenda_pic_email_created ON reservasi.agenda (agenda_pic_email, created_at);
 CREATE INDEX ix_agenda_tempat_status_tgl ON reservasi.agenda (agenda_tempat, jenis_agenda, tgl_agenda, tgl_selesai);
 CREATE INDEX ix_reservasi_agenda_agenda_pic_nid ON reservasi.agenda (agenda_pic_nid);
@@ -350,6 +355,7 @@ CREATE TABLE sertifikat_eksternal (
 	include_competencies BOOLEAN, 
 	id_template INTEGER, 
 	id_dokumen INTEGER, 
+	id_dokumen_ttd INTEGER, 
 	qr_token VARCHAR(100), 
 	file_pdf_path VARCHAR(255), 
 	catatan TEXT, 
@@ -365,6 +371,7 @@ CREATE TABLE sertifikat_eksternal (
 	UNIQUE (qr_token)
 );
 CREATE INDEX ix_sertifikat_eksternal_id_dokumen ON sertifikat_eksternal (id_dokumen);
+CREATE INDEX ix_sertifikat_eksternal_id_dokumen_ttd ON sertifikat_eksternal (id_dokumen_ttd);
 CREATE INDEX ix_sertifikat_eksternal_id_template ON sertifikat_eksternal (id_template);
 CREATE INDEX ix_sertifikat_eksternal_instansi ON sertifikat_eksternal (instansi);
 CREATE INDEX ix_sertifikat_eksternal_is_revoked ON sertifikat_eksternal (is_revoked);
@@ -392,6 +399,7 @@ CREATE TABLE pelatihan (
 	jabatan_penandatangan VARCHAR(150), 
 	unit_penandatangan VARCHAR(150), 
 	id_template INTEGER, 
+	id_dokumen_ttd INTEGER, 
 	is_revoked BOOLEAN, 
 	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
 	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
@@ -402,6 +410,7 @@ CREATE TABLE pelatihan (
 );
 CREATE INDEX ix_pelatihan_deleted_at ON pelatihan (deleted_at);
 CREATE INDEX ix_pelatihan_id_dokumen ON pelatihan (id_dokumen);
+CREATE INDEX ix_pelatihan_id_dokumen_ttd ON pelatihan (id_dokumen_ttd);
 CREATE INDEX ix_pelatihan_nomor_sertifikat ON pelatihan (nomor_sertifikat);
 CREATE INDEX ix_pelatihan_tahun_pelaksanaan ON pelatihan (tahun_pelaksanaan);
 
@@ -434,6 +443,9 @@ CREATE TABLE reservasi.presensi_peserta (
 	nid_norm VARCHAR(50), 
 	is_eksternal SMALLINT NOT NULL, 
 	unit_bidang VARCHAR(255) NOT NULL, 
+	unit_kerja VARCHAR(150), 
+	jabatan VARCHAR(150), 
+	asal_instansi VARCHAR(200), 
 	email VARCHAR(255) NOT NULL, 
 	email_norm VARCHAR(255) NOT NULL, 
 	no_hp VARCHAR(50) NOT NULL, 
@@ -442,6 +454,9 @@ CREATE TABLE reservasi.presensi_peserta (
 	foto_size_bytes INTEGER NOT NULL, 
 	foto_purged_at TIMESTAMP WITHOUT TIME ZONE, 
 	foto_purged_by VARCHAR(100), 
+	has_ttd SMALLINT DEFAULT 0 NOT NULL, 
+	ttd_mime VARCHAR(60), 
+	ttd_size_bytes INTEGER DEFAULT 0 NOT NULL, 
 	submitted_ip VARCHAR(64), 
 	user_agent VARCHAR(255), 
 	submitted_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
@@ -548,6 +563,7 @@ CREATE TABLE reservasi.presensi_media (
 	media_id SERIAL NOT NULL, 
 	presensi_id INTEGER NOT NULL, 
 	agenda_id INTEGER NOT NULL, 
+	jenis_media VARCHAR(20) DEFAULT 'foto' NOT NULL, 
 	storage_backend VARCHAR(40) NOT NULL, 
 	storage_key VARCHAR(500) NOT NULL, 
 	mime_type VARCHAR(60) NOT NULL, 
@@ -555,11 +571,12 @@ CREATE TABLE reservasi.presensi_media (
 	isi BYTEA, 
 	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
 	PRIMARY KEY (media_id), 
-	UNIQUE (presensi_id), 
+	CONSTRAINT uq_presensi_media_peserta_jenis UNIQUE (presensi_id, jenis_media), 
 	FOREIGN KEY(presensi_id) REFERENCES reservasi.presensi_peserta (presensi_id) ON DELETE CASCADE, 
 	FOREIGN KEY(agenda_id) REFERENCES reservasi.agenda (agenda_id) ON DELETE CASCADE
 );
 CREATE INDEX ix_reservasi_presensi_media_agenda_id ON reservasi.presensi_media (agenda_id);
+CREATE INDEX ix_presensi_media_presensi_id ON reservasi.presensi_media (presensi_id);
 
 -- Table: public.riwayat_sertifikasi
 CREATE TABLE riwayat_sertifikasi (
