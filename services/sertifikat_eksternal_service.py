@@ -10,6 +10,7 @@ Fokus:
 - Filter, pencarian, dan integrasi penyimpanan dokumen BYTEA
 """
 
+import base64
 import csv
 import copy
 import hashlib
@@ -88,6 +89,12 @@ def _record_ext_audit(
 BASE_DIR = ROOT_DIR
 MAX_CERTIFICATE_PDF_BYTES = 250 * 1024  # Standar korporat PLN NPS: Maksimal 250 KB per berkas sertifikat
 MAX_SIGNATURE_UPLOAD_BYTES = 2 * 1024 * 1024  # Batas upload gambar TTD digital: 2 MB
+TARGET_SIGNATURE_MAX_BYTES = 45 * 1024  # Target ukuran file TTD HD pasca-kompresi: <= 45 KB
+SIGNATURE_MAX_DIM = (640, 280)          # HD (~300+ DPI pada slot TTD sertifikat A4)
+_WHITE_BG_ALPHA_LUT = [
+    0 if v >= 238 else (255 if v <= 205 else int(round((238 - v) * 255 / 33)))
+    for v in range(256)
+]
 GEMINI_FLASH_LITE_MODEL = "gemini-flash-lite-latest"
 _CACHED_DEFAULT_TEMPLATE_BYTES: Optional[bytes] = None
 _CACHED_CUSTOM_TEMPLATE_BYTES: Optional[bytes] = None
@@ -2219,15 +2226,29 @@ def get_template_signature_id(db: Session, id_template: int) -> Optional[int]:
     return int(row[0]) if row and row[0] else None
 
 
-def upload_signature_image(
-    db: Session,
-    raw_bytes: bytes,
-    filename: str = "ttd.png",
-    remove_white_bg: bool = True,
-    current_user: Optional[Dict[str, Any]] = None,
-    request: Any = None,
-) -> Dict[str, Any]:
-    """Memvalidasi, membersihkan latar putih (opsional), auto-crop, resize <=800px, dan menyimpan TTD PNG RGBA."""
+def _encode_compact_hd_signature_png(rgba: Any) -> Tuple[bytes, int, int]:
+    """Mengompres gambar TTD RGBA menjadi paletted RGBA PNG HD <= TARGET_SIGNATURE_MAX_BYTES."""
+    from PIL import Image
+
+    def _quantize_png(im_rgba: Any, colors: int, compress_level: int) -> bytes:
+        q = im_rgba.quantize(colors=colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        buf = io.BytesIO()
+        q.save(buf, format="PNG", compress_level=compress_level)
+        return buf.getvalue()
+
+    png_bytes = _quantize_png(rgba, colors=64, compress_level=6)
+    if len(png_bytes) > TARGET_SIGNATURE_MAX_BYTES:
+        png_bytes = _quantize_png(rgba, colors=32, compress_level=9)
+    if len(png_bytes) > TARGET_SIGNATURE_MAX_BYTES:
+        shrunk = rgba.copy()
+        shrunk.thumbnail((480, 220), Image.Resampling.LANCZOS)
+        png_bytes = _quantize_png(shrunk, colors=32, compress_level=9)
+        return png_bytes, shrunk.width, shrunk.height
+    return png_bytes, rgba.width, rgba.height
+
+
+def _process_and_compress_signature(raw_bytes: bytes, remove_white_bg: bool = True) -> Tuple[bytes, int, int]:
+    """Validasi, pre-downscale, hapus latar putih via C-level LUT, crop, & kompres HD TTD PNG."""
     if not raw_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas tanda tangan tidak boleh kosong.")
     if len(raw_bytes) > MAX_SIGNATURE_UPLOAD_BYTES:
@@ -2247,19 +2268,22 @@ def upload_signature_image(
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    from PIL import Image
+    from PIL import Image, ImageChops, ImageOps
 
-    with Image.open(io.BytesIO(raw_bytes)) as src_im:
+    with Image.open(io.BytesIO(raw_bytes)) as raw_im:
+        src_im = ImageOps.exif_transpose(raw_im)
+        if max(src_im.size) > 1000:
+            if src_im.mode in ("P", "PA", "1"):
+                src_im = src_im.convert("RGBA")
+            src_im.thumbnail((1000, 1000), Image.Resampling.BILINEAR)
         rgba = src_im.convert("RGBA")
         orig_rgba = rgba.copy()
 
     if remove_white_bg:
-        px = rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata()
-        cleaned_px = [
-            (r, g, b, 0) if (a > 0 and r >= 238 and g >= 238 and b >= 238) else (r, g, b, a)
-            for (r, g, b, a) in px
-        ]
-        rgba.putdata(cleaned_px)
+        r, g, b, a = rgba.split()
+        min_rgb = ImageChops.darker(ImageChops.darker(r, g), b)
+        new_alpha = ImageChops.darker(a, min_rgb.point(_WHITE_BG_ALPHA_LUT))
+        rgba.putalpha(new_alpha)
 
     bbox = rgba.getbbox()
     if bbox is None:
@@ -2272,15 +2296,22 @@ def upload_signature_image(
         padded.paste(cropped, (pad, pad), cropped)
         rgba = padded
 
-    w, h = rgba.size
-    if w > 800:
-        new_h = max(1, int(round(h * 800.0 / w)))
-        rgba = rgba.resize((800, new_h), Image.Resampling.LANCZOS)
-        w, h = rgba.size
+    if rgba.width > SIGNATURE_MAX_DIM[0] or rgba.height > SIGNATURE_MAX_DIM[1]:
+        rgba.thumbnail(SIGNATURE_MAX_DIM, Image.Resampling.LANCZOS)
 
-    out_buf = io.BytesIO()
-    rgba.save(out_buf, format="PNG", optimize=True)
-    png_bytes = out_buf.getvalue()
+    return _encode_compact_hd_signature_png(rgba)
+
+
+def upload_signature_image(
+    db: Session,
+    raw_bytes: bytes,
+    filename: str = "ttd.png",
+    remove_white_bg: bool = True,
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Memvalidasi, membersihkan latar putih (opsional), auto-crop, resize HD, dan menyimpan TTD paletted RGBA PNG."""
+    png_bytes, w, h = _process_and_compress_signature(raw_bytes, remove_white_bg=remove_white_bg)
 
     base_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename or "ttd.png").stem).strip("._") or "ttd_digital"
     safe_png_name = f"{base_name[:120]}.png"
@@ -2319,6 +2350,7 @@ def upload_signature_image(
         request=request,
     )
 
+    preview_data_url = f"data:image/png;base64,{base64.b64encode(png_bytes).decode('ascii')}"
     return {
         "id_dokumen_ttd": doc_row.id_dokumen,
         "file_name": safe_png_name,
@@ -2326,6 +2358,7 @@ def upload_signature_image(
         "width": w,
         "height": h,
         "preview_url": f"/api/sertifikat-eksternal/signature/{doc_row.id_dokumen}/image",
+        "preview_data_url": preview_data_url,
     }
 
 
@@ -2368,6 +2401,7 @@ def attach_signature_to_template(
     if not tpl:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template tidak ditemukan.")
 
+    uploaded: Optional[Dict[str, Any]] = None
     if raw_bytes:
         uploaded = upload_signature_image(
             db,
@@ -2402,6 +2436,12 @@ def attach_signature_to_template(
 
     out = tpl.to_dict()
     out["signature_preview_url"] = f"/api/sertifikat-eksternal/signature/{sig_id}/image"
+    if uploaded is not None:
+        out["id_dokumen_ttd"] = sig_id
+        out["width"] = uploaded["width"]
+        out["height"] = uploaded["height"]
+        out["ukuran_bytes"] = uploaded["ukuran_bytes"]
+        out["preview_data_url"] = uploaded["preview_data_url"]
     return out
 
 

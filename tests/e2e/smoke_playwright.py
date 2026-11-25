@@ -227,20 +227,53 @@ def check_public_portal_and_track(browser, base_url, out_dir, agenda_kode, check
     report["errors"] += [f"route '/': {e}" for e in errs]
     ctx.close()
 
-    # Mobile check pada `/` (390x844 & 360x800)
-    for vw, vh in ((390, 844), (360, 800)):
-        ctx_m = browser.new_context(viewport={"width": vw, "height": vh}, is_mobile=True, has_touch=True)
-        pm = ctx_m.new_page()
-        m_errs = []
-        _attach_error_listeners(pm, m_errs)
-        pm.goto(base_url + "/", wait_until="domcontentloaded")
-        pm.wait_for_selector("#app", state="visible", timeout=15000)
-        pm.wait_for_timeout(800)
-        overflow = pm.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
-        check(f"route '/' (mobile {vw}x{vh}): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
-        check(f"route '/' (mobile {vw}x{vh}): tanpa error konsol/HTTP", not m_errs, "; ".join(m_errs[:5]))
-        report["errors"] += [f"route '/' ({vw}): {e}" for e in m_errs]
-        ctx_m.close()
+    # Audit multi-viewport lengkap pada `/` (1440px -> 360px) beserta bounding-box containment
+    home_viewports = [
+        (1440, 900, False),
+        (1280, 800, False),
+        (1100, 768, False),
+        (1024, 768, False),
+        (900, 700, False),
+        (768, 1024, False),
+        (430, 932, True),
+        (390, 844, True),
+        (360, 800, True),
+    ]
+    for vw, vh, is_mob in home_viewports:
+        ctx_v = browser.new_context(viewport={"width": vw, "height": vh}, is_mobile=is_mob, has_touch=is_mob)
+        pv = ctx_v.new_page()
+        v_errs = []
+        _attach_error_listeners(pv, v_errs)
+        pv.goto(base_url + "/", wait_until="domcontentloaded")
+        pv.wait_for_selector("#app", state="visible", timeout=15000)
+        pv.wait_for_timeout(850)
+        overflow = pv.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        box_audit = pv.evaluate(
+            """() => {
+                const finder = document.querySelector('.hm-finder')?.getBoundingClientRect();
+                const btn = document.querySelector('.hm-finder__row button')?.getBoundingClientRect();
+                const startEl = document.getElementById('hmFinderStart')?.getBoundingClientRect();
+                const endEl = document.getElementById('hmFinderEnd')?.getBoundingClientRect();
+                const stage = document.querySelector('.hm-stage')?.getBoundingClientRect();
+                const frame = document.querySelector('.hm-stage__frame')?.getBoundingClientRect();
+                if (!finder || !btn || !startEl || !endEl) {
+                    return { ok: false, reason: 'missing finder elements' };
+                }
+                const btnOk = btn.right <= finder.right + 1 && btn.left >= finder.left - 1;
+                const startOk = startEl.width >= 60 && startEl.right <= finder.right + 1;
+                const endOk = endEl.width >= 60 && endEl.right <= finder.right + 1;
+                const stageOk = (!stage || !frame) ? true : (frame.right <= stage.right + 1 && frame.left >= stage.left - 1);
+                return {
+                    ok: btnOk && startOk && endOk && stageOk,
+                    reason: `finder=[${finder.left.toFixed(1)}..${finder.right.toFixed(1)}] btn=[${btn.left.toFixed(1)}..${btn.right.toFixed(1)}] startW=${startEl.width.toFixed(1)} endW=${endEl.width.toFixed(1)} stageOk=${stageOk}`
+                };
+            }"""
+        )
+        check(f"route '/' ({vw}x{vh}): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
+        check(f"route '/' ({vw}x{vh}): containment Quick Finder & Stage", bool(box_audit.get("ok")), box_audit.get("reason", ""))
+        check(f"route '/' ({vw}x{vh}): tanpa error konsol/HTTP", not v_errs, "; ".join(v_errs[:5]))
+        report["errors"] += [f"route '/' ({vw}x{vh}): {e}" for e in v_errs]
+        ctx_v.close()
 
 
 def check_dashboard_guard_and_control_room(browser, base_url, password, out_dir, check, report):
@@ -276,53 +309,115 @@ def check_dashboard_guard_and_control_room(browser, base_url, password, out_dir,
     report["errors"] += [f"route '/dashboard': {e}" for e in errs]
     ctx_auth.close()
 
-    # Mobile check pada `/dashboard` terautentikasi (390x844)
-    ctx_m = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
-    r_login_m = ctx_m.request.post(
-        f"{base_url}/api/auth/login",
-        data={"username_nid": "8810001A", "password": password, "set_cookie": True},
-    )
-    if r_login_m.status == 200:
-        pm = ctx_m.new_page()
-        m_errs = []
-        _attach_error_listeners(pm, m_errs)
-        pm.goto(base_url + "/dashboard", wait_until="domcontentloaded")
-        pm.wait_for_selector("#app", state="visible", timeout=15000)
-        pm.wait_for_timeout(900)
-        overflow = pm.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
-        check("route '/dashboard' (mobile 390x844): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
-        check("route '/dashboard' (mobile 390x844): tanpa error konsol/HTTP", not m_errs, "; ".join(m_errs[:5]))
-        report["errors"] += [f"route '/dashboard' (390): {e}" for e in m_errs]
-    ctx_m.close()
+    # Viewport menengah & mobile pada `/dashboard` terautentikasi (900x700, 768x1024, 390x844)
+    for vw, vh, is_mob in ((900, 700, False), (768, 1024, False), (390, 844, True)):
+        ctx_m = browser.new_context(viewport={"width": vw, "height": vh}, is_mobile=is_mob, has_touch=is_mob)
+        r_login_m = ctx_m.request.post(
+            f"{base_url}/api/auth/login",
+            data={"username_nid": "8810001A", "password": password, "set_cookie": True},
+        )
+        if r_login_m.status == 200:
+            pm = ctx_m.new_page()
+            m_errs = []
+            _attach_error_listeners(pm, m_errs)
+            pm.goto(base_url + "/dashboard", wait_until="domcontentloaded")
+            pm.wait_for_selector("#app", state="visible", timeout=15000)
+            pm.wait_for_timeout(900)
+            overflow = pm.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            check(f"route '/dashboard' ({vw}x{vh}): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
+            check(f"route '/dashboard' ({vw}x{vh}): tanpa error konsol/HTTP", not m_errs, "; ".join(m_errs[:5]))
+            report["errors"] += [f"route '/dashboard' ({vw}x{vh}): {e}" for e in m_errs]
+        ctx_m.close()
 
 
 def check_presensi_mobile_route(browser, base_url, presensi_token, out_dir, check, report):
     if not presensi_token:
         check("route '/presensi/{token}': token presensi tersedia", False, "Token kosong")
         return
-    ctx = browser.new_context(
-        viewport={"width": 390, "height": 844},
-        is_mobile=True,
-        has_touch=True,
-    )
-    page = ctx.new_page()
-    errs = []
-    _attach_error_listeners(page, errs)
+    for vw, vh in ((390, 844), (360, 800)):
+        ctx = browser.new_context(
+            viewport={"width": vw, "height": vh},
+            is_mobile=True,
+            has_touch=True,
+        )
+        page = ctx.new_page()
+        errs = []
+        _attach_error_listeners(page, errs)
 
-    page.goto(f"{base_url}/presensi/{presensi_token}", wait_until="domcontentloaded")
-    page.wait_for_selector("#presensiForm", state="visible", timeout=15000)
-    page.wait_for_timeout(400)
-    inline = page.evaluate(
-        "() => Array.from(document.querySelectorAll('*')).filter(e => Array.from(e.attributes).some(x => /^on/.test(x.name))).length"
-    )
-    overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
-    check("route '/presensi/{token}' (mobile): form presensi tampil", page.is_visible("#presensiForm"))
-    check("route '/presensi/{token}' (mobile): tanpa handler inline", inline == 0, str(inline))
-    check("route '/presensi/{token}' (mobile): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
-    page.screenshot(path=os.path.join(out_dir, "route_presensi_mobile.png"), full_page=False)
-    check("route '/presensi/{token}' (mobile): tanpa error konsol/HTTP", not errs, "; ".join(errs[:5]))
-    report["errors"] += [f"route '/presensi': {e}" for e in errs]
-    ctx.close()
+        page.goto(f"{base_url}/presensi/{presensi_token}", wait_until="domcontentloaded")
+        page.wait_for_selector("#presensiForm", state="visible", timeout=15000)
+        page.wait_for_timeout(450)
+        inline = page.evaluate(
+            "() => Array.from(document.querySelectorAll('*')).filter(e => Array.from(e.attributes).some(x => /^on/.test(x.name))).length"
+        )
+        overflow = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+        check(f"route '/presensi/{{token}}' ({vw}x{vh}): form presensi tampil", page.is_visible("#presensiForm"))
+        check(f"route '/presensi/{{token}}' ({vw}x{vh}): tanpa handler inline", inline == 0, str(inline))
+        check(f"route '/presensi/{{token}}' ({vw}x{vh}): tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
+
+        # Cek field internal, tombol kamera selfie/galeri, & signature canvas masuk dalam viewport
+        presensi_boxes = page.evaluate(
+            """() => {
+                const vw = window.innerWidth;
+                const ids = ['nidInput', 'unitKerjaInput', 'jabatanInput', 'fotoCameraBtn', 'fotoTriggerBtn', 'signatureCanvas'];
+                const bad = [];
+                for (const id of ids) {
+                    const el = document.getElementById(id);
+                    if (!el) { bad.push(id + ':missing'); continue; }
+                    const r = el.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0 || r.left < -1 || r.right > vw + 1) {
+                        bad.push(`${id}:[${r.left.toFixed(1)}..${r.right.toFixed(1)}, w=${r.width.toFixed(1)}]`);
+                    }
+                }
+                return { ok: bad.length === 0, detail: bad.join(', ') };
+            }"""
+        )
+        check(
+            f"route '/presensi/{{token}}' ({vw}x{vh}): field internal, foto selfie & signature pad dalam viewport",
+            bool(presensi_boxes.get("ok")),
+            presensi_boxes.get("detail", ""),
+        )
+
+        # Toggle #isEksternal -> #asalInstansiGroup tampil & field internal tersembunyi
+        if page.locator("#isEksternal").count() and page.is_visible("#isEksternal"):
+            page.check("#isEksternal")
+            page.wait_for_timeout(150)
+            eks_ok = (
+                page.is_visible("#asalInstansiGroup")
+                and not page.is_visible("#nidGroup")
+                and not page.is_visible("#unitKerjaGroup")
+                and not page.is_visible("#jabatanGroup")
+            )
+            check(f"route '/presensi/{{token}}' ({vw}x{vh}): toggle #isEksternal tampilkan Asal Instansi", eks_ok)
+            page.uncheck("#isEksternal")
+            page.wait_for_timeout(150)
+
+        # Simulasi tanda tangan pada #signatureCanvas + tombol bersihkan
+        sig_loc = page.locator("#signatureCanvas")
+        sig_loc.scroll_into_view_if_needed()
+        page.wait_for_timeout(100)
+        sig_box = sig_loc.bounding_box()
+        if sig_box:
+            cx, cy = sig_box["x"] + 25, sig_box["y"] + sig_box["height"] / 2
+            page.mouse.move(cx, cy)
+            page.mouse.down()
+            for step in range(1, 10):
+                page.mouse.move(cx + step * 16, cy + (12 if step % 2 else -12))
+            page.mouse.up()
+            page.wait_for_timeout(150)
+            ready_txt = (page.text_content("#signatureStatus") or "").strip()
+            check(f"route '/presensi/{{token}}' ({vw}x{vh}): signature pad mencatat goresan", "siap" in ready_txt.lower(), ready_txt)
+            page.locator("#signatureClearBtn").scroll_into_view_if_needed()
+            page.click("#signatureClearBtn")
+            page.wait_for_timeout(100)
+            cleared_txt = (page.text_content("#signatureStatus") or "").strip()
+            check(f"route '/presensi/{{token}}' ({vw}x{vh}): tombol bersih reset signature pad", "belum" in cleared_txt.lower(), cleared_txt)
+
+        if vw == 390:
+            page.screenshot(path=os.path.join(out_dir, "route_presensi_mobile.png"), full_page=False)
+        check(f"route '/presensi/{{token}}' ({vw}x{vh}): tanpa error konsol/HTTP", not errs, "; ".join(errs[:5]))
+        report["errors"] += [f"route '/presensi' ({vw}x{vh}): {e}" for e in errs]
+        ctx.close()
 
 
 def check_verify_cert_route(browser, base_url, cert_token, out_dir, check, report):
@@ -331,6 +426,8 @@ def check_verify_cert_route(browser, base_url, cert_token, out_dir, check, repor
         return
     viewports = [
         ("desktop", 1440, 900, False),
+        ("mid_900", 900, 700, False),
+        ("tablet_768", 768, 1024, False),
         ("mobile_390", 390, 844, True),
         ("mobile_360", 360, 800, True),
     ]
@@ -480,6 +577,16 @@ def main():
                     check(f"/monitoring {device}/{role}: menu admin dialihkan", not page.is_visible("#view-user"))
                 if role == "admin" and device == "desktop" and not a.readonly:
                     admin_flow(page, a, check)
+                if role == "admin" and device == "desktop":
+                    for mid_w, mid_h in ((900, 700), (768, 1024)):
+                        page.set_viewport_size({"width": mid_w, "height": mid_h})
+                        for mv in ("dashboard", "sertifikasi"):
+                            page.evaluate(f"location.hash = '#{mv}'")
+                            page.wait_for_selector(f"#view-{mv}.active", timeout=12000)
+                            page.wait_for_timeout(180)
+                            m_ov = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+                            check(f"/monitoring ({mid_w}x{mid_h})/admin/{mv}: tanpa scroll horizontal", m_ov <= 1, f"{m_ov}px")
+                    page.set_viewport_size({"width": 1440, "height": 900})
                 if device == "mobile":
                     page.click("#mobileNavBtn")
                     page.wait_for_timeout(350)
@@ -635,6 +742,7 @@ def admin_flow(page, a, check):
         "() => { const f = document.querySelector('#modalBody .ce-pdf-iframe'); return !!(f && f.getAttribute('src') && f.getAttribute('src').startsWith('blob:')); }",
         timeout=20000,
     )
+    page.wait_for_timeout(400)
     check("cert studio: mode Verifikasi PDF Asli memuat blob PDF", True)
     page.screenshot(path=os.path.join(a.out, "flow_cert_studio.png"))
     page.keyboard.press("Escape")

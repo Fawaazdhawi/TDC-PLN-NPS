@@ -390,3 +390,70 @@ export class HistoryStack {
     return this.current();
   }
 }
+
+/**
+ * Pre-downscale berkas gambar tanda tangan di browser (via <canvas>) agar payload
+ * jaringan tetap ringan ketika user mengunggah foto kamera HP beresolusi besar.
+ * Aman di lingkungan non-browser (Node.js) karena guarded terhadap DOM APIs.
+ */
+export async function downscaleSignatureFile(file, maxDim = 1000) {
+  if (!file || typeof document === 'undefined' || typeof Image === 'undefined') {
+    return file;
+  }
+  if (Number(file.size || 0) <= 120 * 1024) {
+    return file;
+  }
+  const safeMax = Math.max(240, Number(maxDim) || 1000);
+  let bitmap = null;
+  let objectUrl = null;
+  try {
+    let srcW = 0;
+    let srcH = 0;
+    let drawSrc = null;
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+      srcW = bitmap.width || 0;
+      srcH = bitmap.height || 0;
+      drawSrc = bitmap;
+    } else {
+      objectUrl = URL.createObjectURL(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('decode_failed'));
+        el.src = objectUrl;
+      });
+      srcW = img.naturalWidth || img.width || 0;
+      srcH = img.naturalHeight || img.height || 0;
+      drawSrc = img;
+    }
+    if (!srcW || !srcH || !drawSrc) return file;
+    const scale = Math.min(1, safeMax / Math.max(srcW, srcH));
+    const dstW = Math.max(1, Math.round(srcW * scale));
+    const dstH = Math.max(1, Math.round(srcH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = dstW;
+    canvas.height = dstH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(drawSrc, 0, 0, dstW, dstH);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob || blob.size <= 0 || blob.size >= Number(file.size || 0)) {
+      return file;
+    }
+    const baseName = String(file.name || 'ttd').replace(/\.[^.]+$/, '') || 'ttd';
+    if (typeof File === 'function') {
+      return new File([blob], `${baseName}.png`, { type: 'image/png' });
+    }
+    return blob;
+  } catch (_) {
+    return file;
+  } finally {
+    if (bitmap && typeof bitmap.close === 'function') {
+      try { bitmap.close(); } catch (_) {}
+    }
+    if (objectUrl) {
+      try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+    }
+  }
+}

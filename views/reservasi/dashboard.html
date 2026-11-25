@@ -10190,17 +10190,26 @@
                 exportRoomManagementExcel() {
                     this.exportingRoomExcel = true;
                     this.showNotification('Menyiapkan laporan analitik & manajemen ruangan (.xlsx)...', '#005A9C', 'mdi-file-excel');
-                    const params = { ...this.getAnalyticsDateParams() };
+                    const periodKey = this.analyticsPeriod || 'all';
+                    const params = { ...this.getAnalyticsDateParams(), period: periodKey };
                     if (this.currentView === 'agenda') {
                         if (this.agendaRoomFilter) params.room_id = this.agendaRoomFilter;
                         if (this.agendaStatusFilter !== '' && this.agendaStatusFilter !== null && this.agendaStatusFilter !== undefined) {
                             params.status = this.agendaStatusFilter;
                         }
                     }
+                    let rangeSuffix = 'Semua';
+                    if (periodKey === '30d') rangeSuffix = '30_Hari_Terakhir';
+                    else if (periodKey === '90d') rangeSuffix = '90_Hari_Terakhir';
+                    else if (periodKey === 'year') {
+                        const yr = params.start_date ? String(params.start_date).slice(0, 4) : '';
+                        rangeSuffix = /^\d{4}$/.test(yr) ? ('Tahun_' + yr) : 'Tahun_Ini';
+                    }
+                    const fallbackFilename = 'Laporan Manajemen Ruangan TDC_' + rangeSuffix + '.xlsx';
                     axios.get('/api/reservasi/rooms/export-excel', { params, responseType: 'blob' })
                         .then(res => {
                             this.exportingRoomExcel = false;
-                            this._triggerBlobDownload(res.data, 'Laporan_Manajemen_Ruangan_TDC.xlsx', res.headers['content-disposition']);
+                            this._triggerBlobDownload(res.data, fallbackFilename, res.headers['content-disposition']);
                             this.showNotification('Laporan Ruangan (.xlsx) 3-sheet berhasil diunduh.', '#0D7A52', 'mdi-check-circle');
                         })
                         .catch(err => {

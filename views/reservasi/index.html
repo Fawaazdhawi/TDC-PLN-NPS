@@ -1608,6 +1608,12 @@
             border: 1px solid #9DB7D4;
             border-radius: var(--cut) 4px var(--cut) 4px;
             box-shadow: var(--shadow-card);
+            container-type: inline-size;
+            container-name: hm-finder;
+            min-width: 0;
+            max-width: 100%;
+            overflow: hidden;
+            box-sizing: border-box;
         }
 
         .theme--dark .hm-finder {
@@ -1617,9 +1623,22 @@
 
         .hm-finder__row {
             display: grid;
-            grid-template-columns: 1.2fr 0.85fr 0.85fr auto;
+            grid-template-columns: minmax(128px, 1.25fr) minmax(84px, 0.8fr) minmax(84px, 0.8fr) auto;
             gap: 10px;
             align-items: end;
+        }
+
+        .hm-finder__row > .hm-key {
+            min-width: 0;
+            max-width: 100%;
+            white-space: normal;
+            text-align: center;
+            line-height: 1.2;
+        }
+
+        .hm-field {
+            min-width: 0;
+            max-width: 100%;
         }
 
         .hm-field label {
@@ -1634,6 +1653,8 @@
         .hm-field input,
         .hm-field select {
             width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
             height: 38px;
             padding: 0 10px;
             font-family: var(--font-mono);
@@ -1642,6 +1663,54 @@
             background: #FFFFFF;
             border: 1px solid var(--color-rule-2);
             border-radius: 5px;
+        }
+
+        @media (max-width: 1280px) {
+            .hm-finder__row {
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            }
+
+            .hm-finder__row > .hm-field:first-child,
+            .hm-finder__row > .hm-key {
+                grid-column: 1 / -1;
+                width: 100%;
+                justify-content: center;
+            }
+        }
+
+        @container hm-finder (max-width: 560px) {
+            .hm-finder__row {
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            }
+
+            .hm-finder__row > .hm-field:first-child,
+            .hm-finder__row > .hm-key {
+                grid-column: 1 / -1;
+                width: 100%;
+                justify-content: center;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .hm-finder__row {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .hm-finder__row > .hm-field:first-child,
+            .hm-finder__row > .hm-key {
+                grid-column: 1 / -1;
+            }
+        }
+
+        @container hm-finder (max-width: 320px) {
+            .hm-finder__row {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .hm-finder__row > .hm-field:first-child,
+            .hm-finder__row > .hm-key {
+                grid-column: 1 / -1;
+            }
         }
 
         .theme--dark .hm-field input,
@@ -1698,12 +1767,18 @@
         /* Hero Right Enlarged Photographic Auto-Slide Stage */
         .hm-stage {
             padding: 16px;
+            min-width: 0;
+            max-width: 100%;
+            overflow: hidden;
         }
 
         .hm-stage__frame {
             position: relative;
-            aspect-ratio: 16 / 10.5;
-            min-height: 390px;
+            width: 100%;
+            max-width: 100%;
+            aspect-ratio: 16 / 10;
+            min-height: 0;
+            max-height: 440px;
             overflow: hidden;
             border-radius: 12px 4px 12px 4px;
             border: 1px solid var(--color-rule-2);
@@ -2166,10 +2241,6 @@
         }
 
         @media (max-width: 980px) {
-            .hm-stage__frame {
-                min-height: 240px;
-            }
-
             .hm-pillars-strip,
             .hm-pillar-preview {
                 grid-template-columns: 1fr;
@@ -4109,9 +4180,14 @@
             margin-bottom: 9px;
         }
 
+        @media (max-width: 1024px) {
+            .hm-hero__grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
         @media (max-width: 980px) {
 
-            .hm-hero__grid,
             .hm-diptych,
             .hm-subhero__grid,
             .hm-register-split,
@@ -4148,10 +4224,6 @@
                 position: static;
             }
 
-            .hm-finder__row {
-                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-            }
-
             .hm-bento {
                 grid-template-columns: minmax(0, 1fr);
             }
@@ -4172,7 +4244,6 @@
 
         @media (max-width: 600px) {
 
-            .hm-finder__row,
             .hm-steps-ol,
             .hm-dim-strip,
             .hm-spec-grid,
@@ -4202,10 +4273,6 @@
             .hm-timeline-row {
                 grid-template-columns: minmax(0, 1fr);
                 gap: 6px;
-            }
-
-            .hm-stage__frame {
-                min-height: 210px;
             }
 
             .hm-hero__title,
@@ -4278,8 +4345,11 @@
 
         /* Native CSS Scroll-Snap Hero Carousel */
         .hm-stage__frame {
+            width: 100%;
+            max-width: 100%;
             aspect-ratio: 16 / 10;
-            min-height: 320px;
+            min-height: 0;
+            max-height: 440px;
         }
 
         .hm-stage-track {
@@ -4860,10 +4930,6 @@
         }
 
         @media (max-width: 600px) {
-            .hm-stage__frame {
-                min-height: 210px;
-            }
-
             .hm-dispatch-split {
                 grid-template-columns: minmax(0, 1fr);
             }

@@ -20,6 +20,7 @@ import {
   normalizeLayoutToV2,
   computeSnapPosition,
   HistoryStack,
+  downscaleSignatureFile,
 } from './cert_layout_math.js';
 
 const SAMPLE_PRESETS = {
@@ -283,13 +284,14 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
         st.bgBlobUrl = null;
       }
       if (st.pdfBlobUrl) {
-        URL.revokeObjectURL(st.pdfBlobUrl);
+        const prevPdfUrl = st.pdfBlobUrl;
         st.pdfBlobUrl = null;
+        setTimeout(() => { try { URL.revokeObjectURL(prevPdfUrl); } catch (_) {} }, 500);
       }
-      if (st.sigBlobUrl) {
+      if (st.sigBlobUrl && String(st.sigBlobUrl).startsWith('blob:')) {
         URL.revokeObjectURL(st.sigBlobUrl);
-        st.sigBlobUrl = null;
       }
+      st.sigBlobUrl = null;
     },
   });
 
@@ -901,13 +903,13 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
   };
 
   const loadSignatureBlob = async (sigId) => {
-    if (st.sigBlobUrl) {
+    if (st.sigBlobUrl && String(st.sigBlobUrl).startsWith('blob:')) {
       URL.revokeObjectURL(st.sigBlobUrl);
-      st.sigBlobUrl = null;
     }
+    st.sigBlobUrl = null;
     if (!sigId) return;
     try {
-      const blob = await api.blob(`/api/sertifikat-eksternal/signature/${Number(sigId)}/image?t=${Date.now()}`);
+      const blob = await api.blob(`/api/sertifikat-eksternal/signature/${Number(sigId)}/image`);
       if (!rootEl.isConnected) return;
       st.sigBlobUrl = URL.createObjectURL(blob);
       renderCanvasLayers();
@@ -924,18 +926,29 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       if (!f) return;
       try {
         toast.info('Mengunggah dan memproses gambar tanda tangan digital...', 'Unggah TTD');
+        const uploadFile = await downscaleSignatureFile(f, 1000);
         const fd = new FormData();
-        fd.append('file', f);
+        fd.append('file', uploadFile);
         fd.append('remove_white_bg', st.removeWhiteBg ? 'true' : 'false');
         const res = await api.upload(`/api/sertifikat-eksternal/template-desain/${tplId}/signature`, fd);
-        const newSigId = res?.data?.id_dokumen_ttd || null;
+        const resData = res?.data || {};
+        const newSigId = resData.id_dokumen_ttd || null;
         st.idDokumenTtd = newSigId;
         st.layout.signature_image.visible = true;
-        await loadSignatureBlob(newSigId);
+        const previewDataUrl = resData.preview_data_url || '';
+        if (previewDataUrl) {
+          if (st.sigBlobUrl && String(st.sigBlobUrl).startsWith('blob:')) {
+            URL.revokeObjectURL(st.sigBlobUrl);
+          }
+          st.sigBlobUrl = previewDataUrl;
+        } else {
+          await loadSignatureBlob(newSigId);
+        }
         renderAll();
-        await onSaved();
+        Promise.resolve(onSaved()).catch(() => {});
         if (st.mode === 'pdf') loadPdfPreview();
-        toast.ok('Tanda tangan digital berhasil ditautkan ke template.', 'TTD Digital Aktif');
+        const kbInfo = resData.ukuran_bytes ? ` (${(Number(resData.ukuran_bytes) / 1024).toFixed(1)} KB)` : '';
+        toast.ok(`Tanda tangan digital berhasil ditautkan ke template${kbInfo}.`, 'TTD Digital Aktif');
       } catch (err) {
         toast.err(err.message || 'Gagal mengunggah gambar tanda tangan.', 'Gagal Unggah TTD');
       } finally {

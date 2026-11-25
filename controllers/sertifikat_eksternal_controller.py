@@ -5,6 +5,7 @@ PT PLN Nusantara Power Services (Divisi TDC)
 PIC: Ahmad Dafa Salam (Lead Backend) & Theo Kawalisa Pinem (Database Engineer)
 """
 
+import hashlib
 import io
 import time
 import urllib.parse
@@ -373,6 +374,7 @@ def upload_digital_signature(
 @router.get("/signature/{id_dokumen_ttd}/image", summary="Ambil Gambar Tanda Tangan Digital")
 def get_digital_signature_image(
     id_dokumen_ttd: int,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
@@ -381,12 +383,20 @@ def get_digital_signature_image(
         return RedirectResponse(url=presigned_url, status_code=307, headers={"Cache-Control": "private, no-store"})
     if not raw_bytes:
         raise HTTPException(status_code=404, detail="Tanda tangan digital tidak ditemukan.")
+    digest = hashlib.sha256(raw_bytes).hexdigest()[:16]
+    etag = f'"sig-{id_dokumen_ttd}-{digest}"'
+    cache_headers = {
+        "ETag": etag,
+        "Cache-Control": "private, max-age=3600",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=cache_headers)
     return Response(
         content=raw_bytes,
         media_type=mime_type or "image/png",
         headers={
             "Content-Disposition": build_content_disposition(f"ttd_{id_dokumen_ttd}.png", disposition="inline", fallback="ttd.png"),
-            "Cache-Control": "private, no-store",
+            **cache_headers,
         },
     )
 

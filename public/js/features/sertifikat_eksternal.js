@@ -14,6 +14,7 @@ import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
 import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
 import { openCertLayoutStudio } from './cert_layout_editor.js';
+import { downscaleSignatureFile } from './cert_layout_math.js';
 import { toast } from '../ui/toast.js';
 import { pagerHtml, emptyRow } from '../ui/table.js';
 import { ICON, svgIcon } from '../ui/icons.js';
@@ -738,7 +739,9 @@ function _setSigContextState(ctxKey, sigId, blobUrl, metaText) {
   const cfg = idMap[ctxKey];
   if (!cfg) return;
   if (extState[cfg.stateUrlKey]) {
-    try { URL.revokeObjectURL(extState[cfg.stateUrlKey]); } catch (_) {}
+    if (String(extState[cfg.stateUrlKey]).startsWith('blob:')) {
+      try { URL.revokeObjectURL(extState[cfg.stateUrlKey]); } catch (_) {}
+    }
     extState[cfg.stateUrlKey] = null;
   }
   extState[cfg.stateIdKey] = sigId ? Number(sigId) : null;
@@ -766,18 +769,23 @@ async function _handleSigFileUpload(ctxKey, fileInputEl, removeWhiteCheckboxId) 
   const file = fileInputEl?.files?.[0];
   if (!file) return;
   const removeWhite = Boolean(byId(removeWhiteCheckboxId)?.checked ?? true);
-  const fd = new FormData();
-  fd.append('file', file);
-  fd.append('remove_white_bg', removeWhite ? 'true' : 'false');
   try {
     toast.info('Mengunggah dan memproses gambar tanda tangan digital...', 'Unggah TTD');
+    const uploadFile = await downscaleSignatureFile(file, 1000);
+    const fd = new FormData();
+    fd.append('file', uploadFile);
+    fd.append('remove_white_bg', removeWhite ? 'true' : 'false');
     const res = await api.upload('/api/sertifikat-eksternal/upload-signature', fd);
     const info = res?.data || {};
     const sigId = info.id_dokumen_ttd;
     if (!sigId) throw new Error('Respon unggah TTD tidak lengkap.');
-    const blob = await api.blob(`/api/sertifikat-eksternal/signature/${sigId}/image?t=${Date.now()}`);
-    const objUrl = URL.createObjectURL(blob);
-    _setSigContextState(ctxKey, sigId, objUrl, `${info.file_name || file.name} (${info.width || '?'}×${info.height || '?'} px)`);
+    let previewUrl = info.preview_data_url || '';
+    if (!previewUrl) {
+      const blob = await api.blob(`/api/sertifikat-eksternal/signature/${sigId}/image`);
+      previewUrl = URL.createObjectURL(blob);
+    }
+    const kbText = info.ukuran_bytes ? ` · ${(Number(info.ukuran_bytes) / 1024).toFixed(1)} KB` : '';
+    _setSigContextState(ctxKey, sigId, previewUrl, `${info.file_name || file.name} (${info.width || '?'}×${info.height || '?'} px${kbText})`);
     toast.ok('Tanda tangan digital siap disematkan ke sertifikat.', 'TTD Terunggah');
   } catch (e) {
     toast.err(e.message || 'Gagal mengunggah gambar tanda tangan.', 'Gagal Unggah TTD');
@@ -979,7 +987,7 @@ async function openEditExtModal(el) {
 
   extState.editSigId = item.id_dokumen_ttd ? Number(item.id_dokumen_ttd) : null;
   if (item.id_dokumen_ttd) {
-    api.blob(`/api/sertifikat-eksternal/signature/${Number(item.id_dokumen_ttd)}/image?t=${Date.now()}`)
+    api.blob(`/api/sertifikat-eksternal/signature/${Number(item.id_dokumen_ttd)}/image`)
       .then((blob) => {
         const objUrl = URL.createObjectURL(blob);
         _setSigContextState('edit', item.id_dokumen_ttd, objUrl, `Dokumen TTD #${item.id_dokumen_ttd}`);

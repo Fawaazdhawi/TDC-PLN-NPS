@@ -1,6 +1,7 @@
 import io
 import os
 import json
+import re
 import secrets
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -1843,9 +1844,55 @@ def _query_filtered_agendas_for_export(
     return query.order_by(Agenda.tgl_agenda.desc(), Agenda.agenda_id.desc()).limit(MAX_EXPORT_ROWS).all()
 
 
+def _resolve_room_report_range_suffix(
+    period: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> str:
+    """Bangun akhiran nama berkas laporan ruangan yang konsisten sesuai rentang waktu filter."""
+    p = (period or "").strip().lower()
+    sd = (start_date or "").strip()
+    ed = (end_date or "").strip()
+
+    if p == "30d":
+        return "30_Hari_Terakhir"
+    if p == "90d":
+        return "90_Hari_Terakhir"
+    if p == "all" or (not p and not sd and not ed):
+        return "Semua"
+    if p == "year":
+        if len(sd) >= 4 and sd[:4].isdigit():
+            return f"Tahun_{sd[:4]}"
+        return "Tahun_Ini"
+
+    if sd and ed:
+        try:
+            d_start = date.fromisoformat(sd[:10])
+            d_end = date.fromisoformat(ed[:10])
+            diff = (d_end - d_start).days
+            if not p:
+                if 28 <= diff <= 30 and d_end == today_wib():
+                    return "30_Hari_Terakhir"
+                if 88 <= diff <= 90 and d_end == today_wib():
+                    return "90_Hari_Terakhir"
+            return f"{d_start.strftime('%Y%m%d')}_sd_{d_end.strftime('%Y%m%d')}"
+        except ValueError:
+            s_safe = re.sub(r"[^A-Za-z0-9_-]+", "", sd) or "Mulai"
+            e_safe = re.sub(r"[^A-Za-z0-9_-]+", "", ed) or "Selesai"
+            return f"{s_safe}_sd_{e_safe}"
+    if sd:
+        s_safe = re.sub(r"[^A-Za-z0-9_-]+", "", sd) or "Kustom"
+        return f"Mulai_{s_safe}"
+    if ed:
+        e_safe = re.sub(r"[^A-Za-z0-9_-]+", "", ed) or "Kustom"
+        return f"Sampai_{e_safe}"
+    return "Semua"
+
+
 @router.get("/api/reservasi/rooms/export-excel", summary="Ekspor Laporan Manajemen & Analitik Ruangan 3-Sheet (.xlsx)")
 def export_rooms_excel(
     request: Request,
+    period: Optional[str] = Query(None, description="Preset rentang waktu: 30d, 90d, year, all"),
     start_date: Optional[str] = Query(None, description="Filter tanggal mulai YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="Filter tanggal selesai YYYY-MM-DD"),
     room_id: Optional[str] = Query(None, description="Filter ID ruangan opsional"),
@@ -1878,7 +1925,12 @@ def export_rooms_excel(
         db=db,
     )
     db.commit()
-    filename = f"Laporan_Manajemen_Ruangan_TDC_{now_wib().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    range_suffix = _resolve_room_report_range_suffix(
+        period=period,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    filename = f"Laporan Manajemen Ruangan TDC_{range_suffix}.xlsx"
     return _stream_workbook_response(wb, filename)
 
 

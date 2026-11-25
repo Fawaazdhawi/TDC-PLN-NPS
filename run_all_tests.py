@@ -148,8 +148,11 @@ def main():
     # 37. Wave 11 (Track 4): Template .xlsx Custom Mapper, Signature Studio Layer 15, Kalibrasi & DB Gemini Key
     run_command("WAVE 11 (TRACK 4): Cert Template .xlsx Mapper, Digital Signature Layer 15, Kalibrasi & DB AI Key", f'"{py}" -m unittest tests/test_wave11_t4_sertifikat_studio.py')
 
+    # 38. Wave 12: Responsive Home, TTD HD <=45KB + ETag, Nama Laporan Dinamis & URL Presensi Lokal
+    run_command("WAVE 12 POLISH & PERF: Responsive Home, TTD HD <=45KB + ETag, Nama Laporan Dinamis & URL Presensi Lokal", f'"{py}" -m unittest tests/test_wave12_polish_perf.py')
+
     print("\n" + "*" * 80)
-    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 11 (TRACK 1-4) TELAH LULUS 100%!")
+    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
     print("*" * 80 + "\n")
 

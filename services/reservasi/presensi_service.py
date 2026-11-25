@@ -16,11 +16,13 @@ from __future__ import annotations
 
 import csv
 import io
+import ipaddress
 import math
 import os
 import re
 import secrets
 import threading
+import urllib.parse
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -97,18 +99,50 @@ def format_wib_timestamp(dt: Optional[datetime]) -> str:
     return aware.strftime("%Y-%m-%d %H:%M:%S WIB")
 
 
+def _is_local_or_private_origin(url: str) -> bool:
+    """Kembalikan True hanya jika URL menunjuk localhost/loopback, .local, atau IP privat LAN."""
+    try:
+        parsed = urllib.parse.urlparse((url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"} or host.endswith(".local"):
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        return bool(ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local)
+    except ValueError:
+        return False
+
+
 def get_presensi_url(token: str, base_url: Optional[str] = None) -> str:
-    """Bangun URL publik `/presensi/{token}` dengan prioritas kanonik `settings.PUBLIC_BASE_URL` (anti-Host spoofing F-47)."""
+    """Bangun URL publik `/presensi/{token}` dengan proteksi F-47 di strict env dan auto-lokal/LAN di non-strict."""
     from config.settings import is_strict_env, settings
 
-    env_url = (os.getenv("PUBLIC_BASE_URL") or os.getenv("APP_BASE_URL") or "").strip().rstrip("/")
-    if env_url and env_url.startswith(("http://", "https://")):
-        resolved = env_url
+    public_env = (os.getenv("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    app_env = (os.getenv("APP_BASE_URL") or "").strip().rstrip("/")
+    req_url = (base_url or "").strip().rstrip("/")
+
+    if public_env.startswith(("http://", "https://")):
+        resolved = public_env
     elif is_strict_env():
-        resolved = settings.public_base_url or (base_url or "").strip().rstrip("/")
+        if app_env.startswith(("http://", "https://")):
+            resolved = app_env
+        elif settings.public_base_url:
+            resolved = settings.public_base_url
+        else:
+            resolved = req_url or "http://127.0.0.1:8000"
     else:
-        req_url = (base_url or "").strip().rstrip("/")
-        resolved = req_url if req_url.startswith(("http://", "https://")) else (settings.public_base_url or "http://127.0.0.1:8000")
+        if req_url.startswith(("http://", "https://")) and _is_local_or_private_origin(req_url):
+            resolved = req_url
+        elif app_env.startswith(("http://", "https://")):
+            resolved = app_env
+        elif req_url.startswith(("http://", "https://")):
+            resolved = req_url
+        else:
+            resolved = settings.public_base_url or "http://127.0.0.1:8000"
     return f"{resolved}/presensi/{token}"
 
 

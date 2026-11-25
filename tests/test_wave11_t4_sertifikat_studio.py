@@ -221,9 +221,10 @@ class TestWave11T4SertifikatStudio(unittest.TestCase):
         self.assertEqual(r_img.status_code, 200)
         self.assertEqual(r_img.headers.get("content-type"), "image/png")
         with Image.open(io.BytesIO(r_img.content)) as im_out:
-            self.assertEqual(im_out.mode, "RGBA")
+            self.assertIn(im_out.mode, ("RGBA", "P"))
+            rgba_out = im_out.convert("RGBA")
             # Sudut padding harus transparan (alpha == 0)
-            self.assertEqual(im_out.getpixel((0, 0))[3], 0)
+            self.assertEqual(rgba_out.getpixel((0, 0))[3], 0)
 
         # 5. Upload template kustom -> preview PDF tanpa TTD vs dengan TTD tertaut
         r_tpl = client.post(
