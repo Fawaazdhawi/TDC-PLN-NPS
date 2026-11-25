@@ -1693,54 +1693,7 @@
             font-weight: 500;
         }
 
-        /* Blueprint 45° Dimension Strings */
-        .hm-dims {
-            margin-top: 24px;
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 20px;
-        }
-
-        .hm-dim__val {
-            font-family: var(--font-arch);
-            font-size: clamp(1.5rem, 2.3vw, 2.1rem);
-            font-weight: 700;
-            line-height: 1;
-            color: var(--color-ink);
-            font-variant-numeric: tabular-nums;
-        }
-
-        .hm-dim__line {
-            position: relative;
-            height: 1px;
-            background: var(--color-rule-2);
-            margin: 8px 0 6px;
-        }
-
-        .hm-dim__line::before,
-        .hm-dim__line::after {
-            content: "";
-            position: absolute;
-            top: calc(var(--tick) / -2);
-            width: 1px;
-            height: var(--tick);
-            background: var(--color-accent);
-            transform: rotate(45deg);
-        }
-
-        .hm-dim__line::before {
-            left: 2px;
-        }
-
-        .hm-dim__line::after {
-            right: 2px;
-        }
-
-        .hm-dim__lbl {
-            font-family: var(--font-mono);
-            font-size: 11.5px;
-            color: var(--color-muted);
-        }
+        /* Blueprint 45° Dimension Strings removed in Wave 11 */
 
         /* Hero Right Enlarged Photographic Auto-Slide Stage */
         .hm-stage {
@@ -2228,60 +2181,7 @@
             }
         }
 
-        /* GRAPHITE MATRIX SNAPSHOT BAND (Home Footer Zone) */
-        .hm-graphite-band {
-            background: var(--color-graphite);
-            color: var(--color-graphite-ink);
-            padding: clamp(52px, 6.5vw, 84px) 0;
-        }
-
-        .hm-graphite-band h2,
-        .hm-graphite-band h3 {
-            color: var(--color-graphite-ink);
-        }
-
-        .hm-graphite-band p {
-            color: var(--color-graphite-muted);
-        }
-
-        .hm-matrix-shell {
-            margin-top: 24px;
-            background: var(--color-graphite-2);
-            border: 1px solid rgba(148, 163, 184, 0.24);
-            border-radius: 10px 4px 10px 4px;
-            overflow-x: auto;
-        }
-
-        .hm-matrix-table {
-            width: 100%;
-            border-collapse: collapse;
-            min-width: 780px;
-            font-size: 13px;
-        }
-
-        .hm-matrix-table th,
-        .hm-matrix-table td {
-            padding: 9px 8px;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-            text-align: center;
-        }
-
-        .hm-matrix-table th {
-            font-family: var(--font-mono);
-            font-size: 11.5px;
-            font-weight: 500;
-            color: var(--color-graphite-muted);
-            background: rgba(7, 17, 32, 0.72);
-        }
-
-        .hm-matrix-table td:first-child,
-        .hm-matrix-table th:first-child {
-            text-align: left;
-            padding-left: 16px;
-            min-width: 230px;
-            color: var(--color-graphite-ink);
-            font-weight: 600;
-        }
+        /* Matrix Slot Button Tokens */
 
         .hm-slot-btn {
             width: 100%;
@@ -4273,7 +4173,6 @@
         @media (max-width: 600px) {
 
             .hm-finder__row,
-            .hm-dims,
             .hm-steps-ol,
             .hm-dim-strip,
             .hm-spec-grid,
@@ -4356,11 +4255,6 @@
 
         .hm-hero__cta {
             margin-bottom: 16px;
-        }
-
-        .hm-dims {
-            margin-top: 16px;
-            gap: 16px;
         }
 
         .hm-subhero--compact {
@@ -4589,32 +4483,6 @@
             flex-direction: column;
             justify-content: space-between;
             gap: 12px;
-        }
-
-        .hm-ops-metrics {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 10px;
-            padding: 10px 12px;
-            border: 1px solid var(--color-rule);
-            border-radius: 6px;
-            background: var(--color-paper);
-        }
-
-        .hm-ops-metric__val {
-            font-family: var(--font-arch);
-            font-size: 20px;
-            font-weight: 800;
-            line-height: 1.1;
-            color: var(--color-accent);
-            font-variant-numeric: tabular-nums;
-        }
-
-        .hm-ops-metric__lbl {
-            font-family: var(--font-mono);
-            font-size: 11px;
-            color: var(--color-muted);
-            margin-top: 2px;
         }
 
         .v-application ol.hm-flow-pills,
@@ -4996,7 +4864,6 @@
                 min-height: 210px;
             }
 
-            .hm-ops-metrics,
             .hm-dispatch-split {
                 grid-template-columns: minmax(0, 1fr);
             }
@@ -5750,9 +5617,6 @@
                                         @click="modalTrackOpen">
                                         Lacak Status
                                     </button>
-                                    <button type="button" class="hm-key hm-key--lg" @click="setView('matrix')">
-                                        Matriks Slot
-                                    </button>
                                 </div>
 
                                 <!-- Live Quick Slot Finder -->
@@ -5777,8 +5641,8 @@
                                             </select>
                                         </div>
                                         <button type="button" class="hm-key hm-key--primary"
-                                            @click="openMatrixFromFinder">
-                                            Cek Matriks
+                                            @click="openServicesFromFinder">
+                                            Cari Ruangan Tersedia
                                         </button>
                                     </div>
                                     <div class="hm-finder__results">
@@ -5802,25 +5666,6 @@
                                         <span v-else class="caption error--text font-weight-bold">
                                             Rentang jam tidak valid atau seluruh ruangan terisi.
                                         </span>
-                                    </div>
-                                </div>
-
-                                <!-- Blueprint Dimension Strings -->
-                                <div class="hm-dims">
-                                    <div>
-                                        <div class="hm-dim__val">{{ dataRoom.length || 12 }} UNIT</div>
-                                        <div class="hm-dim__line"></div>
-                                        <div class="hm-dim__lbl">Kelas, Workshop &amp; Simulator</div>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dim__val">{{ maxRoomCapacity }} KURSI</div>
-                                        <div class="hm-dim__line"></div>
-                                        <div class="hm-dim__lbl">Kapasitas Auditorium Lt. 2</div>
-                                    </div>
-                                    <div>
-                                        <div class="hm-dim__val">08–17 WIB</div>
-                                        <div class="hm-dim__line"></div>
-                                        <div class="hm-dim__lbl">Presisi Slot per 30 Menit</div>
                                     </div>
                                 </div>
                             </div>
@@ -5975,31 +5820,16 @@
                                         </button>
                                     </div>
 
-                                    <div class="hm-ops-metrics">
-                                        <div>
-                                            <div class="hm-ops-metric__val">{{ todayAgendas.length }}</div>
-                                            <div class="hm-ops-metric__lbl">Agenda Hari Ini</div>
-                                        </div>
-                                        <div>
-                                            <div class="hm-ops-metric__val">{{ dataRoom.length || 12 }}</div>
-                                            <div class="hm-ops-metric__lbl">Unit Fasilitas</div>
-                                        </div>
-                                        <div>
-                                            <div class="hm-ops-metric__val">30 mnt</div>
-                                            <div class="hm-ops-metric__lbl">Interval Presisi</div>
-                                        </div>
-                                    </div>
-
                                     <ol class="hm-flow-pills">
                                         <li class="hm-flow-pill">
                                             <div class="hm-flow-pill__step">01</div>
                                             <div class="hm-flow-pill__title">Pilih Ruang</div>
-                                            <div class="hm-flow-pill__sub">10–58 peserta</div>
+                                            <div class="hm-flow-pill__sub">Sesuai kapasitas ruang</div>
                                         </li>
                                         <li class="hm-flow-pill">
                                             <div class="hm-flow-pill__step">02</div>
                                             <div class="hm-flow-pill__title">Cek Slot</div>
-                                            <div class="hm-flow-pill__sub">08:00–16:00 WIB</div>
+                                            <div class="hm-flow-pill__sub">Tanggal &amp; durasi acara</div>
                                         </li>
                                         <li class="hm-flow-pill">
                                             <div class="hm-flow-pill__step">03</div>
@@ -6013,74 +5843,6 @@
                                         </li>
                                     </ol>
                                 </article>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- BAND 3: COMPACT GRAPHITE LIVE MATRIX PREVIEW -->
-                    <section class="hm-graphite-band" style="padding: clamp(28px, 4vw, 46px) 0;">
-                        <div class="hm-container">
-                            <div class="hm-section__head" style="margin-bottom: 10px;">
-                                <div>
-                                    <h2 class="hm-section__title" style="color: var(--color-graphite-ink); font-size: clamp(1.25rem, 2.2vw, 1.75rem);">
-                                        Cuplikan Matriks Ketersediaan ({{ formatDate(matrixDate) }})
-                                    </h2>
-                                    <p class="hm-section__lead" style="color: var(--color-graphite-muted); font-size: 13.5px; margin-top: 3px;">
-                                        Klik slot hijau tersedia untuk langsung membuka formulir reservasi terisi otomatis.
-                                    </p>
-                                </div>
-                                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
-                                    <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="setView('matrix')">
-                                        Buka Matriks Penuh &amp; Drag Select
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="hm-matrix-shell" style="margin-top: 14px;">
-                                <table class="hm-matrix-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Fasilitas Ruangan (Top 6)</th>
-                                            <th v-for="h in operatingHours" :key="'hm-th-' + h">{{ h }}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="rm in homeMatrixPreviewRooms" :key="'hm-mr-' + rm.room_id">
-                                            <td>
-                                                {{ rm.room_nama }}
-                                                <span
-                                                    style="opacity: 0.78; font-family: var(--font-mono); font-size: 11px; margin-left: 4px;">
-                                                    ({{ rm.room_kapasitas }} org)
-                                                </span>
-                                            </td>
-                                            <td v-for="(slot, sIdx) in rm.slots"
-                                                :key="'hm-ms-' + rm.room_id + '-' + sIdx">
-                                                <button v-if="slot.available" type="button" class="hm-slot-btn"
-                                                    @click="bookFromMatrix(rm, slot)"
-                                                    :title="'Pesan ' + rm.room_nama + ' pukul ' + slot.hour">
-                                                    Kosong
-                                                </button>
-                                                <button v-else-if="slot.is_pending" type="button"
-                                                    class="hm-slot-btn hm-slot-btn--pending"
-                                                    @click="showBookedSlotDetail(slot, rm)"
-                                                    :title="(slot.agenda_nama || 'Pending') + ' (' + slot.waktu_range + ')'">
-                                                    Pending
-                                                </button>
-                                                <button v-else type="button" class="hm-slot-btn hm-slot-btn--busy"
-                                                    @click="showBookedSlotDetail(slot, rm)"
-                                                    :title="(slot.agenda_nama || 'Terisi') + ' (' + slot.waktu_range + ')'">
-                                                    Terisi
-                                                </button>
-                                            </td>
-                                        </tr>
-                                        <tr v-if="homeMatrixPreviewRooms.length === 0">
-                                            <td colspan="10" class="text-center py-6"
-                                                style="color: var(--color-graphite-muted);">
-                                                Memuat status ketersediaan slot ruangan real-time...
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
                             </div>
                         </div>
                     </section>
@@ -7665,6 +7427,36 @@
                                             </div>
                                         </v-alert>
 
+                                        <!-- Kategori Pemohon / Kegiatan (Internal PLN vs Eksternal / Mitra) -->
+                                        <div class="mb-3">
+                                            <label class="text-subtitle-2 font-weight-bold d-block mb-1"
+                                                style="color: #072440;">
+                                                Kategori Pemohon / Kegiatan <span class="red--text">*</span>
+                                            </label>
+                                            <v-radio-group v-model="kategoriPemohon" row dense hide-details="auto"
+                                                class="mt-1 mb-0" :error-messages="kategori_pemohonError">
+                                                <v-radio label="Internal PLN Group" value="INTERNAL"
+                                                    color="#005A9C"></v-radio>
+                                                <v-radio label="Eksternal / Mitra / Umum" value="EKSTERNAL"
+                                                    color="#005A9C"></v-radio>
+                                            </v-radio-group>
+                                        </div>
+
+                                        <!-- Asal Instansi / Perusahaan (Wajib bila Eksternal) -->
+                                        <div v-if="kategoriPemohon === 'EKSTERNAL'" class="mb-2">
+                                            <label class="text-subtitle-2 font-weight-bold d-block mb-1"
+                                                style="color: #072440;">
+                                                Asal Instansi / Perusahaan <span class="red--text">*</span>
+                                            </label>
+                                            <v-text-field v-model="agendaPicInstansi"
+                                                placeholder="Contoh: PT Mitra Energi / Universitas / Instansi Pemerintah"
+                                                :error-messages="agenda_pic_instansiError"
+                                                maxlength="150"
+                                                prepend-inner-icon="mdi-domain"
+                                                hint="Wajib diisi untuk pemohon eksternal / non-PLN"
+                                                persistent-hint outlined dense></v-text-field>
+                                        </div>
+
                                         <!-- Informasi PIC & Kontak -->
                                         <v-alert v-if="autofillActive" dense text type="info" class="mb-3 py-1 caption">
                                             Data PIC terisi otomatis dari direktori Pegawai Terpadu (dapat diubah sesuai
@@ -7744,7 +7536,7 @@
                                     <v-spacer></v-spacer>
                                     <div class="d-flex align-center mt-1 mt-sm-0">
                                         <span class="caption grey--text text--darken-1 mr-3 d-none d-sm-inline"
-                                            v-if="conflictState.hasConflict || !tempatAgenda || !namaAgenda || !picNama || !picKontak || !picEmail || !tglMulaiAgenda || !tglSelesaiAgenda">
+                                            v-if="conflictState.hasConflict || !tempatAgenda || !namaAgenda || !picNama || !picKontak || !picEmail || !tglMulaiAgenda || !tglSelesaiAgenda || (kategoriPemohon === 'EKSTERNAL' && !(agendaPicInstansi || '').trim())">
                                             <v-icon x-small color="amber darken-3"
                                                 class="mr-1">mdi-alert-circle-outline</v-icon>
                                             <span v-if="conflictState.hasConflict"
@@ -7754,7 +7546,7 @@
                                         <v-btn color="#005A9C" dark
                                             class="px-6 font-weight-bold elevation-1 btn-submit-agenda"
                                             @click="saveAgenda" :loading="loading2"
-                                            :disabled="conflictState.hasConflict || !tempatAgenda || !namaAgenda || !picNama || !picKontak || !picEmail || !tglMulaiAgenda || !tglSelesaiAgenda">
+                                            :disabled="conflictState.hasConflict || !tempatAgenda || !namaAgenda || !picNama || !picKontak || !picEmail || !tglMulaiAgenda || !tglSelesaiAgenda || (kategoriPemohon === 'EKSTERNAL' && !(agendaPicInstansi || '').trim())">
                                             <v-icon left>mdi-send</v-icon> Kirim Pengajuan Reservasi
                                         </v-btn>
                                     </div>
@@ -9811,6 +9603,10 @@
             agenda_pic_emailError: "",
             picNid: "",
             agenda_pic_nidError: "",
+            kategoriPemohon: "INTERNAL",
+            kategori_pemohonError: "",
+            agendaPicInstansi: "",
+            agenda_pic_instansiError: "",
             dataRoom: [],
             roomCategories: ['Workshop', 'Simulator', 'Kelas & Auditorium'],
             roomFloors: ['1', '2', '3', '4'],
@@ -10549,11 +10345,17 @@
             scrollToMatrix() {
                 this.setView('matrix');
             },
-            openMatrixFromFinder() {
-                if (this.finderDate) {
-                    this.matrixDate = this.finderDate;
-                }
-                this.setView('matrix');
+            openServicesFromFinder() {
+                this.serviceFloorFilter = 'all';
+                this.serviceTypeFilter = 'all';
+                this.serviceCapacityFilter = 'all';
+                this.serviceSearch = '';
+                this.setView('services');
+                const count = (this.finderAvailableRooms || []).length;
+                this.snackbar = true;
+                this.snackbarMessage = count > 0
+                    ? `Menampilkan katalog ruangan (${count} ruangan tersedia pada ${this.finderStart}–${this.finderEnd} WIB).`
+                    : 'Rentang jam penuh atau tidak valid. Pilih ruangan lain di katalog.';
             },
             openBookingStepper(step = 1) {
                 this.bookingStep = step;
@@ -11388,6 +11190,13 @@
                 this.modalAdd = true;
                 this.notifType = '';
                 this.estimasi_pesertaError = '';
+                this.kategori_pemohonError = '';
+                this.agenda_pic_instansiError = '';
+                if (this.isLoggedIn) {
+                    this.kategoriPemohon = 'INTERNAL';
+                } else if (this.kategoriPemohon !== 'EKSTERNAL') {
+                    this.kategoriPemohon = 'INTERNAL';
+                }
                 this.autofillActive = false;
                 this.conflictState = { checked: false, hasConflict: false, message: '' };
                 const today = _hmGetLocalToday();
@@ -11431,15 +11240,28 @@
                 this.modalAdd = false;
             },
             saveAgenda() {
+                const isEksternal = this.kategoriPemohon === 'EKSTERNAL';
+                const instansiVal = String(this.agendaPicInstansi || '').trim();
+                this.kategori_pemohonError = '';
+                this.agenda_pic_instansiError = '';
                 if (!this.tempatAgenda || !this.namaAgenda || !this.picNama || !this.picKontak || !this.picEmail || !this.tglMulaiAgenda || !this.tglSelesaiAgenda) {
                     this.snackbar = true;
                     this.snackbarMessage = 'Harap lengkapi seluruh kolom formulir bertanda bintang (*).';
                     if (!this.picEmail) {
                         this.agenda_pic_emailError = 'Alamat email wajib diisi';
                     }
+                    if (isEksternal && !instansiVal) {
+                        this.agenda_pic_instansiError = 'Asal instansi / perusahaan wajib diisi untuk pemohon eksternal.';
+                    }
                     if (this.$refs.form) {
                         this.$refs.form.validate();
                     }
+                    return;
+                }
+                if (isEksternal && !instansiVal) {
+                    this.agenda_pic_instansiError = 'Asal instansi / perusahaan wajib diisi untuk pemohon eksternal.';
+                    this.snackbar = true;
+                    this.snackbarMessage = 'Asal instansi / perusahaan wajib diisi untuk pemohon eksternal.';
                     return;
                 }
                 if (!/.+@.+\..+/.test(this.picEmail)) {
@@ -11486,6 +11308,8 @@
                     agenda_pic_kontak: this.picKontak,
                     agenda_pic_email: this.picEmail,
                     agenda_pic_nid: this.picNid,
+                    kategori_pemohon: isEksternal ? 'EKSTERNAL' : 'INTERNAL',
+                    agenda_pic_instansi: isEksternal ? instansiVal : '',
                     estimasi_peserta: estimasiVal,
                 })
                     .then(res => {
@@ -11505,6 +11329,10 @@
                             this.picNid = (this.isLoggedIn && this.currentUser && (this.currentUser.nid || (this.currentUser.username !== 'admin' ? this.currentUser.username : ''))) || "";
                             this.agenda_pic_emailError = "";
                             this.agenda_pic_nidError = "";
+                            this.kategoriPemohon = "INTERNAL";
+                            this.kategori_pemohonError = "";
+                            this.agendaPicInstansi = "";
+                            this.agenda_pic_instansiError = "";
                             this.tglAgenda = [];
                             this.tglMulaiAgenda = "";
                             this.tglSelesaiAgenda = "";

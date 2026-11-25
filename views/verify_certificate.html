@@ -289,21 +289,13 @@
       border: 1px solid #fecaca;
     }
 
-    /* Content Layout (Details + Preview) */
+    /* Content Layout (Single Full-Width Details Panel) */
     .content-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr;
       gap: 24px;
       align-items: start;
       margin-bottom: 24px;
-    }
-    @media (max-width: 860px) {
-      .content-grid {
-        grid-template-columns: 1fr;
-      }
-      .preview-card {
-        order: -1;
-      }
     }
 
     /* Card Panels */
@@ -334,9 +326,9 @@
 
     /* Data Table / List */
     .data-list {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 28px;
     }
     .data-item {
       display: flex;
@@ -373,50 +365,6 @@
       border: 1px solid var(--neutral-200);
     }
 
-    /* Certificate Preview Container */
-    .preview-card {
-      background: #ffffff;
-      border: 1px solid var(--neutral-200);
-      border-radius: 14px;
-      padding: 20px;
-      box-shadow: var(--card-shadow);
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-    .preview-img-wrap {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 1.414 / 1;
-      background: #e2e8f0;
-      border-radius: 8px;
-      overflow: hidden;
-      border: 1px solid var(--neutral-300);
-      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
-      margin-bottom: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .preview-img-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-      cursor: zoom-in;
-      transition: transform 0.2s ease;
-    }
-    .preview-img-wrap img:hover {
-      transform: scale(1.01);
-    }
-
-    /* Actions Bar */
-    .action-bar {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-top: 6px;
-    }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -528,29 +476,6 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* Modal Zoom */
-    .zoom-overlay {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: rgba(0,0,0,0.85);
-      z-index: 999;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      cursor: zoom-out;
-    }
-    .zoom-overlay img {
-      max-width: 95vw;
-      max-height: 95vh;
-      object-fit: contain;
-      border-radius: 8px;
-      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
-    }
-
     /* Footer */
     footer {
       background: #ffffff;
@@ -566,7 +491,7 @@
     }
 
     @media print {
-      .top-header, .action-bar, footer, #toastMsg {
+      .top-header, footer, #toastMsg {
         display: none !important;
       }
       body {
@@ -590,7 +515,7 @@
         background: #e2e8f0 !important;
         color: #059669 !important;
       }
-      .info-card, .preview-card, .indicator-card {
+      .info-card, .indicator-card {
         box-shadow: none !important;
         border: 1px solid #cbd5e1 !important;
       }
@@ -689,8 +614,12 @@
       .ind-desc {
         font-size: 0.78rem;
       }
-      .info-card, .preview-card {
+      .info-card {
         padding: 16px;
+      }
+      .data-list {
+        grid-template-columns: 1fr;
+        gap: 14px;
       }
       .card-head {
         flex-wrap: wrap;
@@ -701,13 +630,6 @@
         max-width: 100%;
         overflow-wrap: anywhere;
         word-break: break-word;
-      }
-      .action-bar .btn-full {
-        min-height: 46px;
-      }
-      .action-bar .btn-outline {
-        min-height: 44px;
-        flex: 1 1 130px;
       }
       #toastMsg {
         left: 14px;
@@ -930,55 +852,6 @@
         </div>
       </div>
 
-      <!-- Panel Kanan: Pratinjau Visual & Aksi Unduh -->
-      <div class="preview-card">
-        <div class="card-head">
-          <h3>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-            Pratinjau Sertifikat Resmi
-          </h3>
-          <span style="font-size:0.75rem;color:var(--neutral-600);">Klik untuk memperbesar</span>
-        </div>
-
-        <!-- Visual Image Preview -->
-        <div class="preview-img-wrap" id="certPreviewWrap">
-          <img src="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/preview.png" alt="Pratinjau Sertifikat {{ cert.nama_peserta }}" id="certImgPreview" loading="lazy">
-        </div>
-
-        <!-- Tombol Aksi Utama -->
-        {% if is_revoked %}
-        <div style="margin-top:12px;padding:12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:0.84rem;text-align:center;">
-          <b>Akses Dokumen Ditutup:</b> Unduhan PDF asli dinonaktifkan karena sertifikat telah dicabut.
-        </div>
-        {% else %}
-        <div class="action-bar">
-          <a href="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/download" class="btn btn-primary btn-full">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-            Unduh Sertifikat PDF Resmi
-          </a>
-          <button type="button" class="btn btn-outline" style="flex:1;" id="btnCopyVerifyUrl">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-            Salin Tautan
-          </button>
-          <button type="button" class="btn btn-outline" style="flex:1;" id="btnPrintVerify">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-            Cetak
-          </button>
-        </div>
-
-        <div style="margin-top:14px;text-align:center;">
-          <a href="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/pdf" target="_blank" rel="noopener noreferrer" style="font-size:0.8rem;color:var(--pln-blue);text-decoration:none;font-weight:600;">
-            Buka Dokumen PDF di Tab Baru &rarr;
-          </a>
-        </div>
-        {% endif %}
-      </div>
-
-    </div>
-
-    <!-- Modal Zoom Preview Image -->
-    <div id="zoomModal" class="zoom-overlay">
-      <img src="{{ base_path | default('') }}/verify/cert/{{ cert.qr_token }}/preview.png" alt="Sertifikat Zoom">
     </div>
 
     {% else %}

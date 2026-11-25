@@ -27,20 +27,6 @@
     }, 2500);
   }
 
-  function openZoomModal() {
-    var m = document.getElementById('zoomModal');
-    if (m) m.style.display = 'flex';
-  }
-
-  function closeZoomModal() {
-    var m = document.getElementById('zoomModal');
-    if (m) m.style.display = 'none';
-  }
-
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeZoomModal();
-  });
-
   document.addEventListener('DOMContentLoaded', function () {
     var basePath = '';
     try {
@@ -57,30 +43,6 @@
         if (logo.getAttribute('src') !== fallbackSrc) {
           logo.setAttribute('src', fallbackSrc);
         }
-      });
-    }
-
-    var previewWrap = document.getElementById('certPreviewWrap');
-    if (previewWrap) {
-      previewWrap.addEventListener('click', openZoomModal);
-    }
-
-    var zoomModal = document.getElementById('zoomModal');
-    if (zoomModal) {
-      zoomModal.addEventListener('click', closeZoomModal);
-    }
-
-    var copyUrlBtn = document.getElementById('btnCopyVerifyUrl');
-    if (copyUrlBtn) {
-      copyUrlBtn.addEventListener('click', function () {
-        copyText(window.location.href, 'Tautan verifikasi sertifikat berhasil disalin ke clipboard!');
-      });
-    }
-
-    var printBtn = document.getElementById('btnPrintVerify');
-    if (printBtn) {
-      printBtn.addEventListener('click', function () {
-        window.print();
       });
     }
 
