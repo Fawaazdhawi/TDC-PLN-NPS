@@ -315,12 +315,10 @@ class TestWave11T1DashboardAnalytics(unittest.TestCase):
     def test_03_kategori_pemohon_crud_serializers_signage_and_query_budget(self):
         today_s = today_wib().isoformat()
         with SessionLocal() as db:
-            rm = db.query(Room).first()
-            if not rm:
-                rm = Room(room_nama="Ruang Uji Kategori", room_kapasitas="20")
-                db.add(rm)
-                db.commit()
-                db.refresh(rm)
+            rm = Room(room_nama="Ruang Uji Kategori W11", room_kapasitas="20")
+            db.add(rm)
+            db.commit()
+            db.refresh(rm)
             rm_id = rm.room_id
 
         r_save = client.post(
@@ -397,6 +395,9 @@ class TestWave11T1DashboardAnalytics(unittest.TestCase):
             self.assertEqual(r_upd.json()["agenda_pic_instansi"], "Divisi TDC")
         finally:
             client.delete(f"/api/agenda/delete/{aid}?force=1", headers=self.admin_hdr)
+            with SessionLocal() as db:
+                db.query(Room).filter(Room.room_id == rm_id).delete()
+                db.commit()
 
     def test_04_dashboard_html_ui_contracts_and_security_hygiene(self):
         dash_src = _read("views/reservasi/dashboard.html")
