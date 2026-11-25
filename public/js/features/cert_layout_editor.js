@@ -127,6 +127,8 @@ function getAllSnapItems(layout) {
     if (!isLayerVisible(layout, k)) continue;
     if (meta.kind === 'text') {
       items.push({ key: k, x: layout[k].x, y: layout[k].y, visible: true });
+    } else if (meta.kind === 'image') {
+      items.push({ key: k, x: roundPt(layout[k].x + layout[k].width / 2, 2), y: layout[k].y, visible: true });
     } else if (k === 'signer') {
       items.push({ key: k, x: layout.signer.x, y: layout.signer.y_nama, visible: true });
     } else if (k === 'qr_code') {
@@ -185,10 +187,11 @@ function buildStudioShellHtml(nama) {
 
         <aside class="ce-inspector" aria-label="Inspector layer dan koordinat">
           <div class="ce-inspector-sec">
-            <div class="ce-inspector-head">Daftar Layer (14 Elemen)</div>
+            <div class="ce-inspector-head">Daftar Layer (${LAYER_META.length} Elemen)</div>
             <div class="ce-layer-list" data-ce-role="layerList"></div>
           </div>
           <div class="ce-inspector-sec" data-ce-role="propsPanel"></div>
+          <input type="file" accept="image/png,image/jpeg,image/webp" class="visually-hidden" data-ce-role="sigFileInput">
         </aside>
       </div>
 
@@ -220,10 +223,12 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
   }
 
   let initialCfg;
+  let initialSigId = null;
   try {
     toast.info('Membuka Certificate Layout Studio...', 'Studio Tata Letak');
     const res = await api.get(`/api/sertifikat-eksternal/template-desain/${tplId}/layout`);
     initialCfg = normalizeLayoutToV2(res?.data || DEFAULT_V2_LAYOUT);
+    initialSigId = res?.id_dokumen_ttd || null;
   } catch (err) {
     toast.err(err.message || 'Gagal memuat tata letak template.', 'Gagal Memuat Layout');
     return;
@@ -242,6 +247,9 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
     activeGuides: [],
     bgBlobUrl: null,
     pdfBlobUrl: null,
+    sigBlobUrl: null,
+    idDokumenTtd: initialSigId,
+    removeWhiteBg: true,
     dragState: null,
     stageWidthPx: 841.92,
   };
@@ -277,6 +285,10 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       if (st.pdfBlobUrl) {
         URL.revokeObjectURL(st.pdfBlobUrl);
         st.pdfBlobUrl = null;
+      }
+      if (st.sigBlobUrl) {
+        URL.revokeObjectURL(st.sigBlobUrl);
+        st.sigBlobUrl = null;
       }
     },
   });
@@ -401,6 +413,17 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
           <input type="color" class="ce-color-picker" data-ce-prop="color" value="${cfg.color}" title="Warna teks">
         </div>
         <button type="button" class="ce-tb-btn ${vis ? 'is-active' : ''}" data-ce-act="toggleVisible" data-key="signer">${vis ? 'Tampil' : 'Tersembunyi'}</button>
+      `;
+    } else if (meta && meta.kind === 'image') {
+      const sigImg = st.layout.signature_image;
+      const vis = isLayerVisible(st.layout, 'signature_image');
+      leftHtml = `
+        <span class="ce-tb-label">${esc(meta.label)}</span>
+        <button type="button" class="ce-tb-btn" data-ce-act="pickSigFile" title="Unggah gambar TTD (.png/.jpg/.webp)">Unggah TTD</button>
+        <button type="button" class="ce-tb-btn" data-ce-act="removeSigFile" ${st.idDokumenTtd ? '' : 'disabled'} title="Hapus TTD dari template">Hapus TTD</button>
+        <button type="button" class="ce-tb-btn" data-ce-act="centerSigAboveSigner" title="Tengahkan tepat di atas nama penandatangan">Tengahkan di Atas Penandatangan</button>
+        <button type="button" class="ce-tb-btn ${sigImg.keep_aspect ? 'is-active' : ''}" data-ce-act="toggleSigKeepAspect" title="Pertahankan rasio aspek saat resize">Jaga Rasio</button>
+        <button type="button" class="ce-tb-btn ${vis ? 'is-active' : ''}" data-ce-act="toggleVisible" data-key="signature_image">${vis ? 'Tampil' : 'Tersembunyi'}</button>
       `;
     } else if (meta && meta.kind === 'qr') {
       const qr = st.layout.qr_code;
@@ -545,6 +568,30 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       `);
     }
 
+    // 3B. Tanda Tangan Digital (Layer Ke-15 — signature_image)
+    if (isLayerVisible(l, 'signature_image')) {
+      const sigImg = l.signature_image;
+      const leftPct = (sigImg.x / PAGE_W_PT) * 100;
+      const topPct = (sigImg.y / PAGE_H_PT) * 100;
+      const wPct = (sigImg.width / PAGE_W_PT) * 100;
+      const hPct = (sigImg.height / PAGE_H_PT) * 100;
+      const selCls = st.selectedKey === 'signature_image' ? 'is-selected' : '';
+      const innerSig = st.sigBlobUrl
+        ? `<img class="ce-sig-img" src="${st.sigBlobUrl}" alt="Tanda Tangan Digital" draggable="false">`
+        : `<div class="ce-sig-placeholder"><span>TTD Digital</span><small>Klik Unggah TTD</small></div>`;
+      pieces.push(`
+        <div class="ce-layer ce-layer-sig ${selCls}" data-ce-layer="signature_image"
+          style="left:${leftPct}%;top:${topPct}%;width:${wPct}%;height:${hPct}%;"
+          title="Tanda Tangan Digital (Drag untuk geser, tarik sudut untuk ubah ukuran)">
+          ${innerSig}
+          <span class="ce-resize-handle is-nw" data-ce-resize="nw" data-ce-layer="signature_image"></span>
+          <span class="ce-resize-handle is-ne" data-ce-resize="ne" data-ce-layer="signature_image"></span>
+          <span class="ce-resize-handle is-sw" data-ce-resize="sw" data-ce-layer="signature_image"></span>
+          <span class="ce-resize-handle is-se" data-ce-resize="se" data-ce-layer="signature_image"></span>
+        </div>
+      `);
+    }
+
     // 4. QR Code Verifikasi + resize handle 4 sudut
     if (isLayerVisible(l, 'qr_code')) {
       const qr = l.qr_code;
@@ -664,6 +711,39 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
           <label class="ce-prop-field"><span>Font Jabatan</span><input type="number" class="adj-input" data-ce-prop="size_jabatan" step="0.5" min="6" max="72" value="${sig.size_jabatan}"></label>
         </div>
       `;
+    } else if (meta.kind === 'image') {
+      const sigImg = l.signature_image;
+      extraHtml = `
+        <div class="ce-sig-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-ce-act="pickSigFile">Unggah TTD (.png/.jpg)</button>
+          <button type="button" class="btn btn-outline btn-sm" data-ce-act="removeSigFile" ${st.idDokumenTtd ? '' : 'disabled'}>Hapus TTD</button>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-ce-act="centerSigAboveSigner">Tengahkan di Atas Penandatangan</button>
+        <label class="adj-check-label" style="margin-top:4px;">
+          <input type="checkbox" class="adj-input" data-ce-prop="sig_remove_white_bg" ${st.removeWhiteBg ? 'checked' : ''}>
+          <span>Hapus latar putih otomatis saat unggah</span>
+        </label>
+        <label class="adj-check-label">
+          <input type="checkbox" class="adj-input" data-ce-prop="sig_keep_aspect" ${sigImg.keep_aspect ? 'checked' : ''}>
+          <span>Jaga rasio aspek (keep_aspect)</span>
+        </label>
+        <label class="ce-prop-field">
+          <span>Lebar (pt): <b data-ce-role="sigWVal">${roundPt(sigImg.width, 1)}</b></span>
+          <input type="range" class="ce-tb-range" style="width:100%;" data-ce-prop="sig_width" min="20" max="420" step="1" value="${sigImg.width}">
+        </label>
+        <label class="ce-prop-field">
+          <span>Tinggi (pt): <b data-ce-role="sigHVal">${roundPt(sigImg.height, 1)}</b></span>
+          <input type="range" class="ce-tb-range" style="width:100%;" data-ce-prop="sig_height" min="12" max="240" step="1" value="${sigImg.height}">
+        </label>
+      `;
+      exactHtml = `
+        <div class="ce-coord-grid">
+          <label class="ce-prop-field"><span>X (pt)</span><input type="number" class="adj-input" data-ce-prop="sig_x" step="0.5" min="0" max="841.92" value="${sigImg.x}"></label>
+          <label class="ce-prop-field"><span>Y (pt)</span><input type="number" class="adj-input" data-ce-prop="sig_y" step="0.5" min="0" max="595.32" value="${sigImg.y}"></label>
+          <label class="ce-prop-field"><span>Lebar (pt)</span><input type="number" class="adj-input" data-ce-prop="sig_width" step="1" min="20" max="420" value="${sigImg.width}"></label>
+          <label class="ce-prop-field"><span>Tinggi (pt)</span><input type="number" class="adj-input" data-ce-prop="sig_height" step="1" min="12" max="240" value="${sigImg.height}"></label>
+        </div>
+      `;
     } else if (meta.kind === 'qr') {
       const qr = l.qr_code;
       extraHtml = `
@@ -726,7 +806,11 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
     const iframe = qRole('pdfIframe');
     if (statusEl) statusEl.innerHTML = '<span class="il-spinner" style="width:11px;height:11px;"></span><span>Merender PDF asli via PyMuPDF...</span>';
     try {
-      const res = await api.post(`/api/sertifikat-eksternal/template-desain/${tplId}/preview-pdf`, { layout: st.layout }, { raw: true });
+      const res = await api.post(
+        `/api/sertifikat-eksternal/template-desain/${tplId}/preview-pdf`,
+        { layout: st.layout, id_dokumen_ttd: st.idDokumenTtd || null },
+        { raw: true }
+      );
       const blob = await res.blob();
       if (st.pdfBlobUrl) URL.revokeObjectURL(st.pdfBlobUrl);
       st.pdfBlobUrl = URL.createObjectURL(blob);
@@ -794,6 +878,10 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       st.layout.signer.y_nama = nextNamaY;
       st.layout.signer.y_jabatan = clampPt(st.layout.signer.y_jabatan + actualDy, 0, PAGE_H_PT, st.layout.signer.y_jabatan);
       st.layout.signer.y_unit = clampPt(st.layout.signer.y_unit + actualDy, 0, PAGE_H_PT, st.layout.signer.y_unit);
+    } else if (key === 'signature_image') {
+      const sigImg = st.layout.signature_image;
+      sigImg.x = clampPt(sigImg.x + dx, 0, PAGE_W_PT - sigImg.width, sigImg.x);
+      sigImg.y = clampPt(sigImg.y + dy, 0, PAGE_H_PT - sigImg.height, sigImg.y);
     } else if (key === 'qr_code') {
       st.layout.qr_code.x = clampPt(st.layout.qr_code.x + dx, 0, PAGE_W_PT - st.layout.qr_code.size, st.layout.qr_code.x);
       st.layout.qr_code.y = clampPt(st.layout.qr_code.y + dy, 0, PAGE_H_PT - st.layout.qr_code.size, st.layout.qr_code.y);
@@ -811,6 +899,50 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
     commitSnapshot();
     renderAll();
   };
+
+  const loadSignatureBlob = async (sigId) => {
+    if (st.sigBlobUrl) {
+      URL.revokeObjectURL(st.sigBlobUrl);
+      st.sigBlobUrl = null;
+    }
+    if (!sigId) return;
+    try {
+      const blob = await api.blob(`/api/sertifikat-eksternal/signature/${Number(sigId)}/image?t=${Date.now()}`);
+      if (!rootEl.isConnected) return;
+      st.sigBlobUrl = URL.createObjectURL(blob);
+      renderCanvasLayers();
+    } catch (_) {}
+  };
+  if (st.idDokumenTtd) {
+    loadSignatureBlob(st.idDokumenTtd);
+  }
+
+  const sigFileInput = qRole('sigFileInput');
+  if (sigFileInput) {
+    sigFileInput.addEventListener('change', async () => {
+      const f = sigFileInput.files && sigFileInput.files[0];
+      if (!f) return;
+      try {
+        toast.info('Mengunggah dan memproses gambar tanda tangan digital...', 'Unggah TTD');
+        const fd = new FormData();
+        fd.append('file', f);
+        fd.append('remove_white_bg', st.removeWhiteBg ? 'true' : 'false');
+        const res = await api.upload(`/api/sertifikat-eksternal/template-desain/${tplId}/signature`, fd);
+        const newSigId = res?.data?.id_dokumen_ttd || null;
+        st.idDokumenTtd = newSigId;
+        st.layout.signature_image.visible = true;
+        await loadSignatureBlob(newSigId);
+        renderAll();
+        await onSaved();
+        if (st.mode === 'pdf') loadPdfPreview();
+        toast.ok('Tanda tangan digital berhasil ditautkan ke template.', 'TTD Digital Aktif');
+      } catch (err) {
+        toast.err(err.message || 'Gagal mengunggah gambar tanda tangan.', 'Gagal Unggah TTD');
+      } finally {
+        sigFileInput.value = '';
+      }
+    });
+  }
 
   // --- Muat gambar latar template ---
   const bgImg = qRole('bgImg');
@@ -891,6 +1023,34 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       const col = actEl.dataset.color || '#0A2652';
       if (meta?.kind === 'text') st.layout[key].color = col;
       else if (key === 'signer') st.layout.signer.color = col;
+      commitSnapshot();
+      renderAll();
+    } else if (act === 'pickSigFile') {
+      const inp = qRole('sigFileInput');
+      if (inp) inp.click();
+    } else if (act === 'removeSigFile') {
+      if (!st.idDokumenTtd) return;
+      try {
+        await api.del(`/api/sertifikat-eksternal/template-desain/${tplId}/signature`);
+        st.idDokumenTtd = null;
+        await loadSignatureBlob(null);
+        renderAll();
+        await onSaved();
+        if (st.mode === 'pdf') loadPdfPreview();
+        toast.ok('Tanda tangan digital dilepaskan dari template.', 'TTD Dihapus');
+      } catch (err) {
+        toast.err(err.message || 'Gagal menghapus tanda tangan template.', 'Gagal Hapus TTD');
+      }
+    } else if (act === 'centerSigAboveSigner') {
+      const sigImg = st.layout.signature_image;
+      const targetCx = st.layout.signer?.x ?? 420.96;
+      const targetY = clampPt((st.layout.signer?.y_nama ?? 476.0) - sigImg.height - 16, 0, PAGE_H_PT - sigImg.height, 412.0);
+      sigImg.x = clampPt(targetCx - sigImg.width / 2, 0, PAGE_W_PT - sigImg.width, 365.96);
+      sigImg.y = targetY;
+      commitSnapshot();
+      renderAll();
+    } else if (act === 'toggleSigKeepAspect') {
+      st.layout.signature_image.keep_aspect = !st.layout.signature_image.keep_aspect;
       commitSnapshot();
       renderAll();
     } else if (act === 'toggleQrLogo') {
@@ -1027,6 +1187,37 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       st.layout.signer.size_nama = clampPt(inp.value, 6, 72, st.layout.signer.size_nama);
     } else if (prop === 'size_jabatan') {
       st.layout.signer.size_jabatan = clampPt(inp.value, 6, 72, st.layout.signer.size_jabatan);
+    } else if (prop === 'sig_remove_white_bg') {
+      st.removeWhiteBg = Boolean(inp.checked);
+      return;
+    } else if (prop === 'sig_keep_aspect') {
+      st.layout.signature_image.keep_aspect = Boolean(inp.checked);
+    } else if (prop === 'sig_x') {
+      const sigImg = st.layout.signature_image;
+      sigImg.x = clampPt(inp.value, 0, PAGE_W_PT - sigImg.width, sigImg.x);
+    } else if (prop === 'sig_y') {
+      const sigImg = st.layout.signature_image;
+      sigImg.y = clampPt(inp.value, 0, PAGE_H_PT - sigImg.height, sigImg.y);
+    } else if (prop === 'sig_width') {
+      const sigImg = st.layout.signature_image;
+      const prevW = Math.max(20, sigImg.width);
+      const nextW = clampPt(inp.value, 20, 420, prevW);
+      if (sigImg.keep_aspect) {
+        const ratio = sigImg.height / prevW;
+        sigImg.height = clampPt(nextW * ratio, 12, 240, sigImg.height);
+      }
+      sigImg.width = nextW;
+      sigImg.x = clampPt(sigImg.x, 0, PAGE_W_PT - sigImg.width, sigImg.x);
+    } else if (prop === 'sig_height') {
+      const sigImg = st.layout.signature_image;
+      const prevH = Math.max(12, sigImg.height);
+      const nextH = clampPt(inp.value, 12, 240, prevH);
+      if (sigImg.keep_aspect) {
+        const ratio = sigImg.width / prevH;
+        sigImg.width = clampPt(nextH * ratio, 20, 420, sigImg.width);
+      }
+      sigImg.height = nextH;
+      sigImg.y = clampPt(sigImg.y, 0, PAGE_H_PT - sigImg.height, sigImg.y);
     } else if (prop === 'qr_size') {
       st.layout.qr_code.size = clampPt(inp.value, 24, 220, st.layout.qr_code.size);
     } else if (prop === 'qr_x') {
@@ -1059,6 +1250,11 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       if (prop === 'qr_size') {
         const mono = rootEl.querySelector('.ce-toolbar .ce-tb-mono');
         if (mono) mono.textContent = `${Math.round(st.layout.qr_code.size)} pt`;
+      } else if (prop === 'sig_width' || prop === 'sig_height') {
+        const wEl = qRole('sigWVal');
+        const hEl = qRole('sigHVal');
+        if (wEl) wEl.textContent = String(roundPt(st.layout.signature_image.width, 1));
+        if (hEl) hEl.textContent = String(roundPt(st.layout.signature_image.height, 1));
       }
     }
   };
@@ -1130,7 +1326,9 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
       const corner = resizeEl.dataset.ceResize;
       const startBox = key === 'qr_code'
         ? { x: st.layout.qr_code.x, y: st.layout.qr_code.y, size: st.layout.qr_code.size }
-        : { ...st.layout[key] };
+        : (key === 'signature_image'
+          ? { ...st.layout.signature_image }
+          : { ...st.layout[key] });
       st.dragState = {
         mode: 'resize',
         key,
@@ -1156,6 +1354,13 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
         y: st.layout.signer.y_nama,
         dyJab: st.layout.signer.y_jabatan - st.layout.signer.y_nama,
         dyUnit: st.layout.signer.y_unit - st.layout.signer.y_nama,
+      };
+    } else if (key === 'signature_image') {
+      startPos = {
+        x: st.layout.signature_image.x,
+        y: st.layout.signature_image.y,
+        width: st.layout.signature_image.width,
+        height: st.layout.signature_image.height,
       };
     } else if (key === 'qr_code') {
       startPos = { x: st.layout.qr_code.x, y: st.layout.qr_code.y };
@@ -1192,9 +1397,12 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
 
     const key = ds.key;
     if (ds.mode === 'move') {
+      const targetSnapX = key === 'signature_image'
+        ? (ds.startPos.x + ds.startPos.width / 2 + dxPt)
+        : (ds.startPos.x + dxPt);
       const snapped = computeSnapPosition({
         key,
-        nextX: ds.startPos.x + dxPt,
+        nextX: targetSnapX,
         nextY: ds.startPos.y + dyPt,
         allItems: ds.snapItems,
         disableSnap: ev.altKey,
@@ -1211,6 +1419,11 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
         st.layout.signer.y_nama = ny;
         st.layout.signer.y_jabatan = clampPt(ny + ds.startPos.dyJab, 0, PAGE_H_PT, ny + 17);
         st.layout.signer.y_unit = clampPt(ny + ds.startPos.dyUnit, 0, PAGE_H_PT, ny + 30);
+      } else if (key === 'signature_image') {
+        const sigImg = st.layout.signature_image;
+        const nextLeft = snapped.x - ds.startPos.width / 2;
+        sigImg.x = clampPt(nextLeft, 0, PAGE_W_PT - sigImg.width, ds.startPos.x);
+        sigImg.y = clampPt(snapped.y, 0, PAGE_H_PT - sigImg.height, ds.startPos.y);
       } else if (key === 'qr_code') {
         const s = st.layout.qr_code.size;
         st.layout.qr_code.x = clampPt(snapped.x, 0, PAGE_W_PT - s, ds.startPos.x);
@@ -1237,6 +1450,31 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
         if (ds.corner.includes('n')) {
           st.layout.qr_code.y = clampPt(ds.startBox.y + (ds.startBox.size - nextSize), 0, PAGE_H_PT - nextSize, ds.startBox.y);
         }
+      } else if (key === 'signature_image') {
+        const b = ds.startBox;
+        const sigImg = st.layout.signature_image;
+        const rawW = ds.corner.includes('w') ? (b.width - dxPt) : (b.width + dxPt);
+        const rawH = ds.corner.includes('n') ? (b.height - dyPt) : (b.height + dyPt);
+        let nextW = clampPt(rawW, 20, 420, b.width);
+        let nextH = clampPt(rawH, 12, 240, b.height);
+        if (sigImg.keep_aspect) {
+          const aspect = Math.max(0.1, b.width / Math.max(1, b.height));
+          if (Math.abs(dxPt) >= Math.abs(dyPt)) {
+            nextH = clampPt(nextW / aspect, 12, 240, b.height);
+            nextW = clampPt(nextH * aspect, 20, 420, nextW);
+          } else {
+            nextW = clampPt(nextH * aspect, 20, 420, b.width);
+            nextH = clampPt(nextW / aspect, 12, 240, nextH);
+          }
+        }
+        sigImg.width = nextW;
+        sigImg.height = nextH;
+        sigImg.x = ds.corner.includes('w')
+          ? clampPt(b.x + (b.width - nextW), 0, PAGE_W_PT - nextW, b.x)
+          : clampPt(b.x, 0, PAGE_W_PT - nextW, b.x);
+        sigImg.y = ds.corner.includes('n')
+          ? clampPt(b.y + (b.height - nextH), 0, PAGE_H_PT - nextH, b.y)
+          : clampPt(b.y, 0, PAGE_H_PT - nextH, b.y);
       } else {
         const r = st.layout[key];
         const b = ds.startBox;

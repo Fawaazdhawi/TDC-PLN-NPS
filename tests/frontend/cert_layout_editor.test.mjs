@@ -12,13 +12,43 @@ import {
   HistoryStack,
 } from '../../public/js/features/cert_layout_math.js';
 
-test('normalizeLayoutToV2 melengkapi 14 layer & menjaga koordinat v1 lama', () => {
-  assert.equal(LAYER_META.length, 14);
+test('normalizeLayoutToV2 melengkapi 15 layer, kalibrasi Poin 6, signature_image, & menjaga koordinat v1 lama', () => {
+  assert.equal(LAYER_META.length, 15);
+  assert.ok(LAYER_META.some((m) => m.key === 'signature_image' && m.kind === 'image'));
+
+  // Verifikasi kalibrasi Poin 6 pada DEFAULT_V2_LAYOUT
+  assert.equal(DEFAULT_V2_LAYOUT.nomor.y, 154);
+  assert.equal(DEFAULT_V2_LAYOUT.subtitle.y, 214);
+  assert.equal(DEFAULT_V2_LAYOUT.nama.y, 244);
+  assert.equal(DEFAULT_V2_LAYOUT.nid.y, 266);
+  assert.equal(DEFAULT_V2_LAYOUT.instansi.y, 284);
+  assert.equal(DEFAULT_V2_LAYOUT.recognition.y, 304);
+  assert.equal(DEFAULT_V2_LAYOUT.judul.y, 332);
+  assert.equal(DEFAULT_V2_LAYOUT.penyelenggara_div.y, 362);
+  assert.equal(DEFAULT_V2_LAYOUT.penyelenggara_corp.y, 379);
+  assert.equal(DEFAULT_V2_LAYOUT.pelaksanaan.y, 396);
+  assert.deepEqual(DEFAULT_V2_LAYOUT.signature_image, {
+    x: 365.96,
+    y: 412,
+    width: 110,
+    height: 48,
+    keep_aspect: true,
+    visible: true,
+  });
+  assert.equal(DEFAULT_V2_LAYOUT.kota_tgl.x, 745);
+  assert.equal(DEFAULT_V2_LAYOUT.kota_tgl.y, 442);
+  assert.equal(DEFAULT_V2_LAYOUT.signer.y_nama, 476);
+  assert.equal(DEFAULT_V2_LAYOUT.signer.y_jabatan, 496);
+  assert.equal(DEFAULT_V2_LAYOUT.signer.y_unit, 511);
+  assert.equal(DEFAULT_V2_LAYOUT.qr_code.x, 72);
+  assert.equal(DEFAULT_V2_LAYOUT.qr_code.y, 470);
+
   const v1 = {
     nomor: { x: 250, y: 120, size: 12, align: 'left' },
     show_subtitle: true,
     show_signer: false,
     cover_nomor_box: true,
+    signature_image: { x: 350, y: 405, width: 999, height: 4, keep_aspect: false, visible: true },
     qr_code: { x: 600, y: 420, size: 80, caption: 'Cek QR', with_logo: false },
   };
   const v2 = normalizeLayoutToV2(v1);
@@ -34,6 +64,12 @@ test('normalizeLayoutToV2 melengkapi 14 layer & menjaga koordinat v1 lama', () =
   assert.equal(v2.signer.visible, false);
   assert.equal(v2.cover_nomor_box, true);
   assert.equal(v2.cover_nomor_rect.visible, true);
+  assert.equal(v2.signature_image.x, 350);
+  assert.equal(v2.signature_image.y, 405);
+  assert.equal(v2.signature_image.width, 420);
+  assert.equal(v2.signature_image.height, 12);
+  assert.equal(v2.signature_image.keep_aspect, false);
+  assert.equal(v2.signature_image.visible, true);
   assert.equal(v2.qr_code.size, 80);
   assert.equal(v2.qr_code.with_logo, false);
   assert.equal(v2.qr_with_logo, false);
