@@ -48,13 +48,14 @@ from services.sertifikat_eksternal_service import generate_qr_token
 from services.storage_backend import get_storage_backend
 
 MAX_RAW_PHOTO_BYTES = 2 * 1024 * 1024  # Hard cap upload mentah: 2 MB
+MAX_RAW_SIGNATURE_BYTES = 512 * 1024   # Hard cap tanda tangan PNG: 512 KB
 TARGET_PHOTO_MAX_BYTES = 52 * 1024     # Target kompresi backend: <= 52 KB (~30-50 KB)
 MAX_IMAGE_PIXELS_GUARD = 25_000_000    # Anti-decompression bomb guard (statis, thread-safe F-46)
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS_GUARD
 _PURGE_ADVISORY_LOCK_KEY = 78421031
 _PURGE_LOCAL_LOCK = threading.Lock()
 HANDOFF_ZIP_MAX_BYTES = int(3.5 * 1024 * 1024)  # 3,670,016 bytes (aman < 4,5 MB Vercel)
-HANDOFF_DOC_OVERHEAD_BYTES = 150 * 1024         # Estimasi headroom Excel + CSV + README
+HANDOFF_DOC_OVERHEAD_BYTES = 260 * 1024         # Estimasi headroom PDF + Excel + CSV + README
 HANDOFF_JPEG_CONVERSION_FACTOR = 1.35           # Headroom aman konversi WebP/non-JPG -> JPEG q=78
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -198,12 +199,19 @@ def validate_and_normalize_submission(
     nama_lengkap: str,
     is_eksternal: Any,
     nid: Optional[str],
-    unit_bidang: str,
+    unit_bidang: str = "",
     email: str,
     no_hp: str,
     website: Optional[str] = "",
+    agenda_kategori: str = "INTERNAL",
+    unit_kerja: str = "",
+    jabatan: str = "",
+    asal_instansi: str = "",
 ) -> Dict[str, Any]:
-    """Validasi & normalisasi 5 field wajib presensi + checkbox peserta eksternal + honeypot."""
+    """
+    Validasi & normalisasi field presensi adaptif (Internal PLN terpisah NID/Unit/Jabatan vs
+    Eksternal Asal Instansi), tetap kompatibel mundur dengan parameter `unit_bidang` legacy.
+    """
     if str(website or "").strip() != "":
         raise HTTPException(status_code=400, detail="Permintaan tidak valid.")
 
@@ -211,8 +219,13 @@ def validate_and_normalize_submission(
     if len(nama_clean) < 2 or len(nama_clean) > 120:
         raise HTTPException(status_code=400, detail="Nama lengkap wajib diisi (2–120 karakter).")
 
-    eks_flag = 1 if parse_bool_flag(is_eksternal) else 0
+    kat = "EKSTERNAL" if str(agenda_kategori or "").strip().upper() == "EKSTERNAL" else "INTERNAL"
+    eks_flag = 1 if (kat == "EKSTERNAL" or parse_bool_flag(is_eksternal)) else 0
     nid_raw = _collapse_spaces(nid).upper()
+
+    uk_clean = _collapse_spaces(unit_kerja)
+    jb_clean = _collapse_spaces(jabatan)
+    ub_legacy = _collapse_spaces(unit_bidang)
 
     if eks_flag == 0:
         if not nid_raw:
@@ -231,6 +244,23 @@ def validate_and_normalize_submission(
             )
         nid_clean = nid_raw
         nid_norm: Optional[str] = nid_raw
+
+        if uk_clean or jb_clean or not ub_legacy:
+            if len(uk_clean) < 2 or len(uk_clean) > 150:
+                raise HTTPException(status_code=400, detail="Unit / Divisi wajib diisi (2–150 karakter).")
+            if len(jb_clean) < 2 or len(jb_clean) > 150:
+                raise HTTPException(status_code=400, detail="Jabatan wajib diisi (2–150 karakter).")
+            unit_kerja_val: Optional[str] = uk_clean
+            jabatan_val: Optional[str] = jb_clean
+            asal_instansi_val: Optional[str] = None
+            unit_clean = f"{uk_clean} — {jb_clean}"[:255]
+        else:
+            if len(ub_legacy) < 2 or len(ub_legacy) > 150:
+                raise HTTPException(status_code=400, detail="Unit / Bidang / Instansi wajib diisi (2–150 karakter).")
+            unit_kerja_val = ub_legacy[:150]
+            jabatan_val = None
+            asal_instansi_val = None
+            unit_clean = ub_legacy
     else:
         if not nid_raw or nid_raw == "-":
             nid_clean = "EKSTERNAL"
@@ -238,9 +268,13 @@ def validate_and_normalize_submission(
             nid_clean = nid_raw[:32]
         nid_norm = None
 
-    unit_clean = _collapse_spaces(unit_bidang)
-    if len(unit_clean) < 2 or len(unit_clean) > 150:
-        raise HTTPException(status_code=400, detail="Unit / Bidang / Instansi wajib diisi (2–150 karakter).")
+        asal_clean = _collapse_spaces(asal_instansi) or ub_legacy
+        if len(asal_clean) < 2 or len(asal_clean) > 200:
+            raise HTTPException(status_code=400, detail="Asal instansi / perusahaan wajib diisi (2–200 karakter).")
+        unit_kerja_val = None
+        jabatan_val = None
+        asal_instansi_val = asal_clean
+        unit_clean = asal_clean[:255]
 
     email_clean = str(email or "").strip()
     if not email_clean or len(email_clean) > 180 or not EMAIL_RE.match(email_clean):
@@ -266,6 +300,9 @@ def validate_and_normalize_submission(
         "nid": nid_clean,
         "nid_norm": nid_norm,
         "unit_bidang": unit_clean,
+        "unit_kerja": unit_kerja_val,
+        "jabatan": jabatan_val,
+        "asal_instansi": asal_instansi_val,
         "email": email_clean,
         "email_norm": email_norm,
         "no_hp": hp_clean[:50],
@@ -369,6 +406,92 @@ async def sanitize_and_compress_presensi_photo(upload: UploadFile) -> Tuple[byte
     return await run_in_threadpool(sanitize_and_compress_photo_bytes, raw)
 
 
+def sanitize_signature_png_bytes(raw: bytes) -> Tuple[bytes, int]:
+    """
+    Validasi & sanitasi PNG tanda tangan digital (`<= 512 KB`, magic PNG, anti-bomb,
+    trim margin transparan + padding 6px, maks 600x240, RGBA transparan).
+    """
+    if not raw:
+        raise HTTPException(status_code=400, detail="File tanda tangan kosong.")
+    if len(raw) > MAX_RAW_SIGNATURE_BYTES:
+        raise HTTPException(status_code=413, detail="Ukuran tanda tangan melebihi batas maksimal 512 KB.")
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(status_code=400, detail="Format tanda tangan tidak valid (wajib PNG).")
+
+    try:
+        with Image.open(io.BytesIO(raw)) as probe:
+            if (probe.format or "").upper() != "PNG":
+                raise HTTPException(status_code=400, detail="Format tanda tangan tidak valid (wajib PNG).")
+            probe.verify()
+
+        with Image.open(io.BytesIO(raw)) as opened:
+            opened.load()
+            rgba = opened.convert("RGBA")
+    except HTTPException:
+        raise
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(status_code=400, detail="Berkas tanda tangan PNG rusak atau tidak valid.")
+
+    bbox = rgba.getchannel("A").getbbox()
+    if bbox is None:
+        raise HTTPException(status_code=400, detail="Tanda tangan kosong. Silakan bubuhkan tanda tangan Anda.")
+
+    cropped = rgba.crop(bbox)
+    pad = 6
+    padded = Image.new("RGBA", (cropped.width + pad * 2, cropped.height + pad * 2), (0, 0, 0, 0))
+    padded.paste(cropped, (pad, pad))
+
+    if padded.width > 600 or padded.height > 240:
+        scale = min(600.0 / float(padded.width), 240.0 / float(padded.height))
+        new_w = max(1, int(round(padded.width * scale)))
+        new_h = max(1, int(round(padded.height * scale)))
+        padded = padded.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+    clean = Image.frombytes("RGBA", padded.size, padded.tobytes())
+    out = io.BytesIO()
+    clean.save(out, format="PNG", optimize=True)
+    png_bytes = out.getvalue()
+    return png_bytes, len(png_bytes)
+
+
+def sanitize_signature_upload_sync(upload: UploadFile) -> Tuple[bytes, int]:
+    """Streaming read (maks 512 KB) lalu sanitasi PNG tanda tangan untuk sync handler."""
+    raw = read_upload_bytes_sync(upload, max_bytes=MAX_RAW_SIGNATURE_BYTES)
+    return sanitize_signature_png_bytes(raw)
+
+
+def save_presensi_media(
+    db: Session,
+    agenda_id: int,
+    presensi_id: int,
+    raw_bytes: bytes,
+    mime_type: str,
+    ext: str,
+    jenis_media: str = "foto",
+) -> PresensiMedia:
+    """Simpan media presensi (`foto` atau `ttd`) via `storage_backend` dan buat baris `PresensiMedia`."""
+    jmedia = "ttd" if str(jenis_media or "").strip().lower() == "ttd" else "foto"
+    prefix = "ttd" if jmedia == "ttd" else "p"
+    adapter = get_storage_backend()
+    object_key = f"presensi/agenda_{agenda_id}/{prefix}_{presensi_id}_{secrets.token_hex(4)}.{ext}"
+    stored_key = adapter.put_bytes(object_key, raw_bytes, content_type=mime_type)
+    isi_val = raw_bytes if adapter.name == "database_bytea" else None
+
+    media = PresensiMedia(
+        presensi_id=presensi_id,
+        agenda_id=agenda_id,
+        jenis_media=jmedia,
+        storage_backend=adapter.name,
+        storage_key=stored_key,
+        mime_type=mime_type,
+        ukuran_bytes=len(raw_bytes),
+        isi=isi_val,
+        created_at=now_utc_naive(),
+    )
+    db.add(media)
+    return media
+
+
 def save_presensi_photo(
     db: Session,
     agenda_id: int,
@@ -377,24 +500,16 @@ def save_presensi_photo(
     mime_type: str,
     ext: str,
 ) -> PresensiMedia:
-    """Simpan foto terkompresi via `storage_backend` dan buat baris `PresensiMedia`."""
-    adapter = get_storage_backend()
-    object_key = f"presensi/agenda_{agenda_id}/p_{presensi_id}_{secrets.token_hex(4)}.{ext}"
-    stored_key = adapter.put_bytes(object_key, img_bytes, content_type=mime_type)
-    isi_val = img_bytes if adapter.name == "database_bytea" else None
-
-    media = PresensiMedia(
-        presensi_id=presensi_id,
+    """Wrapper backward-compatible untuk menyimpan foto bukti kehadiran (`jenis_media='foto'`)."""
+    return save_presensi_media(
+        db=db,
         agenda_id=agenda_id,
-        storage_backend=adapter.name,
-        storage_key=stored_key,
+        presensi_id=presensi_id,
+        raw_bytes=img_bytes,
         mime_type=mime_type,
-        ukuran_bytes=len(img_bytes),
-        isi=isi_val,
-        created_at=now_utc_naive(),
+        ext=ext,
+        jenis_media="foto",
     )
-    db.add(media)
-    return media
 
 
 def load_presensi_photo_bytes(media: PresensiMedia) -> Optional[bytes]:
@@ -421,10 +536,17 @@ def _safe_delete_external_media(media_rows: Sequence[PresensiMedia]) -> None:
 
 def purge_agenda_photos(db: Session, agenda_id: int, actor_label: str) -> Dict[str, Any]:
     """
-    Hapus seluruh biner foto bukti kehadiran untuk satu agenda (DB + NAS/S3),
-    sambil mempertahankan 100% data teks daftar hadir peserta.
+    Hapus seluruh biner foto bukti kehadiran (`jenis_media == 'foto'`) untuk satu agenda (DB + NAS/S3),
+    sambil mempertahankan 100% data teks daftar hadir & tanda tangan peserta (`jenis_media == 'ttd'`).
     """
-    media_rows = db.query(PresensiMedia).filter(PresensiMedia.agenda_id == agenda_id).all()
+    media_rows = (
+        db.query(PresensiMedia)
+        .filter(
+            PresensiMedia.agenda_id == agenda_id,
+            PresensiMedia.jenis_media == "foto",
+        )
+        .all()
+    )
     if not media_rows:
         return {"purged_count": 0, "freed_bytes": 0}
 
@@ -432,7 +554,14 @@ def purge_agenda_photos(db: Session, agenda_id: int, actor_label: str) -> Dict[s
     purged_count = len(media_rows)
     _safe_delete_external_media(media_rows)
 
-    db.query(PresensiMedia).filter(PresensiMedia.agenda_id == agenda_id).delete(synchronize_session=False)
+    (
+        db.query(PresensiMedia)
+        .filter(
+            PresensiMedia.agenda_id == agenda_id,
+            PresensiMedia.jenis_media == "foto",
+        )
+        .delete(synchronize_session=False)
+    )
     now_dt = now_utc_naive()
     actor_clean = str(actor_label or "OPERATOR").strip()[:100]
     (
@@ -460,7 +589,7 @@ def purge_expired_photos(
 ) -> Dict[str, Any]:
     """
     Purge massal foto presensi untuk daftar agenda tertentu atau agenda selesai
-    yang `tgl_selesai < (today_wib - older_than_days)`. Teks hadir tetap utuh.
+    yang `tgl_selesai < (today_wib - older_than_days)`. Teks hadir & TTD tetap utuh.
     """
     days = max(0, int(older_than_days))
     cutoff_date = ((ref_date or today_wib()) - timedelta(days=days)).isoformat()
@@ -469,7 +598,13 @@ def purge_expired_photos(
         target_ids = [int(aid) for aid in agenda_ids]
     else:
         media_agenda_ids = [
-            row[0] for row in db.query(PresensiMedia.agenda_id).distinct().all()
+            row[0]
+            for row in (
+                db.query(PresensiMedia.agenda_id)
+                .filter(PresensiMedia.jenis_media == "foto")
+                .distinct()
+                .all()
+            )
         ]
         if not media_agenda_ids:
             return {
@@ -665,20 +800,23 @@ def _estimate_handoff_photo_bytes(rec: PresensiPeserta) -> int:
     return int(math.ceil(raw_sz * HANDOFF_JPEG_CONVERSION_FACTOR))
 
 
-def _build_handoff_photo_arcnames(records: Sequence[PresensiPeserta]) -> Dict[int, str]:
+def _build_handoff_media_arcnames(
+    records: Sequence[PresensiPeserta],
+    *,
+    folder: str,
+    ext: str,
+    has_attr: str,
+) -> Dict[int, str]:
     """
-    Bangun pemetaan deterministik `presensi_id -> Bukti_Kehadiran/<Nama Peserta>.jpg`
-    dengan resolusi tabrakan nama (multi-hari maupun nama sama pada hari yang sama):
-    - Unik                     : `Bukti_Kehadiran/Budi Santoso.jpg`
-    - Sama di tanggal berbeda  : `Bukti_Kehadiran/Budi Santoso (2026-11-22).jpg`
-    - Bentrok di tanggal sama  : `Bukti_Kehadiran/Budi Santoso (2026-11-22) - 2.jpg`
+    Bangun pemetaan deterministik `presensi_id -> <folder>/<Nama Peserta>.<ext>`
+    dengan resolusi tabrakan nama (multi-hari maupun nama sama pada hari yang sama).
     """
     ordered = sorted(records, key=lambda r: int(r.presensi_id or 0))
-    photo_records = [r for r in ordered if int(r.has_foto or 0) == 1]
+    media_records = [r for r in ordered if int(getattr(r, has_attr, 0) or 0) == 1]
 
     name_totals: Dict[str, int] = {}
     sanitized_names: Dict[int, str] = {}
-    for rec in photo_records:
+    for rec in media_records:
         pid = int(rec.presensi_id)
         base = _sanitize_zip_person_name(rec.nama_lengkap)
         sanitized_names[pid] = base
@@ -688,35 +826,45 @@ def _build_handoff_photo_arcnames(records: Sequence[PresensiPeserta]) -> Dict[in
     date_seq: Dict[Tuple[str, str], int] = {}
     used_lower: set = set()
     arcnames: Dict[int, str] = {}
+    suffix_ext = f".{ext}"
 
-    for rec in photo_records:
+    for rec in media_records:
         pid = int(rec.presensi_id)
         base = sanitized_names[pid]
         base_key = base.lower()
         tgl = _safe_slug(str(rec.tgl_presensi or "tgl")[:10], max_len=16)
 
         if name_totals.get(base_key, 0) == 1:
-            candidate = f"Bukti_Kehadiran/{base}.jpg"
+            candidate = f"{folder}/{base}{suffix_ext}"
         else:
             dk = (base_key, tgl)
             seq = date_seq.get(dk, 0) + 1
             date_seq[dk] = seq
             if seq == 1:
-                candidate = f"Bukti_Kehadiran/{base} ({tgl}).jpg"
+                candidate = f"{folder}/{base} ({tgl}){suffix_ext}"
             else:
-                candidate = f"Bukti_Kehadiran/{base} ({tgl}) - {seq}.jpg"
+                candidate = f"{folder}/{base} ({tgl}) - {seq}{suffix_ext}"
 
-        # Guard terakhir jika masih ada bentrok tak terduga (case-insensitive)
         suffix = 2
         final_candidate = candidate
         while final_candidate.lower() in used_lower:
-            stem = candidate[:-4]
-            final_candidate = f"{stem} - {suffix}.jpg"
+            stem = candidate[: -len(suffix_ext)]
+            final_candidate = f"{stem} - {suffix}{suffix_ext}"
             suffix += 1
         used_lower.add(final_candidate.lower())
         arcnames[pid] = final_candidate
 
     return arcnames
+
+
+def _build_handoff_photo_arcnames(records: Sequence[PresensiPeserta]) -> Dict[int, str]:
+    """Pemetaan deterministik `presensi_id -> foto kehadiran/<Nama Peserta>.jpg`."""
+    return _build_handoff_media_arcnames(records, folder="foto kehadiran", ext="jpg", has_attr="has_foto")
+
+
+def _build_handoff_ttd_arcnames(records: Sequence[PresensiPeserta]) -> Dict[int, str]:
+    """Pemetaan deterministik `presensi_id -> tanda tangan/<Nama Peserta>.png`."""
+    return _build_handoff_media_arcnames(records, folder="tanda tangan", ext="png", has_attr="has_ttd")
 
 
 def build_presensi_excel_bytes(
@@ -726,6 +874,7 @@ def build_presensi_excel_bytes(
     kapasitas: Optional[int] = None,
     estimasi: Optional[int] = None,
     photo_arcnames: Optional[Dict[int, str]] = None,
+    ttd_arcnames: Optional[Dict[int, str]] = None,
 ) -> bytes:
     """Bangun workbook Excel `.xlsx` korporat PLN NPS via `write_only=True` + sanitasi formula (2 sheet)."""
     from openpyxl.utils import get_column_letter
@@ -750,8 +899,13 @@ def build_presensi_excel_bytes(
     tgl_range = f"{agenda.tgl_agenda} s/d {agenda.tgl_selesai or agenda.tgl_agenda}"
     waktu_range = f"{agenda.waktu or '08:00'} - {agenda.waktu_selesai or '17:00'} WIB"
     unik_peserta = len({r.email_norm for r in limited_records})
-    foto_aktif = sum(1 for r in limited_records if int(r.has_foto or 0) == 1)
-    foto_purged = sum(1 for r in limited_records if r.foto_purged_at is not None and int(r.has_foto or 0) == 0)
+    foto_aktif = sum(1 for r in limited_records if int(getattr(r, "has_foto", 0) or 0) == 1)
+    foto_purged = sum(
+        1
+        for r in limited_records
+        if getattr(r, "foto_purged_at", None) is not None and int(getattr(r, "has_foto", 0) or 0) == 0
+    )
+    ttd_aktif = sum(1 for r in limited_records if int(getattr(r, "has_ttd", 0) or 0) == 1)
 
     # Sheet 1: Ringkasan
     ws_sum = wb.create_sheet(title="Ringkasan")
@@ -773,6 +927,7 @@ def build_presensi_excel_bytes(
     summary_rows = [
         ("Kode Reservasi", kode),
         ("Nama Kegiatan", agenda.agenda_nama or "-"),
+        ("Kategori Kegiatan", (getattr(agenda, "kategori_pemohon", None) or "INTERNAL").upper()),
         ("Ruangan", room_name or "-"),
         ("Tanggal Pelaksanaan", tgl_range),
         ("Waktu Pelaksanaan", waktu_range),
@@ -783,6 +938,7 @@ def build_presensi_excel_bytes(
         ("Target / Estimasi Peserta", estimasi if estimasi is not None else "-"),
         ("Foto Bukti Aktif", foto_aktif),
         ("Foto Bukti Sudah Dipurge", foto_purged),
+        ("Tanda Tangan Digital Aktif", ttd_aktif),
         ("Waktu Ekspor (WIB)", format_wib_timestamp(now_utc_naive())),
     ]
     for label, val in summary_rows:
@@ -791,7 +947,7 @@ def build_presensi_excel_bytes(
             make_write_only_cell(ws_sum, val, font=data_font, border=thin_border),
         ])
 
-    # Sheet 2: Daftar Hadir
+    # Sheet 2: Daftar Hadir (Pertahankan kolom 4 = "Nama Lengkap"!)
     ws = wb.create_sheet(title="Daftar Hadir")
     headers = [
         "No",
@@ -801,15 +957,22 @@ def build_presensi_excel_bytes(
         "NID / Identitas",
         "Status Peserta",
         "Unit / Bidang / Instansi",
+        "Unit / Divisi",
+        "Jabatan",
+        "Asal Instansi",
         "Email",
         "No. HP / WhatsApp",
         "Status Foto",
+        "Status Tanda Tangan",
     ]
+    col_widths = [6, 16, 22, 28, 16, 20, 26, 22, 20, 24, 28, 18, 18, 20]
     if photo_arcnames is not None:
         headers.append("File Foto (ZIP)")
-    col_widths = [6, 16, 22, 28, 16, 20, 26, 28, 18, 18]
-    if photo_arcnames is not None:
         col_widths.append(30)
+    if ttd_arcnames is not None:
+        headers.append("File Tanda Tangan (ZIP)")
+        col_widths.append(30)
+
     for col_num, width in enumerate(col_widths, start=1):
         ws.column_dimensions[get_column_letter(col_num)].width = width
 
@@ -820,13 +983,20 @@ def build_presensi_excel_bytes(
     ])
 
     for idx, rec in enumerate(limited_records, start=1):
-        status_peserta = "Eksternal (Non-PLN)" if int(rec.is_eksternal or 0) == 1 else "Pegawai PLN"
-        if int(rec.has_foto or 0) == 1:
-            status_foto = f"Ada ({max(1, int(rec.foto_size_bytes or 0) // 1024)} KB)"
-        elif rec.foto_purged_at is not None:
+        status_peserta = "Eksternal (Non-PLN)" if int(getattr(rec, "is_eksternal", 0) or 0) == 1 else "Pegawai PLN"
+        if int(getattr(rec, "has_foto", 0) or 0) == 1:
+            status_foto = f"Ada ({max(1, int(getattr(rec, 'foto_size_bytes', 0) or 0) // 1024)} KB)"
+        elif getattr(rec, "foto_purged_at", None) is not None:
             status_foto = "Dipurge"
         else:
             status_foto = "-"
+
+        if int(getattr(rec, "has_ttd", 0) or 0) == 1:
+            ttd_sz = int(getattr(rec, "ttd_size_bytes", 0) or 0)
+            status_ttd = f"Ada ({max(1, ttd_sz // 1024)} KB)" if ttd_sz > 0 else "Ada"
+        else:
+            status_ttd = "-"
+
         row_vals: List[Any] = [
             idx,
             rec.tgl_presensi,
@@ -835,19 +1005,25 @@ def build_presensi_excel_bytes(
             rec.nid,
             status_peserta,
             rec.unit_bidang,
+            getattr(rec, "unit_kerja", None) or "-",
+            getattr(rec, "jabatan", None) or "-",
+            getattr(rec, "asal_instansi", None) or "-",
             rec.email,
             rec.no_hp,
             status_foto,
+            status_ttd,
         ]
         if photo_arcnames is not None:
             row_vals.append(photo_arcnames.get(int(rec.presensi_id), "-"))
+        if ttd_arcnames is not None:
+            row_vals.append(ttd_arcnames.get(int(rec.presensi_id), "-"))
         ws.append([
             make_write_only_cell(
                 ws,
                 val,
                 font=data_font,
                 border=thin_border,
-                alignment=center_align if ci in (1, 2, 3, 5, 6, 9, 10) else None,
+                alignment=center_align if ci in (1, 2, 3, 5, 6, 12, 13, 14) else None,
             )
             for ci, val in enumerate(row_vals, start=1)
         ])
@@ -869,18 +1045,23 @@ def build_presensi_csv_bytes(records: Sequence[PresensiPeserta]) -> bytes:
         "NID / Identitas",
         "Status Peserta",
         "Unit / Bidang / Instansi",
+        "Unit / Divisi",
+        "Jabatan",
+        "Asal Instansi",
         "Email",
         "No. HP / WhatsApp",
         "Status Foto",
+        "Status Tanda Tangan",
     ])
     for idx, rec in enumerate(list(records)[:MAX_EXPORT_ROWS], start=1):
-        status_peserta = "Eksternal (Non-PLN)" if int(rec.is_eksternal or 0) == 1 else "Pegawai PLN"
-        if int(rec.has_foto or 0) == 1:
+        status_peserta = "Eksternal (Non-PLN)" if int(getattr(rec, "is_eksternal", 0) or 0) == 1 else "Pegawai PLN"
+        if int(getattr(rec, "has_foto", 0) or 0) == 1:
             status_foto = "Ada"
-        elif rec.foto_purged_at is not None:
+        elif getattr(rec, "foto_purged_at", None) is not None:
             status_foto = "Dipurge"
         else:
             status_foto = "-"
+        status_ttd = "Ada" if int(getattr(rec, "has_ttd", 0) or 0) == 1 else "-"
         writer.writerow(sanitize_spreadsheet_row([
             idx,
             rec.tgl_presensi,
@@ -889,11 +1070,21 @@ def build_presensi_csv_bytes(records: Sequence[PresensiPeserta]) -> bytes:
             rec.nid,
             status_peserta,
             rec.unit_bidang,
+            getattr(rec, "unit_kerja", None) or "-",
+            getattr(rec, "jabatan", None) or "-",
+            getattr(rec, "asal_instansi", None) or "-",
             rec.email,
             rec.no_hp,
             status_foto,
+            status_ttd,
         ]))
     return sio.getvalue().encode("utf-8-sig")
+
+
+def _estimate_handoff_record_media_bytes(rec: PresensiPeserta) -> int:
+    foto_est = _estimate_handoff_photo_bytes(rec) if int(getattr(rec, "has_foto", 0) or 0) == 1 else 0
+    ttd_est = int(getattr(rec, "ttd_size_bytes", 0) or 0) if int(getattr(rec, "has_ttd", 0) or 0) == 1 else 0
+    return foto_est + ttd_est
 
 
 def compute_handoff_parts(
@@ -901,8 +1092,8 @@ def compute_handoff_parts(
     max_part_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    Kelompokkan foto aktif secara deterministik (`presensi_id ASC`) ke dalam part ZIP
-    agar setiap part aman di bawah `HANDOFF_ZIP_MAX_BYTES` (3,5 MB < batas 4,5 MB Vercel).
+    Kelompokkan media aktif (foto & tanda tangan) secara deterministik (`presensi_id ASC`) ke dalam
+    part ZIP agar setiap part aman di bawah `HANDOFF_ZIP_MAX_BYTES` (3,5 MB < batas 4,5 MB Vercel).
     """
     limit = int(max_part_bytes if max_part_bytes is not None else HANDOFF_ZIP_MAX_BYTES)
     limit = max(4096, limit)
@@ -910,17 +1101,30 @@ def compute_handoff_parts(
     photo_budget = max(1, limit - doc_overhead)
 
     ordered = sorted(records, key=lambda r: int(r.presensi_id or 0))
-    photo_records = [r for r in ordered if int(r.has_foto or 0) == 1 and int(r.foto_size_bytes or 0) > 0]
-    total_photo_bytes = sum(int(r.foto_size_bytes or 0) for r in photo_records)
+    photo_records = [
+        r for r in ordered
+        if int(getattr(r, "has_foto", 0) or 0) == 1 and int(getattr(r, "foto_size_bytes", 0) or 0) > 0
+    ]
+    ttd_records = [
+        r for r in ordered
+        if int(getattr(r, "has_ttd", 0) or 0) == 1 and int(getattr(r, "ttd_size_bytes", 0) or 0) > 0
+    ]
+    media_records = [
+        r for r in ordered
+        if (int(getattr(r, "has_foto", 0) or 0) == 1 and int(getattr(r, "foto_size_bytes", 0) or 0) > 0)
+        or (int(getattr(r, "has_ttd", 0) or 0) == 1 and int(getattr(r, "ttd_size_bytes", 0) or 0) > 0)
+    ]
+    total_photo_bytes = sum(int(getattr(r, "foto_size_bytes", 0) or 0) for r in photo_records)
+    total_ttd_bytes = sum(int(getattr(r, "ttd_size_bytes", 0) or 0) for r in ttd_records)
 
     batches: List[List[PresensiPeserta]] = []
-    if not photo_records:
+    if not media_records:
         batches.append([])
     else:
         cur_batch: List[PresensiPeserta] = []
         cur_bytes = 0
-        for rec in photo_records:
-            est_sz = _estimate_handoff_photo_bytes(rec)
+        for rec in media_records:
+            est_sz = _estimate_handoff_record_media_bytes(rec)
             if cur_batch and (cur_bytes + est_sz > photo_budget):
                 batches.append(cur_batch)
                 cur_batch = [rec]
@@ -934,18 +1138,38 @@ def compute_handoff_parts(
     total_parts = len(batches)
     parts_meta: List[Dict[str, Any]] = []
     for idx, batch in enumerate(batches, start=1):
-        b_bytes = sum(_estimate_handoff_photo_bytes(r) for r in batch)
-        est_bytes = b_bytes + (doc_overhead if b_bytes > 0 else 25 * 1024)
+        b_foto_bytes = sum(
+            _estimate_handoff_photo_bytes(r)
+            for r in batch
+            if int(getattr(r, "has_foto", 0) or 0) == 1 and int(getattr(r, "foto_size_bytes", 0) or 0) > 0
+        )
+        b_ttd_bytes = sum(
+            int(getattr(r, "ttd_size_bytes", 0) or 0)
+            for r in batch
+            if int(getattr(r, "has_ttd", 0) or 0) == 1 and int(getattr(r, "ttd_size_bytes", 0) or 0) > 0
+        )
+        b_bytes = b_foto_bytes + b_ttd_bytes
+        p_cnt = sum(
+            1 for r in batch
+            if int(getattr(r, "has_foto", 0) or 0) == 1 and int(getattr(r, "foto_size_bytes", 0) or 0) > 0
+        )
+        t_cnt = sum(
+            1 for r in batch
+            if int(getattr(r, "has_ttd", 0) or 0) == 1 and int(getattr(r, "ttd_size_bytes", 0) or 0) > 0
+        )
+        est_bytes = b_bytes + (doc_overhead if (idx == 1 or b_bytes > 0) else 25 * 1024)
         mb_text = f"{est_bytes / (1024 * 1024):.2f} MB"
         label = (
-            f"Paket Handoff ({len(batch)} foto · ~{mb_text})"
+            f"Paket Handoff ({p_cnt} foto, {t_cnt} TTD · ~{mb_text})"
             if total_parts == 1
-            else f"ZIP Part {idx}/{total_parts} ({len(batch)} foto · ~{mb_text})"
+            else f"ZIP Part {idx}/{total_parts} ({p_cnt} foto, {t_cnt} TTD · ~{mb_text})"
         )
         parts_meta.append({
             "part": idx,
-            "photo_count": len(batch),
-            "photo_bytes": b_bytes,
+            "photo_count": p_cnt,
+            "ttd_count": t_cnt,
+            "photo_bytes": b_foto_bytes,
+            "ttd_bytes": b_ttd_bytes,
             "estimated_bytes": est_bytes,
             "presensi_ids": [int(r.presensi_id) for r in batch],
             "label": label,
@@ -954,7 +1178,9 @@ def compute_handoff_parts(
     return {
         "total_records": len(ordered),
         "active_photos": len(photo_records),
+        "active_ttds": len(ttd_records),
         "total_photo_bytes": total_photo_bytes,
+        "total_ttd_bytes": total_ttd_bytes,
         "max_part_bytes": limit,
         "total_parts": total_parts,
         "parts": parts_meta,
@@ -971,9 +1197,12 @@ def build_presensi_handoff_zip_bytes(
 ) -> Tuple[bytes, str, Dict[str, Any]]:
     """
     Bangun paket handoff `.zip` in-memory untuk part tertentu:
-    - `Daftar_Hadir_<kode>.xlsx`, `Daftar_Hadir_<kode>.csv`, `README_HANDOFF.txt` -> `ZIP_DEFLATED`
-    - `Bukti_Kehadiran/<Nama Peserta>.jpg` -> konversi JPEG ringan (`q=78`) + `ZIP_STORED` (hemat CPU serverless)
+    - `Daftar_Hadir_<kode>.pdf` (Part 1), `Daftar_Hadir_<kode>.xlsx`, `.csv`, `README_HANDOFF.txt` -> `ZIP_DEFLATED`
+    - `foto kehadiran/<Nama Peserta>.jpg` -> konversi JPEG ringan (`q=78`) + `ZIP_STORED`
+    - `tanda tangan/<Nama Peserta>.png` -> PNG transparan + `ZIP_STORED`
     """
+    from services.reservasi.presensi_pdf_service import generate_daftar_hadir_pdf_bytes
+
     records = (
         db.query(PresensiPeserta)
         .filter(PresensiPeserta.agenda_id == agenda.agenda_id)
@@ -992,7 +1221,8 @@ def build_presensi_handoff_zip_bytes(
     target_ids = set(part_meta["presensi_ids"])
     kode_raw = agenda.agenda_kode or f"REV-{agenda.agenda_id}"
     safe_kode = _safe_slug(kode_raw, max_len=40)
-    arcnames_all = _build_handoff_photo_arcnames(records)
+    photo_arcnames_all = _build_handoff_photo_arcnames(records)
+    ttd_arcnames_all = _build_handoff_ttd_arcnames(records)
 
     excel_bytes = build_presensi_excel_bytes(
         agenda=agenda,
@@ -1000,11 +1230,18 @@ def build_presensi_handoff_zip_bytes(
         records=records,
         kapasitas=kapasitas,
         estimasi=estimasi,
-        photo_arcnames=arcnames_all,
+        photo_arcnames=photo_arcnames_all,
+        ttd_arcnames=ttd_arcnames_all,
     )
     csv_bytes = build_presensi_csv_bytes(records)
+    pdf_bytes = (
+        generate_daftar_hadir_pdf_bytes(db=db, agenda=agenda, room_name=room_name, records=records)
+        if part == 1
+        else None
+    )
 
-    media_by_pid: Dict[int, PresensiMedia] = {}
+    foto_by_pid: Dict[int, PresensiMedia] = {}
+    ttd_by_pid: Dict[int, PresensiMedia] = {}
     if target_ids:
         media_rows = (
             db.query(PresensiMedia)
@@ -1012,66 +1249,91 @@ def build_presensi_handoff_zip_bytes(
             .filter(PresensiMedia.presensi_id.in_(list(target_ids)))
             .all()
         )
-        media_by_pid = {int(m.presensi_id): m for m in media_rows}
+        for m in media_rows:
+            jmedia = str(getattr(m, "jenis_media", "foto") or "foto").strip().lower()
+            if jmedia == "ttd":
+                ttd_by_pid[int(m.presensi_id)] = m
+            else:
+                foto_by_pid[int(m.presensi_id)] = m
 
     photo_entries: List[Tuple[str, bytes, PresensiPeserta]] = []
+    ttd_entries: List[Tuple[str, bytes, PresensiPeserta]] = []
     for rec in records:
         pid = int(rec.presensi_id)
         if pid not in target_ids:
             continue
-        media = media_by_pid.get(pid)
-        if not media:
-            continue
-        photo_data = load_presensi_photo_bytes(media)
-        if not photo_data:
-            continue
-        jpeg_bytes = _convert_photo_to_jpeg_bytes(photo_data, media.mime_type or "")
-        arcname = arcnames_all.get(pid) or f"Bukti_Kehadiran/{_sanitize_zip_person_name(rec.nama_lengkap)}.jpg"
-        photo_entries.append((arcname, jpeg_bytes, rec))
+        f_media = foto_by_pid.get(pid)
+        if f_media:
+            photo_data = load_presensi_photo_bytes(f_media)
+            if photo_data:
+                jpeg_bytes = _convert_photo_to_jpeg_bytes(photo_data, f_media.mime_type or "")
+                arcname = photo_arcnames_all.get(pid) or f"foto kehadiran/{_sanitize_zip_person_name(rec.nama_lengkap)}.jpg"
+                photo_entries.append((arcname, jpeg_bytes, rec))
+
+        t_media = ttd_by_pid.get(pid)
+        if t_media:
+            ttd_data = load_presensi_photo_bytes(t_media)
+            if ttd_data:
+                t_arc = ttd_arcnames_all.get(pid) or f"tanda tangan/{_sanitize_zip_person_name(rec.nama_lengkap)}.png"
+                ttd_entries.append((t_arc, ttd_data, rec))
 
     readme_lines = [
         "PAKET HANDOFF PRESENSI DIGITAL — DIVISI TDC PT PLN NUSANTARA POWER SERVICES",
         "=" * 74,
         f"Kode Reservasi : {kode_raw}",
         f"Kegiatan       : {agenda.agenda_nama}",
+        f"Kategori       : {(getattr(agenda, 'kategori_pemohon', None) or 'INTERNAL').upper()}",
         f"Ruangan        : {room_name}",
         f"Tanggal        : {agenda.tgl_agenda} s/d {agenda.tgl_selesai or agenda.tgl_agenda}",
         f"Waktu          : {agenda.waktu or '08:00'} - {agenda.waktu_selesai or '17:00'} WIB",
         f"Target Peserta : {estimasi} orang" if estimasi else "Target Peserta : - (mengikuti kapasitas ruangan)",
         f"Kapasitas Ruang: {kapasitas} orang" if kapasitas else "Kapasitas Ruang: -",
         f"Total Hadir    : {len(records)} peserta",
-        f"Bagian Paket   : Part {part} dari {total_parts} ({len(photo_entries)} foto pada bagian ini)",
+        f"Bagian Paket   : Part {part} dari {total_parts} ({len(photo_entries)} foto, {len(ttd_entries)} tanda tangan pada bagian ini)",
         f"Waktu Unduh    : {format_wib_timestamp(now_utc_naive())}",
         "",
         "Isi Berkas:",
-        f"1. Daftar_Hadir_{safe_kode}.xlsx  (Ringkasan, Daftar Hadir, & Referensi File Foto)",
-        f"2. Daftar_Hadir_{safe_kode}.csv   (Format CSV UTF-8 BOM)",
-        "3. Bukti_Kehadiran/               (Foto bukti kehadiran format .jpg sesuai nama peserta)",
+        f"1. Daftar_Hadir_{safe_kode}.pdf   (PDF Daftar Hadir Resmi dengan tanda tangan peserta)",
+        f"2. Daftar_Hadir_{safe_kode}.xlsx  (Ringkasan, Daftar Hadir, & Referensi File Media)",
+        f"3. Daftar_Hadir_{safe_kode}.csv   (Format CSV UTF-8 BOM)",
+        "4. foto kehadiran/                (Foto bukti kehadiran format .jpg sesuai nama peserta)",
+        "5. tanda tangan/                  (Tanda tangan digital peserta format .png transparan)",
     ]
     if photo_entries:
-        readme_lines.extend(["", "Daftar Pemetaan Foto Bukti Kehadiran (Bagian Ini):"])
+        readme_lines.extend(["", "Daftar Pemetaan Foto Kehadiran (Bagian Ini):"])
         for idx_p, (arcname, jpeg_bytes, rec) in enumerate(photo_entries, start=1):
             kb = max(1, len(jpeg_bytes) // 1024)
             readme_lines.append(
                 f"  {idx_p:02d}. {arcname}  |  {rec.nama_lengkap} ({rec.nid})  |  {rec.tgl_presensi}  |  {kb} KB"
+            )
+    if ttd_entries:
+        readme_lines.extend(["", "Daftar Pemetaan Tanda Tangan Digital (Bagian Ini):"])
+        for idx_t, (arcname, ttd_bytes, rec) in enumerate(ttd_entries, start=1):
+            kb = max(1, len(ttd_bytes) // 1024)
+            readme_lines.append(
+                f"  {idx_t:02d}. {arcname}  |  {rec.nama_lengkap} ({rec.nid})  |  {rec.tgl_presensi}  |  {kb} KB"
             )
     readme_lines.extend([
         "",
         "Catatan Retensi:",
         "- Setelah paket handoff diarsipkan ke penyimpanan internal / Google Drive TDC,",
         "  operator dapat menekan 'Purge Foto Pasca-Handoff' untuk menghemat kuota cloud.",
-        "- Data teks daftar hadir tetap tersimpan permanen di sistem.",
+        "- Data teks daftar hadir & tanda tangan resmi tetap tersimpan permanen di sistem.",
     ])
     readme_bytes = "\n".join(readme_lines).encode("utf-8")
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        if pdf_bytes is not None:
+            zf.writestr(f"Daftar_Hadir_{safe_kode}.pdf", pdf_bytes, compress_type=zipfile.ZIP_DEFLATED)
         zf.writestr(f"Daftar_Hadir_{safe_kode}.xlsx", excel_bytes, compress_type=zipfile.ZIP_DEFLATED)
         zf.writestr(f"Daftar_Hadir_{safe_kode}.csv", csv_bytes, compress_type=zipfile.ZIP_DEFLATED)
         zf.writestr("README_HANDOFF.txt", readme_bytes, compress_type=zipfile.ZIP_DEFLATED)
 
         for arcname, jpeg_bytes, _ in photo_entries:
             zf.writestr(arcname, jpeg_bytes, compress_type=zipfile.ZIP_STORED)
+        for arcname, ttd_bytes, _ in ttd_entries:
+            zf.writestr(arcname, ttd_bytes, compress_type=zipfile.ZIP_STORED)
 
     filename = (
         f"Handoff_Presensi_{safe_kode}.zip"
