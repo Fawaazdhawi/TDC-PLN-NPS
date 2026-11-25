@@ -73,7 +73,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 cfg.attributes["connection"] = conn
                 command.upgrade(cfg, "head")
                 ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver, "0004_enterprise_consolidation")
+                self.assertEqual(ver, "0005_wave11_presensi_sertifikat")
 
                 insp = sa_inspect(conn)
                 tables = set(insp.get_table_names())
@@ -138,6 +138,30 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertIn("ix_pelatihan_tahun_pelaksanaan", {i["name"] for i in insp.get_indexes("pelatihan")})
                 self.assertIn("ix_audit_log_entitas_nid_modul", {i["name"] for i in insp.get_indexes("audit_log")})
 
+                # Cek kolom, FK, dan composite unique Wave 11 (0005)
+                ag_cols = {c["name"] for c in insp.get_columns("agenda")}
+                self.assertTrue({"kategori_pemohon", "agenda_pic_instansi"}.issubset(ag_cols))
+                self.assertIn("ix_agenda_kategori_pemohon", ag_idx)
+                pp_cols = {c["name"] for c in insp.get_columns("presensi_peserta")}
+                self.assertTrue(
+                    {"unit_kerja", "jabatan", "asal_instansi", "has_ttd", "ttd_mime", "ttd_size_bytes"}.issubset(pp_cols)
+                )
+                pm_cols = {c["name"] for c in insp.get_columns("presensi_media")}
+                self.assertIn("jenis_media", pm_cols)
+                pm_uqs = [tuple(u.get("column_names") or []) for u in insp.get_unique_constraints("presensi_media")]
+                self.assertNotIn(("presensi_id",), pm_uqs)
+                self.assertIn(("presensi_id", "jenis_media"), pm_uqs)
+                self.assertIn("id_dokumen_ttd", {c["name"] for c in insp.get_columns("template_sertifikat_eksternal")})
+                self.assertIn(("id_dokumen_ttd",), {tuple(fk["constrained_columns"]) for fk in insp.get_foreign_keys("template_sertifikat_eksternal")})
+                self.assertIn("id_dokumen_ttd", {c["name"] for c in insp.get_columns("sertifikat_eksternal")})
+                self.assertIn("id_dokumen_ttd", {c["name"] for c in insp.get_columns("pelatihan")})
+
+                # Downgrade -1 -> 0004_enterprise_consolidation
+                command.downgrade(cfg, "-1")
+                ver_down_0004 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                self.assertEqual(ver_down_0004, "0004_enterprise_consolidation")
+                self.assertNotIn("jenis_media", {c["name"] for c in sa_inspect(conn).get_columns("presensi_media")})
+
                 # Downgrade -1 -> 0003_fase4
                 command.downgrade(cfg, "-1")
                 ver_down = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -146,10 +170,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertNotIn("email_log_reservasi", tables_down)
                 self.assertNotIn("jadwal_pelatihan_mingguan", tables_down)
 
-                # Upgrade kembali ke head -> 0004_enterprise_consolidation
+                # Upgrade kembali ke head -> 0005_wave11_presensi_sertifikat
                 command.upgrade(cfg, "head")
                 ver_up2 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver_up2, "0004_enterprise_consolidation")
+                self.assertEqual(ver_up2, "0005_wave11_presensi_sertifikat")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 

@@ -123,10 +123,13 @@
             if (csrf) h['X-CSRF-Token'] = csrf;
         }
         const prefs = getByokPrefs();
-        if (prefs.provider) h['X-AI-Provider'] = prefs.provider;
-        if (prefs.model) h['X-AI-Model'] = prefs.model;
-        if (prefs.apiKey) h['X-AI-Api-Key'] = prefs.apiKey;
-        if (prefs.baseUrl) h['X-AI-Base-URL'] = prefs.baseUrl;
+        // Hanya kirim header provider/model klien bila pengguna aktif memakai BYOK key pribadi
+        if (prefs.apiKey) {
+            h['X-AI-Api-Key'] = prefs.apiKey;
+            if (prefs.provider) h['X-AI-Provider'] = prefs.provider;
+            if (prefs.model) h['X-AI-Model'] = prefs.model;
+            if (prefs.baseUrl) h['X-AI-Base-URL'] = prefs.baseUrl;
+        }
         return h;
     }
 
@@ -538,6 +541,37 @@
     inpKey.placeholder = 'AIza... (API Key Google Gemini pribadi Anda)';
     fieldKey.appendChild(inpKey);
 
+    const adminGlobalBox = createEl('div', 'tdc-cop-alert');
+    adminGlobalBox.id = 'tdc-cop-admin-global-box';
+    adminGlobalBox.hidden = true;
+    const adminGlobalTitle = createEl('div', 'tdc-cop-label', 'Konfigurasi Global Server (Admin)');
+    const adminGlobalHint = createEl('div', 'tdc-cop-settings-desc', 'Simpan API Key & provider ke database terenkripsi agar semua user & tamu langsung memakai server.');
+    adminGlobalHint.id = 'tdc-cop-admin-global-hint';
+    adminGlobalHint.style.marginTop = '3px';
+    const chkGlobalLabel = createEl('label', 'tdc-cop-label-row');
+    chkGlobalLabel.style.marginTop = '8px';
+    chkGlobalLabel.style.justifyContent = 'flex-start';
+    chkGlobalLabel.style.cursor = 'pointer';
+    const chkGlobal = createEl('input');
+    chkGlobal.type = 'checkbox';
+    chkGlobal.id = 'tdc-cop-set-global-chk';
+    chkGlobal.checked = true;
+    const chkGlobalText = createEl('span', '', 'Terapkan sebagai Default Global untuk Semua User & Tamu');
+    chkGlobalText.style.fontSize = '11.5px';
+    chkGlobalText.style.fontWeight = '700';
+    chkGlobalLabel.appendChild(chkGlobal);
+    chkGlobalLabel.appendChild(chkGlobalText);
+    const adminGlobalBtns = createEl('div', 'tdc-cop-confirm-btns');
+    adminGlobalBtns.style.marginTop = '8px';
+    const btnClearGlobal = createEl('button', 'tdc-cop-btn tdc-cop-btn-danger', 'Hapus Global Override');
+    btnClearGlobal.type = 'button';
+    btnClearGlobal.id = 'tdc-cop-btn-clear-global';
+    adminGlobalBtns.appendChild(btnClearGlobal);
+    adminGlobalBox.appendChild(adminGlobalTitle);
+    adminGlobalBox.appendChild(adminGlobalHint);
+    adminGlobalBox.appendChild(chkGlobalLabel);
+    adminGlobalBox.appendChild(adminGlobalBtns);
+
     const setStatusAlert = createEl('div', 'tdc-cop-alert', '');
     setStatusAlert.id = 'tdc-cop-set-status';
     setStatusAlert.hidden = true;
@@ -565,6 +599,7 @@
     settingsView.appendChild(fieldModel);
     settingsView.appendChild(fieldBase);
     settingsView.appendChild(fieldKey);
+    settingsView.appendChild(adminGlobalBox);
     settingsView.appendChild(setStatusAlert);
     settingsView.appendChild(setBtnRow);
 
@@ -645,6 +680,37 @@
     renderProviderOptions();
     populateModelSelect();
 
+    async function loadAdminServerAiSettings() {
+        const st = state.status || {};
+        if (!st.can_user_admin) return;
+        try {
+            const resp = await fetch(apiPath('/api/ai/settings'), { credentials: 'same-origin' });
+            if (!resp.ok) return;
+            const body = await resp.json().catch(() => ({}));
+            const d = (body && body.data) || {};
+            const hasDbKey = Boolean(d.has_ai_api_key || d.has_gemini_api_key || d.has_omniroute_api_key);
+            const effProv = d.ai_provider || st.provider || 'gemini';
+            adminGlobalHint.textContent = hasDbKey
+                ? 'Override Global aktif di server (' + effProv.toUpperCase() + ' · sumber: ' + (d.effective_key_source || 'database') + '). Kosongkan API Key bila hanya mengubah model.'
+                : 'Belum ada Override API Key global di database server (memakai .env atau BYOK pengguna).';
+            inpKey.placeholder = hasDbKey
+                ? '•••••••• (Tersimpan aman di server — isi jika ingin mengganti)'
+                : 'AIza... (API Key Google Gemini atau Omniroute)';
+            const prefs = getByokPrefs();
+            if (!prefs.apiKey && chkGlobal.checked) {
+                if (d.ai_provider && selProv.querySelector('option[value="' + d.ai_provider + '"]')) {
+                    selProv.value = d.ai_provider;
+                }
+                if (d.ai_omniroute_base_url) inpBase.value = d.ai_omniroute_base_url;
+                populateModelSelect();
+                const dbModel = effProv === 'gemini' ? d.ai_gemini_model : d.ai_omniroute_model;
+                if (dbModel && selModel.querySelector('option[value="' + dbModel + '"]')) {
+                    selModel.value = dbModel;
+                }
+            }
+        } catch (_e) { /* noop */ }
+    }
+
     function openSettingsView(open) {
         state.showSettings = !!open;
         chatContainer.hidden = state.showSettings;
@@ -655,17 +721,24 @@
         byokLink.textContent = state.showSettings ? 'Kembali ke Chat' : 'Atur BYOK / Model';
         if (state.showSettings) {
             const prefs = getByokPrefs();
+            const isAdminUser = Boolean(state.status && state.status.can_user_admin);
+            adminGlobalBox.hidden = !isAdminUser;
             renderProviderOptions();
-            if (selProv.querySelector('option[value="' + prefs.provider + '"]')) {
+            if (prefs.apiKey && selProv.querySelector('option[value="' + prefs.provider + '"]')) {
                 selProv.value = prefs.provider || '';
+            } else {
+                selProv.value = '';
             }
-            inpBase.value = prefs.baseUrl || '';
+            inpBase.value = prefs.apiKey ? (prefs.baseUrl || '') : '';
             inpKey.value = prefs.apiKey || '';
             populateModelSelect();
-            if (prefs.model && selModel.querySelector('option[value="' + prefs.model + '"]')) {
+            if (prefs.apiKey && prefs.model && selModel.querySelector('option[value="' + prefs.model + '"]')) {
                 selModel.value = prefs.model;
             }
             setStatusAlert.hidden = true;
+            if (isAdminUser) {
+                loadAdminServerAiSettings();
+            }
         }
     }
 
@@ -723,13 +796,32 @@
         const ok = !!st.configured;
         fabDot.classList.toggle('is-warn', !ok);
         const isAdminUser = Boolean(st.can_user_admin);
+        const keySource = st.key_source || 'none';
+        const isServerManaged = ok && (keySource === 'database' || keySource === 'env');
+        const provLabel = st.provider === 'gemini' ? 'Gemini' : 'Omniroute';
+        const modelLabel = st.model || (st.provider === 'gemini' ? 'gemini-3.5-flash-lite' : 'Agent');
         if (st.provider === 'gemini') {
-            providerChip.textContent = 'Gemini · ' + (st.model || 'gemini-3.5-flash-lite') + (ok ? '' : ' (Belum ada key)');
+            if (isServerManaged) {
+                providerChip.textContent = 'Gemini · ' + modelLabel + ' (Aktif via Server TDC)';
+            } else if (ok) {
+                providerChip.textContent = 'Gemini · ' + modelLabel + ' (BYOK)';
+            } else {
+                providerChip.textContent = 'Gemini · ' + modelLabel + ' (Belum ada key)';
+            }
         } else if (isAdminUser) {
-            providerChip.textContent = 'Omniroute · ' + (st.model || 'Agent') + (ok ? '' : ' (Belum ada key)');
+            if (isServerManaged) {
+                providerChip.textContent = 'Omniroute · ' + modelLabel + ' (Aktif via Server TDC)';
+            } else if (ok) {
+                providerChip.textContent = 'Omniroute · ' + modelLabel + ' (BYOK)';
+            } else {
+                providerChip.textContent = 'Omniroute · ' + modelLabel + ' (Belum ada key)';
+            }
         } else {
-            providerChip.textContent = ok ? 'TDC Server AI · Aktif' : 'TDC AI · Butuh Key BYOK';
+            providerChip.textContent = ok
+                ? (provLabel + ' · ' + modelLabel + ' (Aktif via Server TDC)')
+                : 'TDC AI · Butuh Key BYOK';
         }
+        adminGlobalBox.hidden = !isAdminUser;
 
         const q = st.quota || {};
         const dayLimit = q.daily_limit ?? q.day_limit;
@@ -1582,25 +1674,121 @@
     selProv.addEventListener('change', () => populateModelSelect());
 
     btnSaveByok.addEventListener('click', async () => {
-        if (selProv.value) localStorage.setItem(STORAGE_KEYS.provider, selProv.value);
-        else localStorage.removeItem(STORAGE_KEYS.provider);
+        const isAdminUser = Boolean(state.status && state.status.can_user_admin);
+        const rawKey = inpKey.value.trim();
 
-        if (selModel.value) localStorage.setItem(STORAGE_KEYS.model, selModel.value);
-        else localStorage.removeItem(STORAGE_KEYS.model);
+        if (isAdminUser && chkGlobal && chkGlobal.checked) {
+            let targetProv = selProv.value || (state.status && state.status.provider) || 'gemini';
+            if (rawKey.startsWith('AIza') && (!selProv.value || selProv.value === 'omniroute') && !inpBase.value.trim()) {
+                targetProv = 'gemini';
+            }
+            const payload = { ai_provider: targetProv };
+            if (targetProv === 'gemini' && selModel.value) payload.ai_gemini_model = selModel.value;
+            if (targetProv === 'omniroute' && selModel.value) payload.ai_omniroute_model = selModel.value;
+            if (targetProv === 'omniroute' && inpBase.value.trim()) payload.ai_omniroute_base_url = inpBase.value.trim();
+            if (rawKey) payload.ai_api_key = rawKey;
 
-        if (inpBase.value.trim()) localStorage.setItem(STORAGE_KEYS.baseUrl, inpBase.value.trim());
-        else localStorage.removeItem(STORAGE_KEYS.baseUrl);
+            btnSaveByok.disabled = true;
+            setStatusAlert.hidden = false;
+            setStatusAlert.className = 'tdc-cop-alert';
+            setStatusAlert.textContent = 'Menyimpan konfigurasi global ke server...';
+            try {
+                const headers = { 'Content-Type': 'application/json' };
+                const csrf = getCsrfToken();
+                if (csrf) headers['X-CSRF-Token'] = csrf;
+                const resp = await fetch(apiPath('/api/ai/settings'), {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers,
+                    body: JSON.stringify(payload),
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    throw new Error(data.detail || data.message || ('HTTP ' + resp.status));
+                }
+                localStorage.removeItem(STORAGE_KEYS.provider);
+                localStorage.removeItem(STORAGE_KEYS.model);
+                localStorage.removeItem(STORAGE_KEYS.baseUrl);
+                localStorage.removeItem(STORAGE_KEYS.apiKey);
+                try { sessionStorage.removeItem(STORAGE_KEYS.apiKey); } catch (_e) { /* noop */ }
+                inpKey.value = '';
+                setStatusAlert.className = 'tdc-cop-alert is-ok';
+                setStatusAlert.textContent = 'Konfigurasi Global Server disimpan terenkripsi untuk semua user & tamu.';
+                await refreshStatus();
+                await loadAdminServerAiSettings();
+            } catch (err) {
+                setStatusAlert.className = 'tdc-cop-alert is-err';
+                setStatusAlert.textContent = 'Gagal menyimpan Global Server: ' + (err.message || err);
+            } finally {
+                btnSaveByok.disabled = false;
+            }
+            return;
+        }
 
-        try {
-            if (inpKey.value.trim()) sessionStorage.setItem(STORAGE_KEYS.apiKey, inpKey.value.trim());
-            else sessionStorage.removeItem(STORAGE_KEYS.apiKey);
+        if (rawKey) {
+            if (selProv.value) localStorage.setItem(STORAGE_KEYS.provider, selProv.value);
+            else localStorage.removeItem(STORAGE_KEYS.provider);
+
+            if (selModel.value) localStorage.setItem(STORAGE_KEYS.model, selModel.value);
+            else localStorage.removeItem(STORAGE_KEYS.model);
+
+            if (inpBase.value.trim()) localStorage.setItem(STORAGE_KEYS.baseUrl, inpBase.value.trim());
+            else localStorage.removeItem(STORAGE_KEYS.baseUrl);
+
+            try {
+                sessionStorage.setItem(STORAGE_KEYS.apiKey, rawKey);
+                localStorage.removeItem(STORAGE_KEYS.apiKey);
+            } catch (_e) { /* noop */ }
+            setStatusAlert.hidden = false;
+            setStatusAlert.className = 'tdc-cop-alert is-ok';
+            setStatusAlert.textContent = 'Preferensi & API Key sesi (sessionStorage) disimpan aman di browser Anda.';
+        } else {
+            localStorage.removeItem(STORAGE_KEYS.provider);
+            localStorage.removeItem(STORAGE_KEYS.model);
+            localStorage.removeItem(STORAGE_KEYS.baseUrl);
             localStorage.removeItem(STORAGE_KEYS.apiKey);
-        } catch (_e) { /* noop */ }
-
-        setStatusAlert.hidden = false;
-        setStatusAlert.className = 'tdc-cop-alert is-ok';
-        setStatusAlert.textContent = 'Preferensi & API Key sesi (sessionStorage) disimpan aman di browser Anda.';
+            try { sessionStorage.removeItem(STORAGE_KEYS.apiKey); } catch (_e) { /* noop */ }
+            setStatusAlert.hidden = false;
+            setStatusAlert.className = 'tdc-cop-alert is-ok';
+            setStatusAlert.textContent = 'Menggunakan konfigurasi Default Server TDC (tanpa override BYOK lokal).';
+        }
         await refreshStatus();
+    });
+
+    btnClearGlobal.addEventListener('click', async () => {
+        const st = state.status || {};
+        if (!st.can_user_admin) return;
+        btnClearGlobal.disabled = true;
+        setStatusAlert.hidden = false;
+        setStatusAlert.className = 'tdc-cop-alert';
+        setStatusAlert.textContent = 'Menghapus Global Override API Key dari server...';
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            const csrf = getCsrfToken();
+            if (csrf) headers['X-CSRF-Token'] = csrf;
+            const resp = await fetch(apiPath('/api/ai/settings'), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers,
+                body: JSON.stringify({ clear_ai_api_key: true }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                throw new Error(data.detail || data.message || ('HTTP ' + resp.status));
+            }
+            inpKey.value = '';
+            try { sessionStorage.removeItem(STORAGE_KEYS.apiKey); } catch (_e) { /* noop */ }
+            localStorage.removeItem(STORAGE_KEYS.apiKey);
+            setStatusAlert.className = 'tdc-cop-alert is-ok';
+            setStatusAlert.textContent = 'Global Override API Key berhasil dihapus dari server.';
+            await refreshStatus();
+            await loadAdminServerAiSettings();
+        } catch (err) {
+            setStatusAlert.className = 'tdc-cop-alert is-err';
+            setStatusAlert.textContent = 'Gagal menghapus Global Override: ' + (err.message || err);
+        } finally {
+            btnClearGlobal.disabled = false;
+        }
     });
 
     btnResetByok.addEventListener('click', async () => {

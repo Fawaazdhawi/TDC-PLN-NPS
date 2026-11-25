@@ -186,22 +186,38 @@ def resolve_ai_config(
     header_api_key: Optional[str] = None,
     header_model: Optional[str] = None,
     header_base_url: Optional[str] = None,
+    allow_provider_override_without_key: bool = False,
 ) -> Dict[str, Any]:
     """Menyusun konfigurasi AI aktif tanpa membocorkan plaintext key ke luar backend."""
     db_cfg = _load_db_ai_settings(db)
 
+    # API Key resolution first (strict priority: BYOK Header -> DB Settings -> .env)
+    byok_key = (header_api_key or "").strip()
+    if byok_key in ("********",):
+        byok_key = ""
+
     env_provider = settings.ai_provider or "gemini"
     db_provider = (db_cfg.get("ai_provider") or "").strip().lower()
     req_provider = (header_provider or "").strip().lower()
-    provider = req_provider or db_provider or env_provider
+
+    # Saat byok_key kosong, abaikan header_provider/header_model klien agar user & tamu
+    # mewarisi penuh konfigurasi global Admin dari DB (kecuali mode uji Admin eksplisit).
+    allow_client_override = bool(byok_key) or bool(allow_provider_override_without_key)
+    if allow_client_override:
+        if byok_key and not req_provider and byok_key.startswith("AIza"):
+            provider = "gemini"
+        else:
+            provider = req_provider or db_provider or env_provider
+    else:
+        provider = db_provider or env_provider
     if provider not in ("omniroute", "gemini"):
         provider = "gemini"
 
-    # Base URL Omniroute (hanya Admin Monitoring, atau kecocokan preset env lokal di dev/test)
+    # Base URL Omniroute (hanya Admin Monitoring atau kecocokan preset env lokal di dev/test saat override aktif)
     env_base = settings.omniroute_base_url
     db_base = (db_cfg.get("ai_omniroute_base_url") or "").strip()
     raw_base = db_base or env_base
-    if header_base_url and header_base_url.strip():
+    if allow_client_override and header_base_url and header_base_url.strip():
         cand = _validate_omniroute_base_url(header_base_url)
         is_env_match = bool(env_base and cand == env_base.rstrip("/"))
         if caps.get("can_user_admin") or (not is_strict_env() and is_env_match):
@@ -213,17 +229,13 @@ def resolve_ai_config(
     db_omni_model = (db_cfg.get("ai_omniroute_model") or "").strip()
     env_gem_model = settings.gemini_model_default or "gemini-3.5-flash-lite"
     db_gem_model = (db_cfg.get("ai_gemini_model") or "").strip()
+    eff_req_model = (header_model or "").strip() if allow_client_override else ""
 
     if provider == "gemini":
-        raw_model = (header_model or "").strip() or db_gem_model or env_gem_model or "gemini-3.5-flash-lite"
+        raw_model = eff_req_model or db_gem_model or env_gem_model or "gemini-3.5-flash-lite"
     else:
-        raw_model = (header_model or "").strip() or db_omni_model or env_omni_model or "Agent"
+        raw_model = eff_req_model or db_omni_model or env_omni_model or "Agent"
     model = _validate_model_name(raw_model)
-
-    # API Key resolution (strict priority: BYOK Header -> DB Settings -> .env)
-    byok_key = (header_api_key or "").strip()
-    if byok_key in ("********",):
-        byok_key = ""
 
     db_generic_key = (db_cfg.get("ai_api_key") or "").strip()
     db_omni_key = (db_cfg.get("ai_omniroute_api_key") or "").strip()
@@ -247,7 +259,7 @@ def resolve_ai_config(
             api_key = ""
             key_source = "none"
     else:
-        if not db_omni_key and db_generic_key and (db_generic_key.startswith("sk-") or db_provider == "omniroute"):
+        if not db_omni_key and db_generic_key and (db_generic_key.startswith("sk-") or (db_provider == "omniroute" and not db_generic_key.startswith("AIza"))):
             db_omni_key = db_generic_key
         if byok_key:
             api_key = byok_key
@@ -427,7 +439,7 @@ def _build_system_prompt(portal: str, mode: str, caps: Dict[str, Any], has_tools
         f"- /dashboard: tab 'Persetujuan & Antrean' (view='approvals') untuk ACC/Tolak pengajuan Pending, 'Kelola Agenda' (view='agenda'), 'Jadwal Bridge' (view='bridge').\n"
         f"- /monitoring: 'Ringkasan Eksekutif' (dashboard), 'Sertifikat Internal' (sertifikasi), 'Sertifikat Eksternal' (sertifikatEksternal), 'Direktori Pegawai' (pegawai).\n"
         f"Aturan wajib: 1) Bahasa Indonesia padat & terstruktur Markdown; 2) Jangan mengarang data ruangan/agenda/sertifikat; "
-        f"3) Untuk buat draf reservasi otomatis, wajib pastikan nama ruangan valid, tanggal/jam, nama kegiatan, nama pemohon, dan email pemohon lengkap (jika kurang, tanyakan yang kurang atau tawarkan tombol 'Ajukan Reservasi' mandiri); "
+        f"3) Untuk buat draf reservasi otomatis, wajib pastikan nama ruangan valid, tanggal/jam, nama kegiatan, nama pemohon, email pemohon, serta kategori pemohon (`INTERNAL` untuk pegawai PLN vs `EKSTERNAL` + `agenda_pic_instansi` asal instansi bila eksternal/mitra/umum) lengkap (jika kurang, tanyakan yang kurang atau tawarkan tombol 'Ajukan Reservasi' mandiri); "
         f"4) Password tidak pernah dibaca plaintext (hanya Admin dapat reset via kartu konfirmasi)."
         + ("" if has_tools else "\nCatatan: Tidak ada tool aktif untuk permintaan ini.")
     )

@@ -493,7 +493,10 @@ class TestWave4AdaptersAndStreaming(unittest.TestCase):
         self.assertEqual(r_post.status_code, 200)
         self.assertIn("spreadsheetml.sheet", r_post.headers.get("content-type", ""))
         wb = openpyxl.load_workbook(io.BytesIO(r_post.content))
-        self.assertIn("Daftar Reservasi TDC", wb.sheetnames)
+        self.assertEqual(
+            wb.sheetnames,
+            ["Summary Analitik", "Manajemen Ruangan", "Log Lengkap Reservasi"],
+        )
 
         r_get = client.get("/api/excel/exporttoexcel", headers=self.admin_hdr)
         self.assertEqual(r_get.status_code, 200)

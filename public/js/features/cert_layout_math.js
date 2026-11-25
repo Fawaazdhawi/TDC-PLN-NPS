@@ -30,6 +30,7 @@ export const LAYER_META = [
   { key: 'penyelenggara_div', label: 'Divisi Penyelenggara', kind: 'text', defaultColor: '#0D0D0D', defaultBold: false, defaultItalic: false },
   { key: 'penyelenggara_corp', label: 'Nama Perusahaan', kind: 'text', defaultColor: '#0D0D0D', defaultBold: false, defaultItalic: false },
   { key: 'pelaksanaan', label: 'Tanggal Pelaksanaan', kind: 'text', defaultColor: '#0D0D0D', defaultBold: false, defaultItalic: false },
+  { key: 'signature_image', label: 'Tanda Tangan Digital', kind: 'image' },
   { key: 'kota_tgl', label: 'Kota & Tanggal Terbit', kind: 'text', defaultColor: '#0D0D0D', defaultBold: true, defaultItalic: false },
   { key: 'signer', label: 'Blok Penandatangan', kind: 'signer', defaultColor: '#0A2652', defaultBold: true, defaultItalic: false },
   { key: 'qr_code', label: 'QR Code Verifikasi', kind: 'qr', editableText: true },
@@ -37,14 +38,14 @@ export const LAYER_META = [
 
 export const DEFAULT_V2_LAYOUT = {
   layout_version: 2,
-  nomor: { x: 420.96, y: 155.0, size: 11.5, align: 'center', color: '#0D0D0D', bold: true, italic: false, visible: true },
+  nomor: { x: 420.96, y: 154.0, size: 11.5, align: 'center', color: '#0D0D0D', bold: true, italic: false, visible: true },
   cover_nomor_box: false,
   cover_nomor_rect: { x1: 330.0, y1: 144.0, x2: 512.0, y2: 159.0, visible: false },
   show_subtitle: false,
   subtitle: {
     x: 420.96,
-    y: 219.6,
-    size: 15.0,
+    y: 214.0,
+    size: 14.0,
     align: 'center',
     color: '#0D0D0D',
     bold: false,
@@ -52,13 +53,13 @@ export const DEFAULT_V2_LAYOUT = {
     visible: false,
     text: 'This certificate is proudly presented to',
   },
-  nama: { x: 420.96, y: 252.0, size: 28.0, align: 'center', color: '#0A2652', bold: true, italic: false, visible: true },
-  nid: { x: 420.96, y: 273.0, size: 13.5, align: 'center', color: '#262626', bold: true, italic: false, visible: true },
-  instansi: { x: 420.96, y: 285.0, size: 13.0, align: 'center', color: '#404040', bold: false, italic: false, visible: true },
+  nama: { x: 420.96, y: 244.0, size: 26.0, align: 'center', color: '#0A2652', bold: true, italic: false, visible: true },
+  nid: { x: 420.96, y: 266.0, size: 12.5, align: 'center', color: '#262626', bold: true, italic: false, visible: true },
+  instansi: { x: 420.96, y: 284.0, size: 12.5, align: 'center', color: '#404040', bold: false, italic: false, visible: true },
   recognition: {
     x: 420.96,
-    y: 300.0,
-    size: 13.5,
+    y: 304.0,
+    size: 12.5,
     align: 'center',
     color: '#0D0D0D',
     bold: false,
@@ -66,21 +67,29 @@ export const DEFAULT_V2_LAYOUT = {
     visible: true,
     text: 'In recognition of the successful completion of the:',
   },
-  judul: { x: 420.96, y: 330.0, size: 21.0, align: 'center', color: '#0A2652', bold: true, italic: false, visible: true },
-  penyelenggara_div: { x: 420.96, y: 352.0, size: 13.5, align: 'center', color: '#0D0D0D', bold: false, italic: false, visible: true },
-  penyelenggara_corp: { x: 420.96, y: 368.0, size: 13.5, align: 'center', color: '#0D0D0D', bold: false, italic: false, visible: true },
-  pelaksanaan: { x: 420.96, y: 385.0, size: 13.5, align: 'center', color: '#0D0D0D', bold: false, italic: false, visible: true },
-  kota_tgl: { x: 710.0, y: 445.0, size: 11.0, align: 'right', color: '#0D0D0D', bold: true, italic: false, visible: true },
+  judul: { x: 420.96, y: 332.0, size: 20.0, align: 'center', color: '#0A2652', bold: true, italic: false, visible: true },
+  penyelenggara_div: { x: 420.96, y: 362.0, size: 12.5, align: 'center', color: '#0D0D0D', bold: false, italic: false, visible: true },
+  penyelenggara_corp: { x: 420.96, y: 379.0, size: 12.5, align: 'center', color: '#0D0D0D', bold: false, italic: false, visible: true },
+  pelaksanaan: { x: 420.96, y: 396.0, size: 12.5, align: 'center', color: '#0D0D0D', bold: false, italic: false, visible: true },
+  signature_image: {
+    x: 365.96,
+    y: 412.0,
+    width: 110.0,
+    height: 48.0,
+    keep_aspect: true,
+    visible: true,
+  },
+  kota_tgl: { x: 745.0, y: 442.0, size: 11.0, align: 'right', color: '#0D0D0D', bold: true, italic: false, visible: true },
   show_signer: true,
   signer: {
     x: 420.96,
-    y_nama: 455.0,
-    y_jabatan: 472.0,
-    y_unit: 485.0,
+    y_nama: 476.0,
+    y_jabatan: 496.0,
+    y_unit: 511.0,
     size_nama: 13.0,
     size_jabatan: 10.5,
     size_unit: 10.5,
-    line_gap: 17.0,
+    line_gap: 20.0,
     align: 'center',
     color: '#0A2652',
     bold: true,
@@ -88,12 +97,12 @@ export const DEFAULT_V2_LAYOUT = {
     visible: true,
   },
   cover_signer_box: false,
-  cover_rect: { x1: 320.0, y1: 435.0, x2: 560.0, y2: 495.0, visible: false },
+  cover_rect: { x1: 320.0, y1: 460.0, x2: 560.0, y2: 522.0, visible: false },
   show_qr: true,
   qr_with_logo: true,
   qr_code: {
-    x: 75.0,
-    y: 475.0,
+    x: 72.0,
+    y: 470.0,
     size: 62.0,
     show_caption: true,
     caption: 'Scan Verifikasi',
@@ -129,7 +138,7 @@ function normalizeHex(val, fallback) {
 }
 
 /**
- * Mengonversi konfigurasi layout v1/v2 menjadi schema v2 terstruktur lengkap untuk semua 14 layer
+ * Mengonversi konfigurasi layout v1/v2 menjadi schema v2 terstruktur lengkap untuk semua 15 layer
  * tanpa menghilangkan koordinat atau opsi v1 lama.
  */
 export function normalizeLayoutToV2(rawCfg = {}) {
@@ -221,6 +230,17 @@ export function normalizeLayoutToV2(rawCfg = {}) {
     x2: clampPt(cr.x2, crX1 + 12, PAGE_W_PT, Math.max(crX1 + 12, DEFAULT_V2_LAYOUT.cover_rect.x2)),
     y2: clampPt(cr.y2, crY1 + 8, PAGE_H_PT, Math.max(crY1 + 8, DEFAULT_V2_LAYOUT.cover_rect.y2)),
     visible: typeof cr.visible === 'boolean' ? cr.visible : out.cover_signer_box,
+  };
+
+  const sigImg = (src.signature_image && typeof src.signature_image === 'object') ? src.signature_image : {};
+  const defSigImg = DEFAULT_V2_LAYOUT.signature_image;
+  out.signature_image = {
+    x: clampPt(sigImg.x, 0, PAGE_W_PT, defSigImg.x),
+    y: clampPt(sigImg.y, 0, PAGE_H_PT, defSigImg.y),
+    width: clampPt(sigImg.width, 20, 420, defSigImg.width),
+    height: clampPt(sigImg.height, 12, 240, defSigImg.height),
+    keep_aspect: typeof sigImg.keep_aspect === 'boolean' ? sigImg.keep_aspect : defSigImg.keep_aspect,
+    visible: typeof sigImg.visible === 'boolean' ? sigImg.visible : defSigImg.visible,
   };
 
   const qr = (src.qr_code && typeof src.qr_code === 'object') ? src.qr_code : {};

@@ -69,6 +69,8 @@ class Agenda(Base):
     agenda_pic_kontak = Column(String(100), nullable=True)
     agenda_pic_email = Column(String(255), nullable=True)
     agenda_pic_nid = Column(String(50), nullable=True, index=True)
+    kategori_pemohon = Column(String(20), nullable=False, default="INTERNAL", server_default="INTERNAL", index=True)
+    agenda_pic_instansi = Column(String(150), nullable=True)
     user_id = Column(Integer, default=1, nullable=False, index=True)  # Mengacu ke public.users.id_user
     id_jadwal_pelatihan = Column(Integer, unique=True, nullable=True)  # Jembatan 1:1 -> public.jadwal_pelatihan_mingguan.id_jadwal
     presensi_token = Column(String(64), unique=True, nullable=True)
@@ -85,6 +87,12 @@ class Agenda(Base):
     @validates("agenda_pic_email")
     def _normalize_pic_email(self, _key, value):
         return value.strip().lower() if isinstance(value, str) else value
+
+    @validates("kategori_pemohon")
+    def _normalize_kategori_pemohon(self, _key, value):
+        if isinstance(value, str) and value.strip().upper() == "EKSTERNAL":
+            return "EKSTERNAL"
+        return "INTERNAL"
 
 
 class PresensiPeserta(Base):
@@ -105,6 +113,9 @@ class PresensiPeserta(Base):
     nid_norm = Column(String(50), nullable=True, index=True)       # UPPER(nid) jika PLN; NULL jika eksternal
     is_eksternal = Column(SmallInteger, default=0, nullable=False) # 0=PLN, 1=Eksternal/Non-PLN
     unit_bidang = Column(String(255), nullable=False)
+    unit_kerja = Column(String(150), nullable=True)
+    jabatan = Column(String(150), nullable=True)
+    asal_instansi = Column(String(200), nullable=True)
     email = Column(String(255), nullable=False)
     email_norm = Column(String(255), nullable=False, index=True)   # lower(strip(email))
     no_hp = Column(String(50), nullable=False)
@@ -113,21 +124,27 @@ class PresensiPeserta(Base):
     foto_size_bytes = Column(Integer, default=0, nullable=False)
     foto_purged_at = Column(DateTime, nullable=True)
     foto_purged_by = Column(String(100), nullable=True)            # NID/nama operator atau "CRON_RETENTION"
+    has_ttd = Column(SmallInteger, default=0, server_default="0", nullable=False)
+    ttd_mime = Column(String(60), nullable=True)
+    ttd_size_bytes = Column(Integer, default=0, server_default="0", nullable=False)
     submitted_ip = Column(String(64), nullable=True)
     user_agent = Column(String(255), nullable=True)
     submitted_at = Column(DateTime, default=now_utc_naive, nullable=False, index=True)
 
 
 class PresensiMedia(Base):
-    """Penyimpanan biner foto bukti kehadiran (terpisah, deferred, pluggable storage_backend)."""
+    """Penyimpanan biner foto & tanda tangan presensi (terpisah, deferred, pluggable storage_backend)."""
     __tablename__ = "presensi_media"
-    __table_args__ = _RESERVASI_TABLE_ARGS
+    __table_args__ = (
+        UniqueConstraint("presensi_id", "jenis_media", name="uq_presensi_media_peserta_jenis"),
+        _RESERVASI_TABLE_ARGS,
+    )
 
     media_id = Column(Integer, primary_key=True, autoincrement=True)
     presensi_id = Column(
         Integer,
         ForeignKey("reservasi.presensi_peserta.presensi_id", ondelete="CASCADE"),
-        unique=True,
+        index=True,
         nullable=False,
     )
     agenda_id = Column(
@@ -136,6 +153,7 @@ class PresensiMedia(Base):
         nullable=False,
         index=True,
     )
+    jenis_media = Column(String(20), nullable=False, default="foto", server_default="foto")
     storage_backend = Column(String(40), nullable=False, default="database_bytea")
     storage_key = Column(String(500), nullable=False)
     mime_type = Column(String(60), nullable=False, default="image/webp")

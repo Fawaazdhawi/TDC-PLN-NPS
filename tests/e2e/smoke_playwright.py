@@ -193,6 +193,10 @@ def check_public_portal_and_track(browser, base_url, out_dir, agenda_kode, check
     page.wait_for_timeout(1200)
     title = page.title()
     check("route '/': portal publik termuat", bool(title), title)
+    hm_dims_cnt = page.locator(".hm-dims").count()
+    hm_graphite_cnt = page.locator(".hm-graphite-band").count()
+    check("route '/': beranda bebas .hm-dims", hm_dims_cnt == 0, str(hm_dims_cnt))
+    check("route '/': beranda bebas .hm-graphite-band", hm_graphite_cnt == 0, str(hm_graphite_cnt))
 
     # Buka dialog modalTrack (Lacak Status) melalui tombol publik
     opened_track = page.evaluate(
@@ -363,6 +367,10 @@ def check_verify_cert_route(browser, base_url, cert_token, out_dir, check, repor
         check(f"route '/verify/cert/{label}': tanpa handler inline", inline == 0, str(inline))
         check(f"route '/verify/cert/{label}': tanpa scroll horizontal", overflow <= 1, f"{overflow}px")
         check(f"route '/verify/cert/{label}': token-chip & hero-text di dalam hero-banner", bool(box_ok.get("ok")), box_ok.get("reason", ""))
+        preview_cnt = page.locator(".preview-card").count()
+        download_cnt = page.locator("a[href*='/download']").count()
+        check(f"route '/verify/cert/{label}': tanpa .preview-card", preview_cnt == 0, str(preview_cnt))
+        check(f"route '/verify/cert/{label}': tanpa tombol download", download_cnt == 0, str(download_cnt))
         if label == "mobile_390":
             page.screenshot(path=os.path.join(out_dir, "route_verify_cert_mobile.png"), full_page=False)
         check(f"route '/verify/cert/{label}': tanpa error konsol/HTTP", not errs, "; ".join(errs[:5]))
@@ -621,7 +629,7 @@ def admin_flow(page, a, check):
     page.locator("#tplGalleryGrid [data-action='openLayoutAdjusterModal']").first.click()
     page.wait_for_selector("#modalBody .ce-studio", timeout=15000)
     layer_cnt = page.locator("#modalBody .ce-layer-row").count()
-    check("cert studio: 14 layer tampil di inspector", layer_cnt == 14, str(layer_cnt))
+    check("cert studio: 15 layer tampil di inspector", layer_cnt == 15, str(layer_cnt))
     page.click("#modalBody [data-mode='pdf']")
     page.wait_for_function(
         "() => { const f = document.querySelector('#modalBody .ce-pdf-iframe'); return !!(f && f.getAttribute('src') && f.getAttribute('src').startsWith('blob:')); }",

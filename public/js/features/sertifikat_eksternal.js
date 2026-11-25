@@ -44,7 +44,16 @@ let extState = {
   totalPages: 1,
   total: 0,
   parsedBulkRows: [],
+  bulkHeaders: [],
+  bulkRawRows: [],
+  bulkMapping: {},
   bulkFilename: '',
+  singleSigId: null,
+  singleSigBlobUrl: null,
+  bulkSigId: null,
+  bulkSigBlobUrl: null,
+  editSigId: null,
+  editSigBlobUrl: null,
 };
 
 const templateThumbCache = new Map();
@@ -195,7 +204,9 @@ async function testGeminiApiKey() {
     if (statusBox) {
       if (res.ok) {
         statusBox.className = 'gemini-status-box is-ok';
-        const srcLabel = res.source === 'user_input' ? 'Browser LocalStorage' : 'Server .env';
+        const srcLabel = res.source === 'user_input'
+          ? 'Browser Session'
+          : (res.source === 'database' ? 'Database Global (Admin)' : 'Server .env');
         statusBox.innerHTML = `${ICON.checkCircle}<span><b>Terhubung!</b> Model: <code>${esc(res.model_version || res.model)}</code> · Sumber: <b>${esc(srcLabel)}</b> (${esc(res.key_masked || '***')}) · Token uji: ${Number(res.total_tokens || 0)}</span>`;
         toast.ok(res.message || 'API Key Gemini aktif!', 'Koneksi AI Berhasil');
       } else {
@@ -307,6 +318,32 @@ async function previewSingleLive() {
 function resetSingleForm() {
   initGenerateFormDefaults(true);
   toast.info('Formulir berhasil direset.', 'Reset');
+}
+
+async function downloadExcelTemplate() {
+  const bulkKat = byId('genBulkKategori')?.value || 'EKSTERNAL';
+  try {
+    const res = await api.get(
+      `/api/sertifikat-eksternal/template-excel?kategori=${encodeURIComponent(bulkKat)}`,
+      { raw: true }
+    );
+    const blob = await res.blob();
+    const fallbackName = bulkKat === 'INTERNAL_PELATIHAN'
+      ? 'template_pelatihan_internal_pln_tdc.xlsx'
+      : 'template_peserta_eksternal_pln_tdc.xlsx';
+    const fname = filenameFromDisposition(res.headers.get('content-disposition'), fallbackName);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast.ok('Template Excel (.xlsx) dengan penanda Wajib & Opsional berhasil diunduh.', 'Unduh Template Excel');
+  } catch (e) {
+    toast.err(e.message, 'Gagal Unduh Template Excel');
+  }
 }
 
 async function downloadCsvTemplate() {
@@ -535,6 +572,15 @@ export function initSertifikatEksternal() {
   if (bulkTplSel) {
     bulkTplSel.addEventListener('change', updateBulkTemplateMeta);
   }
+  const bulkKatSel = byId('genBulkKategori');
+  if (bulkKatSel) {
+    bulkKatSel.addEventListener('change', () => {
+      if (extState.bulkRawRows && extState.bulkRawRows.length > 0) {
+        renderBulkMappingPanel();
+        rebuildBulkRowsFromMapping();
+      }
+    });
+  }
   const gallerySearchInp = byId('tplGallerySearch');
   if (gallerySearchInp) {
     let gallerySearchTimer = null;
@@ -562,9 +608,17 @@ export function initSertifikatEksternal() {
     submitSingleGenerate,
     previewSingleLive,
     resetSingleForm,
+    downloadExcelTemplate,
     downloadCsvTemplate,
     onBulkFileChange,
+    onBulkMappingChange,
     submitBulkGenerate,
+    onSingleSigFileChange,
+    clearSingleSig,
+    onBulkSigFileChange,
+    clearBulkSig,
+    onEditSigFileChange,
+    clearEditSig,
     filterExtCertificates,
     resetExtFilter,
     previewExtPdf,
@@ -675,6 +729,81 @@ function openVerifyPage(el) {
   window.open(apiUrl(`/verify/cert/${encodeURIComponent(token)}`), '_blank', 'noopener,noreferrer');
 }
 
+function _setSigContextState(ctxKey, sigId, blobUrl, metaText) {
+  const idMap = {
+    single: { hiddenId: 'genSingleSigId', previewId: 'genSingleSigPreview', imgId: 'genSingleSigImg', metaId: 'genSingleSigMeta', btnClearId: 'btnClearSingleSig', fileId: 'genSingleSigFile', stateIdKey: 'singleSigId', stateUrlKey: 'singleSigBlobUrl' },
+    bulk: { hiddenId: 'genBulkSigId', previewId: 'genBulkSigPreview', imgId: 'genBulkSigImg', metaId: 'genBulkSigMeta', btnClearId: 'btnClearBulkSig', fileId: 'genBulkSigFile', stateIdKey: 'bulkSigId', stateUrlKey: 'bulkSigBlobUrl' },
+    edit: { hiddenId: 'editExtSigId', previewId: 'editExtSigPreview', imgId: 'editExtSigImg', metaId: 'editExtSigMeta', btnClearId: 'btnClearEditSig', fileId: 'editExtSigFile', stateIdKey: 'editSigId', stateUrlKey: 'editSigBlobUrl' },
+  };
+  const cfg = idMap[ctxKey];
+  if (!cfg) return;
+  if (extState[cfg.stateUrlKey]) {
+    try { URL.revokeObjectURL(extState[cfg.stateUrlKey]); } catch (_) {}
+    extState[cfg.stateUrlKey] = null;
+  }
+  extState[cfg.stateIdKey] = sigId ? Number(sigId) : null;
+  extState[cfg.stateUrlKey] = blobUrl || null;
+
+  const hiddenEl = byId(cfg.hiddenId);
+  if (hiddenEl) hiddenEl.value = sigId ? String(sigId) : '';
+  const prevEl = byId(cfg.previewId);
+  if (prevEl) prevEl.hidden = !sigId;
+  const imgEl = byId(cfg.imgId);
+  if (imgEl) {
+    imgEl.src = blobUrl || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  }
+  const metaEl = byId(cfg.metaId);
+  if (metaEl) metaEl.textContent = metaText || '';
+  const clrEl = byId(cfg.btnClearId);
+  if (clrEl) clrEl.hidden = !sigId;
+  if (!sigId) {
+    const fileEl = byId(cfg.fileId);
+    if (fileEl) fileEl.value = '';
+  }
+}
+
+async function _handleSigFileUpload(ctxKey, fileInputEl, removeWhiteCheckboxId) {
+  const file = fileInputEl?.files?.[0];
+  if (!file) return;
+  const removeWhite = Boolean(byId(removeWhiteCheckboxId)?.checked ?? true);
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('remove_white_bg', removeWhite ? 'true' : 'false');
+  try {
+    toast.info('Mengunggah dan memproses gambar tanda tangan digital...', 'Unggah TTD');
+    const res = await api.upload('/api/sertifikat-eksternal/upload-signature', fd);
+    const info = res?.data || {};
+    const sigId = info.id_dokumen_ttd;
+    if (!sigId) throw new Error('Respon unggah TTD tidak lengkap.');
+    const blob = await api.blob(`/api/sertifikat-eksternal/signature/${sigId}/image?t=${Date.now()}`);
+    const objUrl = URL.createObjectURL(blob);
+    _setSigContextState(ctxKey, sigId, objUrl, `${info.file_name || file.name} (${info.width || '?'}×${info.height || '?'} px)`);
+    toast.ok('Tanda tangan digital siap disematkan ke sertifikat.', 'TTD Terunggah');
+  } catch (e) {
+    toast.err(e.message || 'Gagal mengunggah gambar tanda tangan.', 'Gagal Unggah TTD');
+    if (fileInputEl) fileInputEl.value = '';
+  }
+}
+
+async function onSingleSigFileChange(el) {
+  await _handleSigFileUpload('single', el, 'genSingleSigRemoveWhite');
+}
+function clearSingleSig() {
+  _setSigContextState('single', null, null, '');
+}
+async function onBulkSigFileChange(el) {
+  await _handleSigFileUpload('bulk', el, 'genBulkSigRemoveWhite');
+}
+function clearBulkSig() {
+  _setSigContextState('bulk', null, null, '');
+}
+async function onEditSigFileChange(el) {
+  await _handleSigFileUpload('edit', el, 'editExtSigRemoveWhite');
+}
+function clearEditSig() {
+  _setSigContextState('edit', null, null, '');
+}
+
 let editTargetCertId = null;
 
 async function openEditExtModal(el) {
@@ -716,8 +845,8 @@ async function openEditExtModal(el) {
           <input type="text" id="editExtNid" value="${esc(item.nid || '')}" placeholder="NID Pegawai (opsional)" style="width:100%;" autocomplete="off">
         </div>
         <div>
-          <label for="editExtInstansi" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan Asal <span style="color:var(--c-danger,#dc2626);">*</span></label>
-          <input type="text" id="editExtInstansi" value="${esc(item.instansi)}" style="width:100%;" autocomplete="off">
+          <label for="editExtInstansi" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan Asal <span class="muted" style="font-weight:400;">(Opsional)</span></label>
+          <input type="text" id="editExtInstansi" value="${esc(item.instansi || '')}" placeholder="Kosongkan jika tidak perlu" style="width:100%;" autocomplete="off">
         </div>
       </div>
 
@@ -809,6 +938,28 @@ async function openEditExtModal(el) {
           </select>
           <div class="muted" style="font-size:0.75rem;margin-top:4px;">Memilih template akan me-render ulang dokumen PDF sertifikat peserta menggunakan desain latar yang dipilih.</div>
         </div>
+        <div class="sig-upload-strip" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color,#e2e8f0);">
+          <div class="sig-upload-head">
+            <div>
+              <strong style="font-size:0.82rem;">Tanda Tangan Digital Khusus Sertifikat (Opsional)</strong>
+              <small class="muted" style="display:block;">Kosongkan untuk mengikuti TTD bawaan template (jika ada).</small>
+            </div>
+            <div class="sig-upload-btns">
+              <input type="hidden" id="editExtSigId" value="${item.id_dokumen_ttd ? esc(item.id_dokumen_ttd) : ''}">
+              <input type="file" id="editExtSigFile" accept="image/png,image/jpeg,image/webp" data-change="onEditSigFileChange" class="visually-hidden">
+              <label for="editExtSigFile" class="btn btn-outline btn-sm">Unggah TTD (.png/.jpg)</label>
+              <button type="button" id="btnClearEditSig" class="btn btn-outline btn-sm btn-danger-soft" data-action="clearEditSig" ${item.id_dokumen_ttd ? '' : 'hidden'}>Hapus TTD</button>
+            </div>
+          </div>
+          <label class="adj-check-label" style="margin-top:4px;">
+            <input type="checkbox" id="editExtSigRemoveWhite" checked>
+            <span>Hapus latar putih otomatis</span>
+          </label>
+          <div id="editExtSigPreview" class="sig-thumb-box" ${item.id_dokumen_ttd ? '' : 'hidden'}>
+            <img id="editExtSigImg" class="sig-thumb-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="TTD Digital Sertifikat">
+            <span id="editExtSigMeta" class="muted" style="font-size:0.78rem;">${item.id_dokumen_ttd ? `Dokumen TTD #${esc(item.id_dokumen_ttd)}` : ''}</span>
+          </div>
+        </div>
       </div>
 
       <div class="modal-actions" style="justify-content:flex-end;gap:10px;">
@@ -820,8 +971,21 @@ async function openEditExtModal(el) {
     </div>
   `, {
     wide: true,
-    label: `Edit Sertifikat: ${item.nama_peserta}`
+    label: `Edit Sertifikat: ${item.nama_peserta}`,
+    onClose: () => {
+      _setSigContextState('edit', null, null, '');
+    },
   });
+
+  extState.editSigId = item.id_dokumen_ttd ? Number(item.id_dokumen_ttd) : null;
+  if (item.id_dokumen_ttd) {
+    api.blob(`/api/sertifikat-eksternal/signature/${Number(item.id_dokumen_ttd)}/image?t=${Date.now()}`)
+      .then((blob) => {
+        const objUrl = URL.createObjectURL(blob);
+        _setSigContextState('edit', item.id_dokumen_ttd, objUrl, `Dokumen TTD #${item.id_dokumen_ttd}`);
+      })
+      .catch(() => {});
+  }
 }
 
 async function submitEditExtCert() {
@@ -849,11 +1013,6 @@ async function submitEditExtCert() {
     byId('editExtNama')?.focus();
     return;
   }
-  if (!instansi) {
-    toast.err('Instansi / Perusahaan wajib diisi.', 'Form Belum Lengkap');
-    byId('editExtInstansi')?.focus();
-    return;
-  }
   if (!judul) {
     toast.err('Judul pelatihan wajib diisi.', 'Form Belum Lengkap');
     byId('editExtJudul')?.focus();
@@ -864,6 +1023,9 @@ async function submitEditExtCert() {
     byId('editExtSignerNama')?.focus();
     return;
   }
+
+  const editSigVal = byId('editExtSigId')?.value;
+  const editSigId = (editSigVal !== undefined && editSigVal !== '') ? parseInt(editSigVal, 10) : null;
 
   const payload = {
     nomor_sertifikat: nomor,
@@ -881,6 +1043,7 @@ async function submitEditExtCert() {
     nama_penandatangan: signerNama,
     jabatan_penandatangan: signerJabatan,
     id_template: idTemplate,
+    id_dokumen_ttd: editSigId,
   };
 
   const btn = byId('btnSaveEditExtCert');
@@ -924,6 +1087,7 @@ function initGenerateFormDefaults(force = false) {
   if (force) {
     const fields = ['genSingleNama', 'genSingleNid', 'genSingleInstansi', 'genSingleEmail', 'genSingleTelp', 'genSingleJudul', 'genSinglePelaksanaan', 'genSingleNomor'];
     fields.forEach((id) => { const el = byId(id); if (el) el.value = ''; });
+    clearSingleSig();
   }
 }
 
@@ -946,6 +1110,8 @@ async function handleSingleGenerate() {
   const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
   const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
+  const singleSigVal = byId('genSingleSigId')?.value;
+  const idDokumenTtd = (singleSigVal !== undefined && singleSigVal !== null && singleSigVal !== '') ? parseInt(singleSigVal, 10) : (extState.singleSigId || null);
 
   let matchedPeg = null;
   if (isInternal) {
@@ -965,11 +1131,6 @@ async function handleSingleGenerate() {
   if (!nama) {
     toast.err('Nama lengkap peserta wajib diisi.', 'Form Belum Lengkap');
     byId('genSingleNama')?.focus();
-    return;
-  }
-  if (!instansi) {
-    toast.err('Instansi / Perusahaan asal peserta wajib diisi.', 'Form Belum Lengkap');
-    byId('genSingleInstansi')?.focus();
     return;
   }
   if (!judul) {
@@ -998,6 +1159,7 @@ async function handleSingleGenerate() {
         nama_penandatangan: signerNama,
         jabatan_penandatangan: signerJabatan,
         id_template: idTemplate,
+        id_dokumen_ttd: idDokumenTtd,
         base_url: window.location.origin,
       };
       const res = await api.post('/api/sertifikat-eksternal/generate-pelatihan', internalPayload);
@@ -1044,6 +1206,7 @@ async function handleSingleGenerate() {
         nama_penandatangan: signerNama,
         jabatan_penandatangan: signerJabatan,
         id_template: idTemplate,
+        id_dokumen_ttd: idDokumenTtd,
         base_url: window.location.origin,
       };
       const res = await api.post('/api/sertifikat-eksternal/generate', payload);
@@ -1059,7 +1222,7 @@ async function handleSingleGenerate() {
           <div class="detail-grid detail-2 cert-summary-grid">
             <div><span>Nama Peserta</span><b>${esc(created.nama_peserta)}</b></div>
             <div><span>NID Peserta</span>${esc(created.nid || '- (Non-NID)')}</div>
-            <div><span>Instansi / Asal</span><b>${esc(created.instansi)}</b></div>
+            <div><span>Instansi / Asal</span><b>${esc(created.instansi || '- (Tidak Dicantumkan)')}</b></div>
             <div><span>Judul Pelatihan</span>${esc(created.judul_pelatihan)}</div>
             <div><span>Masa Berlaku</span>${created.masa_berlaku_tahun > 0 ? created.masa_berlaku_tahun + ' Tahun' : 'Berlaku Selamanya'}</div>
           </div>
@@ -1087,7 +1250,7 @@ async function handleSingleGenerate() {
 async function handlePreviewLive() {
   const nama = (byId('genSingleNama')?.value || 'NAMA PESERTA CONTOH').trim();
   const nid = (byId('genSingleNid')?.value || '').trim();
-  const instansi = (byId('genSingleInstansi')?.value || 'PT MITRA INDUSTRI INDONESIA').trim();
+  const instansi = (byId('genSingleInstansi')?.value || '').trim();
   const judul = (byId('genSingleJudul')?.value || 'ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING').trim();
   const tglTerbit = byId('genSingleTglTerbit')?.value || toIsoDate(todayWib());
   const tglPelaksanaan = (byId('genSinglePelaksanaan')?.value || '4–7 Mei 2026').trim();
@@ -1098,6 +1261,8 @@ async function handlePreviewLive() {
   const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
   const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
+  const singleSigVal = byId('genSingleSigId')?.value;
+  const idDokumenTtd = (singleSigVal !== undefined && singleSigVal !== null && singleSigVal !== '') ? parseInt(singleSigVal, 10) : (extState.singleSigId || null);
 
   const payload = {
     nama_peserta: nama,
@@ -1112,6 +1277,7 @@ async function handlePreviewLive() {
     nama_penandatangan: signerNama,
     jabatan_penandatangan: signerJabatan,
     id_template: idTemplate,
+    id_dokumen_ttd: idDokumenTtd,
   };
 
   if (previewBlobUrl) {
@@ -1154,6 +1320,129 @@ async function handlePreviewLive() {
   }
 }
 
+const BULK_TARGET_FIELDS = {
+  EKSTERNAL: [
+    { key: 'nama_peserta', label: 'Nama Peserta', required: true },
+    { key: 'judul_pelatihan', label: 'Judul Pelatihan', required: false },
+    { key: 'instansi', label: 'Instansi / Perusahaan', required: false },
+    { key: 'nid', label: 'NID Pegawai', required: false },
+    { key: 'nomor_sertifikat', label: 'Nomor Sertifikat', required: false },
+    { key: 'tgl_pelaksanaan', label: 'Tanggal Pelaksanaan', required: false },
+    { key: 'tgl_terbit', label: 'Tanggal Terbit', required: false },
+    { key: 'masa_berlaku_tahun', label: 'Masa Berlaku (Tahun)', required: false },
+    { key: 'predikat', label: 'Predikat', required: false },
+    { key: 'email', label: 'Email', required: false },
+    { key: 'no_telepon', label: 'No. Telepon', required: false },
+  ],
+  INTERNAL_PELATIHAN: [
+    { key: 'nid', label: 'NID Pegawai', required: true },
+    { key: 'nama_peserta', label: 'Nama Pegawai', required: false },
+    { key: 'judul_pelatihan', label: 'Judul Pelatihan', required: false },
+    { key: 'tgl_mulai', label: 'Tanggal Mulai', required: false },
+    { key: 'tgl_selesai', label: 'Tanggal Selesai', required: false },
+    { key: 'tgl_pelaksanaan', label: 'Tanggal Pelaksanaan', required: false },
+    { key: 'tgl_terbit', label: 'Tanggal Terbit', required: false },
+    { key: 'tahun_pelaksanaan', label: 'Tahun Pelaksanaan', required: false },
+    { key: 'nomor_sertifikat', label: 'Nomor Sertifikat', required: false },
+    { key: 'predikat', label: 'Predikat', required: false },
+  ],
+};
+
+function renderBulkMappingPanel() {
+  const panel = byId('bulkMappingPanel');
+  const grid = byId('bulkColumnMapGrid');
+  if (!panel || !grid) return;
+
+  const headers = extState.bulkHeaders || [];
+  if (!headers.length || !(extState.bulkRawRows || []).length) {
+    panel.hidden = true;
+    grid.innerHTML = '';
+    return;
+  }
+
+  panel.hidden = false;
+  const kat = byId('genBulkKategori')?.value || 'EKSTERNAL';
+  const fields = BULK_TARGET_FIELDS[kat] || BULK_TARGET_FIELDS.EKSTERNAL;
+
+  grid.innerHTML = fields.map((f) => {
+    const curHeader = extState.bulkMapping[f.key] ?? '';
+    const opts = [
+      '<option value="">-- Abaikan / Tidak Dipakai --</option>',
+      ...headers.map((h) => `<option value="${esc(h)}"${curHeader === h ? ' selected' : ''}>${esc(h)}</option>`),
+    ].join('');
+    return `
+      <div class="bulk-mapper-item">
+        <label class="bulk-mapper-label" for="bulkMapSelect_${f.key}">
+          <span>${esc(f.label)}</span>
+          <span class="${f.required ? 'bulk-badge-req' : 'bulk-badge-opt'}">${f.required ? 'WAJIB' : 'OPSIONAL'}</span>
+        </label>
+        <select id="bulkMapSelect_${f.key}" data-map-field="${f.key}" data-change="onBulkMappingChange" style="width:100%;">
+          ${opts}
+        </select>
+      </div>
+    `;
+  }).join('');
+}
+
+function rebuildBulkRowsFromMapping() {
+  const rawRows = extState.bulkRawRows || [];
+  if (!rawRows.length) return;
+  const map = extState.bulkMapping || {};
+  const incNid = byId('bulkOptIncludeNid')?.checked ?? true;
+  const incInst = byId('bulkOptIncludeInstansi')?.checked ?? true;
+  const incPel = byId('bulkOptIncludePelaksanaan')?.checked ?? true;
+  const incPred = byId('bulkOptIncludePredikat')?.checked ?? true;
+  const kat = byId('genBulkKategori')?.value || 'EKSTERNAL';
+
+  const pickVal = (rawRow, fieldKey) => {
+    const hdr = map[fieldKey];
+    if (!hdr) return '';
+    return String(rawRow[hdr] ?? '').trim();
+  };
+
+  const projected = [];
+  for (const r of rawRows) {
+    const nama = pickVal(r, 'nama_peserta');
+    const nidRaw = pickVal(r, 'nid');
+    if (kat === 'INTERNAL_PELATIHAN') {
+      if (!nidRaw && !nama) continue;
+    } else if (!nama && !nidRaw) {
+      continue;
+    }
+    const masaStr = pickVal(r, 'masa_berlaku_tahun');
+    const rowObj = {
+      nama_peserta: nama,
+      nid: incNid ? nidRaw : '',
+      instansi: incInst ? pickVal(r, 'instansi') : '',
+      judul_pelatihan: pickVal(r, 'judul_pelatihan'),
+      nomor_sertifikat: pickVal(r, 'nomor_sertifikat'),
+      tgl_pelaksanaan: incPel ? pickVal(r, 'tgl_pelaksanaan') : '',
+      tgl_terbit: pickVal(r, 'tgl_terbit'),
+      masa_berlaku_tahun: /^\d+$/.test(masaStr) ? parseInt(masaStr, 10) : 0,
+      predikat: incPred ? (pickVal(r, 'predikat') || 'Lulus Kompeten') : '',
+      email: pickVal(r, 'email'),
+      no_telepon: pickVal(r, 'no_telepon'),
+    };
+    const tglMulai = pickVal(r, 'tgl_mulai');
+    const tglSelesai = pickVal(r, 'tgl_selesai');
+    const thnPel = pickVal(r, 'tahun_pelaksanaan');
+    if (tglMulai) rowObj.tgl_mulai = tglMulai;
+    if (tglSelesai) rowObj.tgl_selesai = tglSelesai;
+    if (thnPel) rowObj.tahun_pelaksanaan = thnPel;
+    projected.push(rowObj);
+  }
+  extState.parsedBulkRows = projected;
+  renderBulkPreviewBox();
+}
+
+function onBulkMappingChange(el) {
+  const fieldKey = el?.dataset?.mapField;
+  if (fieldKey) {
+    extState.bulkMapping[fieldKey] = el.value || '';
+  }
+  rebuildBulkRowsFromMapping();
+}
+
 async function parseUploadedBulkFile(file) {
   const infoEl = byId('bulkFileInfo');
   if (infoEl) {
@@ -1167,16 +1456,37 @@ async function parseUploadedBulkFile(file) {
 
   try {
     const res = await api.upload('/api/sertifikat-eksternal/parse-csv', formData);
+    extState.bulkHeaders = Array.isArray(res.headers) ? res.headers : [];
+    extState.bulkRawRows = Array.isArray(res.raw_rows) ? res.raw_rows : [];
+    extState.bulkMapping = (res.suggested_mapping && typeof res.suggested_mapping === 'object')
+      ? { ...res.suggested_mapping }
+      : {};
     extState.parsedBulkRows = res.rows || [];
     extState.bulkFilename = file.name;
+
+    if (extState.bulkHeaders.length && extState.bulkRawRows.length) {
+      renderBulkMappingPanel();
+      rebuildBulkRowsFromMapping();
+    } else {
+      const mp = byId('bulkMappingPanel');
+      if (mp) mp.hidden = true;
+      renderBulkPreviewBox();
+    }
 
     if (infoEl) {
       infoEl.className = 'file-info success';
       infoEl.innerHTML = `<span class="inline-svg-gap">${ICON.checkCircle}<span>Berkas <b>${esc(file.name)}</b> berhasil dimuat (<b>${extState.parsedBulkRows.length} peserta</b> siap digenerate).</span></span>`;
     }
-    renderBulkPreviewBox();
     toast.ok(`${extState.parsedBulkRows.length} data peserta berhasil dibaca.`, 'Berkas Terbaca');
   } catch (e) {
+    extState.bulkHeaders = [];
+    extState.bulkRawRows = [];
+    extState.bulkMapping = {};
+    extState.parsedBulkRows = [];
+    const mp = byId('bulkMappingPanel');
+    if (mp) mp.hidden = true;
+    const bx = byId('bulkPreviewBox');
+    if (bx) bx.hidden = true;
     if (infoEl) {
       infoEl.className = 'file-info error';
       infoEl.textContent = e.message || 'Gagal membaca berkas.';
@@ -1239,17 +1549,20 @@ async function handleBulkGenerate() {
 
   const bulkTplVal = byId('bulkDefaultTemplateId')?.value;
   const bulkIdTpl = (bulkTplVal !== undefined && bulkTplVal !== '') ? parseInt(bulkTplVal, 10) : null;
+  const bulkSigVal = byId('genBulkSigId')?.value;
+  const bulkSigId = (bulkSigVal !== undefined && bulkSigVal !== null && bulkSigVal !== '') ? parseInt(bulkSigVal, 10) : (extState.bulkSigId || null);
 
   const defaultMeta = {
     judul_pelatihan: (byId('bulkDefaultJudul')?.value || '').trim(),
     tgl_pelaksanaan: (byId('bulkDefaultPelaksanaan')?.value || '').trim(),
     tgl_terbit: byId('bulkDefaultTglTerbit')?.value || toIsoDate(todayWib()),
-    instansi: (byId('bulkDefaultInstansi')?.value || 'Eksternal').trim(),
+    instansi: (byId('bulkDefaultInstansi')?.value || '').trim(),
     masa_berlaku_tahun: parseInt(byId('bulkDefaultMasa')?.value || '0', 10),
     kota_terbit: 'Surabaya',
     nama_penandatangan: (byId('bulkDefaultSignerNama')?.value || 'WILLY SISKA').trim() || 'WILLY SISKA',
     jabatan_penandatangan: (byId('bulkDefaultSignerJabatan')?.value || 'Director Human Capital').trim() || 'Director Human Capital',
     id_template: bulkIdTpl,
+    id_dokumen_ttd: bulkSigId,
     base_url: window.location.origin,
   };
 
@@ -1299,6 +1612,11 @@ async function handleBulkGenerate() {
     `, { label: 'Hasil Generate Massal' });
 
     extState.parsedBulkRows = [];
+    extState.bulkHeaders = [];
+    extState.bulkRawRows = [];
+    extState.bulkMapping = {};
+    clearBulkSig();
+    const mp = byId('bulkMappingPanel'); if (mp) mp.hidden = true;
     const bBox = byId('bulkPreviewBox'); if (bBox) bBox.hidden = true;
     const fInput = byId('bulkCertFileInput'); if (fInput) fInput.value = '';
     const fInfo = byId('bulkFileInfo'); if (fInfo) fInfo.hidden = true;
@@ -1435,7 +1753,7 @@ function renderExtTable() {
               ${item.email ? `<small class="muted">${esc(item.email)}</small>` : ''}
             </td>
             <td>
-              <div>${esc(item.instansi)}</div>
+              <div>${esc(item.instansi || '—')}</div>
               ${item.predikat ? `<small class="badge-subtle">${esc(item.predikat)}</small>` : ''}
               <div class="muted" style="font-size:0.75rem;margin-top:2px;">Atasan: <b>${esc(item.nama_penandatangan || 'WILLY SISKA')}</b></div>
               ${item.id_template ? `<div class="badge-subtle" style="font-size:0.7rem;margin-top:2px;display:inline-block;">Template #${item.id_template}</div>` : ''}

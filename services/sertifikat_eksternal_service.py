@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session, joinedload
 from config.database import ROOT_DIR
 from config.timeutil import iso_utc, now_utc_naive, today_wib
 from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
-from services.export_security import MAX_EXPORT_ROWS, sanitize_spreadsheet_row
+from services.export_security import MAX_EXPORT_ROWS, make_write_only_cell, sanitize_spreadsheet_row
 from services.upload_security import (
     MAX_IMAGE_UPLOAD_BYTES,
     UploadTooLargeError,
@@ -87,6 +87,7 @@ def _record_ext_audit(
 
 BASE_DIR = ROOT_DIR
 MAX_CERTIFICATE_PDF_BYTES = 250 * 1024  # Standar korporat PLN NPS: Maksimal 250 KB per berkas sertifikat
+MAX_SIGNATURE_UPLOAD_BYTES = 2 * 1024 * 1024  # Batas upload gambar TTD digital: 2 MB
 GEMINI_FLASH_LITE_MODEL = "gemini-flash-lite-latest"
 _CACHED_DEFAULT_TEMPLATE_BYTES: Optional[bytes] = None
 _CACHED_CUSTOM_TEMPLATE_BYTES: Optional[bytes] = None
@@ -94,14 +95,61 @@ _GEMINI_LAYOUT_CACHE: Dict[str, Dict[str, Any]] = {}
 _GEMINI_CACHE_LOCK = threading.Lock()
 
 
-def _resolve_gemini_api_key(provided_key: Optional[str] = None) -> str:
-    """Memprioritaskan API key input pengguna lalu fallback ke server env GEMINI_API_KEY."""
+def _resolve_gemini_api_key_with_source(
+    provided_key: Optional[str] = None,
+    db: Optional[Session] = None,
+) -> Tuple[str, str]:
+    """Resolusi API Key Gemini dengan prioritas: input pengguna -> DB global Admin -> server env."""
     from config.settings import settings
 
     cleaned = (provided_key or "").strip()
     if cleaned:
-        return cleaned
-    return settings.gemini_api_key
+        return cleaned, "user_input"
+
+    def _read_from_session(sess: Session) -> str:
+        from models.tdc_reservasi import Setting
+        from services.crypto_service import decrypt_secret
+
+        rows = (
+            sess.query(Setting.setting_variable, Setting.setting_value)
+            .filter(Setting.setting_variable.in_(("ai_gemini_api_key", "ai_api_key")))
+            .all()
+        )
+        by_var = {str(var): raw for var, raw in rows}
+        for key_name in ("ai_gemini_api_key", "ai_api_key"):
+            raw_val = by_var.get(key_name)
+            if not raw_val:
+                continue
+            dec = decrypt_secret(raw_val).strip()
+            if dec and not dec.lower().startswith("sk-"):
+                return dec
+        return ""
+
+    db_key = ""
+    try:
+        if db is not None:
+            db_key = _read_from_session(db)
+        else:
+            from config.database import SessionLocal
+
+            with SessionLocal() as sess:
+                db_key = _read_from_session(sess)
+    except Exception:
+        db_key = ""
+
+    if db_key:
+        return db_key, "database"
+
+    env_key = (settings.gemini_api_key or "").strip()
+    if env_key:
+        return env_key, "server_env"
+    return "", "none"
+
+
+def _resolve_gemini_api_key(provided_key: Optional[str] = None, db: Optional[Session] = None) -> str:
+    """Memprioritaskan API key input pengguna, lalu override DB Admin, lalu fallback ke server env GEMINI_API_KEY."""
+    resolved, _ = _resolve_gemini_api_key_with_source(provided_key, db=db)
+    return resolved
 
 
 def _post_gemini_flash_lite(api_key: str, payload: Dict[str, Any], timeout: float = 15.0) -> Dict[str, Any]:
@@ -133,16 +181,15 @@ def _post_gemini_flash_lite(api_key: str, payload: Dict[str, Any], timeout: floa
     return resp.json()
 
 
-def test_gemini_api_key(provided_key: Optional[str] = None) -> Dict[str, Any]:
+def test_gemini_api_key(provided_key: Optional[str] = None, db: Optional[Session] = None) -> Dict[str, Any]:
     """Uji konektivitas API Key Google Gemini ke alias model gemini-flash-lite-latest."""
-    resolved = _resolve_gemini_api_key(provided_key)
-    source = "user_input" if (provided_key or "").strip() else ("server_env" if resolved else "none")
+    resolved, source = _resolve_gemini_api_key_with_source(provided_key, db=db)
     if not resolved:
         return {
             "ok": False,
             "source": "none",
             "model": GEMINI_FLASH_LITE_MODEL,
-            "message": "API Key Gemini belum diisi pada browser maupun environment server (.env).",
+            "message": "API Key Gemini belum diisi pada browser, pengaturan global Admin, maupun environment server (.env).",
         }
 
     payload = {
@@ -395,6 +442,8 @@ def get_active_template_info(db: Session) -> Dict[str, Any]:
             "tinggi_px": active_tpl.tinggi_px or 1697,
             "catatan": active_tpl.catatan or "",
             "has_custom_layout": bool(active_tpl.layout_config),
+            "id_dokumen_ttd": getattr(active_tpl, "id_dokumen_ttd", None),
+            "has_signature": bool(getattr(active_tpl, "id_dokumen_ttd", None)),
             "uploaded_by_name": uploader_name,
             "created_at": iso_utc(active_tpl.created_at),
             "updated_at": iso_utc(active_tpl.updated_at),
@@ -416,6 +465,8 @@ def get_active_template_info(db: Session) -> Dict[str, Any]:
         "tinggi_px": 1697,
         "catatan": "Template standar resmi PT PLN Nusantara Power Services & Danantara Indonesia",
         "has_custom_layout": False,
+        "id_dokumen_ttd": None,
+        "has_signature": False,
         "uploaded_by_name": "Sistem (Default)",
         "created_at": None,
         "updated_at": None,
@@ -455,50 +506,58 @@ def get_active_template_image(db: Session) -> Tuple[bytes, str]:
 
 
 DEFAULT_CERTIFICATE_LAYOUT: Dict[str, Any] = {
-    "nomor": {"x": 420.96, "y": 155.0, "size": 11.5, "align": "center"},
+    "nomor": {"x": 420.96, "y": 154.0, "size": 11.5, "align": "center"},
     "cover_nomor_box": False,
     "cover_nomor_rect": {"x1": 330.0, "y1": 144.0, "x2": 512.0, "y2": 159.0},
     "show_subtitle": False,
     "subtitle": {
         "x": 420.96,
-        "y": 219.6,
-        "size": 15.0,
+        "y": 214.0,
+        "size": 14.0,
         "align": "center",
         "text": "This certificate is proudly presented to",
     },
-    "nama": {"x": 420.96, "y": 252.0, "size": 28.0, "align": "center"},
-    "nid": {"x": 420.96, "y": 273.0, "size": 13.5, "align": "center"},
-    "instansi": {"x": 420.96, "y": 285.0, "size": 13.0, "align": "center"},
+    "nama": {"x": 420.96, "y": 244.0, "size": 26.0, "align": "center"},
+    "nid": {"x": 420.96, "y": 266.0, "size": 12.5, "align": "center"},
+    "instansi": {"x": 420.96, "y": 284.0, "size": 12.5, "align": "center"},
     "recognition": {
         "x": 420.96,
-        "y": 300.0,
-        "size": 13.5,
+        "y": 304.0,
+        "size": 12.5,
         "align": "center",
         "text": "In recognition of the successful completion of the:",
     },
-    "judul": {"x": 420.96, "y": 330.0, "size": 21.0, "align": "center"},
-    "penyelenggara_div": {"x": 420.96, "y": 352.0, "size": 13.5, "align": "center"},
-    "penyelenggara_corp": {"x": 420.96, "y": 368.0, "size": 13.5, "align": "center"},
-    "pelaksanaan": {"x": 420.96, "y": 385.0, "size": 13.5, "align": "center"},
-    "kota_tgl": {"x": 710.0, "y": 445.0, "size": 11.0, "align": "right"},
+    "judul": {"x": 420.96, "y": 332.0, "size": 20.0, "align": "center"},
+    "penyelenggara_div": {"x": 420.96, "y": 362.0, "size": 12.5, "align": "center"},
+    "penyelenggara_corp": {"x": 420.96, "y": 379.0, "size": 12.5, "align": "center"},
+    "pelaksanaan": {"x": 420.96, "y": 396.0, "size": 12.5, "align": "center"},
+    "signature_image": {
+        "x": 365.96,
+        "y": 412.0,
+        "width": 110.0,
+        "height": 48.0,
+        "keep_aspect": True,
+        "visible": True,
+    },
+    "kota_tgl": {"x": 745.0, "y": 442.0, "size": 11.0, "align": "right"},
     "show_signer": True,
     "signer": {
         "x": 420.96,
-        "y_nama": 455.0,
-        "y_jabatan": 472.0,
-        "y_unit": 485.0,
+        "y_nama": 476.0,
+        "y_jabatan": 496.0,
+        "y_unit": 511.0,
         "size_nama": 13.0,
         "size_jabatan": 10.5,
         "size_unit": 10.5,
         "align": "center",
     },
     "cover_signer_box": False,
-    "cover_rect": {"x1": 320.0, "y1": 435.0, "x2": 560.0, "y2": 495.0},
+    "cover_rect": {"x1": 320.0, "y1": 460.0, "x2": 560.0, "y2": 522.0},
     "show_qr": True,
     "qr_with_logo": True,
     "qr_code": {
-        "x": 75.0,
-        "y": 475.0,
+        "x": 72.0,
+        "y": 470.0,
         "size": 62.0,
         "show_caption": True,
         "caption": "Scan Verifikasi",
@@ -665,6 +724,27 @@ def _sanitize_layout_config(raw: Any) -> Dict[str, Any]:
         if sclean:
             clean["signer"] = sclean
 
+    sig_img_val = raw.get("signature_image")
+    if isinstance(sig_img_val, dict):
+        sig_clean: Dict[str, Any] = {}
+        sx = _clamp_layout_float(sig_img_val.get("x"), 0.0, 841.92)
+        sy = _clamp_layout_float(sig_img_val.get("y"), 0.0, 595.32)
+        sw = _clamp_layout_float(sig_img_val.get("width"), 20.0, 420.0)
+        sh = _clamp_layout_float(sig_img_val.get("height"), 12.0, 240.0)
+        if sx is not None:
+            sig_clean["x"] = sx
+        if sy is not None:
+            sig_clean["y"] = sy
+        if sw is not None:
+            sig_clean["width"] = sw
+        if sh is not None:
+            sig_clean["height"] = sh
+        for bk in ("keep_aspect", "visible"):
+            if isinstance(sig_img_val.get(bk), bool):
+                sig_clean[bk] = sig_img_val[bk]
+        if sig_clean:
+            clean["signature_image"] = sig_clean
+
     qval = raw.get("qr_code")
     if isinstance(qval, dict):
         qclean: Dict[str, Any] = {}
@@ -762,50 +842,39 @@ def adapt_layout_to_design_image(
         # Area tengah bawah medali penuh oleh grafik medali -> gunakan posisi kiri atas di bawah logo
         layout["nomor"] = {"x": 72.0, "y": 108.3, "size": 12.0, "align": "left"}
     else:
-        layout["nomor"] = {"x": 420.96, "y": 155.0, "size": 11.5, "align": "center"}
+        layout["nomor"] = {"x": 420.96, "y": 154.0, "size": 11.5, "align": "center"}
     layout["cover_nomor_box"] = False
 
     # 2. Cek apakah subtitle ('This certificate is proudly presented to') sudah tercetak pada background
     subtitle_ink = _rect_ink_ratio_pt(img_gray, 280.0, 208.0, 560.0, 226.0)
     if subtitle_ink > 0.03:
         layout["show_subtitle"] = False
-        layout["nama"] = {"x": 420.96, "y": 252.0, "size": 28.0, "align": "center"}
-        layout["nid"] = {"x": 420.96, "y": 273.0, "size": 13.5, "align": "center"}
-        layout["instansi"] = {"x": 420.96, "y": 285.0, "size": 13.0, "align": "center"}
-        layout["recognition"] = {
-            "x": 420.96,
-            "y": 300.0,
-            "size": 13.5,
-            "align": "center",
-            "text": layout.get("recognition", {}).get("text", "In recognition of the successful completion of the:"),
-        }
-        layout["judul"] = {"x": 420.96, "y": 330.0, "size": 21.0, "align": "center"}
-        layout["penyelenggara_div"] = {"x": 420.96, "y": 352.0, "size": 13.5, "align": "center"}
-        layout["penyelenggara_corp"] = {"x": 420.96, "y": 368.0, "size": 13.5, "align": "center"}
-        layout["pelaksanaan"] = {"x": 420.96, "y": 385.0, "size": 13.5, "align": "center"}
     else:
         layout["show_subtitle"] = True
-        layout["subtitle"] = {
-            "x": 420.96,
-            "y": 219.6,
-            "size": 15.0,
-            "align": "center",
-            "text": layout.get("subtitle", {}).get("text", "This certificate is proudly presented to"),
-        }
-        layout["nama"] = {"x": 420.96, "y": 257.5, "size": 28.0, "align": "center"}
-        layout["nid"] = {"x": 420.96, "y": 278.5, "size": 14.0, "align": "center"}
-        layout["instansi"] = {"x": 420.96, "y": 289.5, "size": 13.0, "align": "center"}
-        layout["recognition"] = {
-            "x": 420.96,
-            "y": 300.5,
-            "size": 14.0,
-            "align": "center",
-            "text": layout.get("recognition", {}).get("text", "In recognition of the successful completion of the:"),
-        }
-        layout["judul"] = {"x": 420.96, "y": 331.0, "size": 22.0, "align": "center"}
-        layout["penyelenggara_div"] = {"x": 420.96, "y": 354.7, "size": 14.0, "align": "center"}
-        layout["penyelenggara_corp"] = {"x": 420.96, "y": 371.7, "size": 14.0, "align": "center"}
-        layout["pelaksanaan"] = {"x": 420.96, "y": 388.9, "size": 14.0, "align": "center"}
+
+    layout["subtitle"] = {
+        "x": 420.96,
+        "y": 214.0,
+        "size": 14.0,
+        "align": "center",
+        "text": layout.get("subtitle", {}).get("text", "This certificate is proudly presented to"),
+    }
+    layout["nama"] = {"x": 420.96, "y": 244.0, "size": 26.0, "align": "center"}
+    layout["nid"] = {"x": 420.96, "y": 266.0, "size": 12.5, "align": "center"}
+    layout["instansi"] = {"x": 420.96, "y": 284.0, "size": 12.5, "align": "center"}
+    layout["recognition"] = {
+        "x": 420.96,
+        "y": 304.0,
+        "size": 12.5,
+        "align": "center",
+        "text": layout.get("recognition", {}).get("text", "In recognition of the successful completion of the:"),
+    }
+    layout["judul"] = {"x": 420.96, "y": 332.0, "size": 20.0, "align": "center"}
+    layout["penyelenggara_div"] = {"x": 420.96, "y": 362.0, "size": 12.5, "align": "center"}
+    layout["penyelenggara_corp"] = {"x": 420.96, "y": 379.0, "size": 12.5, "align": "center"}
+    layout["pelaksanaan"] = {"x": 420.96, "y": 396.0, "size": 12.5, "align": "center"}
+    if not isinstance(layout.get("signature_image"), dict):
+        layout["signature_image"] = copy.deepcopy(DEFAULT_CERTIFICATE_LAYOUT["signature_image"])
 
     # 3. Cek apakah blok penandatangan (WILLY SISKA) sudah tercetak di bagian bawah tengah gambar
     signer_lo_center = _rect_ink_ratio_pt(img_gray, 330.0, 515.0, 510.0, 565.0)
@@ -823,7 +892,7 @@ def adapt_layout_to_design_image(
             erase_name=False,
             erase_jabatan=False,
         )
-        layout["kota_tgl"] = {"x": 708.0, "y": round(det_y_jb, 1) if has_preprinted_signer_lo else 472.0, "size": 11.0, "align": "right"}
+        layout["kota_tgl"] = {"x": 745.0, "y": round(det_y_jb, 1) if has_preprinted_signer_lo else 472.0, "size": 11.0, "align": "right"}
         if has_preprinted_signer_lo:
             layout["signer"] = {
                 "x": round(det_cx, 1),
@@ -837,12 +906,12 @@ def adapt_layout_to_design_image(
             }
     else:
         layout["show_signer"] = True
-        layout["kota_tgl"] = {"x": 710.0, "y": 485.0, "size": 11.0, "align": "right"}
+        layout["kota_tgl"] = {"x": 745.0, "y": 442.0, "size": 11.0, "align": "right"}
         layout["signer"] = {
             "x": 420.96,
-            "y_nama": 455.0,
-            "y_jabatan": 472.0,
-            "y_unit": 485.0,
+            "y_nama": 476.0,
+            "y_jabatan": 496.0,
+            "y_unit": 511.0,
             "size_nama": 13.0,
             "size_jabatan": 10.5,
             "size_unit": 10.5,
@@ -1025,10 +1094,11 @@ def analyze_layout_with_gemini_ai(
     gemini_api_key: Optional[str] = None,
     sample_bytes: Optional[bytes] = None,
     base_layout: Optional[Dict[str, Any]] = None,
+    db: Optional[Session] = None,
 ) -> Tuple[Dict[str, Any], bool, str]:
     """
     Menganalisis tata letak sertifikat secara cerdas menggunakan Gemini Latest Flash-Lite
-    (alias gemini-flash-lite-latest) dengan API Key pengguna atau server env GEMINI_API_KEY,
+    (alias gemini-flash-lite-latest) dengan API Key pengguna, DB global Admin, atau server env GEMINI_API_KEY,
     dilengkapi caching SHA-256 hemat kuota dan verifikasi piksel anti-tabrakan lokal.
     Mengembalikan tuple: (layout_dict, ai_used_bool, ai_status_message).
     """
@@ -1036,7 +1106,7 @@ def analyze_layout_with_gemini_ai(
         copy.deepcopy(base_layout if isinstance(base_layout, dict) else DEFAULT_CERTIFICATE_LAYOUT),
         design_bytes=design_bytes,
     )
-    api_key = _resolve_gemini_api_key(gemini_api_key)
+    api_key = _resolve_gemini_api_key(gemini_api_key, db=db)
     if not api_key:
         return smart_base, False, "Deteksi piksel lokal digunakan (API Key Gemini tidak diisi)."
 
@@ -1712,12 +1782,13 @@ def upload_custom_template(
             design_bytes=processed_bytes,
         )
         is_pdf_sample = (sample_filename or "").lower().endswith(".pdf") or sample_bytes.startswith(b"%PDF-")
-        if _resolve_gemini_api_key(gemini_api_key) and not is_pdf_sample:
+        if _resolve_gemini_api_key(gemini_api_key, db=db) and not is_pdf_sample:
             layout_dict, ai_used, ai_message = analyze_layout_with_gemini_ai(
                 processed_bytes,
                 gemini_api_key=gemini_api_key,
                 sample_bytes=sample_bytes,
                 base_layout=base_parsed,
+                db=db,
             )
         else:
             layout_dict = base_parsed
@@ -1726,6 +1797,7 @@ def upload_custom_template(
         layout_dict, ai_used, ai_message = analyze_layout_with_gemini_ai(
             processed_bytes,
             gemini_api_key=gemini_api_key,
+            db=db,
         )
 
     if not layout_dict:
@@ -1844,6 +1916,8 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
             "status_label": "Aktif Digunakan" if is_default_active else "Standar Bawaan",
             "catatan": "Desain resmi PT PLN Nusantara Power Services & Danantara Indonesia",
             "has_custom_layout": False,
+            "id_dokumen_ttd": None,
+            "has_signature": False,
             "uploaded_by_name": "Sistem (Default)",
             "created_at": None,
             "preview_url": "/api/sertifikat-eksternal/template-desain/0/preview-image",
@@ -1877,6 +1951,8 @@ def list_available_templates(db: Session) -> List[Dict[str, Any]]:
             "catatan": tpl.catatan or "",
             "has_custom_layout": bool(tpl.layout_config),
             "layout_config": json.loads(tpl.layout_config) if tpl.layout_config else None,
+            "id_dokumen_ttd": getattr(tpl, "id_dokumen_ttd", None),
+            "has_signature": bool(getattr(tpl, "id_dokumen_ttd", None)),
             "uploaded_by_name": user_map.get(tpl.uploaded_by, "Administrator"),
             "created_at": iso_utc(tpl.created_at),
             "updated_at": iso_utc(tpl.updated_at),
@@ -2100,6 +2176,7 @@ def _refresh_certificates_for_template(db: Session, id_template: int) -> None:
                 "jabatan_penandatangan": cert.jabatan_penandatangan,
                 "unit_penandatangan": cert.unit_penandatangan,
                 "id_template": cert.id_template,
+                "id_dokumen_ttd": getattr(cert, "id_dokumen_ttd", None),
                 "qr_token": cert.qr_token,
             }
             raw_pdf = generate_certificate_pdf(pdf_data, db=db)
@@ -2108,6 +2185,258 @@ def _refresh_certificates_for_template(db: Session, id_template: int) -> None:
         except Exception:
             pass
     db.commit()
+
+
+def _validate_signature_doc_id(db: Session, raw_id: Any) -> Optional[int]:
+    """Memvalidasi id_dokumen_ttd opsional agar merujuk ke baris Dokumen kategori 'ttd_sertifikat'."""
+    if raw_id is None or str(raw_id).strip() in ("", "null", "None"):
+        return None
+    try:
+        sig_id = int(raw_id)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID tanda tangan digital tidak valid.") from exc
+    if sig_id <= 0:
+        return None
+    exists = (
+        db.query(Dokumen.id_dokumen)
+        .filter(Dokumen.id_dokumen == sig_id, Dokumen.kategori == "ttd_sertifikat")
+        .first()
+    )
+    if not exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Berkas tanda tangan digital tidak ditemukan.")
+    return sig_id
+
+
+def get_template_signature_id(db: Session, id_template: int) -> Optional[int]:
+    """Mengambil id_dokumen_ttd yang melekat pada template desain."""
+    if not id_template or int(id_template) <= 0:
+        return None
+    row = (
+        db.query(TemplateSertifikatEksternal.id_dokumen_ttd)
+        .filter(TemplateSertifikatEksternal.id_template == int(id_template))
+        .first()
+    )
+    return int(row[0]) if row and row[0] else None
+
+
+def upload_signature_image(
+    db: Session,
+    raw_bytes: bytes,
+    filename: str = "ttd.png",
+    remove_white_bg: bool = True,
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Memvalidasi, membersihkan latar putih (opsional), auto-crop, resize <=800px, dan menyimpan TTD PNG RGBA."""
+    if not raw_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas tanda tangan tidak boleh kosong.")
+    if len(raw_bytes) > MAX_SIGNATURE_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Ukuran gambar tanda tangan melebihi batas maksimal 2 MB.",
+        )
+
+    try:
+        validate_image_magic_and_decode(
+            raw_bytes,
+            allowed_mimes=("image/png", "image/jpeg", "image/webp"),
+            max_bytes=MAX_SIGNATURE_UPLOAD_BYTES,
+        )
+    except UploadTooLargeError as exc:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    from PIL import Image
+
+    with Image.open(io.BytesIO(raw_bytes)) as src_im:
+        rgba = src_im.convert("RGBA")
+        orig_rgba = rgba.copy()
+
+    if remove_white_bg:
+        px = rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata()
+        cleaned_px = [
+            (r, g, b, 0) if (a > 0 and r >= 238 and g >= 238 and b >= 238) else (r, g, b, a)
+            for (r, g, b, a) in px
+        ]
+        rgba.putdata(cleaned_px)
+
+    bbox = rgba.getbbox()
+    if bbox is None:
+        rgba = orig_rgba
+        bbox = rgba.getbbox()
+    if bbox:
+        cropped = rgba.crop(bbox)
+        pad = 6
+        padded = Image.new("RGBA", (cropped.width + pad * 2, cropped.height + pad * 2), (0, 0, 0, 0))
+        padded.paste(cropped, (pad, pad), cropped)
+        rgba = padded
+
+    w, h = rgba.size
+    if w > 800:
+        new_h = max(1, int(round(h * 800.0 / w)))
+        rgba = rgba.resize((800, new_h), Image.Resampling.LANCZOS)
+        w, h = rgba.size
+
+    out_buf = io.BytesIO()
+    rgba.save(out_buf, format="PNG", optimize=True)
+    png_bytes = out_buf.getvalue()
+
+    base_name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename or "ttd.png").stem).strip("._") or "ttd_digital"
+    safe_png_name = f"{base_name[:120]}.png"
+
+    adapter = get_storage_backend()
+    is_db_bytea = (adapter.name == "database_bytea")
+    object_key = f"dokumen/ttd_sertifikat/{int(now_utc_naive().timestamp())}_{secrets.token_hex(6)}.png"
+    stored_key = adapter.put_bytes(object_key, png_bytes, content_type="image/png")
+
+    doc_row = Dokumen(
+        kategori="ttd_sertifikat",
+        ref_id=0,
+        id_pegawai=None,
+        file_name=safe_png_name,
+        mime_type="image/png",
+        isi=png_bytes if is_db_bytea else None,
+        storage_backend="database" if is_db_bytea else adapter.name,
+        storage_key=None if is_db_bytea else stored_key,
+        ukuran=len(png_bytes),
+        ukuran_asli=len(raw_bytes),
+        sha256=hashlib.sha256(png_bytes).hexdigest(),
+        uploaded_at=now_utc_naive(),
+        uploaded_by=current_user.get("id_user") if current_user else None,
+    )
+    db.add(doc_row)
+    db.commit()
+    db.refresh(doc_row)
+
+    _record_ext_audit(
+        db,
+        current_user,
+        "UPLOAD_SIGNATURE",
+        "dokumen",
+        str(doc_row.id_dokumen),
+        f"Unggah tanda tangan digital '{safe_png_name}' ({w}x{h} px, {len(png_bytes)} bytes)",
+        request=request,
+    )
+
+    return {
+        "id_dokumen_ttd": doc_row.id_dokumen,
+        "file_name": safe_png_name,
+        "ukuran_bytes": len(png_bytes),
+        "width": w,
+        "height": h,
+        "preview_url": f"/api/sertifikat-eksternal/signature/{doc_row.id_dokumen}/image",
+    }
+
+
+def get_signature_image_bytes(
+    db: Session,
+    id_dokumen_ttd: int,
+    prefer_presigned: bool = False,
+) -> Tuple[Optional[bytes], Optional[str], str]:
+    """Mengambil biner gambar TTD digital tervalidasi kategori 'ttd_sertifikat'."""
+    row = (
+        db.query(Dokumen.id_dokumen, Dokumen.mime_type)
+        .filter(Dokumen.id_dokumen == int(id_dokumen_ttd), Dokumen.kategori == "ttd_sertifikat")
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tanda tangan digital tidak ditemukan.")
+    doc = read_dokumen(db, int(id_dokumen_ttd), prefer_presigned=prefer_presigned)
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Berkas tanda tangan digital tidak ditemukan.")
+    return doc.get("bytes"), doc.get("presigned_url"), doc.get("mime_type") or "image/png"
+
+
+def attach_signature_to_template(
+    db: Session,
+    id_template: int,
+    raw_bytes: Optional[bytes] = None,
+    filename: str = "ttd.png",
+    remove_white_bg: bool = True,
+    id_dokumen_ttd: Optional[int] = None,
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Menautkan atau mengunggah gambar TTD digital default untuk template desain kustom."""
+    if id_template <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Template standar bawaan sistem tidak dapat diubah tanda tangannya.",
+        )
+    tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
+    if not tpl:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template tidak ditemukan.")
+
+    if raw_bytes:
+        uploaded = upload_signature_image(
+            db,
+            raw_bytes,
+            filename=filename or "ttd.png",
+            remove_white_bg=remove_white_bg,
+            current_user=current_user,
+            request=request,
+        )
+        sig_id = int(uploaded["id_dokumen_ttd"])
+    elif id_dokumen_ttd is not None:
+        sig_id = _validate_signature_doc_id(db, id_dokumen_ttd)
+        if not sig_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID tanda tangan digital wajib valid.")
+    else:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sertakan berkas gambar TTD atau id_dokumen_ttd.")
+
+    tpl.id_dokumen_ttd = sig_id
+    db.commit()
+    db.refresh(tpl)
+    _refresh_certificates_for_template(db, id_template)
+
+    _record_ext_audit(
+        db,
+        current_user,
+        "ATTACH_TEMPLATE_SIGNATURE",
+        "template_sertifikat_eksternal",
+        str(id_template),
+        f"Menautkan TTD digital (dokumen #{sig_id}) ke template '{tpl.nama_template}'",
+        request=request,
+    )
+
+    out = tpl.to_dict()
+    out["signature_preview_url"] = f"/api/sertifikat-eksternal/signature/{sig_id}/image"
+    return out
+
+
+def detach_signature_from_template(
+    db: Session,
+    id_template: int,
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Melepaskan tanda tangan digital default dari template desain kustom."""
+    if id_template <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Template standar bawaan sistem tidak dapat diubah tanda tangannya.",
+        )
+    tpl = db.query(TemplateSertifikatEksternal).filter_by(id_template=id_template).first()
+    if not tpl:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template tidak ditemukan.")
+
+    old_sig = tpl.id_dokumen_ttd
+    tpl.id_dokumen_ttd = None
+    db.commit()
+    db.refresh(tpl)
+    _refresh_certificates_for_template(db, id_template)
+
+    _record_ext_audit(
+        db,
+        current_user,
+        "REMOVE_TEMPLATE_SIGNATURE",
+        "template_sertifikat_eksternal",
+        str(id_template),
+        f"Menghapus tautan TTD digital (sebelumnya #{old_sig}) dari template '{tpl.nama_template}'",
+        request=request,
+    )
+    return tpl.to_dict()
 
 
 def update_template_layout(
@@ -2186,12 +2515,13 @@ def recalculate_template_layout(
             design_bytes=tpl_bytes,
         )
         is_pdf_sample = (sample_filename or "").lower().endswith(".pdf") or sample_bytes.startswith(b"%PDF-")
-        if _resolve_gemini_api_key(gemini_api_key) and not is_pdf_sample:
+        if _resolve_gemini_api_key(gemini_api_key, db=db) and not is_pdf_sample:
             new_layout, ai_used, ai_message = analyze_layout_with_gemini_ai(
                 tpl_bytes,
                 gemini_api_key=gemini_api_key,
                 sample_bytes=sample_bytes,
                 base_layout=base_parsed,
+                db=db,
             )
         else:
             new_layout = base_parsed
@@ -2200,6 +2530,7 @@ def recalculate_template_layout(
         new_layout, ai_used, ai_message = analyze_layout_with_gemini_ai(
             tpl_bytes,
             gemini_api_key=gemini_api_key,
+            db=db,
         )
 
     tpl.layout_config = json.dumps(new_layout)
@@ -2229,6 +2560,7 @@ def generate_preview_for_template(
     db: Session,
     id_template: int,
     layout_override: Optional[Dict[str, Any]] = None,
+    id_dokumen_ttd: Optional[int] = None,
 ) -> bytes:
     """Menghasilkan file PDF Sertifikat sampel untuk uji pratinjau tata letak template."""
     sample_data = {
@@ -2246,6 +2578,7 @@ def generate_preview_for_template(
         "jabatan_penandatangan": __import__("config.settings", fromlist=["settings"]).settings.corp_signer_title,
         "unit_penandatangan": "PT PLN Nusantara Power Services",
         "id_template": id_template,
+        "id_dokumen_ttd": id_dokumen_ttd,
         "layout_override": layout_override,
     }
     return generate_certificate_pdf(sample_data, db=db)
@@ -2446,56 +2779,56 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
 
     # Ambil koordinat & parameter teks
     cfg_nomor = cfg.get("nomor", {})
-    pos_nomor_y = float(cfg_nomor.get("y", 155.0))
+    pos_nomor_y = float(cfg_nomor.get("y", 154.0))
     pos_nomor_size = float(cfg_nomor.get("size", 11.5))
 
     cfg_sub = cfg.get("subtitle", {})
-    pos_sub_y = float(cfg_sub.get("y", 219.6))
-    pos_sub_size = float(cfg_sub.get("size", 15.0))
+    pos_sub_y = float(cfg_sub.get("y", 214.0))
+    pos_sub_size = float(cfg_sub.get("size", 14.0))
     sub_text = str(cfg_sub.get("text") or "This certificate is proudly presented to").strip()
     show_subtitle = bool(cfg.get("show_subtitle", False))
 
     cfg_nama = cfg.get("nama", {})
-    pos_nama_y = float(cfg_nama.get("y", 252.0))
-    pos_nama_size = float(cfg_nama.get("size", 28.0))
+    pos_nama_y = float(cfg_nama.get("y", 244.0))
+    pos_nama_size = float(cfg_nama.get("size", 26.0))
 
     cfg_nid = cfg.get("nid", {})
-    pos_nid_y = float(cfg_nid.get("y", 273.0))
-    pos_nid_size = float(cfg_nid.get("size", 13.5))
+    pos_nid_y = float(cfg_nid.get("y", 266.0))
+    pos_nid_size = float(cfg_nid.get("size", 12.5))
 
     cfg_instansi = cfg.get("instansi", {})
-    pos_instansi_y = float(cfg_instansi.get("y", 285.0))
-    pos_instansi_size = float(cfg_instansi.get("size", 13.0))
+    pos_instansi_y = float(cfg_instansi.get("y", 284.0))
+    pos_instansi_size = float(cfg_instansi.get("size", 12.5))
 
     cfg_rec = cfg.get("recognition", {})
-    pos_rec_y = float(cfg_rec.get("y", 300.0))
-    pos_rec_size = float(cfg_rec.get("size", 13.5))
+    pos_rec_y = float(cfg_rec.get("y", 304.0))
+    pos_rec_size = float(cfg_rec.get("size", 12.5))
     rec_text = str(cfg_rec.get("text") or "In recognition of the successful completion of the:").strip()
 
     cfg_judul = cfg.get("judul", {})
-    pos_judul_y = float(cfg_judul.get("y", 330.0))
-    pos_judul_size = float(cfg_judul.get("size", 21.0))
+    pos_judul_y = float(cfg_judul.get("y", 332.0))
+    pos_judul_size = float(cfg_judul.get("size", 20.0))
 
     cfg_peny_div = cfg.get("penyelenggara_div", {})
-    pos_penyelenggara_div_y = float(cfg_peny_div.get("y", 352.0))
-    pos_penyelenggara_div_size = float(cfg_peny_div.get("size", 13.5))
+    pos_penyelenggara_div_y = float(cfg_peny_div.get("y", 362.0))
+    pos_penyelenggara_div_size = float(cfg_peny_div.get("size", 12.5))
 
     cfg_peny_corp = cfg.get("penyelenggara_corp", {})
-    pos_penyelenggara_corp_y = float(cfg_peny_corp.get("y", 368.0))
-    pos_penyelenggara_corp_size = float(cfg_peny_corp.get("size", 13.5))
+    pos_penyelenggara_corp_y = float(cfg_peny_corp.get("y", 379.0))
+    pos_penyelenggara_corp_size = float(cfg_peny_corp.get("size", 12.5))
 
     cfg_pelaksanaan = cfg.get("pelaksanaan", {})
-    pos_pelaksanaan_y = float(cfg_pelaksanaan.get("y", 385.0))
-    pos_pelaksanaan_size = float(cfg_pelaksanaan.get("size", 13.5))
+    pos_pelaksanaan_y = float(cfg_pelaksanaan.get("y", 396.0))
+    pos_pelaksanaan_size = float(cfg_pelaksanaan.get("size", 12.5))
 
     cfg_kota = cfg.get("kota_tgl", {})
-    pos_kota_y = float(cfg_kota.get("y", 445.0))
+    pos_kota_y = float(cfg_kota.get("y", 442.0))
     pos_kota_size = float(cfg_kota.get("size", 11.0))
 
     cfg_signer = cfg.get("signer", {})
-    pos_signer_nama_y = float(cfg_signer.get("y_nama", 455.0))
-    pos_signer_jabatan_y = float(cfg_signer.get("y_jabatan", 472.0))
-    pos_signer_unit_y = float(cfg_signer.get("y_unit", 485.0))
+    pos_signer_nama_y = float(cfg_signer.get("y_nama", 476.0))
+    pos_signer_jabatan_y = float(cfg_signer.get("y_jabatan", 496.0))
+    pos_signer_unit_y = float(cfg_signer.get("y_unit", 511.0))
     pos_signer_nama_size = float(cfg_signer.get("size_nama", 13.0))
     pos_signer_jabatan_size = float(cfg_signer.get("size_jabatan", 10.5))
     pos_signer_unit_size = float(cfg_signer.get("size_unit", 10.5))
@@ -2597,8 +2930,8 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
             mid = len(words) // 2
             line1 = " ".join(words[:mid])
             line2 = " ".join(words[mid:])
-            draw_field(cfg_judul, pos_judul_y - (pos_judul_size * 0.4), line1, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
-            draw_field(cfg_judul, pos_judul_y + (pos_judul_size * 0.5), line2, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
+            draw_field(cfg_judul, pos_judul_y - 8.0, line1, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
+            draw_field(cfg_judul, pos_judul_y + 10.0, line2, max(pos_judul_size * 0.82, 14.0), "hebo", (0.04, 0.15, 0.32))
         else:
             title_size = pos_judul_size if w_judul <= 540.0 else max(pos_judul_size - 3.0, 16.0)
             draw_field(cfg_judul, pos_judul_y, judul, title_size, "hebo", (0.04, 0.15, 0.32))
@@ -2631,7 +2964,46 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
         tgl_str = _format_date_indonesia(today_wib())
 
     city_date_text = f"{kota}, {tgl_str}"
-    draw_field(cfg_kota, pos_kota_y, city_date_text, pos_kota_size, "hebo", (0.05, 0.05, 0.05), default_align="right", default_x=710.0)
+    draw_field(cfg_kota, pos_kota_y, city_date_text, pos_kota_size, "hebo", (0.05, 0.05, 0.05), default_align="right", default_x=745.0)
+
+    # 11B. Tanda Tangan Digital (Layer Ke-15 — signature_image)
+    cfg_sig_img = cfg.get("signature_image", {}) if isinstance(cfg.get("signature_image"), dict) else {}
+    raw_sig_id = data.get("id_dokumen_ttd")
+    eff_sig_id: Optional[int] = None
+    if raw_sig_id is not None and str(raw_sig_id).strip() not in ("", "null", "None"):
+        try:
+            cand_sig = int(raw_sig_id)
+            if cand_sig > 0:
+                eff_sig_id = cand_sig
+        except (TypeError, ValueError):
+            eff_sig_id = None
+    elif db is not None and resolved_id_tpl > 0:
+        eff_sig_id = get_template_signature_id(db, resolved_id_tpl)
+
+    if eff_sig_id and db is not None and cfg_sig_img.get("visible") is not False:
+        try:
+            sig_doc_row = (
+                db.query(Dokumen.id_dokumen)
+                .filter(Dokumen.id_dokumen == int(eff_sig_id), Dokumen.kategori == "ttd_sertifikat")
+                .first()
+            )
+            if sig_doc_row:
+                sig_loaded = read_dokumen(db, int(eff_sig_id))
+                sig_bytes = (sig_loaded or {}).get("bytes")
+                if sig_bytes:
+                    sx = float(cfg_sig_img.get("x", 365.96))
+                    sy = float(cfg_sig_img.get("y", 412.0))
+                    sw = float(cfg_sig_img.get("width", 110.0))
+                    sh = float(cfg_sig_img.get("height", 48.0))
+                    keep_prop = bool(cfg_sig_img.get("keep_aspect", True))
+                    page.insert_image(
+                        pymupdf.Rect(sx, sy, sx + sw, sy + sh),
+                        stream=sig_bytes,
+                        keep_proportion=keep_prop,
+                        overlay=True,
+                    )
+        except Exception:
+            pass
 
     # 12. Signer / Penandatangan
     nama_signer = str(data.get("nama_penandatangan") or "WILLY SISKA").strip().upper()
@@ -2719,8 +3091,8 @@ def generate_certificate_pdf(data: Dict[str, Any], db: Optional[Session] = None)
     cfg_qr = cfg.get("qr_code", {}) if isinstance(cfg.get("qr_code"), dict) else {}
     show_qr = bool(cfg.get("show_qr", True)) and (cfg_qr.get("visible") is not False)
     if show_qr:
-        pos_qr_x = float(cfg_qr.get("x", 75.0))
-        pos_qr_y = float(cfg_qr.get("y", 475.0))
+        pos_qr_x = float(cfg_qr.get("x", 72.0))
+        pos_qr_y = float(cfg_qr.get("y", 470.0))
         pos_qr_size = float(cfg_qr.get("size", 62.0))
         show_caption = bool(cfg_qr.get("show_caption", True))
         caption_text = str(cfg_qr.get("caption") or "Scan Verifikasi").strip()
@@ -2808,8 +3180,6 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama peserta wajib diisi.")
 
     instansi = (payload.get("instansi") or "").strip()
-    if not instansi:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Instansi / Perusahaan asal peserta wajib diisi.")
 
     judul_pelatihan = (payload.get("judul_pelatihan") or "").strip()
     if not judul_pelatihan:
@@ -2846,6 +3216,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     id_tpl = payload.get("id_template")
     id_template_val = _resolve_template_id(db, id_tpl)
     id_template_fk = id_template_val if (id_template_val and id_template_val > 0) else None
+    id_dokumen_ttd = _validate_signature_doc_id(db, payload.get("id_dokumen_ttd"))
 
     cert_record = SertifikatEksternal(
         nomor_sertifikat=nomor,
@@ -2869,6 +3240,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         unit_penandatangan=(payload.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip(),
         include_competencies=False,
         id_template=id_template_fk,
+        id_dokumen_ttd=id_dokumen_ttd,
         qr_token=generate_qr_token(),
         created_by=current_user.get("id_user") if current_user else None,
     )
@@ -2889,6 +3261,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         "jabatan_penandatangan": cert_record.jabatan_penandatangan,
         "unit_penandatangan": cert_record.unit_penandatangan,
         "id_template": id_template_val,
+        "id_dokumen_ttd": id_dokumen_ttd,
         "qr_token": cert_record.qr_token,
         "base_url": payload.get("base_url"),
     }
@@ -2951,12 +3324,11 @@ def update_certificate(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sertifikat eksternal tidak ditemukan.")
 
     nama_peserta = (data.get("nama_peserta") or cert.nama_peserta).strip()
-    instansi = (data.get("instansi") or cert.instansi).strip()
+    instansi = (data.get("instansi") if "instansi" in data else cert.instansi) or ""
+    instansi = str(instansi).strip()
     judul_pelatihan = (data.get("judul_pelatihan") or cert.judul_pelatihan).strip()
     if not nama_peserta:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama lengkap peserta wajib diisi.")
-    if not instansi:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Instansi / Perusahaan asal wajib diisi.")
     if not judul_pelatihan:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Judul pelatihan wajib diisi.")
 
@@ -3007,6 +3379,8 @@ def update_certificate(
         id_tpl = data.get("id_template")
         resolved_tpl_render = _resolve_template_id(db, id_tpl)
         cert.id_template = resolved_tpl_render if (resolved_tpl_render and resolved_tpl_render > 0) else None
+    if "id_dokumen_ttd" in data:
+        cert.id_dokumen_ttd = _validate_signature_doc_id(db, data.get("id_dokumen_ttd"))
 
     if not cert.qr_token:
         cert.qr_token = generate_qr_token()
@@ -3025,6 +3399,7 @@ def update_certificate(
         "jabatan_penandatangan": cert.jabatan_penandatangan,
         "unit_penandatangan": cert.unit_penandatangan,
         "id_template": resolved_tpl_render,
+        "id_dokumen_ttd": getattr(cert, "id_dokumen_ttd", None),
         "qr_token": cert.qr_token,
         "base_url": data.get("base_url"),
     }
@@ -3097,13 +3472,14 @@ def bulk_create_certificates(
             jabatan_signer = row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital"
             unit_signer = row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services"
             id_tpl = row.get("id_template") if row.get("id_template") not in (None, "") else default_meta.get("id_template")
+            id_sig = row.get("id_dokumen_ttd") if row.get("id_dokumen_ttd") not in (None, "") else default_meta.get("id_dokumen_ttd")
             base_url = default_meta.get("base_url")
 
             if not nama or not str(nama).strip():
                 errors.append(f"Baris #{idx}: Nama peserta kosong.")
                 continue
             if not instansi or not str(instansi).strip():
-                instansi = default_meta.get("instansi") or "Eksternal"
+                instansi = str(default_meta.get("instansi") or "").strip()
             if not judul or not str(judul).strip():
                 errors.append(f"Baris #{idx} ({nama}): Judul pelatihan kosong.")
                 continue
@@ -3125,6 +3501,7 @@ def bulk_create_certificates(
                 "jabatan_penandatangan": str(jabatan_signer).strip(),
                 "unit_penandatangan": str(unit_signer).strip(),
                 "id_template": int(id_tpl) if id_tpl not in (None, "", "null") else None,
+                "id_dokumen_ttd": int(id_sig) if id_sig not in (None, "", "null") else None,
                 "base_url": base_url,
             }
             res = create_single_certificate(db, item_payload, current_user)
@@ -3357,6 +3734,11 @@ def generate_certificate_for_pelatihan(
 
     qr_token = pel.qr_token or generate_qr_token()
     id_template_val = _resolve_template_id(db, data.get("id_template") if "id_template" in data else pel.id_template)
+    eff_ttd_id = (
+        _validate_signature_doc_id(db, data.get("id_dokumen_ttd"))
+        if "id_dokumen_ttd" in data
+        else getattr(pel, "id_dokumen_ttd", None)
+    )
     kota_terbit = (data.get("kota_terbit") or pel.kota_terbit or "Surabaya").strip()
     predikat = (data.get("predikat") or pel.predikat or "Lulus Kompeten").strip()
     nama_signer = (data.get("nama_penandatangan") or pel.nama_penandatangan or "WILLY SISKA").strip()
@@ -3383,6 +3765,7 @@ def generate_certificate_for_pelatihan(
         "jabatan_penandatangan": jabatan_signer,
         "unit_penandatangan": unit_signer,
         "id_template": id_template_val,
+        "id_dokumen_ttd": eff_ttd_id,
         "qr_token": qr_token,
         "base_url": data.get("base_url"),
         "include_competencies": bool(data.get("include_competencies", True)),
@@ -3413,6 +3796,7 @@ def generate_certificate_for_pelatihan(
     pel.jabatan_penandatangan = jabatan_signer
     pel.unit_penandatangan = unit_signer
     pel.id_template = id_template_val if (id_template_val and id_template_val > 0) else None
+    pel.id_dokumen_ttd = eff_ttd_id
     pel.is_non_expired = 1
     pel.file_sertifikat_path = f"/api/pelatihan/{pel.id_pelatihan}/download-pdf"
 
@@ -3530,6 +3914,7 @@ def bulk_create_internal_pelatihan_certificates(
                 "jabatan_penandatangan": row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital",
                 "unit_penandatangan": row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services",
                 "id_template": row.get("id_template") if row.get("id_template") not in (None, "") else default_meta.get("id_template"),
+                "id_dokumen_ttd": row.get("id_dokumen_ttd") if row.get("id_dokumen_ttd") not in (None, "") else default_meta.get("id_dokumen_ttd"),
                 "base_url": default_meta.get("base_url"),
             }
             created_items.append(create_internal_pelatihan_with_certificate(db, item_payload, current_user=current_user))
@@ -3591,8 +3976,37 @@ def set_certificate_revocation(
     return cert.to_dict()
 
 
-def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, Any]]:
-    """Parse CSV atau Excel (tanpa NID) dengan validasi magic bytes, anti-ZIP-bomb, & cap baris aman."""
+_SPREADSHEET_FIELD_ALIASES: Dict[str, Tuple[str, ...]] = {
+    "nama_peserta": ("nama_peserta", "nama_lengkap", "nama", "peserta", "nama_pegawai", "participant_name", "full_name"),
+    "nid": ("nid", "nip", "id_pegawai", "nomor_induk"),
+    "instansi": ("instansi", "perusahaan", "institusi", "lembaga", "company", "organization", "asal_instansi", "unit_kerja"),
+    "email": ("email", "email_peserta", "surel"),
+    "no_telepon": ("no_telepon", "telepon", "hp", "no_hp", "no_telp", "phone"),
+    "judul_pelatihan": ("judul_pelatihan", "pelatihan", "training_title", "nama_pelatihan", "program_pelatihan"),
+    "tgl_pelaksanaan": ("tgl_pelaksanaan", "pelaksanaan", "held_on", "tanggal_pelaksanaan", "tanggal_pelatihan", "jadwal_pelaksanaan"),
+    "tgl_terbit": ("tgl_terbit", "tanggal_terbit", "date", "issued_date"),
+    "tgl_mulai": ("tgl_mulai", "tanggal_mulai", "start_date"),
+    "tgl_selesai": ("tgl_selesai", "tanggal_selesai", "end_date"),
+    "tahun_pelaksanaan": ("tahun_pelaksanaan", "tahun"),
+    "nomor_sertifikat": ("nomor_sertifikat", "no_sertifikat", "nomor", "certificate_number"),
+    "predikat": ("predikat", "grade", "kelulusan"),
+    "masa_berlaku_tahun": ("masa_berlaku_tahun", "masa_berlaku", "validity_years"),
+    "kota_terbit": ("kota_terbit", "kota"),
+}
+
+
+def _clean_spreadsheet_header_key(raw_header: Any) -> str:
+    """Membersihkan suffix [WAJIB]/[OPSIONAL...]/(*) pada header spreadsheet menjadi kunci snake_case."""
+    txt = str(raw_header or "").strip()
+    txt = re.sub(r"\[[^\]]*\]", " ", txt)
+    txt = re.sub(r"\([^)]*\b(?:wajib|opsional|optional|required)\b[^)]*\)", " ", txt, flags=re.IGNORECASE)
+    txt = txt.replace("*", " ")
+    txt = re.sub(r"[^a-zA-Z0-9]+", "_", txt).strip("_").lower()
+    return txt
+
+
+def parse_participant_file_detailed(file_bytes: bytes, filename: str) -> Dict[str, Any]:
+    """Parse CSV atau XLSX peserta beserta header asli, raw_rows, dan suggested_mapping untuk pemetaan kolom kustom."""
     try:
         detected_kind = validate_spreadsheet_bytes(
             file_bytes,
@@ -3602,25 +4016,61 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
     except Exception as exc:
         raise_http_for_upload_error(exc)
 
-    rows = []
+    if detected_kind == "xls":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Format Excel biner lawas (.xls / Excel 97–2003) tidak didukung demi keamanan. Silakan simpan ulang sebagai .xlsx (Excel Workbook) atau unduh Template Excel (.xlsx) resmi.",
+        )
+
+    orig_headers: List[str] = []
+    raw_rows: List[Dict[str, str]] = []
+    clean_rows: List[Dict[str, str]] = []
     max_rows = 5000
+
+    def _dedup_headers(raw_hdrs: List[str]) -> List[str]:
+        seen: Dict[str, int] = {}
+        out_hdrs: List[str] = []
+        for idx, h in enumerate(raw_hdrs):
+            base = str(h or "").strip() or f"Kolom_{idx + 1}"
+            cnt = seen.get(base, 0)
+            seen[base] = cnt + 1
+            out_hdrs.append(base if cnt == 0 else f"{base} ({cnt + 1})")
+        return out_hdrs
 
     if detected_kind == "csv":
         text = file_bytes.decode("utf-8-sig", errors="ignore")
-        first_line = text.split("\n")[0] if text else ""
+        lines = text.splitlines()
+        first_line = lines[0] if lines else ""
         delim = ";" if ";" in first_line and first_line.count(";") > first_line.count(",") else ","
-        reader = csv.DictReader(io.StringIO(text), delimiter=delim)
-        for r in reader:
-            clean_row = {k.strip().lower().replace(" ", "_"): (v.strip() if v else "") for k, v in r.items() if k}
-            if any(clean_row.values()):
-                rows.append(clean_row)
-            if len(rows) >= max_rows:
+        csv_reader = csv.reader(io.StringIO(text), delimiter=delim)
+        all_csv_rows = list(csv_reader)
+        if not all_csv_rows:
+            return {"headers": [], "raw_rows": [], "suggested_mapping": {}, "rows": []}
+        orig_headers = _dedup_headers([str(h or "").strip() for h in all_csv_rows[0]])
+        clean_keys = [_clean_spreadsheet_header_key(h) or f"col_{i}" for i, h in enumerate(orig_headers)]
+        for val_row in all_csv_rows[1:]:
+            if not any(str(v or "").strip() for v in val_row):
+                continue
+            r_raw: Dict[str, str] = {}
+            r_clean: Dict[str, str] = {}
+            for i, orig_h in enumerate(orig_headers):
+                val = val_row[i] if i < len(val_row) else ""
+                sval = str(val).strip() if val is not None else ""
+                r_raw[orig_h] = sval
+                ck = clean_keys[i]
+                if ck and (ck not in r_clean or not r_clean[ck]):
+                    r_clean[ck] = sval
+            if any(r_raw.values()):
+                raw_rows.append(r_raw)
+                clean_rows.append(r_clean)
+            if len(raw_rows) >= max_rows:
                 break
     elif detected_kind == "xlsx":
         import openpyxl
+
         wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True, read_only=True)
         try:
-            sheet = wb.active
+            sheet = wb["Template Peserta"] if "Template Peserta" in wb.sheetnames else wb.active
             all_rows = []
             for val_row in sheet.iter_rows(values_only=True):
                 all_rows.append(val_row)
@@ -3629,48 +4079,78 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
         finally:
             wb.close()
         if not all_rows:
-            return []
-        headers = [str(h).strip().lower().replace(" ", "_") if h else f"col_{i}" for i, h in enumerate(all_rows[0])]
+            return {"headers": [], "raw_rows": [], "suggested_mapping": {}, "rows": []}
+        orig_headers = _dedup_headers([str(h).strip() if h is not None else "" for h in all_rows[0]])
+        clean_keys = [_clean_spreadsheet_header_key(h) or f"col_{i}" for i, h in enumerate(orig_headers)]
         for val_row in all_rows[1:]:
-            if not any(val_row):
+            if not any(v is not None and str(v).strip() != "" for v in val_row):
                 continue
-            r_dict = {}
-            for i, h in enumerate(headers):
+            r_raw = {}
+            r_clean = {}
+            for i, orig_h in enumerate(orig_headers):
                 val = val_row[i] if i < len(val_row) else None
-                r_dict[h] = str(val).strip() if val is not None else ""
-            if any(r_dict.values()):
-                rows.append(r_dict)
+                if isinstance(val, datetime):
+                    sval = val.date().isoformat()
+                elif isinstance(val, date):
+                    sval = val.isoformat()
+                else:
+                    sval = str(val).strip() if val is not None else ""
+                r_raw[orig_h] = sval
+                ck = clean_keys[i]
+                if ck and (ck not in r_clean or not r_clean[ck]):
+                    r_clean[ck] = sval
+            if any(r_raw.values()):
+                raw_rows.append(r_raw)
+                clean_rows.append(r_clean)
+            if len(raw_rows) >= max_rows:
+                break
     else:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Hanya format file .CSV atau .XLSX yang didukung.",
         )
 
-    # Normalisasi nama field
-    normalized = []
-    for r in rows:
-        nama = (
-            r.get("nama_peserta") or r.get("nama_lengkap") or r.get("nama") or
-            r.get("peserta") or r.get("nama_pegawai") or r.get("participant_name") or ""
-        )
-        nid = r.get("nid") or r.get("nip") or ""
-        instansi = (
-            r.get("instansi") or r.get("perusahaan") or r.get("institusi") or
-            r.get("lembaga") or r.get("company") or r.get("organization") or ""
-        )
-        email = r.get("email") or r.get("email_peserta") or ""
-        no_telp = r.get("no_telepon") or r.get("telepon") or r.get("hp") or r.get("no_hp") or ""
-        judul = r.get("judul_pelatihan") or r.get("pelatihan") or r.get("training_title") or ""
-        tgl_pelaksanaan = r.get("tgl_pelaksanaan") or r.get("pelaksanaan") or r.get("held_on") or ""
-        tgl_terbit = r.get("tgl_terbit") or r.get("tanggal_terbit") or r.get("date") or ""
-        nomor = r.get("nomor_sertifikat") or r.get("no_sertifikat") or r.get("nomor") or ""
-        predikat = r.get("predikat") or r.get("grade") or "Lulus Kompeten"
-        masa = r.get("masa_berlaku_tahun") or r.get("masa_berlaku") or 0
+    # Susun suggested_mapping dari header asli file ke field sistem
+    header_clean_pairs = [(h, _clean_spreadsheet_header_key(h)) for h in orig_headers]
+    suggested_mapping: Dict[str, str] = {}
+    for target_field, aliases in _SPREADSHEET_FIELD_ALIASES.items():
+        matched_header = ""
+        for orig_h, ck in header_clean_pairs:
+            if ck in aliases:
+                matched_header = orig_h
+                break
+        suggested_mapping[target_field] = matched_header
 
-        if nama:
-            normalized.append({
+    # Normalisasi baris untuk kompatibilitas langsung
+    normalized = []
+    for r in clean_rows:
+        def _pick(field_name: str, default_val: str = "") -> str:
+            for alias in _SPREADSHEET_FIELD_ALIASES.get(field_name, (field_name,)):
+                val = r.get(alias)
+                if val is not None and str(val).strip() != "":
+                    return str(val).strip()
+            return default_val
+
+        nama = _pick("nama_peserta")
+        nid = _pick("nid")
+        instansi = _pick("instansi")
+        email = _pick("email")
+        no_telp = _pick("no_telepon")
+        judul = _pick("judul_pelatihan")
+        tgl_pelaksanaan = _pick("tgl_pelaksanaan")
+        tgl_terbit = _pick("tgl_terbit")
+        tgl_mulai = _pick("tgl_mulai")
+        tgl_selesai = _pick("tgl_selesai")
+        tahun_pel = _pick("tahun_pelaksanaan")
+        nomor = _pick("nomor_sertifikat")
+        predikat = _pick("predikat", "Lulus Kompeten")
+        masa = _pick("masa_berlaku_tahun", "0")
+        kota_terbit = _pick("kota_terbit")
+
+        if nama or nid:
+            row_out: Dict[str, Any] = {
                 "nama_peserta": nama,
-                "nid": str(nid).strip() or "",
+                "nid": str(nid).strip(),
                 "instansi": instansi,
                 "email": email,
                 "no_telepon": no_telp,
@@ -3680,9 +4160,147 @@ def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, A
                 "nomor_sertifikat": nomor,
                 "predikat": predikat,
                 "masa_berlaku_tahun": int(masa) if str(masa).isdigit() else 0,
-            })
+            }
+            if tgl_mulai:
+                row_out["tgl_mulai"] = tgl_mulai
+            if tgl_selesai:
+                row_out["tgl_selesai"] = tgl_selesai
+            if tahun_pel:
+                row_out["tahun_pelaksanaan"] = tahun_pel
+            if kota_terbit:
+                row_out["kota_terbit"] = kota_terbit
+            normalized.append(row_out)
 
-    return normalized
+    return {
+        "headers": orig_headers,
+        "raw_rows": raw_rows,
+        "suggested_mapping": suggested_mapping,
+        "rows": normalized,
+    }
+
+
+def parse_participant_file(file_bytes: bytes, filename: str) -> List[Dict[str, Any]]:
+    """Parse CSV atau Excel (backward-compatible wrapper mengembalikan list rows ternormalisasi)."""
+    return parse_participant_file_detailed(file_bytes, filename)["rows"]
+
+
+def generate_participant_excel_template(kategori: str = "EKSTERNAL") -> bytes:
+    """Menghasilkan template Excel (.xlsx) 2 sheet dengan penanda kolom [WAJIB] vs [OPSIONAL] & Panduan Pengisian."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    kat = str(kategori or "EKSTERNAL").strip().upper()
+    is_internal = kat == "INTERNAL_PELATIHAN"
+
+    wb = openpyxl.Workbook(write_only=True)
+    ws = wb.create_sheet(title="Template Peserta")
+    ws_guide = wb.create_sheet(title="Panduan Pengisian")
+
+    fill_req = PatternFill(start_color="072440", end_color="072440", fill_type="solid")
+    font_req = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    fill_opt = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+    font_opt = Font(name="Calibri", size=11, bold=True, color="0F172A")
+    align_hdr = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+    if is_internal:
+        cols = [
+            ("nid [WAJIB]", True, 18),
+            ("nama_peserta [OPSIONAL - otomatis dari master pegawai]", False, 30),
+            ("judul_pelatihan [OPSIONAL - wajib jika Default Form kosong]", False, 42),
+            ("tgl_mulai [OPSIONAL]", False, 16),
+            ("tgl_selesai [OPSIONAL]", False, 16),
+            ("tgl_pelaksanaan [OPSIONAL]", False, 22),
+            ("tgl_terbit [OPSIONAL]", False, 16),
+            ("tahun_pelaksanaan [OPSIONAL]", False, 18),
+            ("nomor_sertifikat [OPSIONAL]", False, 24),
+            ("predikat [OPSIONAL]", False, 22),
+        ]
+        sample_rows = [
+            ["8810001A", "Contoh Pegawai Pertama", "Boiler Operations Optimization", "2026-05-04", "2026-05-07", "4–7 Mei 2026", "2026-05-07", "2026", "", "Lulus Kompeten"],
+            ["9510004D", "", "Sertifikasi K3 Listrik Tegangan Tinggi", "2026-06-10", "2026-06-12", "10–12 Juni 2026", "2026-06-12", "2026", "", "Sangat Baik (Distinction)"],
+            ["8816073TN", "Aguslim Putra", "", "", "", "14–16 Juli 2026", "2026-07-16", "2026", "", "Lulus Kompeten"],
+        ]
+        guide_rows = [
+            ["nid", "WAJIB", "8810001A", "NID pegawai PLN NPS terdaftar di Data Pegawai."],
+            ["nama_peserta", "OPSIONAL", "Contoh Pegawai", "Boleh dikosongkan; sistem otomatis memakai nama dari master pegawai berdasarkan NID."],
+            ["judul_pelatihan", "OPSIONAL*", "Boiler Operations", "Wajib diisi di file ATAU pada kolom Judul Pelatihan (Default) di form web."],
+            ["tgl_mulai / tgl_selesai", "OPSIONAL", "2026-05-04", "Format tanggal ISO YYYY-MM-DD."],
+            ["tgl_pelaksanaan", "OPSIONAL", "4–7 Mei 2026", "Teks rentang pelaksanaan yang tercetak di sertifikat (Held on : ...)."],
+            ["tgl_terbit", "OPSIONAL", "2026-05-07", "Format YYYY-MM-DD; bila kosong mengikuti Default Form."],
+            ["tahun_pelaksanaan", "OPSIONAL", "2026", "Tahun angka 4 digit; otomatis diturunkan dari tanggal jika kosong."],
+            ["nomor_sertifikat", "OPSIONAL", "001/TDC-LAT/PLN-NPS/V/2026", "Kosongkan untuk penomoran otomatis unik oleh sistem."],
+            ["predikat", "OPSIONAL", "Lulus Kompeten", "Default: Lulus Kompeten."],
+        ]
+    else:
+        cols = [
+            ("nama_peserta [WAJIB]", True, 28),
+            ("judul_pelatihan [OPSIONAL - wajib jika Default Form kosong]", False, 42),
+            ("instansi [OPSIONAL]", False, 28),
+            ("nid [OPSIONAL]", False, 16),
+            ("nomor_sertifikat [OPSIONAL]", False, 24),
+            ("tgl_pelaksanaan [OPSIONAL]", False, 22),
+            ("tgl_terbit [OPSIONAL]", False, 16),
+            ("masa_berlaku_tahun [OPSIONAL]", False, 20),
+            ("predikat [OPSIONAL]", False, 22),
+            ("email [OPSIONAL]", False, 28),
+            ("no_telepon [OPSIONAL]", False, 18),
+        ]
+        sample_rows = [
+            ["AGUSLIM PUTRA", "ULTRA-SUPERCRITICAL (USC) BOILER SIMULATOR TRAINING", "PT Petrokimia Gresik", "12345678", "", "4–7 Mei 2026", "2026-05-07", "0", "Lulus Kompeten", "aguslim@petrokimia.co.id", "081234567890"],
+            ["DWI HANDOKO", "ULTRA-SUPERCRITICAL (USC) BOILER SIMULATOR TRAINING", "", "", "", "4–7 Mei 2026", "2026-05-07", "0", "Sangat Baik (Distinction)", "dwi.handoko@ui.ac.id", "081398765432"],
+            ["SITI NURHALIZA", "Sertifikasi Pengoperasian Generator & Turbin", "PT Pupuk Indonesia", "87654321", "", "10–14 Mei 2026", "2026-05-14", "3", "Lulus Kompeten", "siti.n@pupuk-indonesia.co.id", "081288889999"],
+        ]
+        guide_rows = [
+            ["nama_peserta", "WAJIB", "AGUSLIM PUTRA", "Nama lengkap peserta yang tercetak besar pada sertifikat."],
+            ["judul_pelatihan", "OPSIONAL*", "USC Boiler Training", "Wajib diisi di file ATAU pada kolom Judul Pelatihan (Default) di form web."],
+            ["instansi", "OPSIONAL", "PT Petrokimia Gresik", "Nama instansi/perusahaan peserta. Jika kosong dan Default Form kosong, baris instansi tidak dicetak di PDF."],
+            ["nid", "OPSIONAL", "12345678", "Nomor Induk jika peserta memiliki NID/NIP; kosongkan untuk peserta umum."],
+            ["nomor_sertifikat", "OPSIONAL", "273/TDC/PLN-NPS/V/2026", "Kosongkan agar sistem men-generate nomor unik otomatis."],
+            ["tgl_pelaksanaan", "OPSIONAL", "4–7 Mei 2026", "Teks rentang pelaksanaan yang tercetak pada baris Held on : ..."],
+            ["tgl_terbit", "OPSIONAL", "2026-05-07", "Format wajib YYYY-MM-DD (Tahun-Bulan-Tanggal). Kosong = mengikuti Default Form."],
+            ["masa_berlaku_tahun", "OPSIONAL", "0", "Isi angka 0 (Selamanya), 1, 2, 3, atau 5 tahun."],
+            ["predikat", "OPSIONAL", "Lulus Kompeten", "Predikat kelulusan peserta."],
+            ["email / no_telepon", "OPSIONAL", "nama@domain.co.id", "Kontak peserta untuk arsip administrasi."],
+        ]
+
+    for col_idx, (_, _, width) in enumerate(cols, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+
+    ws.append([
+        make_write_only_cell(
+            ws,
+            title,
+            font=font_req if is_req else font_opt,
+            fill=fill_req if is_req else fill_opt,
+            alignment=align_hdr,
+        )
+        for title, is_req, _ in cols
+    ])
+
+    for srow in sample_rows:
+        ws.append(sanitize_spreadsheet_row(srow))
+
+    guide_widths = [24, 14, 28, 68]
+    for col_idx, w in enumerate(guide_widths, start=1):
+        ws_guide.column_dimensions[get_column_letter(col_idx)].width = w
+
+    ws_guide.append([
+        make_write_only_cell(ws_guide, h, font=font_req, fill=fill_req, alignment=align_hdr)
+        for h in ("Nama Kolom", "Status", "Format & Contoh", "Aturan & Keterangan Pengisian")
+    ])
+    for grow in guide_rows:
+        ws_guide.append(sanitize_spreadsheet_row(grow))
+    ws_guide.append(sanitize_spreadsheet_row([
+        "Catatan Mapping Kustom",
+        "INFO",
+        "Upload Massal Web",
+        "Anda tetap dapat mengunggah file Excel (.xlsx) atau CSV dengan urutan/nama kolom berbeda lalu memetakannya lewat panel Pemetaan Kolom.",
+    ]))
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
 
 
 def generate_csv_template() -> str:
@@ -3763,6 +4381,7 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
                     "jabatan_penandatangan": cert.jabatan_penandatangan,
                     "unit_penandatangan": cert.unit_penandatangan,
                     "id_template": cert.id_template,
+                    "id_dokumen_ttd": getattr(cert, "id_dokumen_ttd", None),
                     "qr_token": cert.qr_token,
                     "base_url": base_url,
                 }
@@ -3980,6 +4599,7 @@ def get_or_generate_certificate_pdf(
         "jabatan_penandatangan": cert.jabatan_penandatangan,
         "unit_penandatangan": cert.unit_penandatangan,
         "id_template": cert.id_template,
+        "id_dokumen_ttd": getattr(cert, "id_dokumen_ttd", None),
         "qr_token": cert.qr_token,
     }, db=db)
 
@@ -4018,7 +4638,7 @@ def compute_certificate_preview_etag(db: Session, token: str) -> Optional[str]:
         tpl_upd = db.query(TemplateSertifikatEksternal.updated_at).filter(
             TemplateSertifikatEksternal.id_template == int(tpl_id)
         ).scalar()
-    sig = f"{kind}|{token}|{getattr(obj, 'id_dokumen', None)}|{upd}|{tpl_upd}|{bool(getattr(obj, 'is_revoked', False))}"
+    sig = f"{kind}|{token}|{getattr(obj, 'id_dokumen', None)}|{getattr(obj, 'id_dokumen_ttd', None)}|{upd}|{tpl_upd}|{bool(getattr(obj, 'is_revoked', False))}"
     return f'"{hashlib.sha256(sig.encode("utf-8")).hexdigest()[:24]}"'
 
 
@@ -4057,6 +4677,7 @@ def _resolve_raw_pdf_for_token(db: Session, token: str) -> Optional[Tuple[str, A
                 "jabatan_penandatangan": pel.jabatan_penandatangan or "Director Human Capital",
                 "unit_penandatangan": pel.unit_penandatangan or "PT PLN Nusantara Power Services",
                 "id_template": pel.id_template,
+                "id_dokumen_ttd": getattr(pel, "id_dokumen_ttd", None),
                 "qr_token": pel.qr_token,
             }, db=db)
         return kind, pel, raw_pdf, filename

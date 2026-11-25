@@ -136,8 +136,20 @@ def main():
     # 33. Wave 10 (Fase 6): Controlled Database Restore (RBAC, Feature Flag, Anti-Gzip-Bomb, Atomisitas, Round-Trip & CLI)
     run_command("WAVE 10 (FASE 6): Controlled Database Restore, Anti-Bomb, Protected Audit/Secrets, Rollback & CLI", f'"{py}" -m unittest tests/test_wave10_restore.py')
 
+    # 34. Wave 11 (Track 1): Dashboard Analytics 7 Hari, Ekspor .xlsx 3-Sheet, TV Smooth Scroll & Kategori Agenda
+    run_command("WAVE 11 (TRACK 1): Dashboard Analytics 7 Hari, .xlsx 3-Sheet, TV Smooth Scroll & Kategori Agenda", f'"{py}" -m unittest tests/test_wave11_t1_dashboard_analytics.py')
+
+    # 35. Wave 11 (Track 2): Beranda Clean, Global Admin AI Key, Tool Kategori Pemohon & Verify QR 1-Kolom
+    run_command("WAVE 11 (TRACK 2): Beranda Clean, Global Admin AI Key, AI Kategori Pemohon & Verify QR 1-Kolom", f'"{py}" -m unittest tests/test_wave11_t2_portal_ai_verify.py')
+
+    # 36. Wave 11 (Track 3): Presensi Split Field, Kamera Selfie, Signature Pad, PDF Daftar Hadir Resmi & ZIP
+    run_command("WAVE 11 (TRACK 3): Presensi Split Field, Kamera Selfie, Signature Pad, PDF Daftar Hadir & ZIP", f'"{py}" -m unittest tests/test_wave11_t3_presensi_pdf.py')
+
+    # 37. Wave 11 (Track 4): Template .xlsx Custom Mapper, Signature Studio Layer 15, Kalibrasi & DB Gemini Key
+    run_command("WAVE 11 (TRACK 4): Cert Template .xlsx Mapper, Digital Signature Layer 15, Kalibrasi & DB AI Key", f'"{py}" -m unittest tests/test_wave11_t4_sertifikat_studio.py')
+
     print("\n" + "*" * 80)
-    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 10 (FASE 1-6) TELAH LULUS 100%!")
+    print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 11 (TRACK 1-4) TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
     print("*" * 80 + "\n")
 

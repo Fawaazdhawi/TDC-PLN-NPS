@@ -658,8 +658,8 @@
                   <input type="text" id="genSingleNid" placeholder="NID Pegawai (opsional)" style="width:100%;" autocomplete="off">
                 </div>
                 <div>
-                  <label for="genSingleInstansi" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan <span style="color:var(--c-danger,#dc2626);">*</span></label>
-                  <input type="text" id="genSingleInstansi" placeholder="Instansi / Perusahaan" style="width:100%;" autocomplete="off">
+                  <label for="genSingleInstansi" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan <span class="muted" style="font-weight:400;">(Opsional)</span></label>
+                  <input type="text" id="genSingleInstansi" placeholder="Instansi / Perusahaan (kosongkan jika tidak perlu)" style="width:100%;" autocomplete="off">
                 </div>
               </div>
 
@@ -744,6 +744,28 @@
                     <input type="text" id="genSingleSignerJabatan" value="Director Human Capital" placeholder="Director Human Capital" style="width:100%;" autocomplete="off">
                   </div>
                 </div>
+                <div class="sig-upload-strip" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color,#e2e8f0);">
+                  <div class="sig-upload-head">
+                    <div>
+                      <strong style="font-size:0.85rem;">Tanda Tangan Digital (Opsional)</strong>
+                      <small class="muted" style="display:block;">PNG/JPG/WebP maks 2 MB. Kosongkan untuk memakai TTD bawaan template (jika ada).</small>
+                    </div>
+                    <div class="sig-upload-btns">
+                      <input type="hidden" id="genSingleSigId" value="">
+                      <input type="file" id="genSingleSigFile" accept="image/png,image/jpeg,image/webp" data-change="onSingleSigFileChange" class="visually-hidden">
+                      <label for="genSingleSigFile" class="btn btn-outline btn-sm">Unggah TTD (.png/.jpg)</label>
+                      <button type="button" id="btnClearSingleSig" class="btn btn-outline btn-sm btn-danger-soft" data-action="clearSingleSig" hidden>Hapus TTD</button>
+                    </div>
+                  </div>
+                  <label class="adj-check-label" style="margin-top:6px;">
+                    <input type="checkbox" id="genSingleSigRemoveWhite" checked>
+                    <span>Hapus latar putih otomatis (jadikan transparan)</span>
+                  </label>
+                  <div id="genSingleSigPreview" class="sig-thumb-box" hidden>
+                    <img id="genSingleSigImg" class="sig-thumb-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Pratinjau TTD Digital">
+                    <span id="genSingleSigMeta" class="muted" style="font-size:0.78rem;"></span>
+                  </div>
+                </div>
               </div>
 
               <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
@@ -766,6 +788,10 @@
                 <h3>Upload Massal (CSV / Excel)</h3>
               </div>
               <div class="toolbar flush">
+                <button type="button" class="btn btn-primary btn-sm" data-action="downloadExcelTemplate">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  Unduh Template Excel (.xlsx)
+                </button>
                 <button type="button" class="btn btn-outline btn-sm" data-action="downloadCsvTemplate">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                   Unduh Template CSV
@@ -799,8 +825,8 @@
                   <input type="date" id="bulkDefaultTglTerbit" style="width:100%;">
                 </div>
                 <div>
-                  <label for="bulkDefaultInstansi" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi Asal (Default)</label>
-                  <input type="text" id="bulkDefaultInstansi" placeholder="Eksternal" value="Eksternal" style="width:100%;" autocomplete="off">
+                  <label for="bulkDefaultInstansi" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi Asal (Default · Opsional)</label>
+                  <input type="text" id="bulkDefaultInstansi" placeholder="Kosongkan jika tidak dicetak di sertifikat" value="" style="width:100%;" autocomplete="off">
                 </div>
                 <div>
                   <label for="bulkDefaultMasa" style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Masa Berlaku (Default)</label>
@@ -835,14 +861,56 @@
                 </div>
               </div>
 
+              <!-- Tanda Tangan Digital Massal (Opsional) -->
+              <div class="cert-panel-box sig-upload-strip" style="padding:12px 14px;margin-bottom:16px;">
+                <div class="sig-upload-head">
+                  <div>
+                    <strong style="font-size:0.85rem;">Tanda Tangan Digital Default Massal (Opsional)</strong>
+                    <small class="muted" style="display:block;">Disematkan pada seluruh sertifikat batch ini (kosongkan untuk mengikuti TTD bawaan template).</small>
+                  </div>
+                  <div class="sig-upload-btns">
+                    <input type="hidden" id="genBulkSigId" value="">
+                    <input type="file" id="genBulkSigFile" accept="image/png,image/jpeg,image/webp" data-change="onBulkSigFileChange" class="visually-hidden">
+                    <label for="genBulkSigFile" class="btn btn-outline btn-sm">Unggah TTD (.png/.jpg)</label>
+                    <button type="button" id="btnClearBulkSig" class="btn btn-outline btn-sm btn-danger-soft" data-action="clearBulkSig" hidden>Hapus TTD</button>
+                  </div>
+                </div>
+                <label class="adj-check-label" style="margin-top:6px;">
+                  <input type="checkbox" id="genBulkSigRemoveWhite" checked>
+                  <span>Hapus latar putih otomatis (jadikan transparan)</span>
+                </label>
+                <div id="genBulkSigPreview" class="sig-thumb-box" hidden>
+                  <img id="genBulkSigImg" class="sig-thumb-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Pratinjau TTD Digital Massal">
+                  <span id="genBulkSigMeta" class="muted" style="font-size:0.78rem;"></span>
+                </div>
+              </div>
+
               <!-- Upload Area -->
               <label class="upload-box full" for="bulkCertFileInput" style="margin-bottom:16px;cursor:pointer;">
                 <span class="upload-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg></span>
-                <b>Pilih Berkas CSV atau Excel</b>
-                <small>Format .csv atau .xlsx (kolom: nid [opsional internal], nama_peserta, instansi, judul_pelatihan, tanggal_pelatihan, dll.)</small>
-                <input type="file" id="bulkCertFileInput" accept=".csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" data-change="onBulkFileChange" class="visually-hidden">
+                <b>Pilih Berkas Excel (.xlsx) atau CSV</b>
+                <small>Format .xlsx (disarankan) atau .csv. Kolom [WAJIB] vs [OPSIONAL] dapat dipetakan ulang setelah berkas dimuat.</small>
+                <input type="file" id="bulkCertFileInput" accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" data-change="onBulkFileChange" class="visually-hidden">
               </label>
               <div class="file-info" id="bulkFileInfo" hidden style="margin-bottom:16px;"></div>
+
+              <!-- Custom Column Mapper & Optional Field Toggles -->
+              <div id="bulkMappingPanel" class="bulk-mapper-panel" hidden>
+                <div class="bulk-mapper-head">
+                  <div>
+                    <h4 style="margin:0;font-size:0.95rem;">Kustomisasi Pemetaan Kolom &amp; Field Opsional</h4>
+                    <small class="muted">Petakan kolom berkas Anda ke field sertifikat atau pilih abaikan untuk mengosongkan kolom opsional.</small>
+                  </div>
+                </div>
+                <div id="bulkColumnMapGrid" class="bulk-mapper-grid"></div>
+                <div class="bulk-mapper-toggles">
+                  <span class="bulk-mapper-toggles-label">Sertakan Field Opsional pada Sertifikat:</span>
+                  <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludeNid" data-change="onBulkMappingChange" checked><span>NID</span></label>
+                  <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludeInstansi" data-change="onBulkMappingChange" checked><span>Instansi</span></label>
+                  <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludePelaksanaan" data-change="onBulkMappingChange" checked><span>Tanggal Pelaksanaan</span></label>
+                  <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludePredikat" data-change="onBulkMappingChange" checked><span>Predikat</span></label>
+                </div>
+              </div>
 
               <!-- Preview Box -->
               <div id="bulkPreviewBox" hidden style="border:1px solid var(--border-color,#e2e8f0);border-radius:8px;padding:16px;margin-bottom:16px;background:var(--bg-card,#ffffff);">

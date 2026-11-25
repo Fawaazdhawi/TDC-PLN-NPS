@@ -38,6 +38,7 @@ class Pelatihan(Base):
     jabatan_penandatangan = Column(String(150), nullable=True)
     unit_penandatangan = Column(String(150), nullable=True)
     id_template = Column(Integer, nullable=True)
+    id_dokumen_ttd = Column(Integer, nullable=True, index=True)
     is_revoked = Column(Boolean, default=False)
     deleted_at = Column(DateTime, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
@@ -79,6 +80,7 @@ class Pelatihan(Base):
             "jabatan_penandatangan": self.jabatan_penandatangan or "Director Human Capital",
             "unit_penandatangan": self.unit_penandatangan or "PT PLN Nusantara Power Services",
             "id_template": self.id_template,
+            "id_dokumen_ttd": self.id_dokumen_ttd,
             "is_revoked": bool(self.is_revoked),
             "created_at": iso_utc(self.created_at),
         }

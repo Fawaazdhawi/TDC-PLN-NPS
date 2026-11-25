@@ -71,7 +71,7 @@ class TestFase4PlnDisc2(unittest.TestCase):
         self.assertNotIn("schema_version", r.json()["database"])
         with engine.connect() as conn:
             ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        self.assertEqual(ver, "0004_enterprise_consolidation")
+        self.assertEqual(ver, "0005_wave11_presensi_sertifikat")
 
     def test_02_import_4_format_certificate_manager_dan_skp_level(self):
         # 1) Template default (10 kolom) & Template Cert Manager (17 kolom)
