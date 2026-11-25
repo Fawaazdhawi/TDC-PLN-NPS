@@ -2,8 +2,9 @@ import io
 import os
 import json
 import secrets
-from datetime import datetime, timedelta, timezone
-from typing import Dict, Any, Optional
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from typing import Dict, Any, List, Optional, Sequence
 from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -16,6 +17,11 @@ from openpyxl.utils import get_column_letter
 
 from config.database import get_db
 from config.timeutil import WIB, now_wib, today_wib
+from controllers.reservasi.dashboard_controller import (
+    FULL_DAYS_ID,
+    compute_room_and_period_analytics,
+    resolve_agenda_room_key,
+)
 from models import User, Pegawai, JadwalPelatihanMingguan
 from models.tdc_reservasi import Agenda, PresensiPeserta, Room
 from services.crypto_service import mask_email, mask_name_partial, mask_nid, mask_phone
@@ -23,6 +29,7 @@ from services.export_security import (
     MAX_EXPORT_ROWS,
     build_content_disposition,
     make_write_only_cell,
+    sanitize_spreadsheet_cell,
 )
 from services.state_backend import get_state_backend
 from services.task_queue_backend import get_task_queue_backend
@@ -85,6 +92,8 @@ class AgendaSaveRequest(BaseModel):
     agenda_pic_kontak: Optional[str] = ""
     agenda_pic_email: Optional[str] = ""
     agenda_pic_nid: Optional[str] = ""
+    kategori_pemohon: Optional[str] = "INTERNAL"
+    agenda_pic_instansi: Optional[str] = ""
     jenis_agenda: Optional[int] = None
     presensi_wajib_foto: Optional[bool] = None
     estimasi_peserta: Optional[Any] = None
@@ -102,6 +111,8 @@ class AgendaUpdateRequest(BaseModel):
     agenda_pic_kontak: Optional[str] = None
     agenda_pic_email: Optional[str] = None
     agenda_pic_nid: Optional[str] = None
+    kategori_pemohon: Optional[str] = None
+    agenda_pic_instansi: Optional[str] = None
     jenis_agenda: Optional[int] = None
     presensi_wajib_foto: Optional[bool] = None
     estimasi_peserta: Optional[Any] = None
@@ -117,6 +128,19 @@ class AgendaStatusUpdateRequest(BaseModel):
     reason: Optional[str] = ""
     presensi_wajib_foto: Optional[bool] = None
     estimasi_peserta: Optional[Any] = None
+    kategori_pemohon: Optional[str] = None
+    agenda_pic_instansi: Optional[str] = None
+
+
+def _normalize_kategori_pemohon(raw_val: Optional[str]) -> str:
+    if isinstance(raw_val, str) and raw_val.strip().upper() == "EKSTERNAL":
+        return "EKSTERNAL"
+    return "INTERNAL"
+
+
+def _normalize_pic_instansi(raw_val: Optional[str]) -> Optional[str]:
+    cleaned = str(raw_val or "").strip()
+    return cleaned[:150] if cleaned else None
 
 
 def _normalize_estimasi_peserta(raw_val: Any) -> Optional[int]:
@@ -522,6 +546,8 @@ def list_agenda(
             "agenda_pic_kontak": item.agenda_pic_kontak or "-",
             "agenda_pic_email": item.agenda_pic_email or "-",
             "agenda_pic_nid": item.agenda_pic_nid or "-",
+            "kategori_pemohon": (item.kategori_pemohon or "INTERNAL").upper(),
+            "agenda_pic_instansi": item.agenda_pic_instansi or "",
             "jenis_agenda": item.jenis_agenda,
             "id_jadwal_pelatihan": item.id_jadwal_pelatihan,
             "presensi_token": item.presensi_token if has_active_token else None,
@@ -582,6 +608,8 @@ def list_my_agendas(request: Request, current_user: Dict[str, Any] = Depends(req
             "agenda_pic_kontak": item.agenda_pic_kontak or "-",
             "agenda_pic_email": item.agenda_pic_email or "-",
             "agenda_pic_nid": item.agenda_pic_nid or "-",
+            "kategori_pemohon": (item.kategori_pemohon or "INTERNAL").upper(),
+            "agenda_pic_instansi": item.agenda_pic_instansi or "",
             "jenis_agenda": item.jenis_agenda,
             "estimasi_peserta": item.estimasi_peserta,
             "status_label": status_label,
@@ -793,6 +821,8 @@ def track_agenda(
             "agenda_pic_kontak": (item.agenda_pic_kontak or "-") if reveal_pii else mask_phone(item.agenda_pic_kontak),
             "agenda_pic_email": (item.agenda_pic_email or "-") if reveal_pii else mask_email(item.agenda_pic_email),
             "agenda_pic_nid": (item.agenda_pic_nid or "-") if reveal_pii else mask_nid(item.agenda_pic_nid),
+            "kategori_pemohon": (item.kategori_pemohon or "INTERNAL").upper(),
+            "agenda_pic_instansi": item.agenda_pic_instansi or "",
             "jenis_agenda": item.jenis_agenda,
             "estimasi_peserta": item.estimasi_peserta,
             "status_text": st,
@@ -955,6 +985,8 @@ def save_agenda(
     final_status = payload.jenis_agenda if (_can_operate(current_user) and payload.jenis_agenda is not None) else 0
     wajib_foto_flag = 1 if (_can_operate(current_user) and payload.presensi_wajib_foto) else 0
     estimasi_val = _normalize_estimasi_peserta(payload.estimasi_peserta)
+    kat_val = _normalize_kategori_pemohon(payload.kategori_pemohon)
+    instansi_val = _normalize_pic_instansi(payload.agenda_pic_instansi)
     room_fk_id = _resolve_room_id_fk(db, tempat_val)
 
     new_agenda = None
@@ -974,6 +1006,8 @@ def save_agenda(
             agenda_pic_kontak=(payload.agenda_pic_kontak or "").strip(),
             agenda_pic_email=email_val,
             agenda_pic_nid=pic_nid_val,
+            kategori_pemohon=kat_val,
+            agenda_pic_instansi=instansi_val,
             jenis_agenda=final_status,
             presensi_wajib_foto=wajib_foto_flag,
             estimasi_peserta=estimasi_val,
@@ -1019,6 +1053,8 @@ def save_agenda(
         "agenda_pic_kontak": new_agenda.agenda_pic_kontak,
         "agenda_pic_email": new_agenda.agenda_pic_email,
         "agenda_pic_nid": new_agenda.agenda_pic_nid,
+        "kategori_pemohon": (new_agenda.kategori_pemohon or "INTERNAL").upper(),
+        "agenda_pic_instansi": new_agenda.agenda_pic_instansi or "",
         "jenis_agenda": new_agenda.jenis_agenda,
         "estimasi_peserta": new_agenda.estimasi_peserta,
         "presensi_token": new_agenda.presensi_token if final_status == 1 else None,
@@ -1076,7 +1112,7 @@ def save_agenda(
 
 
 @router.put("/api/agenda/update/{id}", summary="Perbarui Data Agenda")
-def update_agenda(id: int, payload: AgendaUpdateRequest, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_tdc_auth)):
+def update_agenda(id: int, payload: AgendaUpdateRequest, request: Request, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_tdc_auth)):
     agenda = db.query(Agenda).filter(Agenda.agenda_id == id).first()
     if not agenda:
         raise HTTPException(status_code=404, detail="Agenda tidak ditemukan")
@@ -1135,6 +1171,10 @@ def update_agenda(id: int, payload: AgendaUpdateRequest, db: Session = Depends(g
         agenda.agenda_pic_email = payload.agenda_pic_email.strip()
     if payload.agenda_pic_nid is not None:
         agenda.agenda_pic_nid = payload.agenda_pic_nid.strip()
+    if payload.kategori_pemohon is not None:
+        agenda.kategori_pemohon = _normalize_kategori_pemohon(payload.kategori_pemohon)
+    if payload.agenda_pic_instansi is not None:
+        agenda.agenda_pic_instansi = _normalize_pic_instansi(payload.agenda_pic_instansi)
     if is_op and payload.jenis_agenda is not None:
         agenda.jenis_agenda = payload.jenis_agenda
     if is_op and payload.presensi_wajib_foto is not None:
@@ -1151,6 +1191,7 @@ def update_agenda(id: int, payload: AgendaUpdateRequest, db: Session = Depends(g
         agenda.agenda_kode or str(agenda.agenda_id),
         f"Memperbarui agenda '{agenda.agenda_nama}'",
         current_user,
+        request=request,
         db=db,
     )
     db.commit()
@@ -1159,6 +1200,8 @@ def update_agenda(id: int, payload: AgendaUpdateRequest, db: Session = Depends(g
     return {
         "status": True,
         "message": "Agenda berhasil diperbarui",
+        "kategori_pemohon": (agenda.kategori_pemohon or "INTERNAL").upper(),
+        "agenda_pic_instansi": agenda.agenda_pic_instansi or "",
         "estimasi_peserta": agenda.estimasi_peserta,
         "presensi_token": agenda.presensi_token if agenda.jenis_agenda == 1 else None,
         "presensi_url": get_presensi_url(agenda.presensi_token) if (agenda.jenis_agenda == 1 and agenda.presensi_token) else None,
@@ -1241,8 +1284,12 @@ def approve_agenda(id: int, request: Request, background_tasks: BackgroundTasks,
         ap_fields = payload.model_fields_set
         if "estimasi_peserta" in ap_fields or payload.estimasi_peserta is not None:
             agenda.estimasi_peserta = _normalize_estimasi_peserta(payload.estimasi_peserta)
+        if payload.kategori_pemohon is not None:
+            agenda.kategori_pemohon = _normalize_kategori_pemohon(payload.kategori_pemohon)
+        if payload.agenda_pic_instansi is not None:
+            agenda.agenda_pic_instansi = _normalize_pic_instansi(payload.agenda_pic_instansi)
     ensure_agenda_presensi_token(agenda, db)
-    record_audit("APPROVE_RESERVASI", "Agenda", agenda.agenda_kode or str(agenda.agenda_id), f"Disetujui ruang {target_room}", current_user, db=db)
+    record_audit("APPROVE_RESERVASI", "Agenda", agenda.agenda_kode or str(agenda.agenda_id), f"Disetujui ruang {target_room}", current_user, request=request, db=db)
     db.commit()
     db.refresh(agenda)
 
@@ -1255,6 +1302,8 @@ def approve_agenda(id: int, request: Request, background_tasks: BackgroundTasks,
         "tgl_agenda": str(agenda.tgl_agenda), "tgl_selesai": str(agenda.tgl_selesai),
         "waktu": agenda.waktu, "waktu_selesai": agenda.waktu_selesai,
         "agenda_pic_nama": agenda.agenda_pic_nama, "agenda_pic_email": agenda.agenda_pic_email,
+        "kategori_pemohon": (agenda.kategori_pemohon or "INTERNAL").upper(),
+        "agenda_pic_instansi": agenda.agenda_pic_instansi or "",
         "presensi_token": agenda.presensi_token,
         "presensi_wajib_foto": bool(agenda.presensi_wajib_foto),
         "estimasi_peserta": agenda.estimasi_peserta,
@@ -1271,6 +1320,8 @@ def approve_agenda(id: int, request: Request, background_tasks: BackgroundTasks,
     return {
         "status": True,
         "message": f"Reservasi '{agenda.agenda_nama}' berhasil disetujui dan notifikasi email telah dikirim.",
+        "kategori_pemohon": (agenda.kategori_pemohon or "INTERNAL").upper(),
+        "agenda_pic_instansi": agenda.agenda_pic_instansi or "",
         "presensi_token": agenda.presensi_token,
         "presensi_url": presensi_url,
         "presensi_wajib_foto": bool(agenda.presensi_wajib_foto),
@@ -1279,13 +1330,13 @@ def approve_agenda(id: int, request: Request, background_tasks: BackgroundTasks,
 
 
 @router.put("/api/agenda/setreject/{id}", summary="Tolak Reservasi (Admin / Staff Operator)")
-def reject_agenda(id: int, background_tasks: BackgroundTasks, payload: Optional[AgendaStatusUpdateRequest] = None, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_reservasi_operator)):
+def reject_agenda(id: int, request: Request, background_tasks: BackgroundTasks, payload: Optional[AgendaStatusUpdateRequest] = None, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_reservasi_operator)):
     agenda = db.query(Agenda).filter(Agenda.agenda_id == id).first()
     if not agenda:
         raise HTTPException(status_code=404, detail="Agenda tidak ditemukan")
     agenda.jenis_agenda = 2
     reason = (payload.reason or "") if payload else ""
-    record_audit("REJECT_RESERVASI", "Agenda", agenda.agenda_kode or str(agenda.agenda_id), f"Ditolak. {reason}".strip(), current_user, db=db)
+    record_audit("REJECT_RESERVASI", "Agenda", agenda.agenda_kode or str(agenda.agenda_id), f"Ditolak. {reason}".strip(), current_user, request=request, db=db)
     db.commit()
     db.refresh(agenda)
 
@@ -1363,10 +1414,388 @@ def _build_excel_workbook(agendas, rooms):
     return wb
 
 
-def _stream_excel_response(agendas, rooms, filename: str) -> StreamingResponse:
-    wb = _build_excel_workbook(agendas, rooms)
+def _ag_get(item: Any, key: str, default: Any = None) -> Any:
+    if isinstance(item, dict):
+        return item.get(key, default)
+    return getattr(item, key, default)
+
+
+def _fetch_presensi_counts_batch(db: Session, agenda_ids: Sequence[int]) -> Dict[int, int]:
+    """Ambil agregasi jumlah hadir per agenda dalam 1 query batch (bebas N+1 & batas parameter SQLite)."""
+    clean_ids = sorted({int(aid) for aid in agenda_ids if aid is not None})
+    if not clean_ids:
+        return {}
+    q = db.query(PresensiPeserta.agenda_id, func.count(PresensiPeserta.presensi_id))
+    if len(clean_ids) <= 500:
+        q = q.filter(PresensiPeserta.agenda_id.in_(clean_ids))
+    rows = q.group_by(PresensiPeserta.agenda_id).all()
+    return {int(aid): int(cnt or 0) for aid, cnt in rows if aid is not None}
+
+
+def _parse_iso_date_safe(raw: Optional[str]) -> Optional[date]:
+    s = str(raw or "").strip()[:10]
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _compute_agenda_hours_and_day(item: Any) -> tuple[str, float]:
+    s_str = str(_ag_get(item, "tgl_agenda", "") or "").strip()[:10]
+    e_str = str(_ag_get(item, "tgl_selesai", "") or s_str).strip()[:10]
+    d_start = _parse_iso_date_safe(s_str)
+    d_end = _parse_iso_date_safe(e_str) or d_start
+    day_name = FULL_DAYS_ID[d_start.weekday()] if d_start else ""
+
+    w_start = str(_ag_get(item, "waktu", "08:00") or "08:00").strip()
+    w_end = str(_ag_get(item, "waktu_selesai", "17:00") or "17:00").strip()
+    try:
+        sh = int(w_start.split(":")[0])
+        sm = int(w_start.split(":")[1]) if ":" in w_start else 0
+        eh = int(w_end.split(":")[0]) if ":" in w_end else sh + 2
+        em = int(w_end.split(":")[1]) if ":" in w_end else 0
+        daily_dur = min(8.0, max(0.5, (eh * 60 + em - (sh * 60 + sm)) / 60.0))
+    except Exception:
+        daily_dur = 3.0
+
+    span_days = 1
+    if d_start and d_end and d_end >= d_start:
+        span_days = min(366, (d_end - d_start).days + 1)
+    return day_name, round(daily_dur * span_days, 1)
+
+
+def _append_styled_row(
+    ws,
+    values: Sequence[Any],
+    *,
+    font: Font,
+    border: Border,
+    fill: Optional[PatternFill] = None,
+    center_cols: tuple[int, ...] = (),
+) -> None:
+    ws.append([
+        make_write_only_cell(
+            ws,
+            val,
+            font=font,
+            fill=fill,
+            border=border,
+            alignment=Alignment(horizontal="center", vertical="center") if idx in center_cols else Alignment(vertical="center"),
+        )
+        for idx, val in enumerate(values, start=1)
+    ])
+
+
+def _build_room_management_excel_workbook(
+    db: Session,
+    agendas: Sequence[Any],
+    rooms_list: Sequence[Room],
+    *,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+):
+    """Bangun workbook Excel korporat 3 sheet (`Summary Analitik`, `Manajemen Ruangan`, `Log Lengkap Reservasi`)."""
+    wb = openpyxl.Workbook(write_only=True)
+
+    navy_fill = PatternFill(start_color="072440", end_color="072440", fill_type="solid")
+    sub_fill = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    title_font = Font(name="IBM Plex Sans", size=13, bold=True, color="072440")
+    section_font = Font(name="IBM Plex Sans", size=11, bold=True, color="072440")
+    header_font = Font(name="IBM Plex Sans", size=10, bold=True, color="FFFFFF")
+    data_font = Font(name="IBM Plex Sans", size=10, color="0F172A")
+    bold_font = Font(name="IBM Plex Sans", size=10, bold=True, color="0F172A")
+    thin_border = Border(
+        left=Side(style="thin", color="D8E0EA"),
+        right=Side(style="thin", color="D8E0EA"),
+        top=Side(style="thin", color="D8E0EA"),
+        bottom=Side(style="thin", color="D8E0EA"),
+    )
+
+    capped_agendas = list(agendas)[:MAX_EXPORT_ROWS]
+    rooms = list(rooms_list)
+    rooms_serialized = {str(r.room_id): serialize_room(r, idx=i) for i, r in enumerate(rooms)}
+    room_ids_set = set(rooms_serialized.keys())
+    room_name_to_id = {
+        str(r.room_nama or "").strip().lower(): str(r.room_id)
+        for r in rooms
+        if getattr(r, "room_nama", None)
+    }
+
+    agenda_ids = [_ag_get(it, "agenda_id") for it in capped_agendas if _ag_get(it, "agenda_id") is not None]
+    pres_by_agenda = _fetch_presensi_counts_batch(db, agenda_ids)
+
+    status_counts_by_room: Dict[str, Dict[str, int]] = defaultdict(lambda: {"approved": 0, "pending": 0, "rejected": 0})
+    active_agendas: List[Any] = []
+    cnt_pending = 0
+    cnt_approved = 0
+    cnt_rejected = 0
+
+    for item in capped_agendas:
+        st_code = int(_ag_get(item, "jenis_agenda", 0) or 0)
+        r_key = resolve_agenda_room_key(item, room_ids_set, room_name_to_id)
+        if st_code == 1:
+            cnt_approved += 1
+            status_counts_by_room[r_key]["approved"] += 1
+            active_agendas.append(item)
+        elif st_code == 2:
+            cnt_rejected += 1
+            status_counts_by_room[r_key]["rejected"] += 1
+        else:
+            cnt_pending += 1
+            status_counts_by_room[r_key]["pending"] += 1
+            active_agendas.append(item)
+
+    today_d = today_wib()
+    d_start_parsed = _parse_iso_date_safe(start_date)
+    d_end_parsed = _parse_iso_date_safe(end_date)
+    has_explicit_range = bool(d_start_parsed or d_end_parsed)
+    win_start_d = d_start_parsed or (today_d - timedelta(days=3650))
+    win_end_d = d_end_parsed or (today_d + timedelta(days=3650))
+    if win_end_d < win_start_d:
+        win_start_d, win_end_d = win_end_d, win_start_d
+
+    analytics = compute_room_and_period_analytics(
+        agendas=active_agendas,
+        rooms=rooms,
+        pres_by_agenda=pres_by_agenda,
+        status_counts_by_room=status_counts_by_room,
+        win_start_d=win_start_d,
+        win_end_d=win_end_d,
+        today_d=today_d,
+        has_explicit_range=has_explicit_range,
+    )
+    insights = analytics["insights"]
+    rooms_util = analytics["rooms_utilization"]
+
+    # ------------------------------------------------------------------
+    # SHEET 1: Summary Analitik
+    # ------------------------------------------------------------------
+    ws1 = wb.create_sheet(title="Summary Analitik")
+    s1_widths = [12, 28, 12, 14, 15, 18, 14, 18, 16, 26, 18]
+    for ci, w in enumerate(s1_widths, start=1):
+        ws1.column_dimensions[get_column_letter(ci)].width = w
+
+    periode_label = (
+        f"{start_date or analytics['period']['start_date']} s/d {end_date or analytics['period']['end_date']}"
+        if has_explicit_range
+        else f"Seluruh Periode ({analytics['period']['start_date']} s/d {analytics['period']['end_date']})"
+    )
+    ws1.append([make_write_only_cell(ws1, "LAPORAN ANALITIK & MANAJEMEN RUANGAN TDC PT PLN NPS", font=title_font)])
+    ws1.append([make_write_only_cell(ws1, f"Periode: {periode_label} | Dicetak: {now_wib().strftime('%Y-%m-%d %H:%M:%S WIB')}", font=data_font)])
+    ws1.append([])
+
+    ws1.append([make_write_only_cell(ws1, "RINGKASAN KPI UTAMA", font=section_font)])
+    _append_styled_row(ws1, ["Metrik", "Nilai", "Keterangan"], font=header_font, fill=navy_fill, border=thin_border, center_cols=(2,))
+    kpi_rows = [
+        ("Total Ruangan Master", len(rooms), "Fasilitas ruang aktif pada katalog TDC"),
+        ("Total Reservasi (Laporan)", len(capped_agendas), f"Disetujui: {cnt_approved} | Menunggu: {cnt_pending} | Ditolak: {cnt_rejected}"),
+        ("Total Peserta Hadir (Presensi)", int(insights.get("total_presensi_peserta", 0)), "Akumulasi kehadiran tercatat di modul Presensi QR"),
+        ("Ruangan Terpopuler", insights.get("top_room", "-"), "Frekuensi pemesanan aktif tertinggi"),
+        ("Jam Puncak Nasional", insights.get("peak_hour", "-"), "Slot jam dengan kepadatan reservasi tertinggi"),
+        ("Hari Tersibuk (Senin-Minggu)", insights.get("busiest_day_all", "-"), "Hari dengan intensitas pemakaian tertinggi (7 hari)"),
+        ("Keperluan Terbanyak", insights.get("top_purpose", "-"), "Kategori pemakaian ruangan dominan"),
+        ("Rata-rata Durasi / Sesi", insights.get("avg_duration", "-"), "Rata-rata durasi pemakaian harian per reservasi"),
+    ]
+    for idx, krow in enumerate(kpi_rows):
+        _append_styled_row(ws1, krow, font=bold_font if idx < 3 else data_font, fill=zebra_fill if idx % 2 == 1 else None, border=thin_border, center_cols=(2,))
+
+    ws1.append([])
+    ws1.append([make_write_only_cell(ws1, "STATISTIK UTILISASI PER RUANGAN", font=section_font)])
+    s1_room_headers = [
+        "Peringkat", "Nama Ruangan", "Lantai", "Kapasitas", "Total Booking",
+        "Total Jam Terpakai", "Okupansi (%)", "Jam Tersering Dipakai",
+        "Hari Tersering Dipakai", "Keperluan Terbanyak", "Total Peserta Hadir",
+    ]
+    _append_styled_row(ws1, s1_room_headers, font=header_font, fill=navy_fill, border=thin_border, center_cols=tuple(range(1, 12)))
+    for rank, ru in enumerate(rooms_util, start=1):
+        _append_styled_row(
+            ws1,
+            [
+                rank,
+                ru["room_nama"],
+                f"Lt. {ru.get('room_lantai', '1')}",
+                ru["room_kapasitas"],
+                ru["booking_count"],
+                ru["total_hours"],
+                ru["occupancy_rate"],
+                ru["peak_hour_room"],
+                ru["busiest_day_room"],
+                ru["top_purpose"],
+                ru["total_presensi_peserta"],
+            ],
+            font=data_font,
+            fill=zebra_fill if rank % 2 == 0 else None,
+            border=thin_border,
+            center_cols=(1, 3, 4, 5, 6, 7, 8, 9, 11),
+        )
+
+    ws1.append([])
+    ws1.append([make_write_only_cell(ws1, "DISTRIBUSI JAM PEMAKAIAN (07:00 - 21:00 WIB)", font=section_font)])
+    _append_styled_row(ws1, ["Jam (WIB)", "Jumlah Sesi", "Persentase (%)"], font=header_font, fill=navy_fill, border=thin_border, center_cols=(1, 2, 3))
+    for idx, hd in enumerate(analytics["hour_distribution"]):
+        _append_styled_row(
+            ws1,
+            [hd["hour_label"], hd["session_count"], hd["pct"]],
+            font=data_font,
+            fill=zebra_fill if idx % 2 == 1 else None,
+            border=thin_border,
+            center_cols=(1, 2, 3),
+        )
+
+    ws1.append([])
+    ws1.append([make_write_only_cell(ws1, "DISTRIBUSI HARI PEMAKAIAN (SENIN - MINGGU)", font=section_font)])
+    _append_styled_row(ws1, ["Hari", "Jumlah Booking", "Total Jam Terpakai", "Slot Jam"], font=header_font, fill=navy_fill, border=thin_border, center_cols=(1, 2, 3, 4))
+    for idx, dd in enumerate(analytics["day_distribution"]):
+        _append_styled_row(
+            ws1,
+            [dd["day_name"], dd["booking_count"], dd["total_hours"], dd["session_hours_count"]],
+            font=data_font,
+            fill=zebra_fill if idx % 2 == 1 else None,
+            border=thin_border,
+            center_cols=(2, 3, 4),
+        )
+
+    ws1.append([])
+    ws1.append([make_write_only_cell(ws1, "RINGKASAN KEPERLUAN PEMAKAIAN RUANGAN", font=section_font)])
+    _append_styled_row(ws1, ["Keperluan Pemakaian", "Jumlah Reservasi", "Total Jam", "Persentase (%)"], font=header_font, fill=navy_fill, border=thin_border, center_cols=(2, 3, 4))
+    for idx, pb in enumerate(analytics["purpose_breakdown"]):
+        _append_styled_row(
+            ws1,
+            [pb["purpose"], pb["count"], pb["total_hours"], pb["pct"]],
+            font=data_font,
+            fill=zebra_fill if idx % 2 == 1 else None,
+            border=thin_border,
+            center_cols=(2, 3, 4),
+        )
+
+    # ------------------------------------------------------------------
+    # SHEET 2: Manajemen Ruangan
+    # ------------------------------------------------------------------
+    ws2 = wb.create_sheet(title="Manajemen Ruangan")
+    s2_headers = [
+        "No", "ID Ruangan", "Nama Ruangan", "Lantai", "Kategori", "Lokasi",
+        "Kapasitas", "Fasilitas", "Warna Kalender", "Frekuensi Booking",
+        "Disetujui", "Menunggu", "Ditolak", "Total Jam Terpakai", "Status Ketersediaan Historis",
+    ]
+    s2_widths = [6, 12, 28, 10, 20, 26, 12, 38, 14, 16, 12, 12, 12, 18, 24]
+    for ci, w in enumerate(s2_widths, start=1):
+        ws2.column_dimensions[get_column_letter(ci)].width = w
+    _append_styled_row(ws2, s2_headers, font=header_font, fill=navy_fill, border=thin_border, center_cols=tuple(range(1, len(s2_headers) + 1)))
+
+    util_by_room_id = {str(ru["room_id"]): ru for ru in rooms_util}
+    for idx, r in enumerate(rooms, start=1):
+        rid_str = str(r.room_id)
+        meta = rooms_serialized[rid_str]
+        ru = util_by_room_id.get(rid_str, {})
+        bk_cnt = int(ru.get("booking_count", 0))
+        occ = float(ru.get("occupancy_rate", 0.0))
+        hist_status = (
+            "Aktif · Padat" if occ >= 60.0
+            else ("Aktif · Reguler" if bk_cnt > 0 else "Aktif · Siaga")
+        )
+        _append_styled_row(
+            ws2,
+            [
+                idx,
+                r.room_id,
+                meta["room_nama"],
+                f"Lt. {meta['room_lantai']}",
+                meta["room_kategori"],
+                meta["room_lokasi"],
+                meta["room_kapasitas"],
+                meta["room_fasilitas"],
+                meta["room_warna"],
+                bk_cnt,
+                int(ru.get("approved_count", 0)),
+                int(ru.get("pending_count", 0)),
+                int(ru.get("rejected_count", 0)),
+                float(ru.get("total_hours", 0.0)),
+                hist_status,
+            ],
+            font=data_font,
+            fill=zebra_fill if idx % 2 == 0 else None,
+            border=thin_border,
+            center_cols=(1, 2, 4, 7, 9, 10, 11, 12, 13, 14, 15),
+        )
+
+    # ------------------------------------------------------------------
+    # SHEET 3: Log Lengkap Reservasi (21 Kolom)
+    # ------------------------------------------------------------------
+    ws3 = wb.create_sheet(title="Log Lengkap Reservasi")
+    s3_headers = [
+        "No", "Kode Booking", "Waktu Pengajuan", "Nama Kegiatan", "Keperluan / Detail",
+        "Kategori Pemohon", "Ruangan", "Lantai", "Tgl Mulai", "Tgl Selesai",
+        "Hari", "Jam", "Durasi (Jam)", "Nama PIC", "NID",
+        "Unit/Instansi", "Kontak WA", "Email", "Estimasi Peserta", "Realisasi Hadir", "Status",
+    ]
+    s3_widths = [6, 18, 22, 34, 34, 16, 26, 10, 13, 13, 12, 16, 13, 24, 14, 24, 16, 26, 16, 16, 14]
+    for ci, w in enumerate(s3_widths, start=1):
+        ws3.column_dimensions[get_column_letter(ci)].width = w
+    _append_styled_row(ws3, s3_headers, font=header_font, fill=navy_fill, border=thin_border, center_cols=tuple(range(1, len(s3_headers) + 1)))
+
+    for idx, item in enumerate(capped_agendas, start=1):
+        aid = _ag_get(item, "agenda_id", "")
+        kode = _ag_get(item, "agenda_kode") or (f"REV-{aid}" if aid != "" else f"REV-{idx}")
+        created_raw = _ag_get(item, "created_at")
+        if isinstance(created_raw, datetime):
+            created_txt = _format_created_wib(created_raw)
+        else:
+            created_txt = str(created_raw or "")
+        nama = _ag_get(item, "agenda_nama", "") or ""
+        detail = _ag_get(item, "agenda_detail", "") or ""
+        kat_pemohon = str(_ag_get(item, "kategori_pemohon", "INTERNAL") or "INTERNAL").strip().upper()
+        if kat_pemohon != "EKSTERNAL":
+            kat_pemohon = "INTERNAL"
+
+        r_key = resolve_agenda_room_key(item, room_ids_set, room_name_to_id)
+        rm_meta = rooms_serialized.get(r_key)
+        rname = rm_meta["room_nama"] if rm_meta else str(_ag_get(item, "agenda_tempat", "") or "")
+        rlantai = f"Lt. {rm_meta['room_lantai']}" if rm_meta else ""
+
+        tm = str(_ag_get(item, "tgl_agenda", "") or "")
+        ts = str(_ag_get(item, "tgl_selesai", "") or tm)
+        day_name, dur_hours = _compute_agenda_hours_and_day(item)
+        wkt = f"{_ag_get(item, 'waktu') or '08:00'} - {_ag_get(item, 'waktu_selesai') or '17:00'}"
+
+        pic = _ag_get(item, "agenda_pic_nama") or _ag_get(item, "pic_nama") or ""
+        nid = _ag_get(item, "agenda_pic_nid") or ""
+        instansi = str(_ag_get(item, "agenda_pic_instansi", "") or "").strip()
+        if not instansi:
+            instansi = "Internal PLN" if kat_pemohon == "INTERNAL" else "Eksternal"
+        knt = _ag_get(item, "agenda_pic_kontak") or _ag_get(item, "pic_kontak") or ""
+        eml = _ag_get(item, "agenda_pic_email") or ""
+        est_raw = _ag_get(item, "estimasi_peserta")
+        est_val = int(est_raw) if isinstance(est_raw, (int, float)) and int(est_raw) > 0 else ""
+        hadir_cnt = int(pres_by_agenda.get(int(aid), 0)) if str(aid).isdigit() else 0
+
+        j = int(_ag_get(item, "jenis_agenda", 0) or 0)
+        st = "Menunggu" if j == 0 else ("Disetujui" if j == 1 else "Ditolak")
+
+        row_vals = [
+            idx, kode, created_txt, nama, detail,
+            kat_pemohon, rname, rlantai, tm, ts,
+            day_name, wkt, dur_hours, pic, nid,
+            instansi, knt, eml, est_val, hadir_cnt, st,
+        ]
+        _append_styled_row(
+            ws3,
+            row_vals,
+            font=data_font,
+            fill=zebra_fill if idx % 2 == 0 else None,
+            border=thin_border,
+            center_cols=(1, 2, 6, 8, 9, 10, 11, 12, 13, 15, 19, 20, 21),
+        )
+
+    return wb
+
+
+def _stream_workbook_response(wb, filename: str) -> StreamingResponse:
     buf = io.BytesIO()
     wb.save(buf)
+    wb.close()
     buf.seek(0)
     return StreamingResponse(
         buf,
@@ -1378,9 +1807,89 @@ def _stream_excel_response(agendas, rooms, filename: str) -> StreamingResponse:
     )
 
 
-@router.post("/api/excel/exporttoexcel")
-def export_excel_ajax(payload: Optional[ExcelExportRequest] = None, db: Session = Depends(get_db), current_user=Depends(require_reservasi_analytics)):
-    rooms = {str(r.room_id): r.room_nama for r in db.query(Room).all()}
+def _query_filtered_agendas_for_export(
+    db: Session,
+    *,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    room_id: Optional[str] = None,
+    status: Optional[str] = None,
+) -> List[Agenda]:
+    query = db.query(Agenda)
+    effective_end_date = case(
+        ((Agenda.tgl_selesai.isnot(None)) & (Agenda.tgl_selesai != ""), Agenda.tgl_selesai),
+        else_=Agenda.tgl_agenda,
+    )
+    if start_date and start_date.strip() not in ("null", "undefined", ""):
+        query = query.filter(effective_end_date >= start_date.strip()[:10])
+    if end_date and end_date.strip() not in ("null", "undefined", ""):
+        query = query.filter(Agenda.tgl_agenda <= end_date.strip()[:10])
+    if room_id not in (None, "", "all", "null", "undefined"):
+        rid_str = str(room_id).strip()
+        if rid_str.isdigit():
+            query = query.filter((Agenda.agenda_tempat == rid_str) | (Agenda.room_id == int(rid_str)))
+        else:
+            query = query.filter(Agenda.agenda_tempat == rid_str)
+    if status not in (None, "", "all", "null", "undefined"):
+        st_map = {"pending": 0, "menunggu": 0, "approved": 1, "disetujui": 1, "rejected": 2, "ditolak": 2}
+        st_clean = str(status).strip().lower()
+        if st_clean in st_map:
+            query = query.filter(Agenda.jenis_agenda == st_map[st_clean])
+        else:
+            try:
+                query = query.filter(Agenda.jenis_agenda == int(st_clean))
+            except ValueError:
+                pass
+    return query.order_by(Agenda.tgl_agenda.desc(), Agenda.agenda_id.desc()).limit(MAX_EXPORT_ROWS).all()
+
+
+@router.get("/api/reservasi/rooms/export-excel", summary="Ekspor Laporan Manajemen & Analitik Ruangan 3-Sheet (.xlsx)")
+def export_rooms_excel(
+    request: Request,
+    start_date: Optional[str] = Query(None, description="Filter tanggal mulai YYYY-MM-DD"),
+    end_date: Optional[str] = Query(None, description="Filter tanggal selesai YYYY-MM-DD"),
+    room_id: Optional[str] = Query(None, description="Filter ID ruangan opsional"),
+    status: Optional[str] = Query(None, description="Filter status (0/1/2 atau pending/approved/rejected)"),
+    db: Session = Depends(get_db),
+    current_user=Depends(require_reservasi_analytics),
+):
+    agendas = _query_filtered_agendas_for_export(
+        db,
+        start_date=start_date,
+        end_date=end_date,
+        room_id=room_id,
+        status=status,
+    )
+    rooms_list = db.query(Room).order_by(Room.room_id.asc()).all()
+    wb = _build_room_management_excel_workbook(
+        db,
+        agendas,
+        rooms_list,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    record_audit(
+        "EXPORT_LAPORAN_RUANGAN_XLSX",
+        "Room",
+        str(room_id or "all"),
+        f"Ekspor laporan manajemen ruangan (.xlsx) sebanyak {len(agendas)} agenda",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    filename = f"Laporan_Manajemen_Ruangan_TDC_{now_wib().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    return _stream_workbook_response(wb, filename)
+
+
+@router.post("/api/excel/exporttoexcel", summary="Ekspor Laporan Reservasi 3-Sheet (.xlsx)")
+def export_excel_ajax(
+    request: Request,
+    payload: Optional[ExcelExportRequest] = None,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_reservasi_analytics),
+):
+    rooms_list = db.query(Room).order_by(Room.room_id.asc()).all()
     selected_data = []
     if payload and payload.data:
         raw = payload.data
@@ -1391,17 +1900,63 @@ def export_excel_ajax(payload: Optional[ExcelExportRequest] = None, db: Session 
                 selected_data = []
         elif isinstance(raw, list):
             selected_data = raw
-    agendas = selected_data if selected_data else db.query(Agenda).order_by(Agenda.tgl_agenda.desc()).limit(MAX_EXPORT_ROWS).all()
+    agendas = (
+        selected_data[:MAX_EXPORT_ROWS]
+        if selected_data
+        else db.query(Agenda).order_by(Agenda.tgl_agenda.desc(), Agenda.agenda_id.desc()).limit(MAX_EXPORT_ROWS).all()
+    )
+    wb = _build_room_management_excel_workbook(db, agendas, rooms_list)
+    record_audit(
+        "EXPORT_RESERVASI_XLSX",
+        "Agenda",
+        "all",
+        f"Ekspor laporan reservasi 3-sheet (.xlsx) sebanyak {len(agendas)} agenda",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
     filename = f"Laporan_Reservasi_TDC_{now_wib().strftime('%Y%m%d_%H%M%S')}.xlsx"
-    return _stream_excel_response(agendas, rooms, filename)
+    return _stream_workbook_response(wb, filename)
 
 
-@router.get("/api/excel/exporttoexcel")
-def export_to_excel_direct(db: Session = Depends(get_db), current_user=Depends(require_reservasi_analytics)):
-    agendas = db.query(Agenda).order_by(Agenda.tgl_agenda.desc()).limit(MAX_EXPORT_ROWS).all()
-    rooms = {str(r.room_id): r.room_nama for r in db.query(Room).all()}
+@router.get("/api/excel/exporttoexcel", summary="Unduh Langsung Laporan Reservasi 3-Sheet (.xlsx)")
+def export_to_excel_direct(
+    request: Request,
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    room_id: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    current_user=Depends(require_reservasi_analytics),
+):
+    agendas = _query_filtered_agendas_for_export(
+        db,
+        start_date=start_date,
+        end_date=end_date,
+        room_id=room_id,
+        status=status,
+    )
+    rooms_list = db.query(Room).order_by(Room.room_id.asc()).all()
+    wb = _build_room_management_excel_workbook(
+        db,
+        agendas,
+        rooms_list,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    record_audit(
+        "EXPORT_RESERVASI_XLSX",
+        "Agenda",
+        str(room_id or "all"),
+        f"Unduh laporan reservasi 3-sheet (.xlsx) sebanyak {len(agendas)} agenda",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
     filename = f"Laporan_Reservasi_Ruangan_TDC_{now_wib().strftime('%Y%m%d_%H%M%S')}.xlsx"
-    return _stream_excel_response(agendas, rooms, filename)
+    return _stream_workbook_response(wb, filename)
 
 
 _SIGNAGE_DAYS_ID = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
@@ -1551,6 +2106,8 @@ def get_signage_today(
             "waktu": (ag.waktu or "08:00")[:5],
             "waktu_selesai": (ag.waktu_selesai or "17:00")[:5],
             "agenda_pic_nama": pic_name,
+            "kategori_pemohon": (ag.kategori_pemohon or "INTERNAL").upper(),
+            "agenda_pic_instansi": ag.agenda_pic_instansi or "",
             "estimasi_peserta": ag.estimasi_peserta,
             "room": _serialize_signage_room(rm_obj, ag),
             "presensi": {

@@ -1076,6 +1076,49 @@
             border: 1px solid var(--border-subtle);
             margin-bottom: 8px;
         }
+        .ctrl-period-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+        }
+        .ctrl-chip-meta {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-size: 10.5px;
+            font-weight: 600;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+        .ctrl-chip-meta.is-accent {
+            background: var(--badge-info-bg);
+            border-color: var(--badge-info-border);
+            color: var(--badge-info-text);
+        }
+        .ctrl-bar-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: var(--border-subtle);
+            overflow: hidden;
+        }
+        .ctrl-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: #005A9C;
+            transition: width 0.25s ease;
+        }
         .ctrl-room-card {
             background: var(--bg-card) !important;
             border: 1px solid var(--border-color) !important;
@@ -1940,6 +1983,7 @@
             border: 1px solid var(--border-color);
             border-radius: 6px;
             margin-bottom: 12px;
+            flex-shrink: 0;
         }
         .tv-toolbar-group {
             display: flex;
@@ -1953,6 +1997,8 @@
             border: 1px solid var(--border-color);
             display: flex;
             flex-direction: column;
+            height: calc(100vh - 140px);
+            height: calc(100dvh - 140px);
             min-height: 620px;
         }
         .tv-signage-stage.theme-dark {
@@ -1973,18 +2019,20 @@
             border: 0;
             min-height: 100vh;
             height: 100vh;
-            overflow-y: auto;
+            height: 100dvh;
+            overflow: hidden;
         }
         .tv-header {
             background: #072440;
             color: #FFFFFF;
             border-bottom: 4px solid #FFCC00;
-            padding: 14px 24px;
+            padding: 12px 24px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 14px;
+            flex-shrink: 0;
         }
         .tv-header-brand {
             display: flex;
@@ -2079,8 +2127,9 @@
         .tv-summary-strip {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 12px;
-            padding: 16px 24px 8px;
+            gap: 10px;
+            padding: 12px 24px 6px;
+            flex-shrink: 0;
         }
         .tv-stat-box {
             border-radius: 8px;
@@ -2120,6 +2169,7 @@
             gap: 12px;
             font-size: 12px;
             font-family: 'IBM Plex Mono', monospace;
+            flex-shrink: 0;
         }
         .tv-progress-track {
             flex: 1;
@@ -2134,13 +2184,23 @@
             transition: width 0.2s linear;
         }
         .tv-body {
-            padding: 14px 24px 26px;
+            padding: 12px 24px 26px;
             flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+            overscroll-behavior: contain;
+            scrollbar-gutter: stable;
         }
         .tv-grid {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 16px;
+            gap: 12px;
+        }
+        @media (min-width: 1680px) {
+            .tv-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
         }
         @media (max-width: 1180px) {
             .tv-grid {
@@ -2148,9 +2208,13 @@
             }
         }
         @media (max-width: 760px) {
+            .tv-signage-stage {
+                height: auto;
+                min-height: 540px;
+            }
             .tv-summary-strip {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                padding: 12px 14px 6px;
+                padding: 10px 14px 6px;
             }
             .tv-body {
                 padding: 12px 14px 20px;
@@ -2164,11 +2228,11 @@
         }
         .tv-card {
             border-radius: 10px;
-            padding: 18px 20px;
+            padding: 13px 16px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            gap: 12px;
+            gap: 8px;
             cursor: pointer;
             transition: transform 0.14s ease, border-color 0.14s ease;
             min-width: 0;
@@ -2204,7 +2268,7 @@
         }
         .tv-card-time {
             font-family: 'IBM Plex Mono', monospace;
-            font-size: 20px;
+            font-size: 16.5px;
             font-weight: 700;
             letter-spacing: -0.02em;
             font-variant-numeric: tabular-nums;
@@ -2215,9 +2279,9 @@
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            padding: 4px 10px;
+            padding: 3px 9px;
             border-radius: 5px;
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 700;
             letter-spacing: 0.05em;
             text-transform: uppercase;
@@ -2228,9 +2292,9 @@
         .tv-status-badge.is-upcoming { background: #005B94; }
         .tv-status-badge.is-finished { background: #475569; }
         .tv-card-title {
-            font-size: 18px;
+            font-size: 15.5px;
             font-weight: 700;
-            line-height: 1.3;
+            line-height: 1.28;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
@@ -2734,8 +2798,17 @@
                             <v-btn v-if="currentView === 'agenda' && canApproveReservasi" height="32" small class="ctrl-btn-primary" @click="openAgendaDialog()">
                                 <v-icon left x-small>mdi-calendar-plus</v-icon> Tambah Agenda
                             </v-btn>
-                            <v-btn v-if="currentView === 'agenda'" height="32" small color="#0D7A52" dark elevation="0" @click="exportExcelReport()">
-                                <v-icon left x-small>mdi-file-excel</v-icon> Export Excel
+                            <v-btn
+                                v-if="['overview', 'rooms', 'agenda'].includes(currentView)"
+                                height="32"
+                                small
+                                color="#0D7A52"
+                                dark
+                                elevation="0"
+                                :loading="exportingRoomExcel"
+                                @click="exportRoomManagementExcel()"
+                            >
+                                <v-icon left x-small>mdi-file-excel</v-icon> Unduh Laporan Ruangan (.xlsx)
                             </v-btn>
                             <v-btn v-if="currentView === 'slideshow' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openSlideDialog()">
                                 <v-icon left x-small>mdi-image-plus</v-icon> Unggah Slide Baru
@@ -2762,6 +2835,33 @@
                     <!-- TAB 1: OVERVIEW & ANALYTICS                             -->
                     <!-- ======================================================== -->
                     <div v-show="currentView === 'overview'">
+                        <!-- FILTER PERIODE ANALITIK RUANGAN -->
+                        <div class="ctrl-period-bar">
+                            <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                                <span class="caption font-weight-bold ctrl-mono" style="color: var(--text-heading);">PERIODE ANALITIK:</span>
+                                <div class="ctrl-tab-pills" role="tablist" aria-label="Filter Periode Analitik Ruangan">
+                                    <button
+                                        v-for="pOpt in analyticsPeriodOptions"
+                                        :key="pOpt.value"
+                                        type="button"
+                                        class="ctrl-tab-pill"
+                                        :class="{ active: analyticsPeriod === pOpt.value }"
+                                        @click="setAnalyticsPeriod(pOpt.value)"
+                                    >
+                                        {{ pOpt.label }}
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                <span v-if="analytics.period && analytics.period.start_date" class="ctrl-status-pill is-info ctrl-mono">
+                                    {{ analytics.period.start_date }} s/d {{ analytics.period.end_date }}
+                                </span>
+                                <span v-if="analytics.insights" class="ctrl-status-pill is-muted ctrl-mono">
+                                    {{ analytics.insights.total_active_agendas || 0 }} agenda &middot; {{ analytics.insights.total_presensi_peserta || 0 }} hadir
+                                </span>
+                            </div>
+                        </div>
+
                         <!-- BARIS 1: 6 KARTU KPI METRIK CONTROL ROOM -->
                         <div class="ctrl-kpi-grid cols-6">
                             <div class="ctrl-kpi accent-blue">
@@ -2805,8 +2905,8 @@
                                     <span class="ctrl-kpi-label">Hari Tersibuk</span>
                                     <v-icon small color="#6366F1">mdi-calendar-star</v-icon>
                                 </div>
-                                <div class="ctrl-kpi-num is-compact">{{ (analytics.insights && analytics.insights.busiest_day) || 'Senin' }}</div>
-                                <div class="ctrl-kpi-sub">Intensitas tertinggi</div>
+                                <div class="ctrl-kpi-num is-compact">{{ (analytics.insights && (analytics.insights.busiest_day_all || analytics.insights.busiest_day)) || 'Senin' }}</div>
+                                <div class="ctrl-kpi-sub">Intensitas tertinggi (7 hari)</div>
                             </div>
 
                             <div class="ctrl-kpi">
@@ -2958,11 +3058,113 @@
                                                 rounded
                                                 :color="rm.occupancy_rate > 75 ? '#005A9C' : (rm.occupancy_rate > 40 ? '#00A2E8' : '#64748B')"
                                             ></v-progress-linear>
+                                            <div class="d-flex align-center flex-wrap mt-2" style="gap: 5px;">
+                                                <span v-if="rm.peak_hour_room && rm.peak_hour_room !== '-'" class="ctrl-chip-meta is-accent ctrl-mono">
+                                                    Jam Favorit: {{ rm.peak_hour_room }}
+                                                </span>
+                                                <span v-if="rm.busiest_day_room && rm.busiest_day_room !== '-'" class="ctrl-chip-meta">
+                                                    Hari Favorit: {{ rm.busiest_day_room }}
+                                                </span>
+                                                <span v-if="rm.top_purpose && rm.top_purpose !== '-'" class="ctrl-chip-meta">
+                                                    {{ rm.top_purpose }}
+                                                </span>
+                                                <span v-if="rm.total_presensi_peserta > 0" class="ctrl-chip-meta ctrl-mono">
+                                                    {{ rm.total_presensi_peserta }} hadir
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                             </v-col>
 
+                        </v-row>
+
+                        <!-- BARIS 4: DISTRIBUSI 7 HARI (SENIN-MINGGU) & KEPERLUAN PEMAKAIAN -->
+                        <v-row class="mb-4" dense>
+                            <v-col cols="12" md="6" class="pa-2">
+                                <div class="workbench-sheet fill-height">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-calendar-week</v-icon>
+                                                Distribusi Pemakaian 7 Hari (Senin &ndash; Minggu)
+                                            </div>
+                                            <div class="workbench-head-sub">Akumulasi sesi &amp; jam pakai ruangan termasuk jadwal akhir pekan</div>
+                                        </div>
+                                        <span class="ctrl-status-pill is-info ctrl-mono">
+                                            Puncak: {{ (analytics.insights && (analytics.insights.busiest_day_all || analytics.insights.busiest_day)) || 'Senin' }}
+                                        </span>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <div v-if="!(analytics.day_distribution && analytics.day_distribution.length)" class="caption py-4 text-center" style="color: var(--text-muted);">
+                                            Belum ada data distribusi harian pada periode terpilih.
+                                        </div>
+                                        <div v-else class="d-flex flex-column" style="gap: 10px;">
+                                            <div v-for="dd in analytics.day_distribution" :key="dd.day_name">
+                                                <div class="d-flex align-center justify-space-between mb-1" style="font-size: 12px;">
+                                                    <div class="d-flex align-center" style="gap: 6px;">
+                                                        <span class="font-weight-bold" style="color: var(--text-heading);">{{ dd.day_name }}</span>
+                                                        <span v-if="dd.day_index >= 5" class="ctrl-chip-meta ctrl-mono" style="font-size: 9.5px;">Akhir Pekan</span>
+                                                    </div>
+                                                    <span class="ctrl-mono font-weight-bold" style="color: var(--text-main);">
+                                                        {{ dd.booking_count }} sesi &middot; {{ dd.total_hours }} jam
+                                                    </span>
+                                                </div>
+                                                <div class="ctrl-bar-track">
+                                                    <div
+                                                        class="ctrl-bar-fill"
+                                                        :style="{
+                                                            width: Math.min(100, Math.round(((dd.total_hours || 0) / maxDayHours) * 100)) + '%',
+                                                            backgroundColor: dd.day_index >= 5 ? '#0D7A52' : '#005A9C'
+                                                        }"
+                                                    ></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </v-col>
+
+                            <v-col cols="12" md="6" class="pa-2">
+                                <div class="workbench-sheet fill-height">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-tag-multiple-outline</v-icon>
+                                                Keperluan Pemakaian Ruangan
+                                            </div>
+                                            <div class="workbench-head-sub">Klasifikasi otomatis kegiatan pelatihan, sertifikasi, rapat, workshop, &amp; eksternal</div>
+                                        </div>
+                                        <span class="ctrl-status-pill is-approved ctrl-mono">
+                                            {{ (analytics.insights && analytics.insights.top_purpose) || '-' }}
+                                        </span>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <div v-if="!(analytics.purpose_breakdown && analytics.purpose_breakdown.length)" class="caption py-4 text-center" style="color: var(--text-muted);">
+                                            Belum ada data klasifikasi keperluan pada periode terpilih.
+                                        </div>
+                                        <div v-else class="d-flex flex-column" style="gap: 11px;">
+                                            <div v-for="(pb, pIdx) in analytics.purpose_breakdown" :key="pb.purpose">
+                                                <div class="d-flex align-center justify-space-between mb-1" style="font-size: 12px; gap: 8px;">
+                                                    <span class="font-weight-bold text-truncate" style="color: var(--text-heading);">{{ pb.purpose }}</span>
+                                                    <span class="ctrl-mono font-weight-bold" style="color: var(--text-main); white-space: nowrap;">
+                                                        {{ pb.count }} keg &middot; {{ pb.total_hours }}j ({{ pb.pct }}%)
+                                                    </span>
+                                                </div>
+                                                <div class="ctrl-bar-track">
+                                                    <div
+                                                        class="ctrl-bar-fill"
+                                                        :style="{
+                                                            width: Math.min(100, Number(pb.pct || 0)) + '%',
+                                                            backgroundColor: pIdx === 0 ? '#005A9C' : (pIdx === 1 ? '#0D7A52' : (pIdx === 2 ? '#B45309' : (pIdx === 3 ? '#0284C7' : '#475569')))
+                                                        }"
+                                                    ></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </v-col>
                         </v-row>
                     </div>
 
@@ -3131,9 +3333,21 @@
                                                 </div>
                                             </td>
 
-                                            <!-- Kolom 4: Data Pemohon (Nama, WhatsApp, Email, NID) -->
+                                            <!-- Kolom 4: Data Pemohon (Nama, Kategori, Instansi, WhatsApp, Email, NID) -->
                                             <td>
-                                                <div class="item-pic-name">{{ item.agenda_pic_nama }}</div>
+                                                <div class="d-flex align-center flex-wrap" style="gap: 5px;">
+                                                    <span class="item-pic-name">{{ item.agenda_pic_nama }}</span>
+                                                    <span
+                                                        class="ctrl-status-pill ctrl-mono"
+                                                        :class="item.kategori_pemohon === 'EKSTERNAL' ? 'is-pending' : 'is-info'"
+                                                        style="padding: 1px 6px; font-size: 9.5px;"
+                                                    >
+                                                        {{ item.kategori_pemohon === 'EKSTERNAL' ? 'EKSTERNAL' : 'INTERNAL' }}
+                                                    </span>
+                                                </div>
+                                                <div class="item-pic-meta" v-if="item.agenda_pic_instansi">
+                                                    {{ item.agenda_pic_instansi }}
+                                                </div>
                                                 <div class="item-pic-meta ctrl-mono" v-if="item.agenda_pic_nid && item.agenda_pic_nid !== '-'">
                                                     NID: <strong>{{ item.agenda_pic_nid }}</strong>
                                                 </div>
@@ -3317,7 +3531,19 @@
                                                 </div>
                                             </td>
                                             <td>
-                                                <div class="item-pic-name">{{ item.agenda_pic_nama || '-' }}</div>
+                                                <div class="d-flex align-center flex-wrap" style="gap: 5px;">
+                                                    <span class="item-pic-name">{{ item.agenda_pic_nama || '-' }}</span>
+                                                    <span
+                                                        class="ctrl-status-pill ctrl-mono"
+                                                        :class="item.kategori_pemohon === 'EKSTERNAL' ? 'is-pending' : 'is-info'"
+                                                        style="padding: 1px 6px; font-size: 9.5px;"
+                                                    >
+                                                        {{ item.kategori_pemohon === 'EKSTERNAL' ? 'EKSTERNAL' : 'INTERNAL' }}
+                                                    </span>
+                                                </div>
+                                                <div class="item-pic-meta" v-if="item.agenda_pic_instansi">
+                                                    {{ item.agenda_pic_instansi }}
+                                                </div>
                                                 <div class="item-pic-meta" style="color: var(--ok-green);" v-if="item.agenda_pic_kontak">
                                                     WA {{ item.agenda_pic_kontak }}
                                                 </div>
@@ -3814,6 +4040,9 @@
                                     <!-- BAGIAN 4: BAR HANDOFF & RETENSI STORAGE -->
                                     <div class="prs-handoff-bar">
                                         <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                            <v-btn small height="32" class="ctrl-btn-outline" @click="downloadPresensiPdf()" :loading="presensiExporting === 'pdf'">
+                                                <v-icon left x-small color="#C81E1E">mdi-file-pdf-box</v-icon> Unduh Daftar Hadir (PDF)
+                                            </v-btn>
                                             <v-btn small height="32" class="ctrl-btn-outline" @click="downloadPresensiExport('excel')" :loading="presensiExporting === 'excel'">
                                                 <v-icon left x-small color="#0D7A52">mdi-file-excel-outline</v-icon> Excel (.xlsx)
                                             </v-btn>
@@ -3821,7 +4050,7 @@
                                                 <v-icon left x-small>mdi-file-delimited-outline</v-icon> CSV
                                             </v-btn>
                                             <template v-if="!presensiHandoffInfo || presensiHandoffInfo.total_parts <= 1">
-                                                <v-btn small height="32" class="ctrl-btn-primary" @click="downloadPresensiHandoffZip(1)" :loading="presensiExporting === 'zip-1'" title="Berisi Excel, CSV, README, dan folder Bukti_Kehadiran/<Nama Peserta>.jpg">
+                                                <v-btn small height="32" class="ctrl-btn-primary" @click="downloadPresensiHandoffZip(1)" :loading="presensiExporting === 'zip-1'" title="Berisi Daftar Hadir PDF, Excel, CSV, README, foto kehadiran/, dan tanda tangan/">
                                                     <v-icon left x-small>mdi-folder-zip-outline</v-icon> Unduh Paket Handoff (.zip)
                                                 </v-btn>
                                             </template>
@@ -3841,7 +4070,7 @@
                                                 </v-btn>
                                                 <span class="caption" style="color: var(--text-muted);">Otomatis dibagi &le; 3,5 MB/part</span>
                                             </template>
-                                            <span class="caption" style="color: var(--text-muted);">Folder <code class="ctrl-mono">Bukti_Kehadiran/&lt;Nama&gt;.jpg</code></span>
+                                            <span class="caption" style="color: var(--text-muted);">Folder <code class="ctrl-mono">foto kehadiran/&lt;Nama&gt;.jpg</code> &amp; <code class="ctrl-mono">tanda tangan/</code></span>
                                         </div>
 
                                         <div class="d-flex align-center" style="gap: 8px;">
@@ -4079,6 +4308,22 @@
                                         </div>
                                         <div class="caption" style="color: var(--text-muted); line-height: 1.45;">
                                             <strong style="color: var(--text-main);">Fasilitas:</strong> {{ r.room_fasilitas || 'AC, Proyektor / Display, Wi-Fi PLN, Papan Tulis.' }}
+                                        </div>
+                                        <div v-if="roomUsageMap[String(r.room_id)]" class="mt-3 pt-2" style="border-top: 1px dashed var(--border-color);">
+                                            <div class="d-flex align-center justify-space-between mb-1" style="font-size: 11.5px;">
+                                                <span class="font-weight-bold" style="color: var(--text-heading);">Utilisasi Periode</span>
+                                                <span class="ctrl-mono font-weight-bold" style="color: var(--pln-blue);">
+                                                    {{ roomUsageMap[String(r.room_id)].booking_count }}x &middot; {{ roomUsageMap[String(r.room_id)].total_hours }}j ({{ roomUsageMap[String(r.room_id)].occupancy_rate }}%)
+                                                </span>
+                                            </div>
+                                            <div class="d-flex align-center flex-wrap" style="gap: 5px;">
+                                                <span v-if="roomUsageMap[String(r.room_id)].peak_hour_room && roomUsageMap[String(r.room_id)].peak_hour_room !== '-'" class="ctrl-chip-meta is-accent ctrl-mono">
+                                                    Jam Favorit: {{ roomUsageMap[String(r.room_id)].peak_hour_room }}
+                                                </span>
+                                                <span v-if="roomUsageMap[String(r.room_id)].busiest_day_room && roomUsageMap[String(r.room_id)].busiest_day_room !== '-'" class="ctrl-chip-meta">
+                                                    Hari Favorit: {{ roomUsageMap[String(r.room_id)].busiest_day_room }}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
                                     <div class="workbench-footer justify-end" style="gap: 8px;">
@@ -4986,6 +5231,17 @@
                                                 <v-icon left x-small color="#005A9C">mdi-lan-connect</v-icon> Uji Koneksi Provider
                                             </v-btn>
                                             <v-btn
+                                                height="34"
+                                                small
+                                                outlined
+                                                color="#C81E1E"
+                                                :loading="aiSettingsLoading"
+                                                :disabled="!(aiSettingsMeta.has_ai_api_key || aiSettingsMeta.has_gemini_api_key || aiSettingsMeta.has_omniroute_api_key)"
+                                                @click="clearAiApiKeyOverride()"
+                                            >
+                                                <v-icon left x-small>mdi-key-remove</v-icon> Hapus Override API Key
+                                            </v-btn>
+                                            <v-btn
                                                 v-if="aiSettingsForm.ai_provider !== 'omniroute'"
                                                 height="34"
                                                 small
@@ -5390,9 +5646,31 @@
                                 <button
                                     type="button"
                                     class="ctrl-top-btn"
+                                    @click="toggleTvDisplayMode()"
+                                    :style="tvDisplayMode === 'scroll' ? 'border-color: var(--pln-blue); color: var(--pln-blue);' : ''"
+                                    title="Beralih antara mode Smooth Scroll (semua agenda) dan mode Paginasi (12 kartu/halaman)"
+                                >
+                                    <v-icon small>{{ tvDisplayMode === 'scroll' ? 'mdi-arrow-down-drop-circle-outline' : 'mdi-book-open-page-variant-outline' }}</v-icon>
+                                    <span>Mode: {{ tvDisplayMode === 'scroll' ? 'Smooth Scroll' : 'Paginasi (12/Hal)' }}</span>
+                                </button>
+                                <button
+                                    v-if="tvDisplayMode === 'scroll'"
+                                    type="button"
+                                    class="ctrl-top-btn"
+                                    @click="toggleTvAutoScroll()"
+                                    :style="tvAutoScrollEnabled ? 'border-color: var(--ok-green); color: var(--ok-green);' : ''"
+                                    title="Aktifkan atau jeda pengguliran otomatis halus (~30 px/detik)"
+                                >
+                                    <v-icon small>{{ tvAutoScrollEnabled ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline' }}</v-icon>
+                                    <span>Auto-Scroll: {{ tvAutoScrollEnabled ? 'Aktif' : 'Jeda' }}</span>
+                                </button>
+                                <button
+                                    v-else
+                                    type="button"
+                                    class="ctrl-top-btn"
                                     @click="tvAutoPageEnabled = !tvAutoPageEnabled"
                                     :style="tvAutoPageEnabled ? 'border-color: var(--pln-blue); color: var(--pln-blue);' : ''"
-                                    title="Rotasi otomatis halaman setiap 15 detik bila jadwal &gt; 6"
+                                    title="Rotasi otomatis halaman setiap 15 detik bila jadwal &gt; 12"
                                 >
                                     <v-icon small>mdi-play-box-multiple-outline</v-icon>
                                     <span>Auto-Halaman (15d): {{ tvAutoPageEnabled ? 'Aktif' : 'Mati' }}</span>
@@ -5473,8 +5751,22 @@
                                 </div>
                             </div>
 
-                            <!-- Progress Auto-Halaman bila > 6 item -->
-                            <div v-if="tvTotalPages > 1" class="tv-progress-wrap">
+                            <!-- Progress Smooth Scroll / Auto-Halaman -->
+                            <div v-if="tvDisplayMode === 'scroll' && tvSortedItems.length > 0" class="tv-progress-wrap">
+                                <span>
+                                    Smooth Scroll &middot; {{ tvSortedItems.length }} kegiatan
+                                    <template v-if="tvScrollPausedManual"> (Jeda Manual 8d)</template>
+                                    <template v-else-if="!tvAutoScrollEnabled"> (Auto-Scroll Dijeda)</template>
+                                </span>
+                                <div class="tv-progress-track">
+                                    <div class="tv-progress-fill" :style="{ width: tvScrollProgress + '%' }"></div>
+                                </div>
+                                <div class="d-flex align-center" style="gap: 4px;">
+                                    <button type="button" class="ctrl-top-btn" style="height: 24px; min-width: 24px; padding: 0 8px; font-size: 11px;" @click="scrollTvToEdge('top')" aria-label="Gulir ke Atas">&uarr; Atas</button>
+                                    <button type="button" class="ctrl-top-btn" style="height: 24px; min-width: 24px; padding: 0 8px; font-size: 11px;" @click="scrollTvToEdge('bottom')" aria-label="Gulir ke Bawah">&darr; Bawah</button>
+                                </div>
+                            </div>
+                            <div v-else-if="tvDisplayMode === 'paged' && tvTotalPages > 1" class="tv-progress-wrap">
                                 <span>Halaman {{ tvCurrentPage + 1 }} / {{ tvTotalPages }} ({{ tvSortedItems.length }} kegiatan)</span>
                                 <div class="tv-progress-track">
                                     <div class="tv-progress-fill" :style="{ width: (tvAutoPageEnabled ? tvPageProgress : 100) + '%' }"></div>
@@ -5486,7 +5778,14 @@
                             </div>
 
                             <!-- Body Jadwal -->
-                            <div class="tv-body">
+                            <div
+                                ref="tvSignageBody"
+                                class="tv-body"
+                                @wheel.passive="onTvUserScrollInteract"
+                                @touchstart.passive="onTvUserScrollInteract"
+                                @pointerdown.passive="onTvUserScrollInteract"
+                                @scroll.passive="onTvBodyScroll"
+                            >
                                 <div v-if="tvLoading && tvSortedItems.length === 0" class="tv-empty-box">
                                     <v-progress-circular indeterminate color="#FFCC00" size="40"></v-progress-circular>
                                     <div class="mt-3 font-weight-bold" style="font-size: 16px;">Memuat jadwal kegiatan hari ini...</div>
@@ -6274,6 +6573,30 @@
                                 <v-text-field v-model="agendaForm.waktu_selesai" label="Jam Selesai" type="time" outlined dense class="mb-3"></v-text-field>
                             </v-col>
                         </v-row>
+                        <v-row dense>
+                            <v-col cols="12" sm="5">
+                                <v-select
+                                    v-model="agendaForm.kategori_pemohon"
+                                    :items="[
+                                        { text: 'Internal PLN Group', value: 'INTERNAL' },
+                                        { text: 'Eksternal / Mitra / Umum', value: 'EKSTERNAL' }
+                                    ]"
+                                    item-text="text"
+                                    item-value="value"
+                                    label="Kategori Pemohon *"
+                                    outlined dense class="mb-3"
+                                ></v-select>
+                            </v-col>
+                            <v-col cols="12" sm="7">
+                                <v-text-field
+                                    v-model="agendaForm.agenda_pic_instansi"
+                                    :label="agendaForm.kategori_pemohon === 'EKSTERNAL' ? 'Asal Instansi / Perusahaan' : 'Unit / Bagian Pemohon (Opsional)'"
+                                    :placeholder="agendaForm.kategori_pemohon === 'EKSTERNAL' ? 'Cth: PT Mitra Energi Nusantara' : 'Cth: Divisi Operasi / TDC'"
+                                    maxlength="150"
+                                    outlined dense class="mb-3"
+                                ></v-text-field>
+                            </v-col>
+                        </v-row>
                         <v-text-field v-model="agendaForm.agenda_pic_nama" label="Nama PIC / Pemohon *" outlined dense class="mb-3"></v-text-field>
                         <v-text-field v-model="agendaForm.agenda_pic_kontak" label="Nomor WhatsApp PIC *" outlined dense class="mb-3"></v-text-field>
                         <v-text-field v-model="agendaForm.agenda_pic_email" label="Email PIC" outlined dense class="mb-3"></v-text-field>
@@ -6851,6 +7174,8 @@
                 dashboardTab: 0,
                 loading: false,
                 analyticsLoading: false,
+                analyticsPeriod: 'all',
+                exportingRoomExcel: false,
                 snackbar: false,
                 snackbarMessage: '',
                 snackbarColor: '',
@@ -6866,9 +7191,13 @@
                 chartJenis: [],
                 chartJumlah: [],
                 analytics: {
+                    period: { start_date: '', end_date: '', workdays: 22, capacity_hours: 220 },
                     heatmap: { days: [], hours: [], matrix: [], max_value: 1 },
+                    day_distribution: [],
+                    hour_distribution: [],
+                    purpose_breakdown: [],
                     rooms_utilization: [],
-                    insights: { busiest_day: '', peak_hour: '', top_room: '', avg_duration: '' }
+                    insights: { busiest_day: '', busiest_day_all: '', peak_hour: '', top_room: '', top_purpose: '', avg_duration: '' }
                 },
                 // Approval Management State
                 approvalList: [],
@@ -7050,7 +7379,7 @@
                     gemini_models: ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
                 },
                 aiSettingsForm: {
-                    ai_provider: 'omniroute',
+                    ai_provider: 'gemini',
                     ai_omniroute_base_url: 'http://127.0.0.1:20129/v1',
                     ai_omniroute_model: 'Agent',
                     ai_gemini_model: 'gemini-3.5-flash-lite',
@@ -7093,6 +7422,8 @@
                     agenda_pic_nama: '',
                     agenda_pic_kontak: '',
                     agenda_pic_email: '',
+                    kategori_pemohon: 'INTERNAL',
+                    agenda_pic_instansi: '',
                     estimasi_peserta: '',
                     jenis_agenda: 1,
                     agenda_detail: '',
@@ -7109,6 +7440,11 @@
                 tvLoading: false,
                 tvFullscreen: false,
                 tvTheme: 'dark',
+                tvDisplayMode: 'scroll',
+                tvAutoScrollEnabled: true,
+                tvScrollPausedManual: false,
+                tvScrollProgress: 0,
+                tvPerPage: 12,
                 tvAutoPageEnabled: true,
                 tvWakeLockActive: false,
                 tvCurrentPage: 0,
@@ -7362,13 +7698,44 @@
                         return { ...item, time_status: ts, _sMin: sMin };
                     }).sort((a, b) => (orderMap[a.time_status] ?? 9) - (orderMap[b.time_status] ?? 9) || a._sMin - b._sMin || a.agenda_id - b.agenda_id);
                 },
+                analyticsPeriodOptions() {
+                    return [
+                        { label: '30 Hari', value: '30d' },
+                        { label: '90 Hari', value: '90d' },
+                        { label: 'Tahun Ini', value: 'year' },
+                        { label: 'Semua', value: 'all' }
+                    ];
+                },
+                maxDayHours() {
+                    const list = (this.analytics && this.analytics.day_distribution) || [];
+                    let m = 0;
+                    list.forEach(d => {
+                        const h = Number(d.total_hours || 0);
+                        if (h > m) m = h;
+                    });
+                    return m > 0 ? m : 1;
+                },
+                roomUsageMap() {
+                    const map = {};
+                    const list = (this.analytics && this.analytics.rooms_utilization) || [];
+                    list.forEach(u => {
+                        if (u && u.room_id !== undefined && u.room_id !== null) {
+                            map[String(u.room_id)] = u;
+                        }
+                    });
+                    return map;
+                },
                 tvTotalPages() {
-                    return Math.max(1, Math.ceil(this.tvSortedItems.length / 6));
+                    return Math.max(1, Math.ceil(this.tvSortedItems.length / (this.tvPerPage || 12)));
                 },
                 tvPagedItems() {
+                    if (this.tvDisplayMode === 'scroll') {
+                        return this.tvSortedItems;
+                    }
+                    const perPage = this.tvPerPage || 12;
                     const page = Math.min(this.tvCurrentPage, this.tvTotalPages - 1);
-                    const start = Math.max(0, page * 6);
-                    return this.tvSortedItems.slice(start, start + 6);
+                    const start = Math.max(0, page * perPage);
+                    return this.tvSortedItems.slice(start, start + perPage);
                 },
                 tvSummaryCounts() {
                     const c = { total: 0, ongoing: 0, upcoming_soon: 0, upcoming: 0, finished: 0 };
@@ -9292,12 +9659,31 @@
                             omniroute_models: d.omniroute_models || ['Agent', 'Agentic-main', 'Agentic-hard'],
                             gemini_models: d.gemini_models || ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
                         };
-                        this.aiSettingsForm.ai_provider = d.ai_provider || 'omniroute';
+                        this.aiSettingsForm.ai_provider = d.ai_provider || 'gemini';
                         this.aiSettingsForm.ai_omniroute_base_url = d.ai_omniroute_base_url || 'http://127.0.0.1:20129/v1';
                         this.aiSettingsForm.ai_omniroute_model = d.ai_omniroute_model || 'Agent';
                         this.aiSettingsForm.ai_gemini_model = d.ai_gemini_model || 'gemini-3.5-flash-lite';
                         this.aiSettingsForm.ai_api_key = '';
                     }).catch(() => {});
+                },
+                clearAiApiKeyOverride() {
+                    if (!confirm('Hapus Override API Key yang tersimpan di database? Sistem akan kembali menggunakan API Key bawaan server (.env).')) return;
+                    this.aiSettingsLoading = true;
+                    this.aiTestResult = null;
+                    axios.post('/api/ai/settings', { clear_ai_api_key: true })
+                        .then(res => {
+                            this.aiSettingsLoading = false;
+                            this.aiSettingsForm.ai_api_key = '';
+                            this.showNotification((res.data && res.data.message) || 'Override API Key database berhasil dihapus.', '#0D7A52', 'mdi-key-remove');
+                            this.loadAiSettings();
+                            if (window.TdcCopilot && typeof window.TdcCopilot.refreshStatus === 'function') {
+                                window.TdcCopilot.refreshStatus();
+                            }
+                        })
+                        .catch(err => {
+                            this.aiSettingsLoading = false;
+                            this.showNotification('Gagal menghapus Override API Key: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
                 },
                 saveAiSettings() {
                     this.aiSettingsLoading = true;
@@ -9674,6 +10060,8 @@
                             agenda_pic_nama: item.agenda_pic_nama,
                             agenda_pic_kontak: item.agenda_pic_kontak,
                             agenda_pic_email: item.agenda_pic_email || '',
+                            kategori_pemohon: ((item.kategori_pemohon || 'INTERNAL').toUpperCase() === 'EKSTERNAL') ? 'EKSTERNAL' : 'INTERNAL',
+                            agenda_pic_instansi: item.agenda_pic_instansi || '',
                             estimasi_peserta: item.estimasi_peserta ? String(item.estimasi_peserta) : '',
                             jenis_agenda: item.jenis_agenda !== undefined && item.jenis_agenda !== null ? Number(item.jenis_agenda) : 1,
                             agenda_detail: item.agenda_detail || '',
@@ -9692,6 +10080,8 @@
                             agenda_pic_nama: (this.currentUser && this.currentUser.fullname) || '',
                             agenda_pic_kontak: '',
                             agenda_pic_email: (this.currentUser && this.currentUser.email) || '',
+                            kategori_pemohon: 'INTERNAL',
+                            agenda_pic_instansi: '',
                             estimasi_peserta: '',
                             jenis_agenda: 1,
                             agenda_detail: '',
@@ -9719,6 +10109,8 @@
                     const isEdit = !!this.agendaForm.agenda_id;
                     const payload = {
                         ...this.agendaForm,
+                        kategori_pemohon: ((this.agendaForm.kategori_pemohon || 'INTERNAL').toUpperCase() === 'EKSTERNAL') ? 'EKSTERNAL' : 'INTERNAL',
+                        agenda_pic_instansi: (this.agendaForm.agenda_pic_instansi || '').trim(),
                         estimasi_peserta: estimasiVal,
                         tgl_selesai: this.agendaForm.tgl_agenda_selesai || this.agendaForm.tgl_agenda,
                         agenda_pic_email: this.agendaForm.agenda_pic_email || (this.currentUser && this.currentUser.email) || 'info@pln-npservices.com'
@@ -9795,21 +10187,32 @@
                             this.showNotification('Gagal menghapus paksa agenda: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
+                exportRoomManagementExcel() {
+                    this.exportingRoomExcel = true;
+                    this.showNotification('Menyiapkan laporan analitik & manajemen ruangan (.xlsx)...', '#005A9C', 'mdi-file-excel');
+                    const params = { ...this.getAnalyticsDateParams() };
+                    if (this.currentView === 'agenda') {
+                        if (this.agendaRoomFilter) params.room_id = this.agendaRoomFilter;
+                        if (this.agendaStatusFilter !== '' && this.agendaStatusFilter !== null && this.agendaStatusFilter !== undefined) {
+                            params.status = this.agendaStatusFilter;
+                        }
+                    }
+                    axios.get('/api/reservasi/rooms/export-excel', { params, responseType: 'blob' })
+                        .then(res => {
+                            this.exportingRoomExcel = false;
+                            this._triggerBlobDownload(res.data, 'Laporan_Manajemen_Ruangan_TDC.xlsx', res.headers['content-disposition']);
+                            this.showNotification('Laporan Ruangan (.xlsx) 3-sheet berhasil diunduh.', '#0D7A52', 'mdi-check-circle');
+                        })
+                        .catch(err => {
+                            this.exportingRoomExcel = false;
+                            this.showNotification('Gagal mengunduh laporan ruangan: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
                 exportExcelReport() {
                     this.showNotification('Menyiapkan berkas ekspor Excel...', '#005A9C', 'mdi-file-excel');
                     axios.post('/api/excel/exporttoexcel', {}, { responseType: 'blob' })
                         .then(res => {
-                            const blob = new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-                            const url = window.URL.createObjectURL(blob);
-                            const link = document.createElement('a');
-                            const disp = (res.headers && res.headers['content-disposition']) || '';
-                            const m = /filename="?([^";\n]+)"?/i.exec(disp);
-                            link.href = url;
-                            link.download = (m && m[1]) ? m[1] : 'Laporan_Reservasi_TDC.xlsx';
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                            window.URL.revokeObjectURL(url);
+                            this._triggerBlobDownload(res.data, 'Laporan_Reservasi_TDC.xlsx', res.headers['content-disposition']);
                         })
                         .catch(err => {
                             this.showNotification('Gagal mengekspor laporan excel: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
@@ -9970,9 +10373,38 @@
                         })
                         .catch(() => { this.loading = false; });
                 },
+                setAnalyticsPeriod(periodKey) {
+                    this.analyticsPeriod = periodKey || 'all';
+                    this.getAnalytics();
+                },
+                getAnalyticsDateParams() {
+                    const p = this.analyticsPeriod || 'all';
+                    if (p === 'all') return {};
+                    const todayStr = this._wibTodayIso();
+                    const [yy, mm, dd] = todayStr.split('-').map(Number);
+                    const todayUtc = new Date(Date.UTC(yy, mm - 1, dd));
+                    const fmt = (dt) => [
+                        dt.getUTCFullYear(),
+                        String(dt.getUTCMonth() + 1).padStart(2, '0'),
+                        String(dt.getUTCDate()).padStart(2, '0')
+                    ].join('-');
+                    if (p === '30d') {
+                        const start = new Date(todayUtc.getTime() - 29 * 86400000);
+                        return { start_date: fmt(start), end_date: todayStr };
+                    }
+                    if (p === '90d') {
+                        const start = new Date(todayUtc.getTime() - 89 * 86400000);
+                        return { start_date: fmt(start), end_date: todayStr };
+                    }
+                    if (p === 'year') {
+                        return { start_date: `${yy}-01-01`, end_date: `${yy}-12-31` };
+                    }
+                    return {};
+                },
                 getAnalytics(silent = false) {
                     if (silent !== true) this.analyticsLoading = true;
-                    axios.get('/api/dashboard/analytics')
+                    const params = this.getAnalyticsDateParams();
+                    axios.get('/api/dashboard/analytics', { params })
                         .then(res => {
                             this.analyticsLoading = false;
                             if (res.data.status && res.data.data) {
@@ -10454,6 +10886,63 @@
                     const ss = String(wib.getSeconds()).padStart(2, '0');
                     el.textContent = `${hh}:${mm}:${ss} WIB`;
                 },
+                toggleTvDisplayMode() {
+                    this.tvDisplayMode = this.tvDisplayMode === 'scroll' ? 'paged' : 'scroll';
+                    this.tvCurrentPage = 0;
+                    this.tvPageProgress = 0;
+                    this._tvAutoPageElapsed = 0;
+                    this.tvScrollProgress = 0;
+                    this._tvScrollPos = 0;
+                    this._tvScrollPhase = 'pause_top';
+                    this._tvScrollPauseUntil = performance.now() + 4000;
+                    this._tvManualPauseUntil = 0;
+                    this.tvScrollPausedManual = false;
+                    const el = this.$refs && this.$refs.tvSignageBody;
+                    if (el) {
+                        try {
+                            el.scrollTo({ top: 0, behavior: 'instant' });
+                        } catch (_e) {
+                            el.scrollTop = 0;
+                        }
+                    }
+                },
+                toggleTvAutoScroll() {
+                    this.tvAutoScrollEnabled = !this.tvAutoScrollEnabled;
+                    if (this.tvAutoScrollEnabled) {
+                        this._tvManualPauseUntil = 0;
+                        this.tvScrollPausedManual = false;
+                        const el = this.$refs && this.$refs.tvSignageBody;
+                        this._tvScrollPos = el ? el.scrollTop : 0;
+                    }
+                },
+                onTvUserScrollInteract() {
+                    if (this.tvDisplayMode !== 'scroll') return;
+                    this._tvManualPauseUntil = performance.now() + 8000;
+                    this.tvScrollPausedManual = true;
+                    const el = this.$refs && this.$refs.tvSignageBody;
+                    if (el) {
+                        this._tvScrollPos = el.scrollTop;
+                    }
+                },
+                onTvBodyScroll() {
+                    const el = this.$refs && this.$refs.tvSignageBody;
+                    if (!el) return;
+                    const maxScroll = el.scrollHeight - el.clientHeight;
+                    this.tvScrollProgress = maxScroll > 2 ? Math.min(100, Math.round((el.scrollTop / maxScroll) * 100)) : 0;
+                },
+                scrollTvToEdge(edge) {
+                    const el = this.$refs && this.$refs.tvSignageBody;
+                    if (!el) return;
+                    const targetTop = edge === 'bottom' ? Math.max(0, el.scrollHeight - el.clientHeight) : 0;
+                    this._tvManualPauseUntil = performance.now() + 8000;
+                    this.tvScrollPausedManual = true;
+                    this._tvScrollPos = targetTop;
+                    try {
+                        el.scrollTo({ top: targetTop, behavior: 'smooth' });
+                    } catch (_e) {
+                        el.scrollTop = targetTop;
+                    }
+                },
                 startTvSignageTimers() {
                     this.stopTvSignageTimers();
                     this._updateTvSignageClockDom();
@@ -10474,7 +10963,7 @@
                     }, 60000);
                     this._tvAutoPageElapsed = 0;
                     this._tvPageTimer = setInterval(() => {
-                        if (document.hidden || this.currentView !== 'tv_signage' || !this.tvAutoPageEnabled || this.tvTotalPages <= 1 || this.tvDetailModalOpen) {
+                        if (document.hidden || this.currentView !== 'tv_signage' || this.tvDisplayMode !== 'paged' || !this.tvAutoPageEnabled || this.tvTotalPages <= 1 || this.tvDetailModalOpen) {
                             return;
                         }
                         this._tvAutoPageElapsed = (this._tvAutoPageElapsed || 0) + 500;
@@ -10485,12 +10974,80 @@
                             this.tvCurrentPage = (this.tvCurrentPage + 1) % this.tvTotalPages;
                         }
                     }, 500);
+
+                    const startNow = performance.now();
+                    this._tvScrollPhase = 'pause_top';
+                    this._tvScrollPauseUntil = startNow + 4000;
+                    this._tvScrollPos = 0;
+                    this._tvLastScrollFrameTs = startNow;
+                    const stepSmoothScroll = (nowTs) => {
+                        if (this.currentView !== 'tv_signage') {
+                            this._tvScrollRafId = null;
+                            return;
+                        }
+                        const dtMs = Math.min(100, Math.max(0, nowTs - (this._tvLastScrollFrameTs || nowTs)));
+                        this._tvLastScrollFrameTs = nowTs;
+
+                        const el = this.$refs && this.$refs.tvSignageBody;
+                        if (el && this.tvDisplayMode === 'scroll') {
+                            const maxScroll = el.scrollHeight - el.clientHeight;
+                            if (maxScroll <= 2) {
+                                this.tvScrollProgress = 0;
+                                this._tvScrollPos = 0;
+                                this._tvScrollPhase = 'pause_top';
+                                this._tvScrollPauseUntil = nowTs + 4000;
+                                if (this.tvScrollPausedManual) this.tvScrollPausedManual = false;
+                            } else if (this._tvManualPauseUntil && nowTs < this._tvManualPauseUntil) {
+                                if (!this.tvScrollPausedManual) this.tvScrollPausedManual = true;
+                                this._tvScrollPos = el.scrollTop;
+                            } else {
+                                if (this.tvScrollPausedManual) this.tvScrollPausedManual = false;
+                                if (document.hidden || !this.tvAutoScrollEnabled || this.tvDetailModalOpen) {
+                                    this._tvScrollPos = el.scrollTop;
+                                } else if (this._tvScrollPhase === 'pause_top') {
+                                    if (nowTs >= (this._tvScrollPauseUntil || 0)) {
+                                        this._tvScrollPhase = 'scrolling';
+                                        this._tvScrollPos = el.scrollTop;
+                                    }
+                                } else if (this._tvScrollPhase === 'scrolling') {
+                                    this._tvScrollPos = Math.min(maxScroll, (this._tvScrollPos || 0) + (30 * dtMs) / 1000);
+                                    try {
+                                        el.scrollTo({ top: this._tvScrollPos, behavior: 'instant' });
+                                    } catch (_e) {
+                                        el.style.scrollBehavior = 'auto';
+                                        el.scrollTop = this._tvScrollPos;
+                                    }
+                                    this.tvScrollProgress = Math.min(100, Math.round((this._tvScrollPos / maxScroll) * 100));
+                                    if (this._tvScrollPos >= maxScroll - 1) {
+                                        this._tvScrollPhase = 'pause_bottom';
+                                        this._tvScrollPauseUntil = nowTs + 4000;
+                                    }
+                                } else if (this._tvScrollPhase === 'pause_bottom') {
+                                    if (nowTs >= (this._tvScrollPauseUntil || 0)) {
+                                        try {
+                                            el.scrollTo({ top: 0, behavior: 'smooth' });
+                                        } catch (_e) {
+                                            el.scrollTop = 0;
+                                        }
+                                        this._tvScrollPos = 0;
+                                        this.tvScrollProgress = 0;
+                                        this._tvScrollPhase = 'pause_top';
+                                        this._tvScrollPauseUntil = nowTs + 4500;
+                                    }
+                                }
+                            }
+                        }
+                        this._tvScrollRafId = requestAnimationFrame(stepSmoothScroll);
+                    };
+                    this._tvScrollRafId = requestAnimationFrame(stepSmoothScroll);
                 },
                 stopTvSignageTimers() {
                     if (this._tvClockTimer) { clearInterval(this._tvClockTimer); this._tvClockTimer = null; }
                     if (this._tvTickTimer) { clearInterval(this._tvTickTimer); this._tvTickTimer = null; }
                     if (this._tvSyncTimer) { clearInterval(this._tvSyncTimer); this._tvSyncTimer = null; }
                     if (this._tvPageTimer) { clearInterval(this._tvPageTimer); this._tvPageTimer = null; }
+                    if (this._tvScrollRafId) { cancelAnimationFrame(this._tvScrollRafId); this._tvScrollRafId = null; }
+                    this.tvScrollPausedManual = false;
                 },
                 prevTvPage() {
                     if (this.tvTotalPages <= 1) return;
@@ -10799,6 +11356,23 @@
                         })
                         .catch(err => {
                             this.showNotification('Gagal menghapus baris presensi: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                downloadPresensiPdf() {
+                    if (!this.presensiActiveAgendaId) return;
+                    const kode = (this.presensiAgendaInfo && this.presensiAgendaInfo.agenda_kode) || ('REV-' + this.presensiActiveAgendaId);
+                    const params = {};
+                    if (this.presensiFilterDate) params.tanggal = this.presensiFilterDate;
+                    this.presensiExporting = 'pdf';
+                    axios.get('/api/reservasi/presensi/' + this.presensiActiveAgendaId + '/export-pdf', { params, responseType: 'blob' })
+                        .then(res => {
+                            this.presensiExporting = '';
+                            this._triggerBlobDownload(res.data, 'Daftar_Hadir_' + kode + '.pdf', res.headers['content-disposition']);
+                            this.showNotification('Daftar Hadir resmi (PDF) berhasil diunduh.', '#0D7A52', 'mdi-file-pdf-box');
+                        })
+                        .catch(err => {
+                            this.presensiExporting = '';
+                            this.showNotification('Gagal mengunduh PDF Daftar Hadir: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
                 downloadPresensiExport(kind) {
