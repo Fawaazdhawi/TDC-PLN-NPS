@@ -1,7 +1,7 @@
 # Enterprise Scaling & Cutover Guide — Sistem Informasi TDC PT PLN Nusantara Power Services
 
 > **Audiens:** Tim IT/Infrastruktur, DBA, Security Engineer PT PLN Nusantara Power Services, dan AI Coding Agent penerus.  
-> **Basis Kode:** Finalisasi Pasca **Wave 1–9** (FastAPI + SQLAlchemy 2.x + Alembic `0004_enterprise_consolidation` + 6 Pluggable Enterprise Seam + Air-Gap Intranet Frontend + Non-Root Multi-Stage Docker).  
+> **Basis Kode:** Finalisasi Pasca **Wave 1–12** (FastAPI + SQLAlchemy 2.x + Alembic `0005_wave11_presensi_sertifikat_analytics` + 6 Pluggable Enterprise Seam + Controlled DB Restore 8-Lapis + Studio Sertifikat 15 Layer TTD HD + Air-Gap Intranet Frontend + Non-Root Multi-Stage Docker).  
 > **Prinsip Utama:** Aplikasi di-hardening dan dipisahkan melalui 6 *adapter seam* agar berjalan mulus di *free-tier* (Vercel/Neon/SQLite dev) saat handover, lalu dapat di-scale ke infrastruktur enterprise PLN (Kubernetes/Docker HA, Managed PostgreSQL 16 + PgBouncer, Managed Redis HA, MinIO/S3/NAS, RQ Worker, Exchange Online/MS Graph, Entra ID/LDAP SSO) **tanpa menulis ulang logika bisnis inti**.
 
 **Konvensi Status dalam Dokumen Ini:**
@@ -20,14 +20,14 @@
 | `main.py` | Entrypoint ASGI tunggal (`main.py:app`) | `lifespan` (`engine.dispose()`, `realtime_manager.shutdown()`), 20 router, `/livez`, `/readyz`, `/api/health`, `/api/ws-ticket`, `/ws`, `/api/jobs/{job_id}`, halaman HTML, security headers & CSP. |
 | `config/` | Konfigurasi inti (`settings.py`, `database.py`, `observability.py`, `paths.py`, `timeutil.py`) | `settings.py` adalah SSOT 12-Factor; `database.py` menangani engine/pool, dialek PG/SQLite, & helper advisory lock; `observability.py` menangani JSON log, `X-Request-ID`, Sentry, & Prometheus `/metrics`. |
 | `controllers/` | 11 controller Monitoring + 8 controller `controllers/reservasi/` | Tipis: validasi input Pydantic, RBAC dependency (`services/rbac_middleware.py`), delegasi ke `services/`, & audit trail atomik. |
-| `services/` | Logika bisnis + 6 adapter seam + security helpers + `services/reservasi/` (7 modul) | Memuat 6 seam (`state_backend.py`, `reservasi/realtime.py`, `storage_backend.py`, `task_queue_backend.py`, `email_service.py`, `ftp_catalog_service.py`), `auth_service.py`, `rbac_middleware.py`, `audit_service.py`, `crypto_service.py`, `upload_security.py`, `export_security.py`. |
+| `services/` | Logika bisnis + 6 adapter seam + security helpers + `services/reservasi/` (8 modul termasuk `presensi_pdf_service.py`) | Memuat 6 seam (`state_backend.py`, `reservasi/realtime.py`, `storage_backend.py`, `task_queue_backend.py`, `email_service.py`, `ftp_catalog_service.py`), `restore_service.py` (8-lapis), `auth_service.py`, `rbac_middleware.py`, `audit_service.py`, `crypto_service.py`, `upload_security.py`, `export_security.py`. |
 | `models/` | 12 modul ORM SQLAlchemy (`models/__init__.py`) | 28 tabel ORM aktif across 2 skema (`public` 18 tabel + `reservasi` 10 tabel). Kolom biner memakai `deferred(Column(LargeBinary, ...))`. |
-| `migrations/versions/` | 4 revisi Alembic (`0001_baseline` s.d. `0004_enterprise_consolidation`) | Satu-satunya sumber DDL. Wajib tetap sinkron dengan `database_schema.sql`. |
+| `migrations/versions/` | 5 revisi Alembic (`0001_baseline` s.d. `0005_wave11_presensi_sertifikat_analytics`) | Satu-satunya sumber DDL. Wajib tetap sinkron dengan `database_schema.sql`. |
 | `views/` | 5 template HTML aktif (`index.html`, `verify_certificate.html`, `reservasi/index.html`, `reservasi/dashboard.html`, `reservasi/presensi.html`) | **Dua arsitektur UI berbeda** (lihat catatan di bawah). Placeholder `__BASE_PATH__` & `__ASSET_VERSION__` di-render sekali & di-cache oleh `main.py`. |
-| `public/js/` & `public/css/` | Frontend ES Modules native untuk `/monitoring` (34 file JS di `core/`, `features/`, `ui/`, `utils/` + `main.js`, `verify_certificate.js`) | Zero bundler, zero inline event handler, CSP ketat tanpa `'unsafe-eval'` & tanpa `'unsafe-inline'` pada `script-src`. |
+| `public/js/` & `public/css/` | Frontend ES Modules native untuk `/monitoring` (35 file JS di `core/`, `features/`, `ui/`, `utils/` + `main.js`, `verify_certificate.js`) | Zero bundler, zero inline event handler, CSP ketat tanpa `'unsafe-eval'` & tanpa `'unsafe-inline'` pada `script-src`. Mencakup `cert_layout_editor.js` & `cert_layout_math.js` (Studio 15 layer). |
 | `frontend_tdc_public/` | Aset lokal air-gap untuk Portal Reservasi, Control Room, Presensi, & Copilot (`assets/vendor/`, `assets/js/`, `assets/css/`, `assets/fonts/`, `assets/images/`) | Memuat semua pustaka vendor lokal (`vue.min.js`, `vuetify.min.js`, `axios.min.js`, `Chart.min.js`, `xlsx.full.min.js`, `pdf.min.js`, `jspdf.umd.min.js`, `purify.min.js`, font `.woff2`). |
-| `tests/` | 27 file pytest/integrasi, `tests/frontend/*.test.mjs` (3 suite `node:test`), `tests/e2e/smoke_playwright.py` | Terisolasi oleh `tests/_isolated_env.py` & `_guard_test_database()` agar mustahil menyentuh `DATABASE_URL` produksi di `.env`. |
-| `scripts/` & Root CLI | `verify_database.py`, `manage_users.py`, `db_cli.py`, `run_all_tests.py`, `scripts/migrate_tdc_sqlite_to_neon.py` | Utilitas operasional read-only/CLI & migrasi awal; `migrate_tdc_sqlite_to_neon.py` mewajibkan `--sqlite-source` atau `SQLITE_MIGRATION_SOURCE`. |
+| `tests/` | 38 file pytest/integrasi, `tests/frontend/*.test.mjs` (4 suite / 15 tes `node:test`), `tests/e2e/smoke_playwright.py` (5 rute aktif, 171 cek) | Terisolasi oleh `tests/_isolated_env.py` & `_guard_test_database()` agar mustahil menyentuh `DATABASE_URL` produksi di `.env`. |
+| `scripts/` & Root CLI | `verify_database.py`, `manage_users.py`, `db_cli.py`, `run_all_tests.py`, `scripts/restore_snapshot.py`, `scripts/migrate_tdc_sqlite_to_neon.py` | Utilitas operasional/DR & migrasi awal; `restore_snapshot.py` menangani pemulihan snapshot > 4 MB (hingga `256 MB` gzip) atau DB kosong (`--dry-run` 100% read-only); `migrate_tdc_sqlite_to_neon.py` mewajibkan `--sqlite-source` atau `SQLITE_MIGRATION_SOURCE`. |
 
 > **Catatan Kritis — Dua Arsitektur UI yang Berdampingan:**
 > 1. **UI Modern ES Modules (`/monitoring`, `/presensi/{token}`, `/verify/cert/{token}`):** `views/index.html` (1.431 baris) + `public/js/**/*.js`, `views/reservasi/presensi.html` (940 baris) + `assets/js/presensi.js`, `views/verify_certificate.html` (861 baris) + `public/js/verify_certificate.js`. Semua berjalan dengan CSP `script-src 'self'` (tanpa `'unsafe-inline'` dan tanpa `'unsafe-eval'`).
@@ -48,23 +48,23 @@ Urutan pemrosesan ASGI dari luar ke dalam (`main.py`): `RequestIdMiddleware` (`X
 | 7 | `db_viewer_router` | `controllers/db_viewer_controller.py` | Explorer DB read-only **khusus dev** (`ENABLE_DB_VIEWER=1`, selalu diblokir di `is_strict_env()`) |
 | 8 | `user_router` | `controllers/user_controller.py` | Manajemen akun & role Monitoring (Admin-only, soft-delete `deleted_at`) |
 | 9 | `audit_router` | `controllers/audit_controller.py` | Jejak audit terindeks `/api/audit-log*` (`AuditLog.modul`, `request_id`, `changes_json`) |
-| 10 | `admin_router` | `controllers/admin_controller.py` | Reset zona uji (`/api/admin/reset-data`, `/api/admin/restore-baseline`), backup snapshot Monitoring (`GET/POST /api/admin/backups`, Admin-only) |
-| 11 | `sertifikat_eksternal_router` | `controllers/sertifikat_eksternal_controller.py` | Sertifikat Non-NID satuan/massal, template custom, verifikasi publik `/verify/cert/{token}` + `ETag` preview |
+| 10 | `admin_router` | `controllers/admin_controller.py` | Reset zona uji (`/api/admin/reset-data`, `/api/admin/restore-baseline`), backup snapshot & **Controlled DB Restore 8-lapis** Monitoring (`/api/admin/backups/restore/preview`, `/execute`, Admin-only) |
+| 11 | `sertifikat_eksternal_router` | `controllers/sertifikat_eksternal_controller.py` | Sertifikat Non-NID satuan/massal, **Template `.xlsx` 2-sheet & Custom Mapper**, **Studio Layout 15 Layer + TTD Digital HD `<= 45 KB` (`ETag 304`)**, & **verifikasi publik `/verify/cert/{token}` 1-kolom fokus privasi** |
 | 12 | `tdc_room_router` | `controllers/reservasi/room_controller.py` | Katalog & CRUD ruangan TDC + audit |
-| 13 | `tdc_agenda_router` | `controllers/reservasi/agenda_controller.py` | Booking, approval, matriks publik (tanpa PII/token), track (exact `agenda_kode`), display TV, streaming export Excel |
-| 14 | `tdc_presensi_router` | `controllers/reservasi/presensi_controller.py` | Presensi QR publik (`/presensi/{token}`, `/api/presensi/*`), rekap & ZIP handoff operator, retensi purge foto |
-| 15 | `tdc_dashboard_router` | `controllers/reservasi/dashboard_controller.py` | Control Room `/api/dashboard`, `/api/dashboard/analytics` (multi-day heatmap kapasitas aktual), KPI reservasi |
+| 13 | `tdc_agenda_router` | `controllers/reservasi/agenda_controller.py` | Booking + `kategori_pemohon`, approval, matriks publik (tanpa PII/token), track (exact `agenda_kode`), **Mode Layar TV non-PII `/api/reservasi/signage/today`**, & **ekspor Excel 3-sheet bernama dinamis (`/api/reservasi/rooms/export-excel`)** |
+| 14 | `tdc_presensi_router` | `controllers/reservasi/presensi_controller.py` | Presensi QR publik (`/presensi/{token}`, `/api/presensi/*`, **split field Internal/Eksternal, kamera selfie & Signature Pad `ttd`, resolusi URL lokal dev/test + lock prod `F-47`**), **cetak PDF Daftar Hadir resmi (`export-pdf`)**, ZIP baru (`Daftar_Hadir_*.pdf`, `foto kehadiran/`, `tanda tangan/`), & retensi purge foto |
+| 15 | `tdc_dashboard_router` | `controllers/reservasi/dashboard_controller.py` | Control Room `/api/dashboard`, `/api/dashboard/analytics` (**analitik 7 hari, 15 slot jam, batch `PresensiPeserta` 0 N+1**, kapasitas aktual), KPI reservasi |
 | 16 | `tdc_slideshow_router` | `controllers/reservasi/slideshow_controller.py` | Slideshow portal publik, upload gambar via `DocumentStorageAdapter` + Pillow `verify()` + orphan cleanup |
-| 17 | `tdc_setting_router` | `controllers/reservasi/setting_controller.py` | Allowlisted settings, CMS pages (`nh3.clean`), contact form rate-limited, SMTP/Google OAuth & test-email |
+| 17 | `tdc_setting_router` | `controllers/reservasi/setting_controller.py` | Allowlisted settings (**CMS Kontak `01–04`**), CMS pages (`nh3.clean`), contact form rate-limited, SMTP/Google OAuth & test-email |
 | 18 | `tdc_user_router` | `controllers/reservasi/tdc_user_controller.py` | Manajemen user & hak akses portal reservasi (`PortalUserAccess`, single outerjoin) |
-| 19 | `tdc_backup_router` | `controllers/reservasi/backup_controller.py` | Backup streaming `POST`-only (`POST /api/backup/run`, `POST /backup/download`, `POST /api/backup/create`) tanpa `/tmp` |
-| 20 | `ai_copilot_router` | `controllers/ai_copilot_controller.py` | TDC Copilot multi-provider (Gemini/Omniroute), 4-tier RBAC, HitL konfirmasi terikat `StateBackend` + `CircuitBreaker` |
+| 19 | `tdc_backup_router` | `controllers/reservasi/backup_controller.py` | Backup streaming `POST`-only (`POST /api/backup/run`, `POST /backup/download`, `POST /api/backup/create`) tanpa `/tmp`, & **Controlled DB Restore 8-lapis Reservasi (`/api/backup/restore/preview`, `/execute`)** |
+| 20 | `ai_copilot_router` | `controllers/ai_copilot_controller.py` | TDC Copilot multi-provider (Gemini/Omniroute, **Global Admin AI Key `BYOK → DB Fernet → Env` + auto-deteksi `AIza` + `clear_ai_api_key`**), 4-tier RBAC (`20` tools), HitL konfirmasi terikat `StateBackend` + `CircuitBreaker` |
 
-### 1.3 Boundary 2 Skema Database (`Alembic 0004_enterprise_consolidation`)
+### 1.3 Boundary 2 Skema Database (`Alembic 0005_wave11_presensi_sertifikat_analytics`)
 
 Total **28 tabel ORM aktif** (+ 3 tabel legacy base64 `dokumen_sertifikasi`, `dokumen_pelatihan`, `dokumen_riwayat` + `alembic_version` = **32 tabel**), seluruhnya dikelola 100% melalui Alembic (nol DDL runtime saat startup):
-- **Skema `public` (18 tabel ORM):** `kode_jabatan`, `master_jenis_sertifikasi`, `pegawai`, `users`, `sertifikasi`, `riwayat_sertifikasi`, `pelatihan`, `dokumen`, `log_notifikasi_email` (partial unique index `uq_email_periode`), `audit_log`, `login_attempt`, `kpi_snapshot`, `ellipse_sync_config`, `jadwal_pelatihan_mingguan`, `template_sertifikat_eksternal`, `sertifikat_eksternal`, `sys_security_state`, `sys_rate_limit`.
-- **Skema `reservasi` (10 tabel ORM):** `reservasi.room`, `reservasi.agenda` (FK `room_id -> room.room_id`, `UNIQUE agenda_kode`, `UNIQUE id_jadwal_pelatihan`), `reservasi.presensi_peserta`, `reservasi.presensi_media`, `reservasi.slideshow`, `reservasi.slideshow_media`, `reservasi.pages`, `reservasi.settings` (`UNIQUE setting_variable`), `reservasi.portal_user_access`, `reservasi.email_log_reservasi`.
+- **Skema `public` (18 tabel ORM):** `kode_jabatan`, `master_jenis_sertifikasi`, `pegawai`, `users`, `sertifikasi`, `riwayat_sertifikasi`, `pelatihan`, `dokumen`, `log_notifikasi_email` (partial unique index `uq_email_periode`), `audit_log`, `login_attempt`, `kpi_snapshot`, `ellipse_sync_config`, `jadwal_pelatihan_mingguan`, `template_sertifikat_eksternal` (diperluas `0005` dengan `id_dokumen_ttd`), `sertifikat_eksternal`, `sys_security_state`, `sys_rate_limit`.
+- **Skema `reservasi` (10 tabel ORM):** `reservasi.room`, `reservasi.agenda` (FK `room_id -> room.room_id`, `UNIQUE agenda_kode`, `UNIQUE id_jadwal_pelatihan`, diperluas `0005` dengan `kategori_pemohon` & `agenda_pic_instansi`), `reservasi.presensi_peserta` (diperluas `0005` dengan split field Internal/Eksternal & metadata TTD), `reservasi.presensi_media` (`0005`: composite unique `(presensi_id, jenis_media)` untuk `foto`/`ttd`), `reservasi.slideshow`, `reservasi.slideshow_media`, `reservasi.pages`, `reservasi.settings` (`UNIQUE setting_variable`), `reservasi.portal_user_access`, `reservasi.email_log_reservasi`.
 - **Parity SQLite Dev/Test:** `config/database.py` menyetel `engine.execution_options(schema_translate_map={"reservasi": None})` dan PRAGMA `foreign_keys=ON`, `journal_mode=WAL`, `busy_timeout=5000`, `synchronous=NORMAL`; pada PostgreSQL menyetel session timezone `UTC`.
 
 ### 1.4 Dev Flags Wajib Mati di Produksi & Security Boundaries
@@ -77,6 +77,7 @@ Total **28 tabel ORM aktif** (+ 3 tabel legacy base64 `dokumen_sertifikasi`, `do
 | `ALLOW_SQLITE_DEV` | **`0`** | `[READY IN CODE]` `config/settings.py:allow_sqlite_dev` memaksa `False` & `validate_startup_settings()` menolak SQLite (fail-fast). |
 | `AUTO_MIGRATE_ON_STARTUP` | **`0`** | `[READY IN CODE]` Default `False` saat `is_strict_env()`; jalankan `alembic upgrade head` via CI/CD Job terpisah. |
 | `SEED_DEMO_DATA` | **`0`** | `[READY IN CODE]` `config/database.py:_seed_allowed()` selalu mengembalikan `False` saat `is_strict_env()`. |
+| `ALLOW_WEB_DB_RESTORE` | **`0`** | `[READY IN CODE]` `config/settings.py:allow_web_db_restore` & `services/restore_service.py` default `False` di `staging`/`production` (`True` di dev/test). Gunakan CLI `scripts/restore_snapshot.py` untuk pemulihan DR arsip besar / DB kosong. |
 | `ALLOW_DATA_RESET` | **`0` (eksplisit!)** | **Perhatian:** `services/reset_service.py:reset_status()` tidak mengecek `is_strict_env()` — reset aktif jika `ALLOW_DATA_RESET=1` **atau** jika `ALLOW_DATA_RESET` kosong **dan** `EMAIL_RECIPIENT_ALLOWLIST` terisi. Wajib set `ALLOW_DATA_RESET=0` di `staging` (yang mengisi allowlist) & `production`; tambahkan guard `is_strict_env()` saat hardening PLN (`[STUB / TODO AT PLN]`). |
 | **Presensi QR Publik** | Bebas `get_tdc_user_optional` | `[READY IN CODE]` `/presensi/{token}` & `/api/presensi/*` tidak memakai `get_tdc_user_optional` agar peserta pada perangkat berkuki admin tidak terkena 403 CSRF. |
 | **Air-Gap Intranet Assets** | 0 CDN publik di `views/` | `[READY IN CODE]` Seluruh font `.woff2` & pustaka JS/CSS berada lokal di `frontend_tdc_public/assets/vendor/` & `assets/js/` (`rg "https?://(cdn\|fonts\|cdnjs\|unpkg)" views/` = `0`). |
@@ -103,7 +104,7 @@ Pada `APP_ENV=staging|production`, `config/settings.py:validate_startup_settings
 | | `SSO_GROUP_ROLE_MAP` | `[STUB / TODO AT PLN]` dibaca `config/settings.py`, konsumen `ENT-08` belum ada | `{}` | JSON mapping grup AD/Entra ID → role | ConfigMap |
 | | `LOGIN_MAX_FAILS_PER_NID` / `_IP` / `LOGIN_WINDOW_MINUTES` | `[READY IN CODE]` `config/settings.py` | `5` / `20` / `15` | `5` / `20` / `15` | ConfigMap |
 | | `ACCOUNT_CACHE_SECONDS` | `[READY IN CODE]` `config/settings.py` | `20.0` | `15.0–20.0` (delegasi Redis bila aktif) | ConfigMap |
-| **Proxy & Gates** | `ENABLE_DB_VIEWER` / `ALLOW_DATA_RESET` / `SEED_DEMO_DATA` | `[READY IN CODE]` `config/settings.py` | `0` / `""` / `""` | **`0` / `0` / `0`** (eksplisit) | ConfigMap |
+| **Proxy & Gates** | `ENABLE_DB_VIEWER` / `ALLOW_DATA_RESET` / `SEED_DEMO_DATA` / `ALLOW_WEB_DB_RESTORE` | `[READY IN CODE]` `config/settings.py` | `0` / `""` / `""` / `1` | **`0` / `0` / `0` / `0`** (eksplisit) | ConfigMap |
 | | `ALLOWED_ORIGINS` | `[READY IN CODE]` `config/settings.py` | Localhost | Origin HTTPS eksplisit dipisah koma | ConfigMap |
 | | `TRUST_PROXY_HEADERS` / `FORWARDED_ALLOW_IPS` | `[READY IN CODE]` `config/settings.py` | `0` / `127.0.0.1` | `1` / CIDR subnet Ingress/LB PLN | ConfigMap |
 | **Database** | `DATABASE_URL` | `[READY IN CODE]` `config/settings.py` (fail-fast) | SQLite dev | `postgresql://tdc_app:...@pgbouncer:6432/tdc_prod?sslmode=require` | **Secret / Vault** |
@@ -141,7 +142,7 @@ Pada `APP_ENV=staging|production`, `config/settings.py:validate_startup_settings
 
 1. **Rotasi Secret Baru:** Generate `JWT_SECRET_KEY` (`python -c "import secrets; print(secrets.token_urlsafe(48))"`), `APP_ENCRYPTION_KEY` (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`), dan `CRON_SECRET` baru di Vault/K8s Secret. Bila memigrasikan baris terenkripsi Fernet di `reservasi.settings`, dekripsi dengan kunci lama lalu enkripsi ulang dengan `encrypt_secret()` memakai kunci baru sebelum memensiunkan kunci lama.
 2. **Pemisahan Role PostgreSQL:** Role `tdc_migrator` (`CREATE`/`ALTER` untuk `alembic upgrade head` di CI/CD) terpisah dari role `tdc_app` (`SELECT, INSERT, UPDATE, DELETE` pada skema `public` & `reservasi`).
-3. **Akun Admin Awal:** Semua 8 password plaintext demo sudah dihapus dari `scripts/migrate_tdc_sqlite_to_neon.py`. Buat akun Admin PLN melalui `manage_users.py` lalu wajibkan ganti password pada login pertama (atau langsung serahkan ke SSO `ENT-08`).
+3. **Akun Admin Awal:** Semua 8 password plaintext demo sudah dihapus dari `scripts/migrate_tdc_sqlite_to_neon.py`. Catatan: `manage_users.py` memblokir perintah mutasi saat `is_strict_env()` (`staging`/`production`); buat akun Admin PLN sebelum beralih ke mode strict (atau via konsol Admin web), lalu wajibkan ganti password pada login pertama (atau langsung serahkan ke SSO `ENT-08`).
 
 ---
 
@@ -253,7 +254,7 @@ $$\text{Pod\_Memory\_Limit} \ge \left(M_{\text{base}} + M_{\text{ftp}} + M_{\tex
 ## 5. Playbook 4 Item `[DEFERRED: UPGRADE-AT-PLN]`
 
 ### 5.1 `ENT-08` — Corporate SSO / IAM PLN (`OIDC` Entra ID / Keycloak / `LDAP` AD) `[STUB / TODO AT PLN]`
-- **Migrasi Skema (Alembic `0005_corporate_sso`):**
+- **Migrasi Skema (Alembic `0006_corporate_sso`):**
   1. Ubah `public.users.password_hash` menjadi `NULLABLE` (dengan `CHECK (auth_provider <> 'local' OR password_hash IS NOT NULL)`).
   2. Tambah kolom pada `public.users`: `auth_provider VARCHAR(32) NOT NULL DEFAULT 'local'`, `external_subject VARCHAR(255) UNIQUE NULL`, `token_version INTEGER NOT NULL DEFAULT 1` (revokasi global instan saat offboarding), `last_sso_sync_at TIMESTAMP NULL`.
 - **Implementasi:** Bangun `services/auth_provider.py` sesuai kontrak §3.1 #7; aktifkan `SSO_GROUP_ROLE_MAP` (sudah dibaca `config/settings.py`), contoh:
@@ -263,7 +264,7 @@ $$\text{Pod\_Memory\_Limit} \ge \left(M_{\text{base}} + M_{\text{ftp}} + M_{\tex
 - Pertahankan 1 akun *break-glass* local admin yang nonaktif harian dan hanya diaktifkan lewat prosedur insiden.
 
 ### 5.2 `ENT-09` — Multi-Unit / Multi-Tenant PLN NPS `[PROPOSED AT PLN]`
-- **Migrasi Skema (Alembic `0006_multi_tenant`):**
+- **Migrasi Skema (Alembic `0007_multi_tenant`):**
   1. Buat `public.master_unit (id_unit SERIAL PK, kode_unit VARCHAR(32) UNIQUE, nama_unit VARCHAR(150), kota VARCHAR(100), signer_name VARCHAR(150), signer_title VARCHAR(150), email_domain VARCHAR(120), is_active BOOLEAN DEFAULT TRUE)`.
   2. Tambah FK `id_unit INTEGER NOT NULL REFERENCES master_unit(id_unit)` (backfill default `TDC-SURABAYA`) pada: `pegawai`, `users`, `sertifikasi`, `riwayat_sertifikasi`, `pelatihan`, `sertifikat_eksternal`, `template_sertifikat_eksternal`, `jadwal_pelatihan_mingguan`, `audit_log`, `reservasi.room`, `reservasi.agenda`, `reservasi.settings`, `reservasi.slideshow`, `reservasi.pages`.
   3. Ubah PK `public.kpi_snapshot` menjadi `(id_unit, bulan)` dan unique key `reservasi.settings` menjadi `(id_unit, setting_variable)`.
@@ -276,7 +277,9 @@ $$\text{Pod\_Memory\_Limit} \ge \left(M_{\text{base}} + M_{\text{ftp}} + M_{\tex
 4. **Normalisasi Tanggal (`ENT-26`) & Partitioning:** Migrasi bertahap (*expand-and-contract*) kolom tanggal `VARCHAR` → `DATE`/`TIMESTAMPTZ`, serta Declarative Partitioning `BY RANGE` tahunan pada `public.audit_log` (arsip >5 thn ke S3 Parquet), `public.log_notifikasi_email`, `reservasi.email_log_reservasi`, `public.riwayat_sertifikasi`, `reservasi.agenda`, dan `reservasi.presensi_peserta`.
 
 ### 5.4 `ENT-31` — Disaster Recovery (DR), PITR & Drill Restore Terotomasi `[PROPOSED AT PLN]`
-- **Batas Fitur In-App:** Endpoint backup JSON (`POST /api/backup/run`, `POST /api/backup/create`, `POST /api/admin/backups`) adalah **arsip portabel tingkat aplikasi** (secret teredaksi) — **bukan** pengganti DR database enterprise.
+- **Batas Fitur In-App & Application-Level Recovery:**
+  - Endpoint backup JSON (`POST /api/backup/run`, `POST /api/backup/create`, `POST /api/admin/backups`) adalah **arsip portabel tingkat aplikasi** (secret teredaksi).
+  - Tersedia **`services/restore_service.py` (8 lapis keamanan)** dan CLI **`scripts/restore_snapshot.py`** (`--dry-run` 100% read-only, hingga `256 MB` dekompresi gzip, mengunci `audit_log` & `login_attempt` immutable, auto pre-restore safety snapshot, & sinkronisasi `reset_sequence()` PostgreSQL) untuk *application-level recovery* — namun tetap **bukan** pengganti Continuous WAL/PITR DR database enterprise.
 - **Standar DR PLN:**
   1. **Continuous WAL / PITR:** Managed PG PITR / pgBackRest lintas-AZ/region dengan target **RPO ≤ 5 menit**, **RTO ≤ 30 menit** (retensi harian 30 hari + bulanan 12 bulan).
   2. **Drill Restore Bulanan (K8s CronJob):** Restore snapshot terbaru ke DB staging sementara → jalankan `python verify_database.py` + `alembic current` + `GET /readyz` → laporkan status & durasi RTO ke SIEM/email Tim IT → hapus instance sementara.
@@ -294,7 +297,7 @@ Jangan melompat fase sebelum seluruh *exit gate* fase berjalan lulus.
    ```bash
    APP_ENV=production AUTO_MIGRATE_ON_STARTUP=0 DATABASE_URL="$MIGRATOR_DB_URL" alembic upgrade head
    ```
-3. Verifikasi `alembic current` menampilkan `0004_enterprise_consolidation (head)` dan jalankan `python verify_database.py`.
+3. Verifikasi `alembic current` menampilkan `0005_wave11_presensi_sertifikat_analytics (head)` dan jalankan `python verify_database.py`.
 4. **Exit Gate:** Drill `pg_dump`/`pg_restore` lulus di staging; `AUTO_MIGRATE_ON_STARTUP=0`, `ALLOW_SQLITE_DEV=0`, `ALLOW_DATA_RESET=0` terkonfirmasi.
 
 ### Fase 2 — Stateless Multi-Pod Container, Managed Redis HA & Reverse Proxy
@@ -364,11 +367,11 @@ python -m py_compile main.py config/*.py services/*.py services/reservasi/*.py
 # 2. Migrasi Alembic round-trip (SQLite & PostgreSQL 16)
 alembic upgrade head && alembic downgrade -1 && alembic upgrade head
 
-# 3. Full Test Suite (SQLite default; ulangi dengan TEST_DATABASE_URL=postgresql://... untuk parity PG 16)
+# 3. Full Test Suite (38 stage + 268 pytest; ulangi dengan TEST_DATABASE_URL=postgresql://... untuk parity PG 16)
 python run_all_tests.py
 python -m pytest -q tests/
 
-# 4. Unit Test Frontend, Guard Air-Gap & Anti-Slop UI
+# 4. Unit Test Frontend (15 tests / 4 file), Guard Air-Gap & Anti-Slop UI
 node --test tests/frontend/*.test.mjs
 rg "https?://(cdn|fonts|cdnjs|unpkg)" views/            # wajib 0 match
 rg "(linear|radial|conic)-gradient" views/ public/css/ frontend_tdc_public/assets/css/tdc_copilot.css  # wajib 0 match
@@ -379,7 +382,7 @@ impeccable detect --no-advisory public/css/ http://127.0.0.1:<PORT>/monitoring
 # verifikasi /livez == 200, /readyz == 200 (503 saat DB/Redis down), /api/v1/health == 200,
 # revokasi JTI lintas worker, dan akses subpath APP_ROOT_PATH=/tdc.
 
-# 6. E2E Playwright 4 Rute Aktif (/, /monitoring, /dashboard, /presensi/{token})
+# 6. E2E Playwright 5 Rute Aktif (/, /monitoring, /dashboard, /presensi/{token}, /verify/cert/{token} — 171 cek)
 # Gunakan --readonly bila menargetkan staging/produksi agar nol mutasi data.
 python tests/e2e/smoke_playwright.py --base http://127.0.0.1:<PORT> --out /tmp/e2e_release
 ```
