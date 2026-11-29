@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 6 (KEAMANAN FRONTEND, CSP & DOMPURIFY)
+# FUNGSI          : Menguji guard /dashboard, scoping CSP strict vs Vue 2, cache
+#                   Jinja2, DOMPurify, BYOK sessionStorage, sandbox iframe, dan SRI/JS.
+# CARI            : [CARI: test wave 6, DOMPurify, CSP scoping, iframe sandbox, guard dashboard, BYOK sessionStorage]
+# TITIK UBAH UTAMA: _read, _bearer, TestWave6FrontendSecurity
+# ============================================================================
+
 """
 Test Suite Wave 6 — Frontend Security (DOMPurify, CSP Scoping, Iframe Sandbox,
 BYOK sessionStorage, Server Guard /dashboard, Jinja2 FileSystemLoader Cache) & Kontrak API.
@@ -33,6 +41,7 @@ def _bearer(nid: str, pw: str = "pln12345") -> dict:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+# Suite keamanan frontend Wave 6: guard server, CSP, DOMPurify, sandbox, dan SRI
 class TestWave6FrontendSecurity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - SMTP TERPADU, GOOGLE OAUTH & ROUTING EMAIL
+# FUNGSI          : Menguji proteksi prefix smtp_/email_routing_, prioritas DB vs .env,
+#                   multi-penerima CC/kontak, serta alur Fernet Google OAuth email.
+# CARI            : [CARI: test SMTP terpadu, routing email, Google OAuth email, proteksi setting email]
+# TITIK UBAH UTAMA: _login, _create_room, TestUnifiedEmailSettingsAndRouting
+# ============================================================================
+
 """
 Test Suite Pengaturan SMTP Terpadu & Routing Penerima Email — Divisi TDC PT PLN NPS.
 Menguji:
@@ -51,6 +59,7 @@ def _create_room(name: str) -> int:
         db.close()
 
 
+# Suite pengujian pengaturan SMTP terpadu, routing multi-penerima, dan OAuth Gmail
 class TestUnifiedEmailSettingsAndRouting(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

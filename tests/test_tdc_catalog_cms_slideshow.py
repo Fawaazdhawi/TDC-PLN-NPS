@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - KATALOG RUANGAN, SLIDESHOW, CMS & BOOTSTRAP
+# FUNGSI          : Menguji kustomisasi gambar/warna katalog ruangan dan sinkronisasi
+#                   kalender, CRUD slideshow, sanitasi CMS pages, dan bootstrap sesi tunggal.
+# CARI            : [CARI: test katalog ruangan, test slideshow, test CMS pages, bootstrap TDC]
+# TITIK UBAH UTAMA: _login, _make_png_bytes, TestCatalogCmsSlideshow
+# ============================================================================
+
 """
 Test Suite Kustomisasi Katalog Ruangan, Slideshow, CMS Pages, & Bootstrap Tunggal.
 Berjalan terisolasi penuh melalui tests/_isolated_env.py.
@@ -33,6 +41,7 @@ def _make_png_bytes(color=(0, 90, 156)) -> bytes:
     return buf.getvalue()
 
 
+# Suite pengujian kustomisasi ruang, slideshow, halaman CMS, dan bootstrap tunggal
 class TestCatalogCmsSlideshow(unittest.TestCase):
     def test_01_room_custom_catalog_image_color_and_calendar_sync(self):
         admin_hdr = _login("8810001A")

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - AUTENTIKASI & RBAC 4 AKTOR (DAY 1)
+# FUNGSI          : Memverifikasi AuthController, validasi loop-back form kosong,
+#                   pesan anti-enumerasi NID, dan guard RBAC 4 aktor Monitoring.
+# CARI            : [CARI: test login, RBAC 4 aktor, anti enumerasi NID, loop-back validation, Day 1]
+# TITIK UBAH UTAMA: _clear_login_attempts, TestDay1AuthRbac, run_day1_tests
+# ============================================================================
+
 """
 Automated Test Suite — Day 1 (Dafa): AuthController, Loop-Back Validation, & RBAC 4 Aktor
 Menguji kesesuaian kode dengan Diagram Swimlane MVC 1 (diagram_aset/mvc_1_auth_login.png)
@@ -30,6 +38,7 @@ def _clear_login_attempts(*nids: str) -> None:
         db.close()
 
 
+# Suite pengujian autentikasi login, anti-enumerasi NID, dan hak akses 4 aktor
 class TestDay1AuthRbac(unittest.TestCase):
 
     @classmethod

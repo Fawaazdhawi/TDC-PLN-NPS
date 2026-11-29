@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - JADWAL PENGINGAT EMAIL H-60/H-30/H-7
+# FUNGSI          : Mensimulasikan 160 hari kalender untuk menguji frekuensi
+#                   pengingat, klaim idempoten UNIQUE, retry gagal, dan allowlist.
+# CARI            : [CARI: test reminder email, simulasi 160 hari, klaim idempoten, allowlist SMTP, FakeSMTP]
+# TITIK UBAH UTAMA: FakeSMTP, _at, TestReminderSchedule
+# ============================================================================
+
 """
 Test Suite Fase 3: Jadwal Pengingat Email (H-60 bulanan, H-30 mingguan, H-7 harian, EXPIRED)
 - Simulasi 160 hari kalender (tanggal "hari ini" dipalsukan) untuk memastikan frekuensi tepat
@@ -25,6 +33,7 @@ client = TestClient(app)
 REAL_TODAY = today_wib()
 
 
+# Server SMTP tiruan di memori untuk merekam pesan uji tanpa koneksi jaringan
 class FakeSMTP:
     sent = []
     fail_next = 0
@@ -57,6 +66,7 @@ def _at(day):
     return mock.patch.multiple("services.email_service", today_wib=lambda: day) , mock.patch("services.sertifikasi_service.today_wib", lambda: day)
 
 
+# Suite simulasi siklus pengingat email 160 hari dan klaim idempoten cron
 class TestReminderSchedule(unittest.TestCase):
 
     @classmethod

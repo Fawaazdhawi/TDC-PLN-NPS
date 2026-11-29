@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 3 (ALEMBIC 0004, PARITAS SKEMA & SOFT-DELETE)
+# FUNGSI          : Menguji siklus fresh/dirty Alembic 0004, PRAGMA SQLite FK/WAL,
+#                   preservasi soft-delete, audit trail terindeks, dan constraint unik agenda.
+# CARI            : [CARI: test wave 3, Alembic 0004, SQLite PRAGMA FK, soft-delete kepatuhan, constraint unik]
+# TITIK UBAH UTAMA: _login_headers, _cleanup_sqlite, TestWave3SchemaIntegrity
+# ============================================================================
+
 """
 Test Suite Wave 3 — Konsolidasi Alembic `0004`, Schema/Constraints/Indexes,
 SQLite/PG Parity, Soft-Delete Kepatuhan, Audit Trail Terindeks, & Integrity Guards.
@@ -39,6 +47,7 @@ def _cleanup_sqlite(path: str) -> None:
                 pass
 
 
+# Suite integritas skema Wave 3: migrasi 0004, PRAGMA FK, soft-delete, dan audit
 class TestWave3SchemaIntegrity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 11 TRACK 1 (ANALITIK & EKSPOR 3-SHEET)
+# FUNGSI          : Menguji analitik 7 hari/15 jam/tujuan tanpa N+1, ekspor Excel
+#                   3-sheet aman formula, kategori_pemohon, dan kontrak UI dashboard.
+# CARI            : [CARI: test wave 11 track 1, analitik 7 hari, Excel 3 sheet, kategori_pemohon, query budget]
+# TITIK UBAH UTAMA: _login_headers, TestWave11T1DashboardAnalytics
+# ============================================================================
+
 """
 Test Suite Wave 11 — Track 1 (Dashboard Control Room):
 - Analitik 7 hari (Senin-Minggu), distribusi 15 jam, purpose breakdown, & statistik per ruangan (0 N+1)
@@ -44,6 +52,7 @@ def _read(rel_path: str) -> str:
         return fh.read()
 
 
+# Suite pengujian Control Room Track 1: analitik 7 hari, Excel 3-sheet, dan kategori agenda
 class TestWave11T1DashboardAnalytics(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

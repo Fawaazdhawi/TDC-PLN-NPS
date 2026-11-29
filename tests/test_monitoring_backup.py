@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - BACKUP SNAPSHOT MONITORING & WARNA KALENDER
+# FUNGSI          : Menguji RBAC backup monitoring, redaksi password_hash di .json.gz,
+#                   guard path traversal, serta konsistensi warna kalender/matriks.
+# CARI            : [CARI: test backup monitoring, redaksi snapshot, path traversal guard, warna kalender agenda]
+# TITIK UBAH UTAMA: _login, TestMonitoringBackupAndCalendarApi
+# ============================================================================
+
 """
 Test Suite Administrasi Backup Monitoring & Konsistensi API Manajemen TDC Terpadu.
 Menguji:
@@ -36,6 +44,7 @@ def _login(nid: str, pw: str = "pln12345") -> dict:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+# Suite pengujian snapshot backup Monitoring dan konsistensi warna status agenda
 class TestMonitoringBackupAndCalendarApi(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):

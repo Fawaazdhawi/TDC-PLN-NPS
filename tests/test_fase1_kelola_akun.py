@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - MANAJEMEN AKUN & ROLE DB (FASE 1)
+# FUNGSI          : Menguji CRUD akun pengguna khusus Admin TDC, perubahan role,
+#                   reset kata sandi, nonaktif akun, dan proteksi anti-self-lock.
+# CARI            : [CARI: test kelola akun, ubah role, reset password, anti self-lock admin, Fase 1]
+# TITIK UBAH UTAMA: _login, TestKelolaAkun
+# ============================================================================
+
 """
 Test Suite Fase 1: Kelola Akun & Role tersimpan di database (khusus Admin TDC).
 Berjalan di database test terisolasi (tests/_isolated_env.py).
@@ -21,6 +29,7 @@ def _login(nid, pw="pln12345"):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+# Suite pengujian manajemen akun & role tersimpan di database oleh Admin
 class TestKelolaAkun(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

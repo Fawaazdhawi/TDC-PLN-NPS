@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - INTEGRASI E2E 4 ROLE AKTOR (DAY 4)
+# FUNGSI          : Menguji alur terpadu 4 role: CRUD jabatan Admin, CRUD pegawai
+#                   ber-email wajib, bulk import deduplikasi 4 parameter, dan ekspor Excel.
+# CARI            : [CARI: test integrasi E2E, CRUD jabatan, deduplikasi import 4 parameter, ekspor Excel, Day 4]
+# TITIK UBAH UTAMA: TestDay4E2EIntegration, run_e2e_tests
+# ============================================================================
+
 """
 Test Suite: Day 4 End-to-End (E2E) Integration & QA Testing
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -28,6 +36,7 @@ from main import app
 client = TestClient(app)
 
 
+# Suite QA integrasi lintas role dari master jabatan hingga ekspor Excel
 class TestDay4E2EIntegration(unittest.TestCase):
 
     @classmethod

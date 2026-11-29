@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - ZONA UJI RESET DATA & BASELINE RESTORE
+# FUNGSI          : Menguji aktivasi mode uji reset data, kewajiban Admin + password,
+#                   preservasi akun/master/audit, dan pemulihan baseline demo.
+# CARI            : [CARI: test reset data uji, restore baseline, proteksi akun master, konfirmasi admin]
+# TITIK UBAH UTAMA: _import_some, TestResetDataUji
+# ============================================================================
+
 """
 Test Zona Uji: Reset Data Uji (Admin)
 - Nonaktif saat bukan mode uji; aktif saat EMAIL_RECIPIENT_ALLOWLIST terisi; override ALLOW_DATA_RESET
@@ -45,6 +53,7 @@ def _import_some(h):
     return r.json()
 
 
+# Suite pengujian reset data uji dan pemulihan baseline demo secara aman
 class TestResetDataUji(unittest.TestCase):
     def setUp(self):
         os.environ.pop("ALLOW_DATA_RESET", None)

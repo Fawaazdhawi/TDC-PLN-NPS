@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - DUAL-ROLE SSO, AUTOFILL & BRIDGE PELATIHAN-TDC
+# FUNGSI          : Menguji parser rentang tanggal Indonesia/ISO, matriks RBAC dual-role
+#                   SSO lintas portal, autofill pegawai, dan deteksi bentrok ruang bridge.
+# CARI            : [CARI: test dual-role SSO, autofill pegawai, bridge pelatihan TDC, parser tanggal Indonesia]
+# TITIK UBAH UTAMA: _login_tdc, TestUnifiedBridgeRbac
+# ============================================================================
+
 """
 Test Suite Terpadu: Dual-Role SSO, RBAC Lintas Portal, Autofill Pegawai,
 Bridge Jadwal Pelatihan <-> Ruangan TDC, dan Parser Tanggal Indonesia.
@@ -23,6 +31,7 @@ def _login_tdc(nid: str, pw: str = "pln12345"):
     return r.json()
 
 
+# Suite pengujian SSO lintas portal, autofill pegawai, dan bridge jadwal ke ruang TDC
 class TestUnifiedBridgeRbac(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

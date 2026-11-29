@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - MODUL SERTIFIKAT EKSTERNAL, TEMPLATE & VERIFIKASI QR
+# FUNGSI          : Menguji penerbitan sertifikat satuan/massal (Non-NID & NID),
+#                   template kustom multi-layout, verifikasi QR + revokasi, dan PDF <= 250 KB.
+# CARI            : [CARI: test sertifikat eksternal, generate bulk sertifikat, verifikasi QR publik, multi-template, revokasi]
+# TITIK UBAH UTAMA: TestSertifikatEksternal
+# ============================================================================
+
 """
 Unit & Integration Test: Sertifikat Pelatihan Eksternal (Non-NID)
 PT PLN Nusantara Power Services (Divisi TDC)
@@ -29,6 +37,7 @@ from main import app  # noqa: E402
 from services.auth_service import create_access_token  # noqa: E402
 
 
+# Suite pengujian penerbitan sertifikat satuan/bulk, template multi-layout, dan verifikasi QR
 class TestSertifikatEksternal(unittest.TestCase):
 
     @classmethod

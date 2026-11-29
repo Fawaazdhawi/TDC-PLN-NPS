@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 2 (HARDENING RESERVASI, CMS, SMTP & STATE)
+# FUNGSI          : Menguji penutupan panen token/PII publik, sanitasi CMS nh3,
+#                   anti-spoofing XFF, anti-exfil SMTP, StateBackend atomik, dan broker WS.
+# CARI            : [CARI: test wave 2, panen token PII, sanitasi nh3, anti-exfil SMTP, StateBackend atomik, WS broker]
+# TITIK UBAH UTAMA: _login, TestWave2Hardening
+# ============================================================================
+
 """
 Test Suite Verifikasi Wave 2 (FINALIZATION_PLAN.md):
 1. Penutupan panen `presensi_token` & PII publik (`matrix`, `display`, `check-availability`, `track`).
@@ -61,6 +69,7 @@ def _make_sample_pdf() -> bytes:
     return raw
 
 
+# Suite hardening Wave 2 pada portal reservasi, CMS nh3, SMTP, dan StateBackend/WS
 class TestWave2Hardening(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - KEAMANAN & 7 FIX KRITIS (FASE 0)
+# FUNGSI          : Memverifikasi pagar RBAC/JWT/cron/DB-viewer, anti-enumerasi
+#                   login, serta 7 fix ledger pada jalur database nyata.
+# CARI            : [CARI: test fase 0, 7 fix ledger, cron secret, database viewer RBAC, jalur DB nyata]
+# TITIK UBAH UTAMA: _login, TestFase0
+# ============================================================================
+
 """
 Test Suite Fase 0: Pagar Pengaman Keamanan & 7 Fix Kritis (Hard-Won Fixes Ledger)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -36,6 +44,7 @@ def _login(nid: str) -> dict:
     return {"Authorization": f"Bearer {res.json()['access_token']}"}
 
 
+# Suite regresi 7 fix kritis dan pagar keamanan inti pada sesi DB nyata
 class TestFase0(unittest.TestCase):
 
     @classmethod

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - NOTIFIKASI EMAIL KORPORAT (DAY 3)
+# FUNGSI          : Memverifikasi pemindaian notifikasi H-60/H-30/EXPIRED, CC tim
+#                   perencanaan TDC, anti-duplikasi pengiriman, dan log outbox.
+# CARI            : [CARI: test notifikasi email, CC perencanaan TDC, anti duplikat email, outbox HTML, Day 3]
+# TITIK UBAH UTAMA: get_token, TestDay3EmailNotification, run_day3_tests
+# ============================================================================
+
 """
 Automated Test Suite — Day 3 (Dafa):
 - Pemindaian & Pengiriman Notifikasi Email Otomatis (H-60, H-30, & EXPIRED)
@@ -28,6 +36,7 @@ def get_token(nid: str) -> str:
     return res.json()["access_token"]
 
 
+# Suite pengujian pemicu pemindaian pengingat email korporat dan log outbox terisolasi
 class TestDay3EmailNotification(unittest.TestCase):
 
     @classmethod

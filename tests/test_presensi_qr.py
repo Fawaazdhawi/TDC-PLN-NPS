@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - MODUL PRESENSI RUANGAN QR CODE
+# FUNGSI          : Menguji 5 jalur ACC token presensi, gate tanggal WIB, validasi
+#                   eksternal/honeypot, anti-duplikasi, foto EXIF-strip, ZIP handoff, dan retensi.
+# CARI            : [CARI: test presensi QR, gate WIB, foto EXIF-strip, auto-batch ZIP, rotasi token, retensi H+30]
+# TITIK UBAH UTAMA: _create_approved_agenda, TestPresensiQR
+# ============================================================================
+
 """
 Test Suite Modul Presensi Ruangan via QR Code — Divisi TDC PT PLN Nusantara Power Services.
 Mencakup seluruh 13 skenario uji (5 Jalur ACC, Gate Hari-H WIB, Validasi & Eksternal,
@@ -122,6 +130,7 @@ def _create_approved_agenda(
     return body["data"]
 
 
+# Suite pengujian 15 skenario siklus penuh presensi QR ruangan TDC
 class TestPresensiQR(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

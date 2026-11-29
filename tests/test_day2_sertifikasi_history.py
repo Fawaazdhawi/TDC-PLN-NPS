@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - SERTIFIKASI, RIWAYAT ACID & PDF (DAY 2)
+# FUNGSI          : Memverifikasi kalkulasi masa berlaku 3/5 tahun, auto-rename PDF
+#                   standar, transaksi ACID perpanjangan riwayat, dan pelatihan non-expired.
+# CARI            : [CARI: test sertifikasi 3 5 tahun, auto-rename PDF, riwayat ACID, pelatihan non-expired, Day 2]
+# TITIK UBAH UTAMA: get_token, TestDay2SertifikasiHistory, run_day2_tests
+# ============================================================================
+
 """
 Automated Test Suite — Day 2 (Dafa):
 - Kalkulasi Otomatis Masa Berlaku 3 Tahun vs 5 Tahun dari Master Kode Sertifikasi
@@ -29,6 +37,7 @@ def get_token(nid: str) -> str:
     return res.json()["access_token"]
 
 
+# Suite pengujian kalkulasi 3/5 tahun, penamaan PDF baku, riwayat ACID, dan pelatihan
 class TestDay2SertifikasiHistory(unittest.TestCase):
 
     @classmethod

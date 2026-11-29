@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - ISOLASI LINGKUNGAN HERMETIC
+# FUNGSI          : Mengarahkan DB, direktori tulis, dan katalog FTP ke ruang
+#                   temporer serta menonaktifkan SMTP/cloud saat pengujian berjalan.
+# CARI            : [CARI: hermetic test env, isolasi database test, TemporaryDirectory, fixture FTP, env testing]
+# TITIK UBAH UTAMA: _cleanup_hermetic_tmp, _test_url, _ftp_fixture
+# ============================================================================
+
 """
 PAGAR PENGAMAN TEST HERMETIC (WAJIB DI-IMPORT PALING ATAS OLEH SETIAP FILE TEST)
 
@@ -18,6 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+# Menyiapkan direktori temporer terisolasi yang dibersihkan otomatis saat proses selesai
 _HERMETIC_TMP_DIR = tempfile.TemporaryDirectory(prefix="pln_tdc_hermetic_")
 _TMP_ROOT = _HERMETIC_TMP_DIR.name
 

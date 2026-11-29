@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - FASE 4 (CERT MANAGER V3, FTP & MUTASI ELLIPSE)
+# FUNGSI          : Menguji migrasi 0003_fase4, import 4 format Certificate Manager
+#                   v3.0 dan SKP 1-9, email TDC_2X, ZIP bulk, mutasi Ellipse, dan FTP.
+# CARI            : [CARI: test fase 4, Certificate Manager v3, SKP level 1-9, mutasi Ellipse, FTP Synology, TDC_2X]
+# TITIK UBAH UTAMA: make_xlsx_bytes, TestFase4PlnDisc2
+# ============================================================================
+
 """
 Pengujian Fase 4 (Diskusi 2 TDC + Certificate Manager v3.0 + Synology FTP + Mutasi SDM Ellipse):
 - R-01: Skema migrasi 0003_fase4 (resource_code, level_skp, peran_skp, institute_code, subfolder_ftp, mutasi pegawai, H-20)
@@ -50,6 +58,7 @@ def make_xlsx_bytes(headers, rows):
     return buf.getvalue()
 
 
+# Suite regresi Fase 4: Certificate Manager v3.0, SKP 1-9, Ellipse, ZIP, dan FTP
 class TestFase4PlnDisc2(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

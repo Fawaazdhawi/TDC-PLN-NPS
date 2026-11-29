@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - AI COPILOT, RBAC 4-TIER & QUOTA
+# FUNGSI          : Menguji adapter Omniroute/Gemini BYOK, RBAC 4-tier 20 tool AI,
+#                   konfirmasi HitL, reset password non-plaintext, TTL cache, dan 429.
+# CARI            : [CARI: test AI copilot, RBAC 4-tier AI, HitL AI, TTL cache AI, handler 429, Omniroute]
+# TITIK UBAH UTAMA: _FakeHttpResp, _login_tdc, TestAiCopilotRbacAndQuota
+# ============================================================================
+
 """
 Test Suite Terpadu Stage 17: TDC Copilot (Dual-Mode Chat + Agent),
 Multi-Provider Adapter (Omniroute + Google Gemini BYOK), Hard 4-Tier RBAC,
@@ -49,6 +57,7 @@ def _login_tdc(username: str, pw: str = "pln12345"):
     return r.json()
 
 
+# Suite pengujian dual-mode AI Copilot, filter tool RBAC 4-tier, HitL, dan kuota
 class TestAiCopilotRbacAndQuota(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

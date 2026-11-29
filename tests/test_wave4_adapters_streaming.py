@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 4 (ADAPTER ENTERPRISE & STREAMING EKSPOR)
+# FUNGSI          : Menguji DocumentStorage, TaskQueue, EmailTransport, validasi
+#                   Pillow polyglot, streaming backup/Excel, serta logging email DB.
+# CARI            : [CARI: test wave 4, DocumentStorage adapter, TaskQueue, streaming backup, validasi polyglot]
+# TITIK UBAH UTAMA: _login_headers, TestWave4AdaptersAndStreaming
+# ============================================================================
+
 """
 Test Suite Wave 4 — Enterprise Adapters (`DocumentStorage`, `TaskQueue`, Unified `EmailTransport`)
 & Streaming Backup/Media/Excel, SQL-Filtered Email Cron, Header Sanitization, & DB Email Log.
@@ -62,6 +70,7 @@ def _make_xlsx_bytes(headers, rows) -> bytes:
     return buf.getvalue()
 
 
+# Suite pengujian adapter storage/task-queue/email serta streaming backup dan Excel
 class TestWave4AdaptersAndStreaming(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

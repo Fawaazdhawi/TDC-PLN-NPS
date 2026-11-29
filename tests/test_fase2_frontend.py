@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - MODULARITAS FRONTEND ES MODULES (FASE 2)
+# FUNGSI          : Memvalidasi views/index.html bebas handler inline, validitas
+#                   import/ekspor ES modules, registrasi aksi, ID DOM, dan node:test.
+# CARI            : [CARI: test frontend ES module, validasi data-action, cek ID DOM, cache aset, Fase 2]
+# TITIK UBAH UTAMA: _registered_actions, TestFase2Frontend
+# ============================================================================
+
 """
 Test Suite Fase 2: Modularisasi Frontend (ES modules tanpa bundler)
 - Satu halaman views/index.html tanpa handler inline (onclick/onchange/...), tanpa data dummy
@@ -45,6 +53,7 @@ def _registered_actions():
     return names
 
 
+# Suite statis dan integrasi modul ES frontend Monitoring + runner node:test
 class TestFase2Frontend(unittest.TestCase):
     def test_01_halaman_tanpa_handler_inline_dan_versi_aset(self):
         r_tdc = client.get("/")

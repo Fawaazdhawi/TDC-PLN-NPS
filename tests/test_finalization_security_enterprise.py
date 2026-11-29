@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - REGRESI FINALISASI ENTERPRISE (WAVES 1-9)
+# FUNGSI          : Menguji isolasi hermetic, RBAC negatif, SSRF, XSS nh3, CSRF,
+#                   upload 413/magic bytes, atomic rate limit, Alembic 0004, dan /tdc + /api/v1/.
+# CARI            : [CARI: test finalisasi enterprise, regresi Wave 9, isolasi hermetic, SSRF CSRF, subpath /tdc]
+# TITIK UBAH UTAMA: _login, TestFinalizationSecurityEnterprise
+# ============================================================================
+
 """
 Test Suite Regresi Finalisasi Wave 9: Keamanan, Enterprise Readiness & Hermetic Isolation (Waves 1-9)
 
@@ -57,6 +65,7 @@ def _login(nid: str, password: str = "pln12345") -> dict:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+# Suite regresi terintegrasi seluruh pagar keamanan dan kesiapan enterprise Wave 1-9
 class TestFinalizationSecurityEnterprise(unittest.TestCase):
 
     @classmethod

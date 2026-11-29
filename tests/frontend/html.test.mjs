@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : TESTING - FRONTEND ESCAPE HTML & SANITASI (NODE)
+ * FUNGSI          : Pengujian unit utilitas escape HTML (esc), tagged template
+ *                   html/raw anti-XSS, dan pemformat ukuran kb().
+ * CARI            : [CARI: unit test escape HTML, anti-XSS frontend, tagged template html, raw, kb]
+ * TITIK UBAH UTAMA: esc, html, raw, kb
+ * ============================================================================ */
+
 // Unit test escape HTML & template aman (mencegah XSS dari data server / nama berkas).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

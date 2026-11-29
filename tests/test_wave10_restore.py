@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 10 FASE 6 (CONTROLLED DATABASE RESTORE & DR)
+# FUNGSI          : Menguji feature flag ALLOW_WEB_DB_RESTORE, step-up password,
+#                   anti-gzip-bomb, immutability audit, rollback atomik, dan CLI dry-run.
+# CARI            : [CARI: test wave 10 restore, ALLOW_WEB_DB_RESTORE, anti-gzip-bomb, rollback atomik, CLI DR]
+# TITIK UBAH UTAMA: _login_headers, _gzip_json, TestWave10Restore
+# ============================================================================
+
 """
 Test Suite Wave 10 (Fase 6 — Controlled Database Restore + CLI Disaster Recovery):
 1. RBAC & Feature Flag ALLOW_WEB_DB_RESTORE (nonaktif default di strict env, 403 saat 0)
@@ -51,6 +59,7 @@ def _gzip_json(obj: dict) -> bytes:
     return buf.getvalue()
 
 
+# Suite pengujian 8 lapis pengaman restore DB web dan CLI disaster recovery
 class TestWave10Restore(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

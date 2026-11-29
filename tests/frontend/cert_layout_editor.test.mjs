@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : TESTING - FRONTEND STUDIO SERTIFIKAT (NODE)
+ * FUNGSI          : Pengujian unit pure math Studio Sertifikat 15 layer
+ *                   (normalizeLayoutToV2, pxToPt/ptToPx, snap guide, HistoryStack).
+ * CARI            : [CARI: unit test studio sertifikat, normalizeLayoutToV2, snap guide, HistoryStack, node test]
+ * TITIK UBAH UTAMA: normalizeLayoutToV2, pxToPt, ptToPx, computeSnapPosition, HistoryStack
+ * ============================================================================ */
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

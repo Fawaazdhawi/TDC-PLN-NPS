@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - E2E PLAYWRIGHT 5 RUTE AKTIF
+# FUNGSI          : Uji asap browser Chromium lintas viewport desktop dan mobile
+#                   pada /, /dashboard, /presensi/{token}, /verify/cert/{token}, dan /monitoring.
+# CARI            : [CARI: E2E Playwright, smoke test browser, viewport mobile, overflow check, 5 rute aktif]
+# TITIK UBAH UTAMA: check_public_portal_and_track, check_dashboard_guard_and_control_room, check_presensi_mobile_route, check_verify_cert_route, main, admin_flow
+# ============================================================================
+
 """
 Uji asap E2E Playwright 5 Rute Aktif (butuh Playwright + server berjalan):
     python tests/e2e/smoke_playwright.py --base http://127.0.0.1:8705 --out /tmp/e2e_out [--readonly]
@@ -182,6 +190,7 @@ def _ensure_verify_cert_token(context, base_url, password, explicit_token=""):
     return ""
 
 
+# Menguji portal publik beranda `/` dan modal pelacakan tiket pada viewport desktop/mobile
 def check_public_portal_and_track(browser, base_url, out_dir, agenda_kode, check, report):
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
@@ -276,6 +285,7 @@ def check_public_portal_and_track(browser, base_url, out_dir, agenda_kode, check
         ctx_v.close()
 
 
+# Menguji redirect anonim `/dashboard` dan konsol Control Room terautentikasi
 def check_dashboard_guard_and_control_room(browser, base_url, password, out_dir, check, report):
     # 1. Anonim mengakses /dashboard wajib redirect ke /?login=1
     ctx_anon = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -330,6 +340,7 @@ def check_dashboard_guard_and_control_room(browser, base_url, password, out_dir,
         ctx_m.close()
 
 
+# Menguji halaman form presensi QR publik `/presensi/{token}` pada viewport mobile
 def check_presensi_mobile_route(browser, base_url, presensi_token, out_dir, check, report):
     if not presensi_token:
         check("route '/presensi/{token}': token presensi tersedia", False, "Token kosong")
@@ -420,6 +431,7 @@ def check_presensi_mobile_route(browser, base_url, presensi_token, out_dir, chec
         ctx.close()
 
 
+# Menguji halaman verifikasi QR sertifikat `/verify/cert/{token}` tanpa overflow maupun tombol unduh
 def check_verify_cert_route(browser, base_url, cert_token, out_dir, check, report):
     if not cert_token:
         check("route '/verify/cert/{token}': token sertifikat tersedia", False, "Token kosong")
@@ -475,6 +487,7 @@ def check_verify_cert_route(browser, base_url, cert_token, out_dir, check, repor
         ctx.close()
 
 
+# Entrypoint CLI runner Playwright lintas 5 rute aktif dan 4 aktor Monitoring
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:8705")
@@ -612,6 +625,7 @@ def main():
     sys.exit(1 if failed else 0)
 
 
+# Skenario alur tulis Admin pada `/monitoring` (import preview/commit dan Studio Sertifikat)
 def admin_flow(page, a, check):
     excel = sorted(glob.glob(os.path.join(a.data, "excel", "*")))
     if excel:

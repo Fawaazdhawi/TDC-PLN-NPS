@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 10 FASE 5 (CERTIFICATE STUDIO V2)
+# FUNGSI          : Menguji penyimpanan layout_version 2, sanitasi/clamping A4,
+#                   audit UPDATE_TEMPLATE_LAYOUT, render preview-pdf, dan regresi v1.
+# CARI            : [CARI: test wave 10 studio, layout_version 2, clamping A4, preview-pdf, RBAC layout]
+# TITIK UBAH UTAMA: _login_headers, _make_blank_template_png, TestWave10CertStudio
+# ============================================================================
+
 """
 Test Suite Wave 10 (Fase 5 — Certificate Layout Studio v2):
 - Simpan layout_version: 2 (custom x/y, color #0F766E, bold/italic, visible=False, resized QR)
@@ -43,6 +51,7 @@ def _make_blank_template_png() -> bytes:
     return buf.getvalue()
 
 
+# Suite pengujian Studio Sertifikat v2: validasi koordinat, preview PDF, dan regresi v1
 class TestWave10CertStudio(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

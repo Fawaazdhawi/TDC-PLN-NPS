@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : TESTING - FRONTEND UTILITAS TANGGAL WIB (NODE)
+ * FUNGSI          : Pengujian unit helper tanggal zona WIB (todayWib, parseDateOnly,
+ *                   daysUntil, statusFromDays, addYears, fmtDateTime) agar selaras server.
+ * CARI            : [CARI: unit test tanggal, zona WIB, statusFromDays, addYears kabisat, fmtDateTime]
+ * TITIK UBAH UTAMA: todayWib, parseDateOnly, daysUntil, statusFromDays, addYears
+ * ============================================================================ */
+
 // Unit test utilitas tanggal: zona WIB & ambang status sama dengan server (EXPIRED <0, WARNING 0–60, AKTIF >60).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

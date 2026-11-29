@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - FASE 5 (OTOMASI HARIAN MAGANG & BULK AUDIT)
+# FUNGSI          : Menguji Bulk Certificate & FTP Audit Checker (WA/Excel, 4 status,
+#                   highlight kuning), jadwal mingguan + flyer WA, dan koreksi ZIP Excel.
+# CARI            : [CARI: test fase 5, bulk audit WA, highlight kuning Excel, flyer jadwal mingguan, koreksi ZIP]
+# TITIK UBAH UTAMA: TestFase5OtomasiMagang
+# ============================================================================
+
 """
 Pengujian Fase 5 (Otomasi Operasional Harian Magang TDC PLN NPS + Koreksi Export/ZIP & UI):
 - Wave 1: Bulk Certificate & FTP Audit Checker (`POST /api/sertifikasi/bulk-audit-check` via teks WA & Excel),
@@ -38,6 +46,7 @@ MINIMAL_PDF = (
 )
 
 
+# Suite pengujian otomasi harian TDC: bulk audit, flyer jadwal mingguan, dan ZIP Excel
 class TestFase5OtomasiMagang(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

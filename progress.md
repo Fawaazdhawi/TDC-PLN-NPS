@@ -1,9 +1,26 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-11-29 19:11:00
-- **Current Status:** `IN_PROGRESS` — **Wave 5 (Chat 5): Anotasi Navigasi 11 Berkas Frontend Reservasi, Copilot, Presensi & HTML Views selesai & terverifikasi pada branch `docs/handoff-navigator-annotations`**.
-- **Current Objective:** Melanjutkan Wave 6 (Chat 6: anotasi 45 berkas `tests/**` + verifikasi penuh 38 stage) pada branch `docs/handoff-navigator-annotations` via estafet relay.
+- **Last Updated:** 2026-11-29 19:25:05
+- **Current Status:** `DONE` — **Wave 1–6 Selesai & Terverifikasi Penuh (`199/199` checklist `plan_handoff_navigator.md`, `38/38` stage `run_all_tests.py`, `268/268` `pytest`, `15/15` `node --test`) pada branch `docs/handoff-navigator-annotations` (`main` utuh).**
+- **Current Objective:** Seluruh 6 Wave Peta Navigasi GitHub & Anotasi Pencarian Kode (`Wave 1` s.d. `Wave 6`) telah tuntas diverifikasi dan siap ditinjau/digabung sesuai keputusan Lead Architect.
+
+## 0.28. Wave 6 (Chat 6) — Anotasi 45 Berkas Test Suite & Verifikasi Final Penuh (`2026-11-29`)
+- **Sub-Batch 6A (22 Berkas Core, Day 1–4, Fase 0–5, E2E & Frontend Node):**
+  - Menambahkan header navigasi seragam (`KATEGORI`, `FUNGSI`, `CARI: [CARI: ...]`, `TITIK UBAH UTAMA`) pada baris paling atas (komentar `#` untuk 18 `.py` termasuk [`tests/__init__.py`](file:///home/dapp/Projects/Program_1/tests/__init__.py), [`tests/_isolated_env.py`](file:///home/dapp/Projects/Program_1/tests/_isolated_env.py), [`tests/e2e/smoke_playwright.py`](file:///home/dapp/Projects/Program_1/tests/e2e/smoke_playwright.py), `test_day1..4`, `test_fase0..5`, `test_monitoring_backup.py`, `test_reset_data.py`, `test_sertifikat_eksternal.py`, `test_theo_business_logic.py`; serta komentar `/* ===...=== */` untuk 4 `.mjs` di `tests/frontend/`: `cert_layout_editor.test.mjs`, `date.test.mjs`, `filename.test.mjs`, `html.test.mjs`), beserta komentar singkat 1 baris pada kelas `TestCase` dan fungsi skenario E2E utama dengan nol perubahan logika asersi maupun fixture.
+- **Sub-Batch 6B (23 Berkas Security, Copilot, Presensi, Bridge & Wave 1–12):**
+  - Menambahkan header navigasi seragam dan komentar ringkas kelas `TestCase` pada [`tests/test_ai_copilot_rbac.py`](file:///home/dapp/Projects/Program_1/tests/test_ai_copilot_rbac.py), [`tests/test_email_settings_routing.py`](file:///home/dapp/Projects/Program_1/tests/test_email_settings_routing.py), [`tests/test_finalization_security_enterprise.py`](file:///home/dapp/Projects/Program_1/tests/test_finalization_security_enterprise.py), [`tests/test_presensi_qr.py`](file:///home/dapp/Projects/Program_1/tests/test_presensi_qr.py), [`tests/test_security_hardening.py`](file:///home/dapp/Projects/Program_1/tests/test_security_hardening.py), [`tests/test_tdc_catalog_cms_slideshow.py`](file:///home/dapp/Projects/Program_1/tests/test_tdc_catalog_cms_slideshow.py), [`tests/test_unified_bridge_rbac.py`](file:///home/dapp/Projects/Program_1/tests/test_unified_bridge_rbac.py), dan 16 suite regresi `test_wave1` s.d. `test_wave12`.
+- **Sub-Batch 6C — Verifikasi Final Menyeluruh Lintas 6 Wave (Seluruhnya Exit Code `0`):**
+  - Checklist `plan_handoff_navigator.md`: **`199/199 [x]`** (`12` berkas `.md` Wave 1 + `187` berkas kode tim Wave 2–6; `0` `[ ]`).
+  - `py_compile` seluruh `.py` inti, controller, service, model, migrasi, skrip, dan `tests/`: **PASS**.
+  - **Skrip 1** (validasi tautan relatif Markdown): **12 file, 0 broken links**.
+  - **Skrip 2** (Python AST Logic-Parity Diff vs `main`): **132 Python files compared -> 0 logic changes**.
+  - **Skrip 3** (Zero-Emoji & Vendor Zero-Touch): **207 files checked -> 0 violations** (seluruh 23 berkas vendor/stub dan 29 aset biner tidak tersentuh 100%).
+  - Air-gap CDN `rg "https?://(cdn|fonts|cdnjs|unpkg)" views/`: **0 matches**; Zero-gradient `rg` pada HTML `views/`, `public/css/`, dan `tdc_copilot.css`: **0 matches** (hanya teks aturan di `views/README.md:18`); `impeccable detect --no-advisory public/css/`: **0 error/anti-pattern**.
+  - [`.venv/bin/python run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py): **38/38 stage PASS (100%)**.
+  - `.venv/bin/python -m pytest -q tests/`: **268 passed, 0 failed** (`135.59s`).
+  - `node --test tests/frontend/*.test.mjs`: **15/15 PASS (`130.26 ms`)**.
+  - Next Action: Seluruh gelombang anotasi (`Wave 1–6`) selesai pada branch `docs/handoff-navigator-annotations` (baseline `main` tetap utuh di `ceb7546`).
 
 ## 0.27. Wave 5 (Chat 5) — Anotasi Navigasi 11 Berkas Frontend Reservasi, Copilot, Presensi & HTML Views (`2026-11-29`)
 - **6 Aset Tim `frontend_tdc_public/` (2 CSS + 4 JS; 100% Skip 22 Berkas Vendor/Stub):**

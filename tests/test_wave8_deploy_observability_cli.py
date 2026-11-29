@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 8 (DOCKER, PROBE OBSERVABILITY & CLI GUARD)
+# FUNGSI          : Menguji Dockerfile non-root, /livez /readyz 503, JSON log +
+#                   X-Request-ID, CLI guard production, dan kebersihan git ls-files.
+# CARI            : [CARI: test wave 8, Dockerfile non-root, probe /livez /readyz, JSON log, CLI guard, git hygiene]
+# TITIK UBAH UTAMA: _read, TestWave8DeployObservabilityCli
+# ============================================================================
+
 """
 Test Suite Wave 8: Container Hardening, Observability (`/livez`/`/readyz`/JSON Log/`X-Request-ID`),
 CLI Hardening (`APP_ENV=production`), Placeholder Hygiene & Git Hygiene.
@@ -26,6 +34,7 @@ def _read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+# Suite verifikasi container hardening, probe observability, CLI guard, dan git hygiene
 class TestWave8DeployObservabilityCli(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

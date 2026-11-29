@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - SECURITY HARDENING & ADAPTER ENTERPRISE
+# FUNGSI          : Menguji cookie HttpOnly + CSRF, revokasi JTI instan, enkripsi
+#                   Fernet + redaksi backup, masking PII track, CSP/SSRF, dan WS tiering.
+# CARI            : [CARI: test security hardening, HttpOnly CSRF, Fernet redaksi, PII masking, WebSocket tiering]
+# TITIK UBAH UTAMA: TestSecurityHardening
+# ============================================================================
+
 """
 Test Suite Security Hardening & Enterprise Pluggable Adapters (Free-Tier Verification)
 Menguji seluruh pagar keamanan baru secara terisolasi tanpa menyentuh DB produksi.
@@ -25,6 +33,7 @@ from services.task_queue_backend import CircuitBreaker  # noqa: E402
 client = TestClient(app)
 
 
+# Suite verifikasi lapis pengaman cookie/CSRF, JTI, Fernet, SSRF, StateBackend, dan WS
 class TestSecurityHardening(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

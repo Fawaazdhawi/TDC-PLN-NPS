@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 11 TRACK 2 (BERANDA, GLOBAL AI KEY & VERIFY QR)
+# FUNGSI          : Menguji pewarisan DB Admin AI key vs BYOK, auto-detect AIza,
+#                   tool AI kategori_pemohon, cleanup beranda, dan halaman verify 1 kolom.
+# CARI            : [CARI: test wave 11 track 2, global admin AI key, auto-detect AIza, verify QR 1 kolom, beranda clean]
+# TITIK UBAH UTAMA: _FakeHttpResp, TestWave11Track2PortalAiVerify
+# ============================================================================
+
 """
 Test Suite Wave 11 Track 2 (Portal Beranda Cleanup, Global Admin AI Key, Tool Kategori Pemohon & Verify QR 1-Col):
 - Poin 4: /verify/cert/{token} 1 kolom penuh tanpa .preview-card / #zoomModal / tombol unduh, namun endpoint backend tetap utuh
@@ -52,6 +60,7 @@ def _login_headers(nid: str, pw: str = "pln12345") -> dict:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+# Suite pengujian portal beranda clean, global Admin AI key, dan verify sertifikat 1 kolom
 class TestWave11Track2PortalAiVerify(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

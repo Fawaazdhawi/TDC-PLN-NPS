@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - HARDENING BACKEND, PDF & IMPORT (FASE 3)
+# FUNGSI          : Menguji PDF berversi <= 500 KB, rollback perpanjangan mundur,
+#                   bulk import dry-run & validasi baris, pagination, soft-delete, dan audit.
+# CARI            : [CARI: test fase 3, optimasi PDF 500KB, import dry-run, soft delete pegawai, audit log]
+# TITIK UBAH UTAMA: _xlsx, _big_scan_pdf, TestFase3
+# ============================================================================
+
 """
 Test Suite Fase 3: Backend Hardening
 - Dokumen PDF berversi (BYTEA) + optimasi ≤ 500 KB + tidak pernah tertimpa saat perpanjangan
@@ -77,6 +85,7 @@ def _big_scan_pdf() -> bytes:
     return doc.tobytes()
 
 
+# Suite hardening backend untuk PDF berversi, import transaksional, soft-delete, dan audit
 class TestFase3(unittest.TestCase):
 
     @classmethod

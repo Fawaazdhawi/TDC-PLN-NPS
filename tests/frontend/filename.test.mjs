@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : TESTING - FRONTEND FORMAT NAMA BERKAS PDF (NODE)
+ * FUNGSI          : Pengujian unit penamaan berkas sertifikat PDF baku, sanitasi
+ *                   path traversal, dan ekstraksi NID agar identik dengan backend.
+ * CARI            : [CARI: unit test nama file, buildFileName, cleanFileNamePart, nidFromFileName]
+ * TITIK UBAH UTAMA: VEKTOR_BACKEND, buildFileName, cleanFileNamePart, nidFromFileName
+ * ============================================================================ */
+
 // Unit test format nama berkas baku {NID}_{Nama}_{Judul}.pdf — vektor uji dihasilkan dari
 // services/pdf_storage_service.build_download_filename (backend) agar frontend & backend identik.
 import { test } from 'node:test';

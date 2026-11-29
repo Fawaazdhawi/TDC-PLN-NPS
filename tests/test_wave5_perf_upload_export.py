@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 5 (UPLOAD 413/BOMB, EKSPOR AMAN & PERFORMA N+1)
+# FUNGSI          : Menguji guard upload 413/magic/zip-bomb/MediaBox, sanitasi
+#                   formula write-only Excel, ETag PDF cache, pagination, N+1, dan indeks FTP.
+# CARI            : [CARI: test wave 5, upload 413 zip-bomb, formula Excel write-only, ETag PDF, query budget N+1, FTP index]
+# TITIK UBAH UTAMA: TestWave5UploadAndMediaBoxSecurity, TestWave5ExportSecurityAndWriteOnly, TestWave5CachedPdfAndETag, TestWave5PaginationQueriesAndAnalytics
+# ============================================================================
+
 """
 Test Suite Wave 5 — Security Uploads, Formula-Safe Streaming Exports,
 Cached PDF Serving + ETag, Server-Side Pagination, N+1 Elimination,
@@ -83,6 +91,7 @@ def _make_zip_bomb_bytes(uncompressed_mb: int = 36) -> bytes:
     return buf.getvalue()
 
 
+# Kelompok 1: validasi batas ukuran 413, magic bytes, zip-bomb, dan MediaBox PDF
 class TestWave5UploadAndMediaBoxSecurity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -205,6 +214,7 @@ class TestWave5UploadAndMediaBoxSecurity(unittest.TestCase):
         self.assertEqual(call_order[1], "open_db")
 
 
+# Kelompok 2: sanitasi formula sel spreadsheet dan mode streaming Workbook write_only
 class TestWave5ExportSecurityAndWriteOnly(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -309,6 +319,7 @@ class TestWave5ExportSecurityAndWriteOnly(unittest.TestCase):
         self.assertIn("'+Unit", csv_pres)
 
 
+# Kelompok 3: penyajian ulang PDF cache tanpa regenerasi dan validasi header ETag 304
 class TestWave5CachedPdfAndETag(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -365,6 +376,7 @@ class TestWave5CachedPdfAndETag(unittest.TestCase):
             client.delete(f"/api/sertifikat-eksternal/{cid}", headers=self.admin_hdr)
 
 
+# Kelompok 4: pagination server, eliminasi N+1, heatmap multi-hari, dan indeks katalog FTP
 class TestWave5PaginationQueriesAndAnalytics(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

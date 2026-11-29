@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 11 TRACK 3 (PRESENSI SPLIT, TTD & PDF RESMI)
+# FUNGSI          : Menguji split field Internal vs Eksternal, kamera selfie dual-path,
+#                   sanitasi PNG tanda tangan, dual PresensiMedia, PDF Daftar Hadir, dan ZIP.
+# CARI            : [CARI: test wave 11 track 3, presensi split field, kamera selfie, signature pad, PDF daftar hadir]
+# TITIK UBAH UTAMA: _create_approved_agenda_orm, _make_signature_png, TestWave11T3PresensiPdf
+# ============================================================================
+
 """
 Test Suite Wave 11 — Track 3:
 - Poin 10: Pemisahan 3 field presensi (NID, Unit/Divisi, Jabatan) vs Asal Instansi Eksternal + propagasi `kategori_pemohon`
@@ -111,6 +119,7 @@ def _make_sample_jpg(width: int = 640, height: int = 480) -> bytes:
     return buf.getvalue()
 
 
+# Suite pengujian presensi split field, TTD PNG dual media, dan ekspor PDF Daftar Hadir
 class TestWave11T3PresensiPdf(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

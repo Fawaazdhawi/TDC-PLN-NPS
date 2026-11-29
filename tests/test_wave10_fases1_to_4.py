@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 10 FASE 1-4 (CMS, MOBILE, KONTAK & TV SIGNAGE)
+# FUNGSI          : Menguji pelacakan aset vendor, responsivitas mobile verify/presensi,
+#                   CMS direktori kontak 01-04, serta endpoint TV signage hari ini.
+# CARI            : [CARI: test wave 10, vendor purify, CMS kontak 01-04, TV signage today, mobile verify]
+# TITIK UBAH UTAMA: _login_headers, TestWave10Fases1To4
+# ============================================================================
+
 """
 Test Suite Wave 10 (Fase 1 - Fase 4):
 - Fase 1: Aset vendor (`purify.min.js`, `fonts.css`), `.gitignore`, & `/api/home/pages`
@@ -40,6 +48,7 @@ def _login_headers(nid: str, pw: str = "pln12345") -> dict:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+# Suite regresi Wave 10 Fase 1-4: vendor, mobile polish, kontak 01-04, dan TV signage
 class TestWave10Fases1To4(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

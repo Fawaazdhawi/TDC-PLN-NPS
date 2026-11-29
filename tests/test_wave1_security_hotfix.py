@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 1 (SECURITY HOTFIX P0 & BOUNDARY GATES)
+# FUNGSI          : Menguji validasi startup 12-factor, lockdown registrasi, lockout
+#                   login, POST-only logout CSRF, isolasi dual-portal, dan boundary SSRF/AI.
+# CARI            : [CARI: test wave 1, hotfix keamanan P0, lockdown registrasi, dual-portal isolation, boundary gate]
+# TITIK UBAH UTAMA: _bearer, TestWave1SecurityHotfix
+# ============================================================================
+
 """
 Test Suite Wave 1: Security Hotfix P0, Auth/CSRF, Dual-Portal RBAC, Boundary Gates, SSRF & 12-Factor Config.
 Berjalan terisolasi penuh di SQLite sementara melalui tests/_isolated_env.py.
@@ -38,6 +46,7 @@ def _bearer(nid: str, pw: str = "pln12345") -> dict:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+# Suite regresi Wave 1 untuk konfigurasi ketat, auth/CSRF, dan batas akses dual-portal
 class TestWave1SecurityHotfix(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

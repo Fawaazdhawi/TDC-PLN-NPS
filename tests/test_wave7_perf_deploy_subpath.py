@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 7 (PERFORMA FRONTEND, AIR-GAP & SUBPATH)
+# FUNGSI          : Menguji anti-403 storm auth, filter terpisah/debounce, polling
+#                   terisolasi, vendor intranet air-gap, APP_ROOT_PATH /tdc, dan /api/v1/.
+# CARI            : [CARI: test wave 7, airgap intranet, subpath APP_ROOT_PATH, /api/v1/ parity, debounce tabel]
+# TITIK UBAH UTAMA: _read, TestWave7PerfDeploySubpath
+# ============================================================================
+
 """
 Test Suite Wave 7: Finalisasi Frontend, Runtime, Aset, Intranet Air-Gap, Subpath & /api/v1/ Parity.
 Berjalan di database test terisolasi (tests/_isolated_env.py).
@@ -25,6 +33,7 @@ def _read(rel_path: str) -> str:
     return (ROOT / rel_path).read_text(encoding="utf-8")
 
 
+# Suite pengujian performa frontend, air-gap intranet, subpath /tdc, dan /api/v1/
 class TestWave7PerfDeploySubpath(unittest.TestCase):
     def test_01_auth_session_flag_prevents_403_login_storm(self):
         with mock.patch.dict(os.environ, {"APP_ENV": "test", "ALLOW_PUBLIC_ACCOUNT_DIRECTORY": "0"}):

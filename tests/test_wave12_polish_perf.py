@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 12 (RESPONSIVE HOME, TTD <= 45 KB, NAMA LAPORAN & LAN)
+# FUNGSI          : Menguji container-query CSS beranda, kompresi TTD HD <= 45 KB +
+#                   ETag 304, nama laporan Excel dinamis, dan resolusi URL presensi lokal vs strict.
+# CARI            : [CARI: test wave 12, kompresi TTD 45KB, ETag signature, nama laporan ruangan, presensi URL lokal]
+# TITIK UBAH UTAMA: _make_large_signature_bytes, _extract_decoded_filename, TestWave12PolishPerf
+# ============================================================================
+
 """
 Test Suite Wave 12 — Polish, Performance, Compression, Dynamic Report Filename & Local Presensi URL:
 - Poin 1: Cek struktur CSS responsive beranda (container-type, @container hm-finder, bebas min-height kaku,
@@ -91,6 +99,7 @@ def _extract_decoded_filename(content_disposition: str) -> str:
     return m_ascii.group(1) if m_ascii else ""
 
 
+# Suite pengujian Wave 12: TTD HD <= 45 KB, nama laporan dinamis, URL lokal, dan CSS beranda
 class TestWave12PolishPerf(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

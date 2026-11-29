@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - LOGIKA BISNIS DURASI & DEDUPLIKASI IMPORT
+# FUNGSI          : Menguji kalkulasi status sertifikasi nyata, validasi durasi 0/3/5
+#                   tahun master sertifikasi, deduplikasi 4 parameter, dan template 10 kolom.
+# CARI            : [CARI: test logika bisnis, status sertifikasi, durasi 0 3 5 tahun, deduplikasi 4 parameter]
+# TITIK UBAH UTAMA: _build_xlsx_bytes, TestTheoBusinessLogic
+# ============================================================================
+
 """
 Test Suite: Validasi Logika Bisnis & Deduplikasi Modul Theo
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -60,6 +68,7 @@ def _build_xlsx_bytes(rows) -> bytes:
     return buf.getvalue()
 
 
+# Suite validasi kalkulasi status kadaluarsa, master durasi, dan deduplikasi import
 class TestTheoBusinessLogic(unittest.TestCase):
 
     @classmethod

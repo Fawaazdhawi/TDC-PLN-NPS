@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - WAVE 11 TRACK 4 (TEMPLATE XLSX, TTD LAYER 15 & GEMINI DB)
+# FUNGSI          : Menguji template .xlsx 2 sheet dan custom mapper, TTD digital
+#                   layer 15, kalibrasi koordinat bebas tumpang tindih, dan fallback Gemini DB.
+# CARI            : [CARI: test wave 11 track 4, template xlsx 2 sheet, digital signature layer 15, kalibrasi studio]
+# TITIK UBAH UTAMA: _make_signature_png_bytes, _make_blank_template_png, TestWave11T4SertifikatStudio
+# ============================================================================
+
 """
 Test Suite Wave 11 Track 4 — Sertifikat Studio:
 - Poin 3: Template .xlsx 2 sheet ([WAJIB] vs [OPSIONAL]), /parse-csv headers/raw_rows/suggested_mapping,
@@ -57,6 +65,7 @@ def _make_blank_template_png() -> bytes:
     return buf.getvalue()
 
 
+# Suite pengujian template .xlsx 2 sheet, TTD layer 15, kalibrasi koordinat, dan Gemini DB
 class TestWave11T4SertifikatStudio(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
