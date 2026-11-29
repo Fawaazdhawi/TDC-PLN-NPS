@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - STUDIO SERTIFIKAT (EDITOR VISUAL)
+ * FUNGSI          : Editor kanvas 15 layer berbasis Pointer Events, snap guide,
+ *                   undo/redo, upload TTD digital, dan pratinjau PDF PyMuPDF.
+ * CARI            : [CARI: studio sertifikat, drag drop layer, TTD digital, cert layout editor, snap guide]
+ * TITIK UBAH UTAMA: buildStudioShellHtml, openCertLayoutStudio, getAllSnapItems, onKeyDown
+ * ============================================================================ */
+
 /**
  * Visual Certificate Layout Studio (Canva-style) untuk Template Sertifikat Eksternal.
  * Berjalan 100% lokal (zero CDN, zero inline handler) menggunakan Pointer Events & ES Modules.
@@ -121,6 +129,7 @@ function setLayerVisible(layout, key, nextVal) {
   }
 }
 
+/** Kumpulkan titik referensi seluruh layer terlihat untuk kalkulasi magnetik snap guide. */
 function getAllSnapItems(layout) {
   const items = [];
   for (const meta of LAYER_META) {
@@ -141,6 +150,7 @@ function getAllSnapItems(layout) {
   return items;
 }
 
+/** Susun kerangka HTML Studio Tata Letak (header, toolbar, stage kanvas, pane PDF, inspector). */
 function buildStudioShellHtml(nama) {
   return `
     <div class="ce-studio" data-ce-root="1">
@@ -216,6 +226,7 @@ function buildStudioShellHtml(nama) {
   `;
 }
 
+/** Buka modal fullscreen Certificate Layout Studio dan pasang siklus edit interaktifnya. */
 export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey = () => '', onSaved = async () => {} } = {}) {
   const tplId = Number(id || 0);
   if (!tplId) {
@@ -1515,6 +1526,7 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
   rootEl.addEventListener('pointerup', endDrag);
   rootEl.addEventListener('pointercancel', endDrag);
 
+  /** Pintasan keyboard Studio: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z/Y redo, Esc deselect, panah nudge. */
   function onKeyDown(ev) {
     if (!rootEl || !rootEl.isConnected) return;
     if (document.querySelector('.confirm-overlay')) return;

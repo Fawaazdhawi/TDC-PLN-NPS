@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - DATA PEGAWAI & MUTASI SDM
+ * FUNGSI          : Manajemen tabel pegawai paginasi server, dossier personil,
+ *                   soft-delete/restore Admin, export Excel, dan sinkron Ellipse/Sheet.
+ * CARI            : [CARI: data pegawai, detail personil, mutasi ellipse, sinkron google sheet, pulihkan pegawai]
+ * TITIK UBAH UTAMA: renderPegTable, personilHtml, openEllipseSyncModal, runEllipseFileSync, syncGoogleSheetNow, initPegawai
+ * ============================================================================ */
+
 /** Data Pegawai: tabel, tambah/ubah, detail personil, hapus (soft delete) & pulihkan (Admin), export per pegawai. */
 import { api } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
@@ -50,6 +58,7 @@ function paintPegRows(tbl, pg, can, hasAnyData) {
   renderDeleted();
 }
 
+/** Render tabel pegawai dengan filter unit dan fallback paginasi server-side. */
 export async function renderPegTable() {
   const tbl = byId('pegTable');
   if (!tbl) return;
@@ -177,6 +186,7 @@ async function restorePegawai(el) {
 }
 
 // ------------------------------------------------------------------ detail personil
+/** Bangun HTML lengkap dossier personil (sertifikat aktif, riwayat, pelatihan, aksi ekspor). */
 export function personilHtml(p, { withActions = true, mode = 'all' } = {}) {
   const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
   const aktif = certs.filter((s) => !s.is_history).sort((a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999));
@@ -333,6 +343,7 @@ function renderEllipseSyncSummary(r, isDryRun) {
       </tr>`).join('')}</tbody></table></div>` : ''}`;
 }
 
+/** Jalankan pratinjau dry-run atau terapkan mutasi SDM dari berkas Excel/CSV Ellipse. */
 async function runEllipseFileSync(btn, dryRun) {
   const fi = byId('fEllipseFile');
   const file = fi && fi.files && fi.files[0];
@@ -364,6 +375,7 @@ async function syncGoogleSheetNow(btn) {
   });
 }
 
+/** Daftarkan view pegawai serta aksi CRUD, pemulihan Admin, dossier, dan sinkronisasi SDM. */
 export function initPegawai() {
   registerView('pegawai', renderPegTable);
   registerActions({

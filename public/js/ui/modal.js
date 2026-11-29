@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UI - MODAL & DIALOG KONFIRMASI
+ * FUNGSI          : Pengelola modal tunggal dengan focus trap aksesibel, guard
+ *                   beforeClose asinkron, dialog konfirmasi in-app, dan status sibuk.
+ * CARI            : [CARI: modal dialog, focus trap, dialog konfirmasi, tombol sibuk, beforeClose]
+ * TITIK UBAH UTAMA: openModal, closeModal, installModal, confirmDialog, setBusy, withBusy
+ * ============================================================================ */
+
 /**
  * Modal tunggal (#overlay > #modalBody) dengan focus trap, tutup lewat Esc / klik latar,
  * dan fokus dikembalikan ke tombol pemicu.
@@ -12,6 +20,7 @@ function focusables(root) {
     .filter((el) => el.offsetParent !== null || el.tagName === 'IFRAME');
 }
 
+/** Buka modal tunggal dengan opsi ukuran wide/fullscreen dan hook beforeClose. */
 export function openModal(innerHtml, { onClose, beforeClose = null, wide = false, fullscreen = false, label = 'Dialog' } = {}) {
   const overlay = document.getElementById('overlay');
   const body = document.getElementById('modalBody');
@@ -43,6 +52,7 @@ function finalizeCloseModal() {
   if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
 }
 
+/** Tutup modal dengan menjalankan guard beforeClose terlebih dahulu kecuali force=true. */
 export function closeModal({ force = false } = {}) {
   const overlay = document.getElementById('overlay');
   if (!overlay.classList.contains('show')) return;
@@ -76,6 +86,7 @@ export function isModalOpen() {
   return document.getElementById('overlay').classList.contains('show');
 }
 
+/** Pasang handler klik backdrop, Esc, dan Tab focus trap pada modal global. */
 export function installModal() {
   const overlay = document.getElementById('overlay');
   overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeModal(); });

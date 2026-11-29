@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - MONITORING (KOMPONEN UI)
+ * FUNGSI          : Gaya shell aplikasi, sidebar navigasi, topbar, KPI strip,
+ *                   tombol, badge status, modal overlay, toast, dan dialog login.
+ * CARI            : [CARI: sidebar monitoring, tombol aksi, badge status, toast ui, login card]
+ * TITIK UBAH UTAMA: .app, .sidebar, .btn, .overlay, .modal
+ * ============================================================================ */
+
 /* Komponen dasar: tombol, tabel, kartu, modal, toast, login — PLN NPS TDC (Operate Workbench Architecture) */
 
 /* Highlighted Action Link */

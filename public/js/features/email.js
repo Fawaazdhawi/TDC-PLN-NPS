@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - PENGINGAT EMAIL & AUDIT EMAIL
+ * FUNGSI          : Pemindaian kandidat H-60/H-30 (TDC 2x), kirim pengingat
+ *                   massal/uji SMTP, pratinjau template terisolasi, dan log audit.
+ * CARI            : [CARI: pengingat email, scan kandidat H-60 H-30, uji smtp, pratinjau email]
+ * TITIK UBAH UTAMA: loadLogs, showPlan, scanEmailCandidates, sendEmailRemindersTdc, previewTemplate, loadAudit, initEmail
+ * ============================================================================ */
+
 /** Pengingat Email (H-60 bulanan, H-30 mingguan, H-7 harian) + Audit Log persisten (Admin). */
 import { api } from '../core/api.js';
 import { state, isAdmin } from '../core/store.js';
@@ -18,6 +26,7 @@ const TIPE = {
 };
 let auditPage = 1;
 
+/** Muat riwayat pengiriman pengingat email beserta ringkasan status SMTP dan allowlist. */
 async function loadLogs() {
   const tbl = byId('emailLogsTable');
   if (!tbl) return;
@@ -62,6 +71,7 @@ async function showPlan(btn) {
   });
 }
 
+/** Pindai kandidat jatuh tempo jadwal TDC 2x (H-60 dan H-30) sebelum pengiriman massal. */
 async function scanEmailCandidates(btn) {
   await withBusy(btn, 'Memindai kandidat...', async () => {
     try {
@@ -93,6 +103,7 @@ async function scanEmailCandidates(btn) {
   });
 }
 
+/** Kirim batch email pengingat TDC 2x lalu segarkan log dan panel kandidat. */
 async function sendEmailRemindersTdc(btn) {
   await withBusy(btn, 'Mengirim email...', async () => {
     try {
@@ -143,6 +154,7 @@ async function sendTestEmail(btn) {
   });
 }
 
+/** Tampilkan pratinjau HTML template email di dalam frame terisolasi tanpa eksekusi skrip. */
 async function previewTemplate(el) {
   try {
     const tipe = el.dataset.tipe || 'H-30';
@@ -177,6 +189,7 @@ async function loadAudit() {
   } catch (e) { tbl.innerHTML = `<tbody>${emptyRow(5, e.message)}</tbody>`; }
 }
 
+/** Daftarkan view email dan seluruh aksi pengiriman, pratinjau, serta audit Admin. */
 export function initEmail() {
   registerView('email', () => { loadLogs(); auditPage = 1; loadAudit(); });
   registerActions({

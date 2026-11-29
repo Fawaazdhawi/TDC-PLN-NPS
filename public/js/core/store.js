@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND CORE - STATE STORE
+ * FUNGSI          : Penyimpanan state reaktif in-memory untuk data Monitoring,
+ *                   status paginasi, seleksi massal, dan helper pemeriksa peran.
+ * CARI            : [CARI: state aplikasi, role helper, listener perubahan data, reset state]
+ * TITIK UBAH UTAMA: state, onDataChanged, emitDataChanged, canManage, resetData
+ * ============================================================================ */
+
 /** State aplikasi tunggal. Satu-satunya sumber data adalah server (tanpa data dummy). */
 export const state = {
   role: null,
@@ -22,6 +30,7 @@ export const state = {
 };
 
 const listeners = new Set();
+/* Langganan perubahan data global dan helper pengecekan peran aktif. */
 export function onDataChanged(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export function emitDataChanged() { listeners.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } }); }
 

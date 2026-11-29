@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND CORE - SINKRONISASI DATA
+ * FUNGSI          : Penarikan dataset server via bootstrap fast-path maupun fallback
+ *                   granular, pemetaan model ke state, dan auto-sync berkala.
+ * CARI            : [CARI: sinkronisasi data, bootstrap api, mapping sertifikasi, auto sync]
+ * TITIK UBAH UTAMA: mapSertifikasi, mapRiwayat, mapPelatihan, mapPegawai, syncData, installAutoSync
+ * ============================================================================ */
+
 /**
  * Sinkronisasi data dari server (Neon). Server = satu-satunya sumber kebenaran:
  * - tidak ada data dummy, tidak ada cache berkas di browser
@@ -21,6 +29,7 @@ function setSyncIndicator(mode, text) {
   label.textContent = text;
 }
 
+/** Format label ringkas waktu sinkronisasi terakhir untuk indikator cloud topbar. */
 export function describeLastSync() {
   if (!state.lastSync) return 'Belum tersinkron';
   const s = Math.round((Date.now() - state.lastSync) / 1000);
@@ -29,6 +38,7 @@ export function describeLastSync() {
   return `Tersimpan di cloud · ${Math.round(s / 60)} mnt lalu`;
 }
 
+/** Petakan payload sertifikasi aktif dari API menjadi objek tampilan UI dengan sisa hari WIB. */
 export function mapSertifikasi(s) {
   const isPerm = Boolean(
     s.is_permanent
@@ -75,6 +85,7 @@ export function mapSertifikasi(s) {
   };
 }
 
+/** Petakan entri arsip riwayat perpanjangan sertifikat. */
 export function mapRiwayat(r) {
   return {
     id: `RIW_${r.id_riwayat}`,
@@ -107,6 +118,7 @@ export function mapRiwayat(r) {
   };
 }
 
+/** Petakan rekaman pelatihan pegawai beserta metadata verifikasi QR jika tersedia. */
 export function mapPelatihan(l) {
   return {
     id: `PLT_${l.id_pelatihan}`,
@@ -133,6 +145,7 @@ export function mapPelatihan(l) {
   };
 }
 
+/** Petakan data master pegawai beserta struktur organisasi dan status soft-delete. */
 export function mapPegawai(p) {
   return {
     id_pegawai: p.id_pegawai,
@@ -243,6 +256,7 @@ export async function syncData({ silent = false } = {}) {
   return syncing;
 }
 
+/** Pasang polling sinkronisasi hemat kuota (60 detik saat tab terlihat dan saat focus). */
 export function installAutoSync() {
   setInterval(() => {
     if (document.visibilityState === 'visible' && state.currentUser) syncData({ silent: true }).catch(() => {});

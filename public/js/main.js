@@ -1,6 +1,14 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - MONITORING (ENTRYPOINT)
+ * FUNGSI          : Bootstrapping ES module konsol Monitoring dan lazy-loading
+ *                   dinamis modul fitur berdasarkan view serta aksi aktif.
+ * CARI            : [CARI: entrypoint monitoring, lazy load fitur, routing tampilan, boot aplikasi]
+ * TITIK UBAH UTAMA: VIEW_LOADERS, ACTION_MODULE_HINTS, ensureViewModule, handleGotoPage, boot
+ * ============================================================================ */
+
 /**
  * Titik masuk aplikasi (ES module, tanpa bundler).
- * Seluruh interaksi memakai delegasi event data-* (tanpa onclick inline).
+ * Seluruh interaksi memakai delegasi event data-* (tanpa handler inline).
  * Modul fitur dimuat lazy via dynamic import() per view/role/aksi aktif (F-52).
  */
 import { installDelegation, registerActions, setMissingActionLoader } from './core/actions.js';
@@ -13,6 +21,7 @@ import { byId } from './utils/html.js';
 
 const loadedFeatures = new Map();
 
+/** Memuat dan menginisialisasi modul fitur sekali saja per kunci (memoized). */
 function loadOnce(key, loader) {
   if (!loadedFeatures.has(key)) {
     loadedFeatures.set(key, Promise.resolve().then(loader).catch((err) => {
@@ -58,6 +67,7 @@ const VIEW_LOADERS = {
   generateSertifikat: () => loadOnce('sertifikat_eksternal', async () => (await import('./features/sertifikat_eksternal.js')).initSertifikatEksternal()),
 };
 
+/** Memastikan seluruh modul yang dibutuhkan sebuah view telah dimuat. */
 async function ensureViewModule(viewName) {
   const fn = VIEW_LOADERS[viewName];
   if (fn) await fn();
@@ -83,6 +93,7 @@ const ACTION_MODULE_HINTS = {
   exportExtExcel: 'sertifikatEksternal',
 };
 
+/** Menunda pemuatan modul fitur hingga aksi terkait pertama kali dipicu pengguna. */
 async function ensureActionModule(actionName) {
   const hint = ACTION_MODULE_HINTS[actionName];
   if (hint) {
@@ -94,6 +105,7 @@ async function ensureActionModule(actionName) {
   }
 }
 
+/** Menangani perpindahan halaman paginasi tabel dengan lazy-load modul pemilik tabel. */
 async function handleGotoPage(el) {
   const key = el.dataset.pager;
   const page = Number(el.dataset.page) || 1;
@@ -126,6 +138,7 @@ async function handleGotoPage(el) {
   if (tbl) tbl.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
+/** Titik inisialisasi awal delegasi event, modal, sesi, dan sinkronisasi data. */
 function boot() {
   initPlnGridCanvas();
   setViewLoader(ensureViewModule);

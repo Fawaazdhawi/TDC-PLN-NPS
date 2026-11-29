@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UTILS - LOADER SHEETJS LOKAL (AIR-GAP)
+ * FUNGSI          : Pemuatan malas pustaka SheetJS lokal dengan verifikasi hash
+ *                   Subresource Integrity (SRI) tanpa ketergantungan jaringan luar.
+ * CARI            : [CARI: loader excel, sheetjs lokal, sri xlsx, ensureXlsx]
+ * TITIK UBAH UTAMA: XLSX_VENDOR_PATH, XLSX_SRI, ensureXlsx
+ * ============================================================================ */
+
 /** Lazy-load SheetJS (xlsx) lokal dengan Subresource Integrity (SRI) agar 100% berjalan offline di intranet PLN. */
 import { apiUrl } from '../core/api.js';
 

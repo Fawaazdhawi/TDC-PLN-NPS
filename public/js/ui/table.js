@@ -1,8 +1,17 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UI - PAGINASI & TABEL
+ * FUNGSI          : Utilitas pemotongan halaman klien (50 baris per halaman), markup
+ *                   pager navigasi, baris kosong, dan baris skeleton pemuatan.
+ * CARI            : [CARI: paginasi tabel, pager tabel, emptyRow, skeleton tabel]
+ * TITIK UBAH UTAMA: PAGE_SIZE, paginate, pagerHtml, emptyRow, skeletonRows
+ * ============================================================================ */
+
 /** Helper tabel: pagination klien sederhana agar ribuan baris tidak dirender sekaligus. */
 import { esc } from '../utils/html.js';
 
 export const PAGE_SIZE = 50;
 
+/** Potong array baris sesuai nomor halaman aktif dan ukuran halaman. */
 export function paginate(rows, page, size = PAGE_SIZE) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const p = Math.min(Math.max(1, page || 1), pages);

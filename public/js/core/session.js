@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND CORE - SESI, RBAC & NAVIGASI VIEW
+ * FUNGSI          : Autentikasi cookie/CSRF, pemulihan sesi, logout POST beserta
+ *                   pembersihan kunci BYOK, routing view per peran, idle timer, dan tema.
+ * CARI            : [CARI: login monitoring, logout post, hak akses menu, ganti password, idle timeout]
+ * TITIK UBAH UTAMA: VIEW_ACCESS, activateView, restoreSession, doLogin, doLogout, initSession
+ * ============================================================================ */
+
 /**
  * Sesi & navigasi: login (wajib lolos server), pemulihan sesi, logout, batas waktu idle,
  * ganti password, menu per peran, tema, sidebar & laci navigasi ponsel.
@@ -66,6 +74,7 @@ export function renderCurrent() {
   }
 }
 
+/** Aktifkan view Monitoring sesuai hak akses peran dan muat modul fiturnya jika belum tersedia. */
 export function activateView(v, { push = true } = {}) {
   const allowed = VIEW_ACCESS[state.role] || [];
   if (!allowed.includes(v)) v = HOME[state.role] || 'dataPribadi';
@@ -107,6 +116,7 @@ export function activateView(v, { push = true } = {}) {
   if (main) main.scrollTop = 0;
 }
 
+/** Sinkronkan visibilitas menu sidebar dan lencana peran sesuai VIEW_ACCESS. */
 function applyRoleToNav() {
   const allowed = new Set(VIEW_ACCESS[state.role] || []);
   $$('.nav button[data-view]').forEach((b) => { b.style.display = allowed.has(b.dataset.view) ? '' : 'none'; });
@@ -196,6 +206,7 @@ window.tdcMonitoringNav = function (action) {
   }
 };
 
+/** Periksa sesi aktif dari server saat halaman dimuat dan muat direktori akun bila diizinkan. */
 export async function restoreSession() {
   setToken(null);
   try {
@@ -325,6 +336,7 @@ async function doLogin(el) {
   }
 }
 
+/** Keluar sesi secara aman (bersihkan kunci lokal/BYOK, panggil logout POST + CSRF, reset state). */
 export function doLogout(reason) {
   setToken(null);
   try {
@@ -445,6 +457,7 @@ function toggleSidebarSertifikat() {
   if (dd) dd.classList.toggle('open');
 }
 
+/** Inisialisasi listener idle timer, tema, tombol navigasi, dan registrasi aksi sesi. */
 export function initSession() {
   setUnauthorizedHandler(() => { if (state.currentUser) doLogout('Sesi login berakhir. Silakan masuk kembali.'); });
   ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach((ev) => window.addEventListener(ev, bump, { passive: true }));

@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - DATA PELATIHAN & JADWAL MINGGUAN
+ * FUNGSI          : Tabel pelatihan non-expired, input/scan bukti, ZIP massal,
+ *                   rekap jadwal mingguan + broadcast WA, dan terbit PDF+QR resmi.
+ * CARI            : [CARI: data pelatihan, jadwal mingguan tdc, broadcast wa pic, sertifikat pelatihan qr]
+ * TITIK UBAH UTAMA: filteredPelatihan, renderLatTable, savePelatihan, openJadwalMingguanModal, openGeneratePelatihanCert, initPelatihan
+ * ============================================================================ */
+
 /** Data Pelatihan (NON-EXPIRED): tabel, tambah (+PDF), catat pelatihan ulang, ganti scan, hapus, export. */
 import { api, apiUrl, filenameFromDisposition } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
@@ -14,6 +22,7 @@ import { buildFileName } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { stagedFile, clearStaged, downloadItem } from './pdf.js';
 
+/** Saring dan urutkan daftar pelatihan aktif sesuai pencarian, unit, tahun, dan peran viewer. */
 export function filteredPelatihan() {
   const q = (byId('latSearch')?.value || '').trim().toLowerCase();
   const unit = byId('latUnitFilter')?.value || '';
@@ -74,6 +83,7 @@ function paintLatRows(tbl, pg, canEdit, admin, hasAnyData) {
   if (bar) { bar.hidden = state.selectedLat.size === 0; byId('latBulkCount').textContent = `${state.selectedLat.size} dipilih`; byId('btnBulkDeleteLat').hidden = !admin; }
 }
 
+/** Render tabel pelatihan beserta filter unit/tahun dan dukungan paginasi server. */
 export async function renderLatTable() {
   const tbl = byId('latTable');
   if (!tbl) return;
@@ -308,6 +318,7 @@ function renderWaBroadcastPreview() {
   if (box) box.value = buildWaBroadcastText();
 }
 
+/** Buka modal pengelolaan jadwal mingguan TDC dan pratinjau teks konfirmasi WA PIC. */
 async function openJadwalMingguanModal() {
   openModal(`<h3>${ICON.calendar} Jadwal Pelatihan Mingguan &amp; Template Broadcast WA</h3>
     <p class="note">Kelola rekap jadwal pelatihan mingguan TDC, pantau status konfirmasi 5 PIC TDC (Mas Risanto, Mas Rahman, Pak Juned, Mbak Janne, Mas Oki), dan salin template teks broadcast siap kirim ke grup WhatsApp.</p>
@@ -476,6 +487,7 @@ async function copyKonfirmasiPicWa() {
   }
 }
 
+/** Buka modal penerbitan sertifikat PDF + QR verifikasi resmi untuk catatan pelatihan internal. */
 async function openGeneratePelatihanCert(el) {
   if (!canManage()) return;
   const idPel = Number(el?.dataset?.id || 0);
@@ -557,6 +569,7 @@ async function submitGeneratePelatihanCert(btn) {
   });
 }
 
+/** Daftarkan view pelatihan dan seluruh aksi CRUD, jadwal mingguan, ZIP, dan generate QR. */
 export function initPelatihan() {
   registerView('pelatihan', renderLatTable);
   registerActions({

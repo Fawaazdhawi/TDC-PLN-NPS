@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - MONITORING SERTIFIKASI & BULK AUDIT VO
+ * FUNGSI          : Tabel sertifikasi aktif berfilter multi-dimensi, input baru
+ *                   dan perpanjangan (+PDF), katalog FTP, export, serta Audit VO.
+ * CARI            : [CARI: monitoring sertifikasi, perpanjang sertifikat, katalog ftp, bulk audit vo, export sertifikasi]
+ * TITIK UBAH UTAMA: filteredSertifikasi, renderSertTable, saveSertifikasi, saveRenew, cariArsipFtp, openBulkAuditModal, initSertifikasi
+ * ============================================================================ */
+
 /** Monitoring Sertifikasi: tabel (filter, sort, pagination), input baru + PDF, perpanjangan + PDF, riwayat, hapus, export. */
 import { api, filenameFromDisposition } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
@@ -25,6 +33,7 @@ function refreshSelect(id, values, allLabel) {
   if (values.map(String).includes(prev)) sel.value = prev;
 }
 
+/** Saring dan urutkan sertifikat aktif berdasarkan kata kunci, unit, status, RC, dan sort. */
 export function filteredSertifikasi() {
   const q = (byId('sertSearch')?.value || '').trim().toLowerCase();
   const unit = byId('sertUnitFilter')?.value || '';
@@ -123,6 +132,7 @@ function paintSertRows(tbl, pg, canEdit, admin, hasAnyData) {
   updateSelectionUi();
 }
 
+/** Render tabel utama sertifikasi aktif beserta filter multi-dimensi dan paginasi server. */
 export async function renderSertTable() {
   const tbl = byId('sertTable');
   if (!tbl) return;
@@ -136,7 +146,7 @@ export async function renderSertTable() {
   refreshSelect('sertYearFilter', [...new Set(all.map((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear()).filter(Boolean))].sort((a, b) => b - a), 'Semua tahun terbit');
   refreshSelect('sertJudulFilter', [...new Set(all.map((s) => s.judul))].sort(), 'Semua judul');
   const chip = byId('sertRangeChip');
-  if (chip) { chip.hidden = !state.sertRange; chip.textContent = state.sertRange ? `Sisa ${state.sertRange.label} ✕` : ''; }
+  if (chip) { chip.hidden = !state.sertRange; chip.textContent = state.sertRange ? `Sisa ${state.sertRange.label} ×` : ''; }
 
   const canEdit = canManage();
   const admin = isAdmin();
@@ -408,6 +418,7 @@ function updateSertPreview() {
   const f = byId('fPdfFile'); if (f && name) f.dataset.filename = name;
 }
 
+/** Simpan sertifikat baru (opsional buat master kustom) beserta scan PDF dalam satu transaksi. */
 async function saveSertifikasi(btn) {
   const nid = byId('fNid').value.trim().toUpperCase();
   const p = state.pegawai.find((x) => x.nid.toUpperCase() === nid);
@@ -533,6 +544,7 @@ function updateRenewPreview(el) {
   byId('fRenBerlaku').textContent = d ? fmtDate(addYears(d, Number(el.dataset.dur))) : '—';
 }
 
+/** Simpan perpanjangan sertifikat baru sekaligus mengarsipkan periode lama dan PDF-nya. */
 async function saveRenew(btn) {
   const s = state.sertifikasi.find((x) => x.id === btn.dataset.id);
   const nomor = byId('fRenNomor').value.trim();
@@ -576,6 +588,7 @@ async function openRiwayat(el) {
 }
 
 // ------------------------------------------------------------------ pencarian katalog FTP Synology (82.989 berkas)
+/** Cari berkas scan sertifikat pada indeks katalog FTP Synology berdasarkan NID dan judul. */
 async function cariArsipFtp(el) {
   const s = state.sertifikasi.find((x) => x.id === el.dataset.id);
   if (!s) return;
@@ -753,6 +766,7 @@ async function exportExcel() {
 let lastAuditResult = null;
 let activeAuditTab = 'ALL';
 
+/** Buka modal Audit Massal daftar nama WA atau Excel VO terhadap database dan katalog FTP. */
 function openBulkAuditModal() {
   lastAuditResult = null;
   activeAuditTab = 'ALL';
@@ -941,6 +955,7 @@ async function downloadBulkAuditZip(btn) {
   });
 }
 
+/** Daftarkan view sertifikasi beserta seluruh aksi CRUD, perpanjangan, FTP, dan Bulk Audit VO. */
 export function initSertifikasi() {
   registerView('sertifikasi', renderSertTable);
   registerActions({

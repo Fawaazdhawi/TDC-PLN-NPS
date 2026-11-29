@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - RIWAYAT & ARSIP SERTIFIKASI
+ * FUNGSI          : Tabel arsip periode lama hasil perpanjangan sertifikat
+ *                   dengan dukungan paginasi server dan pratinjau scan lama.
+ * CARI            : [CARI: riwayat sertifikasi, arsip perpanjangan, renderHistory]
+ * TITIK UBAH UTAMA: paintHistoryRows, renderHistory, initRiwayat
+ * ============================================================================ */
+
 /** Riwayat & Arsip Sertifikasi (periode lama hasil perpanjangan) — data dari server. */
 import { api } from '../core/api.js';
 import { state, isViewer } from '../core/store.js';
@@ -30,6 +38,7 @@ function paintHistoryRows(tbl, pg) {
   byId('histPager').innerHTML = pagerHtml('riw', pg);
 }
 
+/** Muat dan render tabel riwayat sertifikat dengan fallback paginasi server-side. */
 export async function renderHistory() {
   const tbl = byId('histSertTable');
   if (!tbl) return;
@@ -71,6 +80,7 @@ export async function renderHistory() {
   paintHistoryRows(tbl, pg);
 }
 
+/** Daftarkan view history dan aksi penyegaran tabel riwayat sertifikat. */
 export function initRiwayat() {
   registerView('history', renderHistory);
   registerActions({ renderHistory: () => { state.page.riw = 1; renderHistory(); } });

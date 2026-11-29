@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND CORE - KLIEN HTTP & SUBPATH
+ * FUNGSI          : Wrapper fetch tunggal dengan resolusi subpath aplikasi, header
+ *                   CSRF cookie, timeout AbortController, 1x retry GET, dan mapping error.
+ * CARI            : [CARI: klien api, csrf token, subpath url, retry get, errorMessage, apiUrl]
+ * TITIK UBAH UTAMA: getBasePath, apiUrl, getCsrfToken, request, api, errorMessage
+ * ============================================================================ */
+
 /**
  * Klien API tunggal:
  * - header Authorization otomatis dari token sesi
@@ -11,6 +19,7 @@ const TOKEN_KEY = 'pln_tdc_token';
 let onUnauthorized = () => {};
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 
+/** Ambil prefix subpath aplikasi dari runtime window atau tag meta tdc-base-path. */
 export function getBasePath() {
   try {
     const raw = (typeof window !== 'undefined' && window.__BASE_PATH__)
@@ -22,6 +31,7 @@ export function getBasePath() {
   } catch { return ''; }
 }
 
+/** Awali path API relatif dengan base path aktif untuk kompatibilitas reverse-proxy subpath. */
 export function apiUrl(path) {
   const p = String(path || '');
   if (!p.startsWith('/')) return p;
@@ -30,6 +40,7 @@ export function apiUrl(path) {
   return `${bp}${p}`;
 }
 
+/** Baca nilai cookie CSRF (pln_csrf_token) untuk permintaan mutasi. */
 export function getCsrfToken() {
   try {
     const m = document.cookie.match(/(?:^|;\s*)pln_csrf_token=([^;]+)/);
@@ -54,6 +65,7 @@ export class ApiError extends Error {
   constructor(message, status, body) { super(message); this.status = status; this.body = body; }
 }
 
+/** Terjemahkan respons error FastAPI (string, objek, atau array validasi) ke pesan ramah UI. */
 export function errorMessage(body, status) {
   const d = body && body.detail;
   if (typeof d === 'string') return d;

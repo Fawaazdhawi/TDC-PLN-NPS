@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UI - GRAFIK & TELEMETRI SVG
+ * FUNGSI          : Komponen visual SVG murni tanpa pustaka eksternal untuk kartu
+ *                   KPI, bar chart, donut kepatuhan SLA, sparkline, dan badge status.
+ * CARI            : [CARI: grafik dashboard, donut chart, kpi cards, status pill, sisa hari]
+ * TITIK UBAH UTAMA: WARNA, kpiCards, barChart, donutChart, sparkline, statusPill, sisaBar
+ * ============================================================================ */
+
 /** Grafik SVG & Telemetri Kompak (Surface Mode: Operate). */
 import { esc } from '../utils/html.js';
 
@@ -5,6 +13,7 @@ export const WARNA = { AKTIF: '#10B981', WARNING: '#F59E0B', EXPIRED: '#EF4444' 
 
 export function pct(n, total) { return total ? Number(((n / total) * 100).toFixed(1)) : 0; }
 
+/** Render empat kartu KPI ringkasan kepatuhan sertifikasi (Total, Aktif, Jatuh Tempo, Kedaluwarsa). */
 export function kpiCards(counts, labelTahun) {
   const total = counts.AKTIF + counts.WARNING + counts.EXPIRED;
   const card = (cls, num, label, hint) => `<div class="kpi ${cls}">
@@ -18,6 +27,7 @@ export function kpiCards(counts, labelTahun) {
     + card('danger', counts.EXPIRED, '<span class="dot-indicator danger"></span> Kedaluwarsa', 'Perlu pembaruan segera');
 }
 
+/** Render grafik batang horizontal distribusi status sertifikat. */
 export function barChart(counts) {
   const total = Math.max(counts.AKTIF + counts.WARNING + counts.EXPIRED, 1);
   const rows = [
@@ -40,6 +50,7 @@ export function barChart(counts) {
   }).join('')}</div>`;
 }
 
+/** Render grafik donut SVG rasio kepatuhan beserta indikator status SLA. */
 export function donutChart(counts) {
   const total = counts.AKTIF + counts.WARNING + counts.EXPIRED;
   const r = 46;

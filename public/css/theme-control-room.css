@@ -1,4 +1,13 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - MONITORING (TEMA CONTROL ROOM)
+ * FUNGSI          : Penyelarasan palet Control Room /dashboard, kanvas grid PLN,
+ *                   strip kartu Perlu Tindakan, aksesibilitas fokus, dan dialog konfirmasi.
+ * CARI            : [CARI: tema control room, perlu tindakan, kanvas grid, dialog konfirmasi]
+ * TITIK UBAH UTAMA: #pln-grid-field, .action-grid, .action-card, .confirm-overlay
+ * ============================================================================ */
+
 /* Sistem Desain "Control Room" PLN NPS (Surface Mode: Operate) — Harmonized with /dashboard */
+/* Override variabel warna tema terang Control Room */
 html:not([data-theme="dark"]) {
   --pln-blue: #005A9C;
   --pln-blue-hover: #00467A;
@@ -33,6 +42,7 @@ html:not([data-theme="dark"]) {
   --focus-ring: 0 0 0 2px rgba(0, 90, 156, 0.35);
 }
 
+/* Override variabel warna tema gelap Control Room */
 html[data-theme="dark"] {
   --pln-blue: #005A9C;
   --pln-blue-hover: #00467A;

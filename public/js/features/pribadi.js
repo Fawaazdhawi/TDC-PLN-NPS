@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - DATA PRIBADI PEGAWAI
+ * FUNGSI          : Tampilan profil, portofolio sertifikasi, riwayat, dan
+ *                   pelatihan milik akun yang sedang login (semua peran).
+ * CARI            : [CARI: data pribadi pegawai, profil viewer, ganti password sesi]
+ * TITIK UBAH UTAMA: renderPribadi, initPribadi
+ * ============================================================================ */
+
 /** Data Pribadi (semua peran): profil, sertifikat, riwayat & pelatihan milik akun yang sedang masuk. */
 import { state } from '../core/store.js';
 import { registerView } from '../core/session.js';

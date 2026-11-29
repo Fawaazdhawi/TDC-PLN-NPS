@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - KELOLA AKUN & HAK AKSES (ADMIN)
+ * FUNGSI          : Manajemen akun login RBAC 4-peran (buat akun, ubah role,
+ *                   aktif/nonaktif, dan reset password sementara sekali tampil).
+ * CARI            : [CARI: kelola user, buat akun login, ubah role, reset password akun]
+ * TITIK UBAH UTAMA: loadUsers, renderUsers, saveNewUser, changeUserRole, submitResetUserPassword, initUsers
+ * ============================================================================ */
+
 /** Kelola User & Hak Akses (Admin): buat akun, ubah role, aktif/nonaktif, reset password. */
 import { api } from '../core/api.js';
 import { state } from '../core/store.js';
@@ -12,6 +20,7 @@ import { fmtDateTime } from '../utils/date.js';
 let users = [];
 const ROLES = ['admin', 'staff', 'manajemen', 'viewer'];
 
+/** Ambil daftar seluruh akun pengguna dari server lalu render tabel manajemen akun. */
 async function loadUsers() {
   const tbl = byId('userMgmtTable');
   if (!tbl) return;
@@ -19,6 +28,7 @@ async function loadUsers() {
   renderUsers();
 }
 
+/** Render tabel akun terpaginasi lengkap dengan kontrol role, status aktif, dan reset password. */
 function renderUsers() {
   const tbl = byId('userMgmtTable');
   if (!tbl) return;
@@ -64,6 +74,7 @@ function openCreateUser() {
       <button type="button" class="btn btn-primary" data-action="saveNewUser">Buat akun</button></div>`, { label: 'Buat akun' });
 }
 
+/** Simpan pembuatan akun baru (password kustom min. 8 karakter atau acak server). */
 async function saveNewUser(btn) {
   const nid = byId('fUserNid').value.trim().toUpperCase();
   if (!nid) return toast.warn('Isi NID pegawai.');
@@ -119,6 +130,7 @@ function quickClearResetPass() {
   if (el) el.value = '';
 }
 
+/** Proses reset password akun di server dan tampilkan sandi sementara sekali lihat. */
 async function submitResetUserPassword(btn) {
   const nid = btn.dataset.nid;
   if (!nid) return;
@@ -141,6 +153,7 @@ async function copyTempPass() {
   try { await navigator.clipboard.writeText(t); toast.ok('Password berhasil disalin.'); } catch { toast.info('Salin manual: pilih teks password lalu tekan Ctrl+C.'); }
 }
 
+/** Daftarkan view user dan seluruh aksi kelola akun Admin. */
 export function initUsers() {
   registerView('user', loadUsers);
   registerActions({

@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - MONITORING (STYLESHEET UTAMA)
+ * FUNGSI          : Gaya konsol Monitoring, grafik kepatuhan, tabel operasional,
+ *                   modal formulir, panel Restore, dan Studio Tata Letak Sertifikat.
+ * CARI            : [CARI: tampilan monitoring, gaya tabel, gaya modal, gaya studio sertifikat, restore panel]
+ * TITIK UBAH UTAMA: .login-brand, .context-toolbar, .link-cell, .ce-studio, .restore-panel, .ce-layer-sig
+ * ============================================================================ */
+
 /* Fase 2 & Iteration 2 Impeccable v4.8.0: Enterprise Operations Workbench (Surface Mode: Operate) */
 
 /* ---------- Utilitas ---------- */

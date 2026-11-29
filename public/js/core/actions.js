@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND CORE - DELEGASI AKSI UI
+ * FUNGSI          : Registri terpusat event delegation berbasis atribut data
+ *                   dengan debounce input pencarian dan pemuatan modul malas.
+ * CARI            : [CARI: event delegation, registerActions, debounce pencarian, handler klik]
+ * TITIK UBAH UTAMA: registerActions, debounce, installDelegation, setMissingActionLoader
+ * ============================================================================ */
+
 /**
  * Delegasi event tunggal (menggantikan ±110 atribut onclick/onchange inline).
  * Markup memakai atribut data-*:
@@ -11,10 +19,12 @@ const registry = Object.create(null);
 const debounceTimers = new Map();
 let missingActionLoader = null;
 
+/** Daftarkan loader dinamis ketika nama aksi belum dimuat di memori. */
 export function setMissingActionLoader(fn) {
   missingActionLoader = typeof fn === 'function' ? fn : null;
 }
 
+/** Bungkus callback dengan jeda debounce (bawaan 250 ms). */
 export function debounce(fn, delayMs = 250) {
   let timer = null;
   return (...args) => {
@@ -23,6 +33,7 @@ export function debounce(fn, delayMs = 250) {
   };
 }
 
+/** Daftarkan peta handler aksi milik modul fitur ke registri global. */
 export function registerActions(map) {
   for (const [k, fn] of Object.entries(map)) {
     if (registry[k]) console.warn(`[aksi] "${k}" didaftarkan ulang`);
@@ -68,6 +79,7 @@ async function run(attr, event) {
   invokeRegistered(fn, name, el, event, attr);
 }
 
+/** Pasang listener delegasi click, change, input, dan Enter pada elemen akar. */
 export function installDelegation(root = document) {
   root.addEventListener('click', (e) => run('data-action', e));
   root.addEventListener('change', (e) => run('data-change', e));

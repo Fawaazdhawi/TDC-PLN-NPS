@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UI - NOTIFIKASI TOAST
+ * FUNGSI          : Render notifikasi mengambang aksesibel (role alert/status)
+ *                   untuk umpan balik sukses, peringatan, galat, dan aksi coba lagi.
+ * CARI            : [CARI: notifikasi toast, alert sukses gagal, toastContainer]
+ * TITIK UBAH UTAMA: showToast, toast
+ * ============================================================================ */
+
 /** Notifikasi toast (sukses / peringatan / gagal / info) — pengganti alert(). */
 import { esc } from '../utils/html.js';
 

@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UI - IKON SVG INLINE
+ * FUNGSI          : Katalog ikon SVG ringan berbasis stroke tanpa ketergantungan
+ *                   font eksternal maupun karakter dekoratif.
+ * CARI            : [CARI: ikon svg, katalog ikon, svgIcon, ICON]
+ * TITIK UBAH UTAMA: BODIES, svgIcon, ICON
+ * ============================================================================ */
+
 /** Ikon SVG inline (tanpa emoji / font ikon). */
 const S = (body, size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const BODIES = {

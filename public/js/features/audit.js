@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - AUDIT LOG & TELEMETRI
+ * FUNGSI          : Tampilan log aktivitas pengguna modul sertifikasi, feed
+ *                   aktivitas dashboard, cache aktor, dan lencana aksi RBAC.
+ * CARI            : [CARI: audit log monitoring, activity feed dashboard, cache aktor, lencana aksi]
+ * TITIK UBAH UTAMA: actionBadge, actorCell, fetchActors, renderAuditSertifikasiView, loadDashboardActivityFeed, initAudit
+ * ============================================================================ */
+
 /**
  * Fitur Log Aktivitas Pengguna (Audit Trail)
  * Memisahkan secara terstruktur riwayat aktivitas:
@@ -60,11 +68,13 @@ const ACTION_MAP = {
   ALOKASI_RUANG: { label: 'Alokasi Ruang', bg: '#0D9488', fg: '#FFFFFF' },
 };
 
+/** Render lencana aksi berwarna sesuai kamus ACTION_MAP. */
 export function actionBadge(aksi) {
   const meta = ACTION_MAP[aksi] || { label: aksi || 'Aktivitas', bg: 'rgba(0,90,156,0.14)', fg: '#005A9C' };
   return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${meta.bg};color:${meta.fg};white-space:nowrap;">${esc(meta.label)}</span>`;
 }
 
+/** Render kolom pelaksana audit beserta lencana peran dan NID (atau Otomasi Sistem). */
 export function actorCell(l) {
   if (!l.nid) {
     return `<div style="line-height:1.25;">
@@ -258,6 +268,7 @@ function reloadSertAudit() {
   renderAuditSertifikasiView();
 }
 
+/** Daftarkan view dan handler penyegaran log audit serta activity feed dashboard. */
 export function initAudit() {
   registerView('auditLogSertifikasi', renderAuditSertifikasiView);
   registerView('auditLog', renderAuditSertifikasiView);

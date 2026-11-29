@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - PRATINJAU & KOMPRESI PDF CLIENT
+ * FUNGSI          : Konversi gambar ke PDF A4, rasterisasi PDF > 4 MB memakai
+ *                   pustaka lokal bersertifikat SRI, staging, pratinjau, dan unduh.
+ * CARI            : [CARI: pratinjau pdf, kompresi pdf browser, unggah scan pdf, MAX_UPLOAD]
+ * TITIK UBAH UTAMA: MAX_UPLOAD, prepareUpload, stagedFile, previewPdf, downloadItem, initPdf
+ * ============================================================================ */
+
 /**
  * Berkas PDF: pratinjau, unduh dengan nama baku {NID}_{Nama}_{Judul}.pdf, dan penyiapan berkas unggahan.
  * Optimasi ukuran (≤ 500 KB) dilakukan di SERVER (PyMuPDF) agar teks/vektor tetap tajam.
@@ -33,6 +41,7 @@ function loadScript(src, integrity) {
     document.head.appendChild(s);
   });
 }
+/** Muat pustaka pdf.js dan jsPDF lokal terverifikasi SRI secara malas (sekali per sesi). */
 function ensureLibs() {
   if (!libsLoaded) {
     libsLoaded = Promise.all([
@@ -147,6 +156,7 @@ async function downloadItem(item, kind) {
   } catch (e) { toast.err(e.message, 'Unduh PDF Gagal'); }
 }
 
+/** Buka modal pratinjau PDF atau prompt unggah scan bila berkas belum tersedia. */
 async function previewPdf(el) {
   const kind = el.dataset.kind || 'sertifikasi';
   const item = findItem(el.dataset.id, kind);
@@ -211,6 +221,7 @@ async function saveEditScan(el) {
   });
 }
 
+/** Daftarkan aksi pratinjau, unduh, staging, dan penggantian scan PDF. */
 export function initPdf() {
   registerActions({
     previewPdf,

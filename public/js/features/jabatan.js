@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - MASTER KODE JABATAN (ADMIN)
+ * FUNGSI          : CRUD kode jabatan pegawai dan penetapan massal jabatan
+ *                   pegawai baru yang masih berstatus belum ditentukan.
+ * CARI            : [CARI: kode jabatan, master jabatan, penetapan jabatan pegawai]
+ * TITIK UBAH UTAMA: renderKode, openJabatanForm, saveJabatan, assignJabatan, initJabatan
+ * ============================================================================ */
+
 /** Kelola Kode Jabatan (Admin) — CRUD langsung ke /api/jabatan + penetapan jabatan pegawai baru hasil import. */
 import { api } from '../core/api.js';
 import { state, isAdmin } from '../core/store.js';
@@ -12,6 +20,7 @@ import { esc, byId } from '../utils/html.js';
 
 const PLACEHOLDER = 'BELUM-DITENTUKAN';
 
+/** Render tabel master kode jabatan dan daftar pegawai yang belum ditetapkan jabatannya. */
 function renderKode() {
   const tbl = byId('kodeMasterTable');
   if (!tbl) return;
@@ -51,6 +60,7 @@ function openJabatanForm(el) {
       <button type="button" class="btn btn-primary" data-action="saveJabatan" data-id="${j ? j.id_jabatan : ''}">Simpan</button></div>`, { label: 'Kode jabatan' });
 }
 
+/** Simpan penambahan atau pembaruan master kode jabatan ke server. */
 async function saveJabatan(btn) {
   const body = { kode_jabatan: byId('fJabKode').value.trim().toUpperCase(), nama_jabatan: byId('fJabNama').value.trim(),
     divisi_unit: byId('fJabDivisi').value.trim(), level_struktural: byId('fJabLevel').value.trim() || null };
@@ -77,6 +87,7 @@ async function assignJabatan(btn) {
   });
 }
 
+/** Daftarkan view kode jabatan dan aksi CRUD jabatan Admin. */
 export function initJabatan() {
   registerView('kode', renderKode);
   registerActions({ renderKode, openJabatanForm, saveJabatan, hapusJabatan, assignJabatan });

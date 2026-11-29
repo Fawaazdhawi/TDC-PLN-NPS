@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UTILS - TANGGAL WIB & STATUS MASA BERLAKU
+ * FUNGSI          : Perhitungan tanggal WIB, parsing timestamp UTC server, sisa
+ *                   hari kedaluwarsa (ambang 60 hari), dan pemformatan tanggal ID.
+ * CARI            : [CARI: tanggal wib, status kedaluwarsa, warning 60 hari, format tanggal]
+ * TITIK UBAH UTAMA: WARNING_DAYS, todayWib, parseDateOnly, parseTimestamp, daysUntil, statusFromDays, fmtDate, fmtDateTime
+ * ============================================================================ */
+
 /** Utilitas tanggal & status masa berlaku (selaras dengan backend: zona WIB, ambang 60 hari). */
 export const WARNING_DAYS = 60;
 const MS_DAY = 86400000;
@@ -32,6 +40,7 @@ export function parseTimestamp(s) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Hitung selisih hari antara tanggal target dengan hari ini (WIB). */
 export function daysUntil(dateOnly, today = todayWib()) {
   const d = parseDateOnly(dateOnly);
   if (!d) return null;
@@ -49,6 +58,7 @@ export function statusFromDays(sisa) {
 export const STATUS_LABEL = { AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired', HISTORY: 'Riwayat' };
 export const STATUS_CLASS = { AKTIF: 'aktif', WARNING: 'warn', EXPIRED: 'expired', HISTORY: 'history' };
 
+/** Tambah sejumlah tahun kalender dengan penyesuaian tahun kabisat (29 Feb). */
 export function addYears(d, years) {
   const n = new Date(d);
   const month = n.getMonth();

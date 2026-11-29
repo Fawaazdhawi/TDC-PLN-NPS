@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - ZONA UJI & BASELINE DEMO (ADMIN)
+ * FUNGSI          : Panel administratif mode uji untuk mengosongkan data
+ *                   transaksi uji atau memulihkan snapshot baseline standar.
+ * CARI            : [CARI: zona uji, reset data uji, pulihkan baseline]
+ * TITIK UBAH UTAMA: renderResetZone, runResetData, runRestoreBaseline, initReset
+ * ============================================================================ */
+
 /**
  * Zona Uji (Admin): Reset Data Uji.
  * Mengosongkan sertifikasi, riwayat, pelatihan, PDF, log email & pegawai tanpa akun — agar skenario
@@ -22,6 +30,7 @@ let last = null;
 
 const list = (obj) => Object.entries(obj || {}).map(([k, v]) => `<li><span>${esc(LABEL[k] || k)}</span><b>${v}</b></li>`).join('');
 
+/** Muat status ketersediaan Zona Uji beserta rincian jumlah tabel yang terdampak. */
 export async function renderResetZone() {
   const wrap = byId('resetZone');
   if (!wrap) return;
@@ -53,6 +62,7 @@ function openResetData() {
       <button type="button" class="btn btn-danger" data-action="runResetData">Hapus data uji</button></div>`, { label: 'Reset data uji' });
 }
 
+/** Kosongkan data transaksi uji setelah konfirmasi frasa dan password Admin. */
 async function runResetData() {
   const konfirmasi = byId('fResetKonfirmasi').value.trim();
   const password = byId('fResetPassword').value;
@@ -83,6 +93,7 @@ function openRestoreBaseline() {
       <button type="button" class="btn btn-primary" data-action="runRestoreBaseline">Pulihkan data standar</button></div>`, { label: 'Pulihkan data standar' });
 }
 
+/** Pulihkan snapshot baseline demo standar ke database mode uji. */
 async function runRestoreBaseline() {
   const konfirmasi = byId('fRestoreKonfirmasi').value.trim();
   const password = byId('fRestorePassword').value;

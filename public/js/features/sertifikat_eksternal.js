@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - SERTIFIKAT EKSTERNAL & GENERATOR STUDIO
+ * FUNGSI          : Penerbitan sertifikat satuan/massal (mapper kolom & TTD HD),
+ *                   manajemen katalog template desain, BYOK Gemini, dan tabel terbit.
+ * CARI            : [CARI: sertifikat eksternal, generate sertifikat, mapper kolom xlsx, galeri template, byok gemini]
+ * TITIK UBAH UTAMA: initSertifikatEksternal, handleSingleGenerate, parseUploadedBulkFile, handleBulkGenerate, loadExternalCertificates, submitUploadTemplate, openLayoutAdjusterModal
+ * ============================================================================ */
+
 /**
  * Modul Fitur Sertifikat Pelatihan Eksternal (Non-NID)
  * PT PLN Nusantara Power Services (Divisi TDC)
@@ -552,6 +560,7 @@ function gotoExtPage(el) {
   if (wrap) wrap.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
+/** Daftarkan view sertifikatEksternal/generateSertifikat dan seluruh handler generate, TTD, serta template. */
 export function initSertifikatEksternal() {
   window.switchExtSubMenu = switchExtSubMenu;
   registerView('sertifikatEksternal', () => {
@@ -1099,6 +1108,7 @@ function initGenerateFormDefaults(force = false) {
   }
 }
 
+/** Validasi dan kirim payload penerbitan sertifikat satuan beserta template dan ID TTD digital. */
 async function handleSingleGenerate() {
   const kategori = byId('genSingleKategori')?.value || 'EKSTERNAL';
   const isInternal = kategori === 'INTERNAL_PELATIHAN';
@@ -1451,6 +1461,7 @@ function onBulkMappingChange(el) {
   rebuildBulkRowsFromMapping();
 }
 
+/** Parsing berkas CSV/XLSX peserta di server dan tampilkan mapper kolom interaktif. */
 async function parseUploadedBulkFile(file) {
   const infoEl = byId('bulkFileInfo');
   if (infoEl) {
@@ -1548,6 +1559,7 @@ function renderBulkPreviewBox() {
   }
 }
 
+/** Eksekusi penerbitan massal seluruh baris peserta terpilih ke server. */
 async function handleBulkGenerate() {
   const rows = extState.parsedBulkRows;
   if (!rows || rows.length === 0) {
@@ -1635,6 +1647,7 @@ async function handleBulkGenerate() {
   }
 }
 
+/** Muat daftar sertifikat eksternal terpaginasi beserta KPI dan opsi filter dari server. */
 export async function loadExternalCertificates() {
   const q = (byId('extSearch')?.value || '').trim();
   const judul = byId('extJudulFilter')?.value || '';
@@ -2132,6 +2145,7 @@ function resolveUploadCategoryValue() {
   return (sel.value || 'Umum / Korporat').trim() || 'Umum / Korporat';
 }
 
+/** Unggah desain template sertifikat baru beserta kategori dan deteksi tata letak awal. */
 async function submitUploadTemplate() {
   if (!pickedTemplateFile) {
     toast.err('Silakan pilih berkas gambar template terlebih dahulu.', 'Peringatan');
@@ -2903,6 +2917,7 @@ async function openActiveLayoutAdjuster() {
   });
 }
 
+/** Buka modal fullscreen Certificate Layout Studio untuk template kustom terpilih. */
 async function openLayoutAdjusterModal(el) {
   const id = Number(el?.dataset?.id || 0);
   const nama = el?.dataset?.nama || 'Template';

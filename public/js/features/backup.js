@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - BACKUP & RESTORE MONITORING
+ * FUNGSI          : Konsol Admin untuk membuat snapshot terkompresi (.json.gz),
+ *                   unduh/hapus arsip, dan pemulihan 2-langkah Dry-Run + Step-Up.
+ * CARI            : [CARI: backup database, restore database, snapshot json gz, step up restore]
+ * TITIK UBAH UTAMA: renderRestoreZone, handleMonitoringRestoreFile, runExecuteMonitoringRestore, renderBackupView, initBackup
+ * ============================================================================ */
+
 /**
  * Backup & Controlled Restore Database Monitoring Sertifikat (Khusus Admin):
  * - Membuat snapshot terkompresi (.json.gz) dari seluruh tabel Monitoring (`public`)
@@ -59,6 +67,7 @@ function renderBackupTable(backups) {
   tbl.innerHTML = `<thead><tr><th>Nama Berkas Snapshot</th><th class="num-col">Ukuran</th><th>Waktu Dibuat</th><th>Aksi</th></tr></thead><tbody>${rows || emptyRow(4, 'Belum ada snapshot backup tersimpan. Klik "Buat Backup Sekarang".')}</tbody>`;
 }
 
+/** Render dropzone pemulihan snapshot beserta panel pratinjau Dry-Run dan konfirmasi Step-Up. */
 function renderRestoreZone() {
   const zone = byId('backupRestoreZone');
   if (!zone) return;
@@ -181,6 +190,7 @@ function resetMonitoringRestoreState() {
   renderRestoreZone();
 }
 
+/** Unggah arsip .json.gz ke endpoint preview untuk validasi dan token sekali pakai. */
 async function handleMonitoringRestoreFile(file) {
   if (!file) return;
   restoreState.file = file;
@@ -203,6 +213,7 @@ async function handleMonitoringRestoreFile(file) {
   }
 }
 
+/** Eksekusi pemulihan atomik menggunakan preview_token, password Admin, dan frasa konfirmasi. */
 async function runExecuteMonitoringRestore(btn) {
   if (!restoreState.file || !restoreState.preview?.preview_token) {
     toast.err('Silakan unggah berkas snapshot dan lakukan pratinjau terlebih dahulu.', 'Belum Ada Pratinjau');
@@ -237,6 +248,7 @@ async function runExecuteMonitoringRestore(btn) {
   });
 }
 
+/** Muat statistik tabel, daftar snapshot tersimpan, dan zona pemulihan Monitoring. */
 export async function renderBackupView() {
   const wrap = byId('backupDbZone');
   if (!wrap) return;
@@ -307,6 +319,7 @@ async function removeSnapshot(btn) {
   });
 }
 
+/** Daftarkan view Backup & Restore serta aksi snapshot untuk peran Admin. */
 export function initBackup() {
   registerView('backupDb', renderBackupView);
   registerActions({

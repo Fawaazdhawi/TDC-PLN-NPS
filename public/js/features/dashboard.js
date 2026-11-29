@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - DASHBOARD OPERASIONAL & MANAJEMEN
+ * FUNGSI          : Kartu antrean Perlu Tindakan, tren KPI kepatuhan, grafik
+ *                   bar/donut berfilter periode, tabel unit, dan tabel detail.
+ * CARI            : [CARI: dashboard monitoring, perlu tindakan, filter tahun dashboard, dashboard manajemen]
+ * TITIK UBAH UTAMA: getPeriodFilter, renderActionQueue, renderKpiTrend, renderDashboard, renderManajemen, initDashboard
+ * ============================================================================ */
+
 /** Dashboard Admin/Staff ("Perlu Tindakan") & Dashboard Eksekutif Manajemen. */
 import { state, emitDataChanged } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
@@ -119,6 +127,7 @@ export function onManajemenYearModeChange() {
   renderManajemen();
 }
 
+/** Render 3 kartu prioritas Perlu Tindakan (Expired, <=30 hari, 31-60 hari). */
 function renderActionQueue() {
   const el = byId('actionGrid');
   if (!el) return;
@@ -136,6 +145,7 @@ function renderActionQueue() {
     + card('soon', 'd60', 'Expired 31–60 hari', d60, 'Masa berlaku 31–60 hari');
 }
 
+/** Render ringkasan metrik kepatuhan, sparkline tren bulanan, dan realisasi pelatihan. */
 function renderKpiTrend() {
   const el = byId('kpiTrend');
   if (!el) return;
@@ -240,6 +250,7 @@ function renderRecentUploads() {
   recent(state.pelatihan, 'dashLatHistTable', 'Pelatihan', 'pelatihan');
 }
 
+/** Render seluruh panel Dashboard Utama dan memicu activity feed audit sertifikasi. */
 export function renderDashboard() {
   if (!byId('view-dashboard')) return;
   fillYearControls('mainDash');
@@ -253,6 +264,7 @@ export function renderDashboard() {
   loadDashboardActivityFeed();
 }
 
+/** Render tampilan Executive Management Dashboard dengan filter periode khusus. */
 export function renderManajemen() {
   fillYearControls('manajemen');
   const certs = renderStatusCharts('manajemen');
@@ -282,6 +294,7 @@ function toggleDetail(el) {
   if (el.dataset.target === 'mainDetailWrapper') filterMainDetailTable(); else filterManajemenDetailTable();
 }
 
+/** Daftarkan view dashboard/dashboardManajemen dan aksi filter tabel serta antrean. */
 export function initDashboard() {
   registerView('dashboard', renderDashboard);
   registerView('dashboardManajemen', renderManajemen);

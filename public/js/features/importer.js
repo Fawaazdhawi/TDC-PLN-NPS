@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - BULK IMPORT EXCEL & PDF MASSAL
+ * FUNGSI          : Pratinjau dry-run multi-format Excel/CSV (Internal/Eksternal),
+ *                   komit import atomik, unduh 3 template, dan unggah PDF massal.
+ * CARI            : [CARI: bulk import excel, upload pdf massal, template import, dry run import]
+ * TITIK UBAH UTAMA: updateModeHints, handleFiles, commitImport, uploadPdfs, initImporter
+ * ============================================================================ */
+
 /**
  * Bulk Import:
  * 1) Excel/CSV → PRATINJAU dari server (dry-run: BARU / DUPLIKAT / PERPANJANGAN / ARSIP / ERROR per baris)
@@ -91,6 +99,7 @@ function renderQueue() {
   if (!btn.hasAttribute('aria-busy')) btn.textContent = `Simpan ${pending.length} berkas (${n} baris berubah)`;
 }
 
+/** Unggah berkas Excel/CSV terpilih ke endpoint dry-run dan isi antrean pratinjau. */
 async function handleFiles(files) {
   if (!canManage()) return toast.warn('Hanya Admin & Staff TDC yang dapat melakukan Bulk Import.');
   const valid = Array.from(files).filter((f) => /\.(xlsx|xlsm|xls|csv)$/i.test(f.name));
@@ -108,6 +117,7 @@ async function handleFiles(files) {
   }
 }
 
+/** Konfirmasi dan simpan seluruh berkas import valid secara berurutan ke database. */
 async function commitImport(btn) {
   const pending = queue.filter((q) => q.preview && !q.committed && !q.error);
   if (!pending.length) return;
@@ -188,6 +198,7 @@ function pickPdfs(el) {
   renderPdfQueue();
 }
 
+/** Proses dan unggah batch PDF berdasar pola nama berkas ke endpoint pencocokan otomatis. */
 async function uploadPdfs(btn) {
   const timpa = byId('pdfTimpa')?.checked;
   const mode = getImportMode();
@@ -227,6 +238,7 @@ function installDropzones() {
   }));
 }
 
+/** Daftarkan view import beserta dropzone dan aksi unggah Excel maupun PDF massal. */
 export function initImporter() {
   registerView('import', () => { installDropzones(); updateModeHints(); renderQueue(); renderPdfQueue(); renderResetZone(); });
   registerActions({

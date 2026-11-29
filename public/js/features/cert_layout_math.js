@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND FITUR - STUDIO SERTIFIKAT (KALKULASI MURNI)
+ * FUNGSI          : Konstanta A4 841.92x595.32 pt, normalisasi layout 15 layer
+ *                   v1/v2, konversi px/pt, snap magnetik, undo/redo, dan TTD.
+ * CARI            : [CARI: matematika layout sertifikat, ukuran A4 pt, snap guide, HistoryStack, downscaleSignatureFile]
+ * TITIK UBAH UTAMA: DEFAULT_V2_LAYOUT, normalizeLayoutToV2, computeSnapPosition, HistoryStack, downscaleSignatureFile
+ * ============================================================================ */
+
 /**
  * Logika Murni Certificate Layout Studio (Canva-style) — bebas ketergantungan DOM
  * agar dapat di-unit-test langsung di Node.js (`node --test`).
@@ -112,15 +120,18 @@ export const DEFAULT_V2_LAYOUT = {
   },
 };
 
+/** Gandakan objek konfigurasi layout secara mendalam (deep clone). */
 export function cloneLayout(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
+/** Bulatkan nilai titik PDF (pt) hingga jumlah desimal tertentu. */
 export function roundPt(val, digits = 2) {
   const f = 10 ** digits;
   return Math.round(Number(val) * f) / f;
 }
 
+/** Batasi nilai titik PDF ke rentang [min, max] dengan fallback aman. */
 export function clampPt(val, min, max, fallback) {
   const num = Number(val);
   if (!Number.isFinite(num)) return fallback;
@@ -269,12 +280,14 @@ export function normalizeLayoutToV2(rawCfg = {}) {
   return out;
 }
 
+/** Konversi piksel stage layar menjadi koordinat PDF (pt) berdasarkan lebar kanvas. */
 export function pxToPt(px, canvasWidthPx) {
   const w = Number(canvasWidthPx);
   if (!Number.isFinite(w) || w <= 0) return 0;
   return roundPt((Number(px) / w) * PAGE_W_PT, 2);
 }
 
+/** Konversi koordinat PDF (pt) ke piksel layar pada stage aktif. */
 export function ptToPx(pt, canvasWidthPx) {
   const w = Number(canvasWidthPx);
   if (!Number.isFinite(w) || w <= 0) return 0;

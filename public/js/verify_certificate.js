@@ -1,6 +1,15 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - VERIFIKASI SERTIFIKAT PUBLIK
+ * FUNGSI          : Skrip standalone halaman verifikasi QR sertifikat (salin kode
+ *                   atau tautan, toast umpan balik, dan fallback logo subpath).
+ * CARI            : [CARI: verifikasi sertifikat publik, salin kode verifikasi, fallback logo]
+ * TITIK UBAH UTAMA: copyText, showToast
+ * ============================================================================ */
+
 (function () {
   'use strict';
 
+  /* Salin teks ke clipboard modern dengan fallback textarea untuk peramban lama. */
   function copyText(text, msg) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
@@ -17,6 +26,7 @@
     }
   }
 
+  /* Tampilkan notifikasi toast ringan selama 2.5 detik di halaman verifikasi. */
   function showToast(msg) {
     var el = document.getElementById('toastMsg');
     if (!el) return;

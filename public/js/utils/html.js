@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UTILS - SANITASI HTML & HELPER DOM
+ * FUNGSI          : Escape HTML pencegah XSS, tagged template html/raw, helper
+ *                   selektor DOM ringkas, dan pemformat ukuran kilobita.
+ * CARI            : [CARI: escape html, anti xss dom, helper selector, format ukuran kb]
+ * TITIK UBAH UTAMA: esc, html, raw, setHtml, $, $$, byId, kb
+ * ============================================================================ */
+
 /** Escape HTML — WAJIB dipakai untuk setiap data dari server/pengguna yang masuk ke innerHTML. */
 const MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function esc(value) {

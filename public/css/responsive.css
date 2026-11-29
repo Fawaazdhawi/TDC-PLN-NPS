@@ -1,8 +1,18 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - MONITORING (RESPONSIF MULTI-VIEWPORT)
+ * FUNGSI          : Penyesuaian breakpoint tablet dan ponsel (laci sidebar,
+ *                   toolbar, tabel scroll sentuh, modal bottom-sheet, dan dossier).
+ * CARI            : [CARI: tampilan mobile monitoring, breakpoint responsif, sidebar mobile, tabel scroll]
+ * TITIK UBAH UTAMA: @media (max-width: 1100px), @media (max-width: 1024px), @media (max-width: 768px), @media (max-width: 420px)
+ * ============================================================================ */
+
 /* Tata letak responsif (tablet & ponsel / handphone) — PLN NPS TDC */
+/* Breakpoint 1100px: kolaps grid KPI dan grafik ke 2/1 kolom */
 @media (max-width: 1100px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .chart-row, .two-col { grid-template-columns: 1fr !important; }
 }
+/* Breakpoint 1024px: ubah sidebar menjadi laci geser mobile dan topbar sticky */
 @media (max-width: 1024px) {
   html, body {
     max-width: 100%;
@@ -91,6 +101,7 @@
   .action-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+/* Breakpoint 768px: tata letak ponsel untuk toolbar, tabel scroll sentuh, modal, dan login */
 @media (max-width: 768px) {
   .topbar .sub,
   .topbar .crumb-root,
@@ -490,6 +501,7 @@
   }
 }
 
+/* Breakpoint 420px: layar ponsel sempit 1 kolom */
 @media (max-width: 420px) {
   .tab-actions {
     grid-template-columns: 1fr;
@@ -507,6 +519,7 @@
   }
 }
 
+/* Preferensi aksesibilitas: matikan animasi dan transisi gerak */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;

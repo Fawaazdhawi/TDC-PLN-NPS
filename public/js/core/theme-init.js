@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND CORE - INISIALISASI TEMA AWAL
+ * FUNGSI          : Menerapkan tema gelap/terang sebelum render pertama untuk
+ *                   mencegah flash visual saat halaman Monitoring dimuat.
+ * CARI            : [CARI: tema awal, dark mode init, cegah flash tema]
+ * TITIK UBAH UTAMA: IIFE baca pln_theme dari localStorage dan preferensi OS
+ * ============================================================================ */
+
 (function () {
   try {
     var t = localStorage.getItem('pln_theme');

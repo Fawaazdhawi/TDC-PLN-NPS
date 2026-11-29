@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - MONITORING (STYLESHEET TOKEN)
+ * FUNGSI          : Token warna korporat PLN, tipografi, radius, elevasi, dan
+ *                   variabel tema terang/gelap harmonis Control Room.
+ * CARI            : [CARI: token warna, dark mode css, variabel tema, font ui, palet warna]
+ * TITIK UBAH UTAMA: :root, [data-theme="dark"], body
+ * ============================================================================ */
+
 /* Token warna & tema (terang/gelap) — PLN NPS TDC Control Room Harmonized (Surface Mode: Operate) */
 :root {
   /* Typography Stack — Technical Enterprise Operations */
@@ -151,6 +159,7 @@
   --focus-ring: 0 0 0 2px rgba(56, 189, 248, 0.45);
 }
 
+/* Reset kotak dasar, tipografi dokumen, dan angka tabular */
 * { box-sizing: border-box; }
 body {
   margin: 0;

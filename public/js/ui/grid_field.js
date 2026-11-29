@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND UI - KANVAS GRID KELISTRIKAN
+ * FUNGSI          : Latar belakang interaktif kanvas grid PLN dengan cache statis
+ *                   offscreen, animasi ripple klik, sinkronisasi tema, dan idle stop.
+ * CARI            : [CARI: kanvas grid pln, animasi latar, reduced motion, tema kanvas]
+ * TITIK UBAH UTAMA: redrawPlnGridCanvas, initPlnGridCanvas
+ * ============================================================================ */
+
 /**
  * Kanvas Grid Kelistrikan PLN (#pln-grid-field) — ES Module CSP-Safe.
  * Selaras dengan Control Room Manajemen TDC (/dashboard):
@@ -9,12 +17,14 @@
 
 let gridRedrawFn = null;
 
+/** Paksa gambar ulang latar grid statis (misal setelah pergantian tema). */
 export function redrawPlnGridCanvas() {
   if (typeof gridRedrawFn === 'function') {
     gridRedrawFn();
   }
 }
 
+/** Inisialisasi kanvas grid interaktif sekali per sesi beserta observer tema dan visibilitas tab. */
 export function initPlnGridCanvas() {
   const canvas = document.getElementById('pln-grid-field');
   if (!canvas || canvas.dataset.hmInit === '1') return;
