@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - AKUN LOGIN & RBAC 4-AKTOR
+# FUNGSI          : Model SQLAlchemy tabel users untuk autentikasi SSO berbasis NID,
+#                   hashing password bcrypt, soft-delete, dan role RBAC 4-tier.
+# CARI            : [CARI: tabel users, verify_password, hash_password, role RBAC, User]
+# TITIK UBAH UTAMA: User, verify_password, hash_password, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'users' (RBAC 4 Aktor)
 Aktor: 'admin', 'staff', 'manajemen', 'viewer'
@@ -12,6 +20,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Akun login pegawai berbasis username_nid dengan hash bcrypt dan dukungan soft-delete
 class User(Base):
     __tablename__ = "users"
 

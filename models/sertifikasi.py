@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - SERTIFIKASI KOMPETENSI PEGAWAI
+# FUNGSI          : Model SQLAlchemy tabel sertifikasi beserta kalkulasi status
+#                   berlaku berbasis WIB (AKTIF/WARNING/EXPIRED/ALWAYS_ACTIVE).
+# CARI            : [CARI: tabel sertifikasi, hitung_status, is_permanent, sisa_hari, Sertifikasi]
+# TITIK UBAH UTAMA: Sertifikasi, hitung_status, is_permanent, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'sertifikasi'
 Aturan Bisnis:
@@ -16,6 +24,7 @@ from config.timeutil import iso_utc
 from services.pdf_storage_service import build_download_filename
 
 
+# Sertifikat kompetensi aktif pegawai dengan pelacakan masa berlaku, SKP, FTP, & soft-delete
 class Sertifikasi(Base):
     __tablename__ = "sertifikasi"
     __table_args__ = (

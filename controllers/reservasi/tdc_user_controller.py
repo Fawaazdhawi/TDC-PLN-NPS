@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - MANAJEMEN USER DUAL-PORTAL TDC
+# FUNGSI          : CRUD akun SSO terpadu lintas public.users (Monitoring) dan
+#                   reservasi.portal_user_access (Manajemen TDC) dengan isolasi role.
+# CARI            : [CARI: user dual-portal, PortalUserAccess, kelola user TDC, hak akses reservasi]
+# TITIK UBAH UTAMA: _require_monitoring_admin, list_users, create_user, update_user, delete_user
+# ============================================================================
+
 """
 Manajemen Pengguna Terpadu (Dual-Role SSO Controller)
 Menghubungkan `public.users JOIN public.pegawai` (Website Monitoring)
@@ -98,6 +106,7 @@ class UnifiedUserUpdateRequest(BaseModel):
     catatan_skenario: Optional[str] = None
 
 
+# Daftar pengguna aktif beserta pemetaan role Monitoring vs Manajemen TDC
 @router.get("/api/user", summary="Daftar Pengguna & Peta Peran Dual-Portal (Admin)")
 def list_users(db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):
     rows = (
@@ -235,6 +244,7 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
     }
 
 
+# Pembaruan profil dan dual-role RBAC dengan proteksi agar Admin terakhir tidak terkunci/turun pangkat
 @router.put("/api/user/update/{id}", summary="Perbarui Pengguna & Dual-Role RBAC (Admin)")
 def update_user(id: int, payload: UnifiedUserUpdateRequest, request: Request, db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):
     user = db.query(User).filter(User.id_user == id, User.deleted_at.is_(None)).first()

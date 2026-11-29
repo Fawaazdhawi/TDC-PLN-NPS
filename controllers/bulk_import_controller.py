@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - BULK IMPORT & EXPORT EXCEL
+# FUNGSI          : Unduh template baku Excel (10/17 kolom & eksternal), validasi
+#                   dan eksekusi import Excel dry-run/TaskQueue, serta ekspor rekap .xlsx.
+# CARI            : [CARI: bulk import excel, template excel import, export excel rekap, anti duplikat]
+# TITIK UBAH UTAMA: download_template, import_excel, import_excel_preview, export_excel
+# ============================================================================
+
 """
 Controller: Bulk Import & Export Controller (Excel Ingestion Engine)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)

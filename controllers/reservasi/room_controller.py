@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - MASTER RUANGAN TDC
+# FUNGSI          : Endpoint daftar ruangan publik & admin, taksonomi lantai/
+#                   kategori, unggah foto ruangan, dan CRUD master ruangan.
+# CARI            : [CARI: ruangan TDC, master room, kapasitas ruangan, upload foto room]
+# TITIK UBAH UTAMA: _collect_room_taxonomy, list_rooms, create_room, update_room, delete_room
+# ============================================================================
+
 from typing import Dict, Any, Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from pydantic import BaseModel
@@ -67,6 +75,7 @@ def _collect_room_taxonomy(room_list: List[Dict[str, Any]]) -> Dict[str, List[st
     }
 
 
+# Mengembalikan daftar seluruh ruangan terurut beserta taksonomi kategori/lantai (cached 45 detik)
 @router.get("/api/home/room", summary="Daftar Ruangan untuk Tampilan Publik")
 @router.get("/api/room", summary="Daftar Ruangan Master")
 def list_rooms(db: Session = Depends(get_db)) -> Dict[str, Any]:
@@ -107,6 +116,7 @@ def upload_room_image(
     }
 
 
+# Menyimpan ruangan baru dengan inferensi default warna/lantai serta pembaruan cache & event WS
 @router.post("/api/room/save", summary="Simpan Ruangan Baru (Admin)")
 @router.post("/api/room/create", summary="Buat Ruangan Baru (Admin)")
 def create_room(payload: RoomCreateRequest, request: Request, db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):

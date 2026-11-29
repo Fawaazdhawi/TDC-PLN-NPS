@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : SCRIPTS - CLI DISASTER RECOVERY (RESTORE DATABASE)
+# FUNGSI          : Antarmuka CLI untuk dry-run preview dan eksekusi pemulihan
+#                   snapshot Monitoring (.json.gz) maupun Reservasi (.json).
+# CARI            : [CARI: restore database CLI, disaster recovery, dry-run restore, snapshot monitoring, snapshot reservasi]
+# TITIK UBAH UTAMA: main
+# ============================================================================
+
 """
 CLI Disaster Recovery — Controlled Database Restore (Wave 10 Fase 6).
 
@@ -31,6 +39,7 @@ from services.restore_service import (
 )
 
 
+# Entrypoint CLI: validasi argumen, dry-run diff tabel, konfirmasi frasa strict, dan eksekusi atomik
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="CLI Pemulihan Snapshot Database TDC PLN NPS (Monitoring & Reservasi)."

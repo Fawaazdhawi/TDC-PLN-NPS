@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - SERTIFIKASI, PELATIHAN, RIWAYAT & AUDIT MASSAL
+# FUNGSI          : CRUD sertifikasi (0/3/5 thn), perpanjangan & riwayat ACID,
+#                   pelatihan & sertifikat QR internal, dokumen PDF, bulk ZIP,
+#                   katalog FTP Synology, bulk audit WA/Excel, & jadwal mingguan.
+# CARI            : [CARI: sertifikasi controller, bootstrap, perpanjangan sertifikat, riwayat, pelatihan, bulk audit, jadwal mingguan]
+# TITIK UBAH UTAMA: get_dashboard_summary_endpoint, get_bootstrap_data, create_sertifikasi_endpoint, renew_sertifikasi_endpoint, bulk_audit_check_endpoint, list_jadwal_pelatihan_mingguan
+# ============================================================================
+
 """
 Controller Sertifikasi (3/5 Tahun), Perpanjangan & History ACID, Pelatihan Non-Expired,
 serta Dashboard Eksekutif Manajemen (Bar/Oval Chart + Toggle 'Lihat Detail')
@@ -124,6 +133,7 @@ async def _read_upload(file: Optional[UploadFile]) -> Optional[bytes]:
 # ==============================================================================
 # 1. DASHBOARD EKSEKUTIF
 # ==============================================================================
+# Ringkasan statistik kepatuhan (Hijau-Kuning-Merah), per unit kerja, dan antrian tindakan
 @router.get("/dashboard/summary", summary="Statistik Bar/Oval Chart (Hijau-Kuning-Merah), per unit, antrian tindakan & tren")
 def get_dashboard_summary_endpoint(
     tahun: Optional[int] = None,
@@ -1023,6 +1033,7 @@ def _ensure_jadwal_mingguan_table_and_seed(db) -> None:
         db.commit()
 
 
+# Endpoint daftar dan mutasi jadwal pelatihan mingguan serta konfirmasi PIC WhatsApp
 @router.get("/pelatihan/jadwal-mingguan", summary="Daftar Jadwal Pelatihan Mingguan & Konfirmasi PIC WA")
 def list_jadwal_pelatihan_mingguan(
     current_user: Dict[str, Any] = Depends(require_any_authenticated),

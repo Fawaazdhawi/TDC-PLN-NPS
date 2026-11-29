@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - SERTIFIKAT EKSTERNAL & TEMPLATE DESAIN
+# FUNGSI          : Model SQLAlchemy untuk sertifikat peserta eksternal (QR token,
+#                   status revoke, TTD digital) dan template layout studio v1/v2.
+# CARI            : [CARI: sertifikat_eksternal, template_sertifikat_eksternal, layout_config, id_dokumen_ttd, SertifikatEksternal]
+# TITIK UBAH UTAMA: SertifikatEksternal, TemplateSertifikatEksternal, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'sertifikat_eksternal'
 Sertifikasi & Pelatihan Peserta Eksternal (Pihak Luar Perusahaan / Non-NID)
@@ -12,6 +20,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Data sertifikat eksternal beserta token verifikasi QR publik dan status pencabutan
 class SertifikatEksternal(Base):
     __tablename__ = "sertifikat_eksternal"
 
@@ -96,6 +105,7 @@ class SertifikatEksternal(Base):
         }
 
 
+# Template latar sertifikat, konfigurasi koordinat JSON layout studio, dan TTD digital bawaan
 class TemplateSertifikatEksternal(Base):
     __tablename__ = "template_sertifikat_eksternal"
 

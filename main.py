@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND - APP ENTRYPOINT & MIDDLEWARE
+# FUNGSI          : Entrypoint FastAPI terpadu, registrasi 20 router, urutan
+#                   middleware ASGI, header CSP per rute, health probe, WebSocket
+#                   /ws, serta portal HTML Monitoring, Reservasi, & Verifikasi QR.
+# CARI            : [CARI: entrypoint FastAPI, middleware ASGI, CSP, APP_ROOT_PATH, /api/v1/, /livez, /readyz, /ws, verify sertifikat]
+# TITIK UBAH UTAMA: lifespan, _SubpathRootMiddleware, security_headers, websocket_endpoint, readiness_probe, _render_cached_template, serve_tdc_control_room
+# ============================================================================
+
 """
 Entrypoint Utama Backend MVC (Python FastAPI)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -67,6 +76,7 @@ from services.reservasi.realtime import realtime_manager
 configure_logging()
 
 
+# Siklus hidup startup/shutdown modern: inisialisasi logging, validasi config strict, dan pembersihan koneksi/WS
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging()
@@ -288,6 +298,7 @@ if os.path.exists(_tdc_assets_path):
 storage_dir = os.path.join(BASE_DIR, "storage")
 
 
+# Kebijakan keamanan HTTP, Cache-Control, dan Content-Security-Policy terpisah antara rute strict vs portal Vue 2
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -464,6 +475,7 @@ def _is_ws_origin_allowed(websocket: WebSocket) -> bool:
     return orig_host in host_candidates
 
 
+# Penerbitan tiket WebSocket sekali pakai (30 detik) dan endpoint /ws bertier (public/viewer/privileged)
 @app.post("/api/ws-ticket", summary="Terbitkan Tiket WebSocket Sekali Pakai (30 Detik)")
 def issue_ws_ticket(current_user: Dict[str, Any] = Depends(require_any_authenticated)):
     from services.state_backend import get_state_backend
@@ -597,6 +609,7 @@ def _check_storage_readiness() -> Optional[bool]:
         return False
 
 
+# Probe Kubernetes/Docker liveness ringan (tanpa query DB) dan readiness check (DB, Redis, Storage -> 503 bila gagal)
 @app.get("/livez", tags=["Health"], summary="Liveness Probe (Ringan Tanpa I/O)")
 def liveness_probe():
     return JSONResponse(
@@ -697,6 +710,7 @@ ASSET_VERSION = _asset_version()
 _INDEX_CACHE: Dict[str, Tuple[int, str, str, str]] = {}
 
 
+# Cache template HTML per subpath & versi aset untuk injeksi base path dan cache-busting statis
 def _render_cached_template(cache_key: str, fpath: str, base_path: str = "") -> str:
     ver = _asset_version()
     bp = (base_path or "").rstrip("/")

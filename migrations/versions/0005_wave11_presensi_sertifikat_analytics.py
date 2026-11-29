@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE MIGRATION - ALEMBIC 0005 WAVE 11
+# FUNGSI          : Revisi penambahan split field & TTD presensi, multi-media per
+#                   peserta, kategori pemohon agenda, dan id_dokumen_ttd sertifikat.
+# CARI            : [CARI: migrasi 0005, presensi_media, jenis_media, has_ttd, id_dokumen_ttd, kategori_pemohon]
+# TITIK UBAH UTAMA: _build_sqlite_presensi_media_copy_table, upgrade, downgrade
+# ============================================================================
+
 """Wave 11.0 — Presensi Split Field & TTD, Kategori Pemohon Agenda, & Sertifikat TTD Digital:
 1. `reservasi.agenda`: + `kategori_pemohon` (indexed, default `'INTERNAL'`), + `agenda_pic_instansi`.
 2. `reservasi.presensi_peserta`: + `unit_kerja`, `jabatan`, `asal_instansi`, `has_ttd`, `ttd_mime`, `ttd_size_bytes`.
@@ -150,6 +158,7 @@ def _build_sqlite_presensi_media_copy_table(*, include_jenis_media: bool) -> sa.
     return tbl
 
 
+# Menambah kolom kategori_pemohon, split field/TTD presensi, UNIQUE (presensi_id, jenis_media), dan id_dokumen_ttd
 def upgrade() -> None:
     rs = _res_schema()
 
@@ -241,6 +250,7 @@ def upgrade() -> None:
     _create_idx("ix_pelatihan_id_dokumen_ttd", "pelatihan", ["id_dokumen_ttd"])
 
 
+# Mengembalikan skema Wave 11 secara bersih di PostgreSQL maupun SQLite (termasuk dedup non-foto)
 def downgrade() -> None:
     bind = _bind()
     rs = _res_schema()

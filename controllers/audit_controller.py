@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - AUDIT LOG & TELEMETRI
+# FUNGSI          : Menyajikan endpoint daftar jejak audit persisten (IP khusus
+#                   Admin), aktivitas pengguna operasional, aktor, & telemetri.
+# CARI            : [CARI: audit log, aktivitas pengguna, telemetri audit, ip redaksi]
+# TITIK UBAH UTAMA: get_audit_log, get_user_activity_log, get_activity_actors, get_activity_telemetry
+# ============================================================================
+
 """
 Controller Audit Log Persisten (Khusus Admin & Operasional TDC) — FASE 3
 Merekam jejak audit aktivitas user, input data sertifikasi, perpanjangan, dan eksekusi sistem.
@@ -16,6 +24,7 @@ router = APIRouter(prefix="/api/audit-log", tags=["Audit Log & Aktivitas Penggun
 require_audit_reader = require_roles(["admin", "staff", "manajemen"], "Log Aktivitas Pengguna")
 
 
+# Daftar jejak audit lengkap dengan kolom IP (khusus role Admin TDC)
 @router.get("", summary="Daftar jejak audit persisten (Khusus Admin TDC)")
 def get_audit_log(
     page: int = Query(1, ge=1),
@@ -33,6 +42,7 @@ def get_audit_log(
     }
 
 
+# Log aktivitas operasional (Admin/Staff/Manajemen); field IP otomatis diredaksi untuk non-Admin
 @router.get("/aktivitas-pengguna", summary="Log aktivitas per user untuk operasional (Admin, Staff, Manajemen)")
 def get_user_activity_log(
     page: int = Query(1, ge=1),

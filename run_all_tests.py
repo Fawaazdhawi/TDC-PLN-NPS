@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : TESTING - MASTER TEST RUNNER (38 STAGE)
+# FUNGSI          : Menjalankan seluruh rangkaian verifikasi terintegrasi mulai
+#                   dari Day 1-4, Fase 0-5, hingga Wave 1-12 secara berurutan.
+# CARI            : [CARI: test runner, run_all_tests, 38 stage test, verifikasi integrasi]
+# TITIK UBAH UTAMA: run_command, main
+# ============================================================================
+
 """
 Master Test Runner: Menjalankan Seluruh Test Suite Tim (Day 1 s.d. Day 4)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -9,6 +17,7 @@ import sys
 import subprocess
 
 
+# Mengeksekusi satu stage test melalui subprocess dan langsung gagal bila exit code != 0
 def run_command(title, cmd):
     print("\n" + "=" * 80)
     print(f"[RUNNING] {title}")

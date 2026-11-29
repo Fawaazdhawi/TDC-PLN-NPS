@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - AGENDA, RESERVASI & LAYAR TV SIGNAGE
+# FUNGSI          : Kalender/matriks ruangan, pengajuan & approval reservasi
+#                   anti-bentrok, lacak tiket, bridge pelatihan, ekspor Excel
+#                   3-sheet dinamis, dan API jadwal lobi TV Signage tanpa PII.
+# CARI            : [CARI: agenda reservasi, bentrok ruangan, approval agenda, ekspor ruangan excel, layar TV, signage today]
+# TITIK UBAH UTAMA: check_room_conflict, save_agenda, approve_agenda, _build_room_management_excel_workbook, _resolve_room_report_range_suffix, export_rooms_excel, get_signage_today
+# ============================================================================
+
 import io
 import os
 import json
@@ -259,6 +268,7 @@ def _validate_datetime_range(tgl_start: str, tgl_end: str, waktu_start: str, wak
         raise HTTPException(status_code=400, detail="Waktu selesai kegiatan harus lebih besar dari waktu mulai")
 
 
+# Memeriksa tumpang tindih tanggal dan jam pemakaian ruangan terhadap agenda aktif/pending
 def check_room_conflict(
     db: Session,
     room_id: str,
@@ -930,6 +940,7 @@ def get_room_matrix(
     return {"status": True, "date": target_date, "operating_hours": operating_hours, "data": matrix}
 
 
+# Menyimpan pengajuan reservasi baru (publik maupun terautentikasi) dengan rate limit tamu & cek bentrok
 @router.post("/api/agenda/save", summary="Simpan Reservasi Baru")
 @router.post("/api/home/agenda/save", summary="Simpan Pengajuan Reservasi Ruangan")
 def save_agenda(
@@ -1254,6 +1265,7 @@ def delete_agenda(
     return {"status": True, "message": "Agenda berhasil dihapus"}
 
 
+# Menyetujui reservasi dengan advisory/row lock ruangan, token presensi QR, dan notifikasi email
 @router.put("/api/agenda/setapprove/{id}", summary="Setujui Reservasi (Admin / Staff Operator)")
 def approve_agenda(id: int, request: Request, background_tasks: BackgroundTasks, payload: Optional[AgendaStatusUpdateRequest] = None, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_reservasi_operator)):
     agenda = db.query(Agenda).filter(Agenda.agenda_id == id).first()
@@ -1889,6 +1901,7 @@ def _resolve_room_report_range_suffix(
     return "Semua"
 
 
+# Mengekspor laporan manajemen ruangan 3-sheet dengan nama berkas dinamis sesuai periode
 @router.get("/api/reservasi/rooms/export-excel", summary="Ekspor Laporan Manajemen & Analitik Ruangan 3-Sheet (.xlsx)")
 def export_rooms_excel(
     request: Request,
@@ -2079,6 +2092,7 @@ def _serialize_signage_room(room_obj: Optional[Room], agenda: Agenda) -> Dict[st
     }
 
 
+# Menyediakan jadwal agenda hari ini (WIB) untuk layar TV lobi tanpa membocorkan data kontak/PII sensitif
 @router.get("/api/reservasi/signage/today", summary="Jadwal Kegiatan Hari Ini untuk Layar TV Lobi (Tanpa PII Sensitif)")
 def get_signage_today(
     db: Session = Depends(get_db),

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - AUTENTIKASI SSO & RBAC
+# FUNGSI          : Endpoint login dual-portal (Bearer + HttpOnly Cookie), logout
+#                   POST-only + revokasi JTI, status sesi, registrasi, & ganti password.
+# CARI            : [CARI: login SSO, logout CSRF, revokasi JTI, ganti password, registered-accounts, RBAC matrix]
+# TITIK UBAH UTAMA: _authenticate_core, login, tdc_login, tdc_logout_api, get_session_status, change_my_password, get_registered_accounts
+# ============================================================================
+
 """
 Controller Autentikasi Login & Routing 4 Aktor (Admin, Staff, Manajemen, Viewer)
 PIC: Ahmad Dafa Salam (Dafa) — Day 1 (Sprint Selasa–Jumat)
@@ -116,6 +124,7 @@ def _revoke_request_token(request: Optional[Request]) -> Optional[Dict[str, Any]
         return None
 
 
+# Pipeline autentikasi inti: rate limit, verifikasi bcrypt, blokir password bawaan di env strict, & cookie/JWT
 def _authenticate_core(
     payload: LoginRequest,
     request: Request,
@@ -250,6 +259,7 @@ def tdc_login(payload: LoginRequest, request: Request, response: Response) -> Di
     return _authenticate_core(payload, request, response, strict_http=False, set_cookies=True)
 
 
+# Logout POST-only dengan validasi CSRF cookie dan pencabutan JTI token ke StateBackend
 @router.post("/logout", summary="Logout API SSO & Cabut JWT")
 @tdc_auth_router.post("/auth/logout", summary="Logout API SSO")
 @tdc_auth_router.post("/logout", summary="Logout SSO")
@@ -272,6 +282,7 @@ def tdc_logout_api(request: Request, response: Response) -> Dict[str, Any]:
     return {"status": True, "message": "Berhasil logout SSO"}
 
 
+# Cek status autentikasi sesi aktif (mengembalikan 200 beserta flag direktori akun & token CSRF)
 @router.get("/session", summary="Status Sesi SSO Saat Ini (HttpOnly Cookie / Bearer Safe, Selalu 200)")
 @tdc_auth_router.get("/auth/session", summary="Status Sesi SSO Portal Manajemen TDC")
 def get_session_status(

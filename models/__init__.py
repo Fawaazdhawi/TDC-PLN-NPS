@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - REGISTRI MODEL TERPADU
+# FUNGSI          : Mengekspor seluruh 28 model SQLAlchemy lintas skema public
+#                   (18 tabel Monitoring) dan reservasi (10 tabel Manajemen TDC).
+# CARI            : [CARI: model ORM, daftar tabel, public schema, reservasi schema]
+# TITIK UBAH UTAMA: __all__
+# ============================================================================
+
 """
 Package Models Terpadu: Monitoring Sertifikasi (`public`) + Manajemen TDC (`reservasi`)
 """

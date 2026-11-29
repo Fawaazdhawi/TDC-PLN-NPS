@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE MIGRATION - ALEMBIC 0003 FASE 4
+# FUNGSI          : Revisi penambahan metadata SKP/FTP, mutasi Ellipse pada pegawai,
+#                   tabel ellipse_sync_config, serta enum pengingat H-20 & masa 0 thn.
+# CARI            : [CARI: migrasi 0003, resource_code, level_skp, ellipse_sync_config, H-20]
+# TITIK UBAH UTAMA: upgrade, _upgrade_sqlite_email_enum_if_needed
+# ============================================================================
+
 """Fase 4 (Diskusi Ke-2 TDC Mas Risanto & Integrasi Certificate Manager v3.0):
 - Kolom Resource Code, Level SKP (1-9), Peran SKP, Institute Code, Subfolder FTP pada `sertifikasi` & `riwayat_sertifikasi`
 - Kolom metadata Data Master SDM (Ellipse) pada `pegawai`: tgl_mutasi, direktorat, subdit, fungsi, jenjang
@@ -91,6 +99,7 @@ def _upgrade_sqlite_email_enum_if_needed(bind) -> None:
     ))
 
 
+# Menambah kolom SKP/mutasi, tabel sync Ellipse, dan pembaruan CHECK constraint SQLite/PostgreSQL
 def upgrade() -> None:
     bind = op.get_bind()
     tables = set(_insp().get_table_names())

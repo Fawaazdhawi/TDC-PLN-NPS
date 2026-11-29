@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - DOKUMEN, AUDIT, RATE LIMIT, KPI & JADWAL
+# FUNGSI          : Model SQLAlchemy untuk penyimpanan dokumen berversi, jejak audit
+#                   persisten, percobaan login, snapshot KPI, sync Ellipse, & jadwal.
+# CARI            : [CARI: tabel dokumen, audit_log, login_attempt, kpi_snapshot, ellipse_sync_config, jadwal_pelatihan_mingguan]
+# TITIK UBAH UTAMA: Dokumen, AuditLog, LoginAttempt, KpiSnapshot, EllipseSyncConfig, JadwalPelatihanMingguan
+# ============================================================================
+
 """
 Model tambahan FASE 3 (backend hardening)
 
@@ -14,6 +22,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Penyimpanan berkas PDF/TTD berversi (BYTEA deferred atau storage_key adapter S3/NAS)
 class Dokumen(Base):
     __tablename__ = "dokumen"
     __table_args__ = (
@@ -51,6 +60,7 @@ class Dokumen(Base):
         }
 
 
+# Jejak audit persisten lintas modul (ip hanya di-expose untuk Admin via include_ip=True)
 class AuditLog(Base):
     __tablename__ = "audit_log"
     __table_args__ = (
@@ -95,6 +105,7 @@ class AuditLog(Base):
         return data
 
 
+# Pencatatan percobaan login gagal/sukses sebagai histori keamanan dan rate-limit fallback
 class LoginAttempt(Base):
     __tablename__ = "login_attempt"
 
@@ -105,6 +116,7 @@ class LoginAttempt(Base):
     sukses = Column(SmallInteger, nullable=False, default=0)
 
 
+# Snapshot KPI kepatuhan bulanan ('YYYY-MM') untuk tren dashboard
 class KpiSnapshot(Base):
     __tablename__ = "kpi_snapshot"
 

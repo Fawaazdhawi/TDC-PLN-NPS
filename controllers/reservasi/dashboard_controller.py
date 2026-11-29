@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - DASHBOARD & ANALITIK RUANGAN TDC
+# FUNGSI          : Agregasi metrik KPI Control Room, heatmap kepadatan 5x11,
+#                   distribusi 7 hari/15 jam, klasifikasi keperluan, & utilisasi ruang.
+# CARI            : [CARI: dashboard reservasi, analitik ruangan, heatmap kepadatan, day_distribution, hour_distribution, purpose_breakdown]
+# TITIK UBAH UTAMA: classify_agenda_purpose, resolve_agenda_room_key, compute_room_and_period_analytics, get_dashboard, get_analytics
+# ============================================================================
+
 from datetime import datetime, date, timedelta
 import re
 from typing import Any, Dict, List, Optional, Sequence
@@ -351,6 +359,7 @@ def _count_workdays(d_start: date, d_end: date) -> int:
     return workdays
 
 
+# Mengembalikan ringkasan KPI Control Room TDC (total ruang, status agenda, dan sebaran jam mulai)
 @router.get("/api/dashboard", summary="Ringkasan Metrik Control Room TDC")
 def get_dashboard(db: Session = Depends(get_db), user=Depends(require_reservasi_analytics)) -> Dict[str, Any]:
     today_str = today_wib().isoformat()
@@ -424,6 +433,7 @@ def count_new_order(db: Session = Depends(get_db), user=Depends(require_reservas
     return {"status": True, "data": int(pending)}
 
 
+# Menghitung analitik pemanfaatan ruang & periode dengan query batch tanpa N+1
 @router.get("/api/dashboard/analytics", summary="Analitik Utilisasi & Heatmap Kepadatan Ruangan")
 def get_analytics(
     start_date: Optional[str] = Query(None, description="Batas awal periode YYYY-MM-DD (default -365 hari WIB)"),

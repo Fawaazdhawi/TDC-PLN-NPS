@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE MIGRATION - KONFIGURASI ALEMBIC
+# FUNGSI          : Runner online migrasi Alembic dengan paritas SQLite
+#                   (schema_translate_map + render_as_batch) & PostgreSQL.
+# CARI            : [CARI: alembic env, schema_translate_map, render_as_batch, run_migrations_online]
+# TITIK UBAH UTAMA: _set_sqlite_fk, _run_on_connection, run_migrations_online
+# ============================================================================
+
 """
 Lingkungan Alembic — Sistem Monitoring Sertifikasi PLN NPS TDC.
 
@@ -24,6 +32,7 @@ def _set_sqlite_fk(conn, enabled: bool) -> None:
         cur.close()
 
 
+# Konfigurasi konteks migrasi lintas dialek (batch mode di SQLite, multi-schema di PostgreSQL)
 def _run_on_connection(conn) -> None:
     is_sqlite = conn.dialect.name == "sqlite"
     if is_sqlite:

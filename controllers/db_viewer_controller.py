@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - DATABASE EXPLORER & ERD (DEV ONLY)
+# FUNGSI          : Endpoint DB Viewer read-only dan halaman HTML ERD khusus
+#                   lingkungan non-strict ketika ENABLE_DB_VIEWER=1 diaktifkan.
+# CARI            : [CARI: db viewer, database explorer, query read-only web, ERD]
+# TITIK UBAH UTAMA: _require_db_viewer_enabled, _validate_readonly_query, list_tables_info, get_table_data, execute_readonly_query
+# ============================================================================
+
 """
 Controller: Visual Database Explorer & ERD Visualizer (Theo — Database Engineer)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -60,6 +68,7 @@ def _require_db_viewer_enabled() -> None:
         raise HTTPException(status_code=404, detail="Not Found")
 
 
+# Validator SQL read-only berbasis whitelist tabel dan pemblokiran token/kolom sensitif
 def _validate_readonly_query(q: str) -> None:
     upper = q.upper()
     if not (upper.startswith("SELECT") or upper.startswith("WITH")):

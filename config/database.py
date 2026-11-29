@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE - KONEKSI & SESSION DATABASE
+# FUNGSI          : Pabrik SQLAlchemy engine & SessionLocal (PostgreSQL/SQLite
+#                   parity), guard database uji, advisory lock, helper read-only,
+#                   eksekusi migrasi Alembic, dan seeder data contoh dev/test.
+# CARI            : [CARI: koneksi database, engine SQLAlchemy, advisory lock, reset_sequence, run_migrations, seed_demo_data, get_db]
+# TITIK UBAH UTAMA: _build_engine, _guard_test_database, acquire_advisory_lock, reset_sequence, run_migrations, init_database, get_db
+# ============================================================================
+
 """
 Konfigurasi Database & Session Factory SQLAlchemy (satu-satunya jalur akses data)
 Sistem Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -88,6 +97,7 @@ def _register_engine_listeners(eng) -> None:
                 cursor.close()
 
 
+# Membangun engine SQLAlchemy sesuai dialek (PostgreSQL/SQLite/eksternal) serta guard strict env & test DB
 def _build_engine():
     raw_db_url = settings.database_url
     if raw_db_url:

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - BACKUP & RESTORE RESERVASI
+# FUNGSI          : Pembuatan snapshot JSON skema reservasi via StateBackend/Storage
+#                   (tanpa tulis /tmp), streaming unduh POST-only, dan restore 2-langkah.
+# CARI            : [CARI: backup reservasi, snapshot reservasi, restore reservasi, streaming snapshot]
+# TITIK UBAH UTAMA: _snapshot_section_rows, _persist_backup_artifact, list_backups, create_backup, stream_backup_post, preview_reservasi_restore, execute_reservasi_restore
+# ============================================================================
+
 import io
 import json
 import os
@@ -54,12 +62,14 @@ _REDACTED_SETTING_VARS = frozenset({
 })
 
 
+# Menyaring variabel sensitif (password SMTP, token OAuth, kunci AI, nilai terenkripsi) dari snapshot ekspor
 def _mask_setting_value(var_name: str, val: Any) -> Any:
     if var_name in _REDACTED_SETTING_VARS or (isinstance(val, str) and val.startswith("enc:v1:")):
         return ""
     return val
 
 
+# Mengambil baris snapshot per tabel skema reservasi tanpa memuat kolom biner LargeBinary
 def _snapshot_section_rows(db: Session, section: str) -> List[Dict[str, Any]]:
     if section == "rooms":
         return [

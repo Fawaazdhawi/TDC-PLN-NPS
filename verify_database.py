@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : CLI - DIAGNOSTIK KESEHATAN DATABASE
+# FUNGSI          : Pemeriksaan read-only konektivitas DB, revisi Alembic aktif,
+#                   jumlah record 16 tabel inti public/reservasi, & akun aktif.
+# CARI            : [CARI: verifikasi database, cek koneksi DB, audit tabel, revisi alembic]
+# TITIK UBAH UTAMA: verify_database_health
+# ============================================================================
+
 """
 Script Verifikasi & Diagnostik Database (Read-Only, Parity SQLite & PostgreSQL)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -33,6 +41,7 @@ from models import (
 from models.tdc_reservasi import Agenda, PortalUserAccess, Room, Slideshow
 
 
+# Mengecek konektivitas, versi Alembic, jumlah baris per tabel dalam transaksi READ ONLY, dan ringkasan akun
 def verify_database_health() -> None:
     print("\n" + "=" * 80)
     print("DIAGNOSTIK KESEHATAN & STATUS DATABASE — DIVISI TDC PT PLN NPS")

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : CLI - DEV SERVER LAUNCHER
+# FUNGSI          : Menjalankan server Uvicorn lokal khusus lingkungan development/test
+#                   terikat ke loopback 127.0.0.1 (diblokir di staging/production).
+# CARI            : [CARI: dev server, run_demo, uvicorn lokal, port development]
+# TITIK UBAH UTAMA: main
+# ============================================================================
+
 """
 Demo Server Launcher (Khusus Development Lokal):
 Sistem Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -10,6 +18,7 @@ import uvicorn
 from config.settings import is_strict_env, settings
 
 
+# Validasi non-strict env lalu jalankan server Uvicorn pada loopback lokal
 def main():
     if is_strict_env():
         print(

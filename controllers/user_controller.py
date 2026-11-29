@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - KELOLA AKUN MONITORING
+# FUNGSI          : CRUD akun login Monitoring (admin/staff/manajemen/viewer),
+#                   soft-delete akun, reset password, & cegah privilege drift.
+# CARI            : [CARI: kelola user monitoring, reset password akun, soft-delete user, anti-privilege-drift]
+# TITIK UBAH UTAMA: list_users, create_user, update_user, delete_user_by_nid, reset_password
+# ============================================================================
+
 """
 Controller Kelola Akun Login & Role (Khusus Admin TDC)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -132,6 +140,7 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
     }
 
 
+# Memperbarui role atau status aktif akun sekaligus menyelaraskan PortalUserAccess agar hak akses tidak melampaui role baru
 @router.put("/{nid}", summary="Ubah role / status aktif akun")
 def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Session = Depends(get_db),
                 current_user: Dict[str, Any] = Depends(require_admin)):

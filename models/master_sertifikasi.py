@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - MASTER JENIS SERTIFIKASI
+# FUNGSI          : Model SQLAlchemy tabel master_jenis_sertifikasi yang mengatur
+#                   kode sertifikasi dan masa berlaku dinamis (0/1/2/3/4/5 tahun).
+# CARI            : [CARI: master_jenis_sertifikasi, masa_berlaku_tahun, chk_masa_berlaku, MasterJenisSertifikasi]
+# TITIK UBAH UTAMA: MasterJenisSertifikasi, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'master_jenis_sertifikasi'
 Aturan Bisnis: Menyimpan Kode Sertifikasi dan Masa Berlaku Dinamis (3 atau 5 Tahun).
@@ -11,6 +19,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Master kode sertifikasi kompetensi beserta durasi berlaku (0 = selamanya/always active)
 class MasterJenisSertifikasi(Base):
     __tablename__ = "master_jenis_sertifikasi"
     __table_args__ = (

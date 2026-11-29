@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - MASTER KODE JABATAN
+# FUNGSI          : Model SQLAlchemy tabel kode_jabatan sebagai referensi jabatan
+#                   struktural dan divisi/unit pegawai pada modul Monitoring.
+# CARI            : [CARI: kode_jabatan, master jabatan, KodeJabatan]
+# TITIK UBAH UTAMA: KodeJabatan, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'kode_jabatan'
 Aturan Bisnis: Hanya Role 'admin' (Admin TDC) yang memiliki hak akses CRUD.
@@ -11,6 +19,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Master referensi kode jabatan dan unit struktural pegawai (dikelola Admin TDC)
 class KodeJabatan(Base):
     __tablename__ = "kode_jabatan"
 

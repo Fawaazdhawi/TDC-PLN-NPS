@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE MIGRATION - ALEMBIC 0001 BASELINE
+# FUNGSI          : Revisi baseline idempoten pembentuk 8 tabel inti Monitoring
+#                   Sertifikasi beserta enum PostgreSQL dan tabel arsip lama.
+# CARI            : [CARI: migrasi 0001, baseline schema, kode_jabatan, pegawai, sertifikasi]
+# TITIK UBAH UTAMA: upgrade, downgrade
+# ============================================================================
+
 """Baseline skema produksi (kondisi setelah Fase 0/1, 16 Okt 2026)
 
 Migrasi ini IDEMPOTEN: setiap tabel hanya dibuat jika belum ada, sehingga aman dijalankan
@@ -21,6 +29,7 @@ def _tables():
     return set(sa.inspect(op.get_bind()).get_table_names())
 
 
+# Membangun tabel inti awal secara idempoten apabila belum ada di database
 def upgrade() -> None:
     existing = _tables()
     bind = op.get_bind()

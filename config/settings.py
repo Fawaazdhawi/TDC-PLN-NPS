@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE - KONFIGURASI 12-FACTOR (SSOT)
+# FUNGSI          : Single Source of Truth pembacaan variabel environment secara
+#                   dinamis, deteksi mode strict (staging/production), dan validasi
+#                   fail-fast secret serta URL database saat aplikasi startup.
+# CARI            : [CARI: konfigurasi env, 12-factor, is_strict_env, validate_startup_settings, JWT_SECRET_KEY, allow_web_db_restore]
+# TITIK UBAH UTAMA: Settings, settings, is_strict_env, validate_startup_settings
+# ============================================================================
+
 """
 Konfigurasi Terpusat 12-Factor (Single Source of Truth) — PT PLN Nusantara Power Services (Divisi TDC)
 

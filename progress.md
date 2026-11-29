@@ -1,9 +1,21 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-11-29 18:35:00
-- **Current Status:** `IN_PROGRESS` — **Wave 1 (Chat 1): Peta Navigasi GitHub & 10 README Direktori selesai & terverifikasi pada branch `docs/handoff-navigator-annotations`**.
-- **Current Objective:** Melanjutkan Wave 2–6 (anotasi `[CARI: ...]` & komentar simbol utama tanpa perubahan AST logika) pada branch `docs/handoff-navigator-annotations` via estafet relay.
+- **Last Updated:** 2026-11-29 18:43:00
+- **Current Status:** `IN_PROGRESS` — **Wave 2 (Chat 2): Anotasi Navigasi 56 Berkas Backend Core, DB, CLI & Controllers selesai & terverifikasi pada branch `docs/handoff-navigator-annotations`**.
+- **Current Objective:** Melanjutkan Wave 3–6 (anotasi `[CARI: ...]` & komentar simbol utama tanpa perubahan AST logika) pada branch `docs/handoff-navigator-annotations` via estafet relay.
+
+## 0.24. Wave 2 (Chat 2) — Anotasi Navigasi 56 Berkas Backend Fondasi, DB, CLI & Controllers (`2026-11-29`)
+- **Sub-Batch 2A (36 Berkas Root, `config/`, `models/`, `migrations/`, `scripts/`):**
+  - Menambahkan blok header navigasi seragam (`KATEGORI`, `FUNGSI`, `CARI: [CARI: ...]`, `TITIK UBAH UTAMA`) pada baris paling atas (di atas `from __future__ import` dan docstring asli modul) serta komentar singkat 1-2 baris pada kelas, model ORM, migrasi, dan fungsi inti di 7 skrip root (`main.py`, `db_cli.py`, `generate_sample_excel.py`, `manage_users.py`, `run_all_tests.py`, `run_demo.py`, `verify_database.py`), 5 modul `config/` (`database.py`, `observability.py`, `paths.py`, `settings.py`, `timeutil.py`), 13 modul `models/`, 6 berkas `migrations/` (`env.py` + `0001`..`0005`), dan 5 skrip `scripts/`.
+- **Sub-Batch 2B (20 Berkas `controllers/` & `controllers/reservasi/`):**
+  - Menambahkan header navigasi seragam dan komentar ringkas pada endpoint/helper utama di seluruh 11 controller Monitoring dan 9 berkas controller Manajemen TDC/Reservasi (termasuk `ai_copilot_controller.py` dan `presensi_controller.py` di atas `from __future__ import annotations`).
+- **Kepatuhan Sensitivitas & Verifikasi Gate Wave 2 (Seluruhnya Exit Code `0`):**
+  - Mematuhi seluruh pagar sensitivitas test suite (`main.py`, `email_controller.py`, `presensi_controller.py`, `migrate_tdc_sqlite_to_neon.py`, `generate_data_uji.py`, `run_demo.py`) dengan nol emoji dan nol perubahan logika (termasuk pada berkas `[LOCKED]` atas izin eksplisit Lead Architect).
+  - Header & Skrip 2 AST Logic-Parity Diff vs `main`: **56/56 Python files -> 0 logic changes**.
+  - Skrip 3 Zero-Emoji & Vendor Zero-Touch: **76 files checked -> 0 violations**.
+  - `py_compile` seluruh 56 berkas Wave 2: **PASS**; `pytest -q` 6 suite tertarget (`test_wave3_schema_integrity`, `test_wave8_deploy_observability_cli`, `test_ai_copilot_rbac`, `test_wave1_security_hotfix`, `test_wave2_hardening`, `test_wave6_frontend_security`): **42 passed**.
+  - Next Action: Wave 3 (Chat 3) melanjutkan anotasi navigasi pada 35 berkas backend `services/` (skip `services/assets/template_embedded.py`) pada branch `docs/handoff-navigator-annotations`.
 
 ## 0.23. Wave 1 (Chat 1) — Peta Navigasi GitHub & 10 README Direktori (`2026-11-29`)
 - **Branch Kerja:** Membuat dan berpindah dari `main` ke branch `docs/handoff-navigator-annotations` (0 perubahan kode aplikasi; `main` tetap utuh).

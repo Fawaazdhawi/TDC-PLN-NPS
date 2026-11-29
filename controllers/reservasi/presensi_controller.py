@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - PRESENSI QR, KAMERA, TTD & PDF/ZIP
+# FUNGSI          : Halaman form presensi publik bebas CSRF, submit kehadiran
+#                   (selfie + tanda tangan digital), rekap Control Room, ekspor
+#                   PDF Daftar Hadir resmi/Excel/CSV, & paket handoff ZIP.
+# CARI            : [CARI: presensi QR, submit presensi, daftar hadir PDF, handoff zip, purge foto presensi]
+# TITIK UBAH UTAMA: serve_presensi_page, submit_public_presensi, get_agenda_presensi_rekap, export_presensi_pdf, download_presensi_handoff_zip
+# ============================================================================
+
 """
 Controller Modul Presensi Ruangan via QR Code — Manajemen TDC PT PLN Nusantara Power Services.
 
@@ -181,6 +190,7 @@ def _render_presensi_html(context: Dict[str, Any], status_code: int = 200) -> HT
 # ==============================================================================
 
 
+# Merender halaman formulir presensi publik berbasis Jinja2 FileSystemLoader dan gate hari-H WIB
 @router.get("/presensi/{token}", response_class=HTMLResponse, include_in_schema=False)
 def serve_presensi_page(token: str, request: Request, db: Session = Depends(get_db)):
     ip = _get_client_ip(request)
@@ -314,6 +324,7 @@ def get_public_presensi_qr_png(token: str, request: Request, db: Session = Depen
     )
 
 
+# Menerima pengiriman presensi peserta (internal/eksternal, foto selfie, & TTD PNG) serta dedup unik harian
 @router.post("/api/presensi/{token}/submit", summary="Submit Presensi Peserta Publik (Mobile-First)")
 def submit_public_presensi(
     token: str,
@@ -863,6 +874,7 @@ def get_agenda_presensi_rekap(
     }
 
 
+# Menghasilkan dokumen PDF Daftar Hadir resmi lengkap dengan tanda tangan peserta per halaman
 @router.get("/api/reservasi/presensi/{agenda_id}/export-pdf", summary="Export Daftar Hadir Resmi ke PDF (Control Room)")
 def export_presensi_pdf(
     agenda_id: int,
@@ -1001,6 +1013,7 @@ def get_presensi_handoff_info(
     return {"status": True, **info}
 
 
+# Mengunduh paket ZIP handoff per bagian (<= 3,5 MB/part) berisi PDF Daftar Hadir, foto, dan TTD
 @router.get("/api/reservasi/presensi/{agenda_id}/handoff-zip", summary="Unduh Paket Handoff Presensi (.zip <= 3,5 MB/part)")
 def download_presensi_handoff_zip(
     agenda_id: int,

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - PENGINGAT EMAIL & CRON HARIAN
+# FUNGSI          : Pemindaian kandidat jatuh tempo (H-60/H-30/H-7), pengiriman
+#                   email notifikasi idempoten, pratinjau HTML, dan Vercel Cron harian.
+# CARI            : [CARI: pengingat email, cron-daily, CRON_SECRET, H-60 H-30, send-reminders, log email]
+# TITIK UBAH UTAMA: verify_cron_secret, trigger_email_reminder_scan, scan_email_candidates, send_email_reminders, cron_daily_email_reminder
+# ============================================================================
+
 """
 Controller Pengingat Email (H-60 bulanan, H-30 mingguan, H-7 harian, EXPIRED) + CC Tim Perencanaan TDC
 PIC: Ahmad Dafa Salam (Dafa)
@@ -130,6 +138,7 @@ class SendRemindersRequest(BaseModel):
     only_ids: Optional[list[int]] = Field(default=None, description="Opsional: filter ID sertifikasi tertentu")
 
 
+# Mengirim email pengingat batch untuk kandidat jatuh tempo melalui TaskQueue
 @router.post("/send-reminders", summary="Langkah 2: Kirim email notifikasi untuk kandidat jatuh tempo (H-60 & H-30)")
 def send_email_reminders(
     request: Request,

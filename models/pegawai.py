@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - DATA PEGAWAI & MUTASI ELLIPSE
+# FUNGSI          : Model SQLAlchemy tabel pegawai dengan normalisasi NID/email,
+#                   dukungan soft-delete (deleted_at), serta atribut mutasi SDM.
+# CARI            : [CARI: tabel pegawai, soft delete pegawai, email_korporat, tgl_mutasi, Pegawai]
+# TITIK UBAH UTAMA: Pegawai, _normalize_nid, _normalize_email, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'pegawai'
 Aturan Bisnis: email_korporat WAJIB (NOT NULL UNIQUE) untuk notifikasi email SMTP.
@@ -11,6 +19,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Data induk pegawai PLN NPS beserta metadata mutasi SDM dan flag soft-delete kepatuhan
 class Pegawai(Base):
     __tablename__ = "pegawai"
     __table_args__ = (

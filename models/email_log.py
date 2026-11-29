@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - LOG NOTIFIKASI EMAIL MONITORING
+# FUNGSI          : Definisi model LogNotifikasiEmail dan index idempoten per
+#                   periode (uq_email_periode) untuk pengiriman pengingat H-60/H-30/H-7.
+# CARI            : [CARI: log email monitoring, uq_email_periode, LogNotifikasiEmail, tipe_pengingat]
+# TITIK UBAH UTAMA: LogNotifikasiEmail, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'log_notifikasi_email'
 Aturan Bisnis: Mencatat audit trail pengiriman email pengingat H-60 & H-30 ke email pegawai
@@ -11,6 +19,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Audit pengiriman email pengingat sertifikasi dengan partial unique index idempoten per periode
 class LogNotifikasiEmail(Base):
     __tablename__ = "log_notifikasi_email"
     __table_args__ = (

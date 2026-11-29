@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE - MANAJEMEN PATH DIREKTORI
+# FUNGSI          : Resolusi path absolut root, views, folder statis, dan
+#                   direktori tulis runtime dengan fallback aman ke /tmp.
+# CARI            : [CARI: path direktori, WRITABLE_DIR, VIEWS_DIR, PUBLIC_TDC_DIR, fallback /tmp]
+# TITIK UBAH UTAMA: ROOT_DIR, VIEWS_DIR, PUBLIC_TDC_DIR, _resolve_writable_dir, WRITABLE_DIR
+# ============================================================================
+
 """
 Manajemen Path Terpusat — Program 1 Terpadu (Monitoring Sertifikat & Manajemen TDC)
 Mendukung penyimpanan lokal maupun fallback /tmp pada lingkungan serverless stateless (Vercel).
@@ -14,6 +22,7 @@ PUBLIC_MON_DIR = os.path.join(ROOT_DIR, "public")
 PUBLIC_TDC_DIR = os.path.join(ROOT_DIR, "frontend_tdc_public")
 
 
+# Memilih direktori tulis lokal atau fallback ke direktori temp saat filesystem read-only (mis. Vercel)
 def _resolve_writable_dir() -> str:
     env_dir = os.getenv("WRITABLE_DIR", "").strip()
     candidate = os.path.abspath(env_dir) if env_dir else os.path.join(ROOT_DIR, "writable")

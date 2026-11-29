@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : CLI - DATABASE EXPLORER (READ-ONLY)
+# FUNGSI          : Alat terminal read-only berbasis whitelist tabel dan kolom
+#                   teredaksi untuk inspeksi data di dev/test maupun produksi.
+# CARI            : [CARI: db cli, inspeksi database, query read-only, whitelist tabel, redaksi kolom]
+# TITIK UBAH UTAMA: ALLOWED_TABLES, HIDDEN_COLUMNS, _validate_readonly_sql, show_tables, show_table_data, run_sql
+# ============================================================================
+
 """
 CLI Database Explorer (Read-Only & Whitelist-Hardened): Alat Terminal Pemeriksaan Database
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -52,6 +60,7 @@ _TABLE_REF_RE = re.compile(
 )
 
 
+# Menyaring kolom sensitif (hash password / binary dokumen) sebelum hasil query dicetak ke terminal
 def _redact_rows(columns, raw_rows):
     visible_cols = [c for c in columns if str(c).lower() not in HIDDEN_COLUMNS]
     rows = []
@@ -88,6 +97,7 @@ def print_table(columns, rows):
         print("    " + " | ".join(line))
 
 
+# Menampilkan daftar tabel whitelist beserta jumlah baris dalam mode transaksi READ ONLY
 def show_tables():
     if not is_strict_env():
         ensure_tables_and_seed()
@@ -140,6 +150,7 @@ def show_table_data(table_name: str):
             reset_transaction_read_only(conn)
 
 
+# Validasi ketat query SELECT/WITH ad-hoc: tolak mutasi, komentar SQL, dan tabel di luar whitelist
 def _validate_readonly_sql(query_str: str) -> None:
     q = (query_str or "").strip()
     upper = q.upper()

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : CLI - MANAJEMEN AKUN LOGIN
+# FUNGSI          : Alat terminal Admin TDC untuk melihat daftar akun, rotasi
+#                   password bawaan, bootstrap akun standar, dan ubah role/status.
+# CARI            : [CARI: kelola akun CLI, reset password CLI, akun standar, rotasi password bawaan]
+# TITIK UBAH UTAMA: _guard_mutation, cmd_list, cmd_secure_all, cmd_bootstrap_accounts, cmd_set_password, main
+# ============================================================================
+
 """
 CLI Manajemen Akun Login (Admin TDC)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -41,6 +49,7 @@ def _redact_password(pw: str) -> str:
     return f"{pw[:2]}{'*' * max(4, len(pw) - 4)}{pw[-2:]}"
 
 
+# Memblokir seluruh perintah mutasi akun di lingkungan strict (staging/production)
 def _guard_mutation(cmd: str) -> None:
     if cmd in MUTATING_COMMANDS and is_strict_env():
         print(
@@ -89,6 +98,7 @@ def _get_user(db, nid: str) -> User:
     return user
 
 
+# Menampilkan daftar user beserta status aktif dan deteksi password bawaan
 def cmd_list() -> None:
     db = SessionLocal()
     try:
@@ -289,6 +299,7 @@ def cmd_set_active(nid: str, active: bool) -> None:
         db.close()
 
 
+# Entrypoint dispatcher subcommand CLI manajemen user
 def main(argv) -> None:
     if len(argv) < 2 or argv[1] in ("-h", "--help", "help"):
         print(__doc__)

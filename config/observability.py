@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE - OBSERVABILITY & TELEMETRI
+# FUNGSI          : Logging JSON terstruktur ke stdout, korelasi X-Request-ID
+#                   via contextvars (RequestIdMiddleware), Sentry, & Prometheus.
+# CARI            : [CARI: JSON logging, X-Request-ID, RequestIdMiddleware, Sentry, Prometheus metrics]
+# TITIK UBAH UTAMA: JsonLogFormatter, configure_logging, RequestIdMiddleware, init_sentry, mount_prometheus_metrics
+# ============================================================================
+
 """
 Observability Terpusat: Structured JSON Logging, `X-Request-ID` (`contextvars`),
 serta Hook Opsional Sentry & Prometheus Metrics (`ENT-20`).

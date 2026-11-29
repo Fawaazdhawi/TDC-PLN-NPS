@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - ADMIN MONITORING (RESET & BACKUP/RESTORE)
+# FUNGSI          : Endpoint khusus Admin TDC untuk reset/restore baseline
+#                   zona uji serta backup/restore snapshot Monitoring (.json.gz).
+# CARI            : [CARI: reset data uji, restore baseline, backup monitoring, restore monitoring]
+# TITIK UBAH UTAMA: preview_reset, execute_reset, execute_restore_baseline, create_monitoring_backup, preview_monitoring_restore, execute_monitoring_restore
+# ============================================================================
+
 """
 Controller Zona Uji (khusus Admin): Reset Data Uji.
 Lihat services/reset_service.py untuk daftar data yang dihapus & pengamannya.
@@ -40,6 +48,7 @@ class BackupCreateRequest(BaseModel):
     include_pdfs: bool = Field(False, description="Sertakan biner PDF dalam arsip snapshot (lebih besar)")
 
 
+# Dry-run reset zona uji serta eksekusi satu transaksi dengan verifikasi password Admin
 @router.get("/reset-data", summary="Pratinjau Reset Data Uji (jumlah data yang akan dihapus / disimpan)")
 def preview_reset(db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)) -> Dict[str, Any]:
     return {"status": "success", **reset_service.preview(db)}
@@ -127,6 +136,7 @@ def _run_monitoring_backup_job(created_by: str, include_pdfs: bool) -> Dict[str,
         )
 
 
+# Membuat snapshot cadangan database Monitoring (.json.gz) via TaskQueue (opsional sinkron/asinkron)
 @router.post("/backups", summary="Buat snapshot cadangan database Monitoring (.json.gz)")
 def create_monitoring_backup(
     request: Request,
@@ -214,6 +224,7 @@ def remove_monitoring_backup(
     return {"status": "success", "message": f"Berkas cadangan '{filename}' dihapus.", **res}
 
 
+# Alur 2-langkah pemulihan database Monitoring: dry-run preview token lalu eksekusi atomik
 @router.post("/backups/restore/preview", summary="Dry-Run Pratinjau Pemulihan Snapshot Monitoring (.json.gz)")
 def preview_monitoring_restore(
     file: UploadFile = File(...),

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - SLIDESHOW BERANDA TDC
+# FUNGSI          : Pengelolaan banner slideshow beranda (daftar publik/admin,
+#                   unggah media carousel ke BYTEA/storage, & pembersihan orphan).
+# CARI            : [CARI: slideshow beranda, carousel media, banner TDC]
+# TITIK UBAH UTAMA: list_slideshow_home, list_slideshow_admin, save_slide, _cleanup_orphan_slide_media, update_slide
+# ============================================================================
+
 from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
@@ -32,6 +40,7 @@ class SlideshowStatusRequest(BaseModel):
     status: Optional[int] = None
 
 
+# Menyajikan daftar slide berstatus aktif untuk beranda & layar display (cached 45 detik)
 @router.get("/api/home/slideshow", summary="Slideshow Aktif untuk Tampilan Depan")
 @router.get("/api/display/slideshow", summary="Slideshow Aktif untuk Tampilan Depan (Display)")
 def list_slideshow_home(db: Session = Depends(get_db)):
@@ -107,6 +116,7 @@ def save_slide(payload: SlideshowCreateRequest, db: Session = Depends(get_db), a
     }
 
 
+# Menghapus media carousel orphan apabila gambar tidak lagi dirujuk oleh slideshow maupun ruangan
 def _cleanup_orphan_slide_media(db: Session, old_img: str) -> None:
     norm = (old_img or "").strip().lstrip("/")
     if not norm:

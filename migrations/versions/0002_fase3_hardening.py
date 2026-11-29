@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE MIGRATION - ALEMBIC 0002 FASE 3
+# FUNGSI          : Revisi penambahan tabel dokumen BYTEA berversi, audit_log,
+#                   login_attempt, kpi_snapshot, soft-delete, & backfill email.
+# CARI            : [CARI: migrasi 0002, tabel dokumen, audit_log, uq_email_periode, _migrate_legacy_pdfs]
+# TITIK UBAH UTAMA: upgrade, _backfill_email_period_keys, _migrate_legacy_pdfs
+# ============================================================================
+
 """Fase 3: dokumen berversi (BYTEA), perpanjangan_ke, soft delete, audit log, rate limit login,
 snapshot KPI, kunci idempoten email, dan indeks performa.
 
@@ -43,6 +51,7 @@ def _create_index(name, table, cols, **kw):
         op.create_index(name, table, cols, **kw)
 
 
+# Menambah kolom id_dokumen/deleted_at/periode_key, 4 tabel Fase 3, indeks performa, dan migrasi PDF lama
 def upgrade() -> None:
     bind = op.get_bind()
     tables = set(_insp().get_table_names())

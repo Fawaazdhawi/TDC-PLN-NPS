@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - ARSIP RIWAYAT SERTIFIKASI
+# FUNGSI          : Model SQLAlchemy tabel riwayat_sertifikasi untuk menyimpan
+#                   periode sertifikat lama dan tautan dokumen saat perpanjangan.
+# CARI            : [CARI: riwayat_sertifikasi, arsip sertifikat lama, perpanjangan_ke, RiwayatSertifikasi]
+# TITIK UBAH UTAMA: RiwayatSertifikasi, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'riwayat_sertifikasi'
 Aturan Bisnis: Menyimpan arsip sertifikat & PDF lama saat perpanjangan agar histori TIDAK HILANG (stay).
@@ -11,6 +19,7 @@ from config.database import Base
 from config.timeutil import iso_utc
 
 
+# Arsip sertifikat periode terdahulu agar jejak audit dan dokumen PDF lama tetap utuh
 class RiwayatSertifikasi(Base):
     __tablename__ = "riwayat_sertifikasi"
     __table_args__ = (

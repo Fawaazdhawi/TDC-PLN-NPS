@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE - UTILITAS ZONA WAKTU (WIB / UTC)
+# FUNGSI          : Penyedia waktu tunggal Asia/Jakarta (WIB) untuk perhitungan
+#                   status sertifikat/reminder dan UTC naive untuk kolom database.
+# CARI            : [CARI: zona waktu WIB, now_wib, today_wib, now_utc_naive, iso_utc]
+# TITIK UBAH UTAMA: WIB, now_wib, today_wib, now_utc_naive, iso_utc
+# ============================================================================
+
 """
 Utilitas waktu tunggal untuk seluruh aplikasi.
 

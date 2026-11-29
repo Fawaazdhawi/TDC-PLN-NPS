@@ -1,9 +1,18 @@
+# ============================================================================
+# KATEGORI        : CLI - GENERATOR TEMPLATE EXCEL SAMPEL
+# FUNGSI          : Membuat berkas contoh Excel 2-sheet (data import + panduan)
+#                   untuk uji coba fitur bulk ingestion Monitoring ke data_uji/.
+# CARI            : [CARI: contoh excel, template import sampel, data_uji excel]
+# TITIK UBAH UTAMA: generate_sample_excel
+# ============================================================================
+
 import os
 import sys
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
+# Membangun workbook Excel 2-sheet (8 baris valid + 2 baris uji duplikat + sheet petunjuk pengisian)
 def generate_sample_excel(output_path: str = ""):
     wb = Workbook()
     

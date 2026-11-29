@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE MIGRATION - ALEMBIC 0004 KONSOLIDASI ENTERPRISE
+# FUNGSI          : Konsolidasi penuh 5 tabel public & 10 tabel skema reservasi,
+#                   storage seam, FK hilang, composite index, serta downgrade reversibel.
+# CARI            : [CARI: migrasi 0004, konsolidasi skema, schema reservasi, storage_backend, email_log_reservasi]
+# TITIK UBAH UTAMA: upgrade, downgrade
+# ============================================================================
+
 """Wave 3 — Enterprise Consolidation:
 1. Konsolidasi 5 tabel `public` yang sebelumnya dibuat di luar Alembic:
    `jadwal_pelatihan_mingguan`, `template_sertifikat_eksternal`, `sertifikat_eksternal`,
@@ -112,6 +120,7 @@ def _drop_idx(name: str, table: str, schema: Optional[str] = None) -> None:
         op.drop_index(name, table_name=table, schema=schema)
 
 
+# Menyelaraskan seluruh 28 tabel public/reservasi, FK, constraint UNIQUE, dan indeks panas secara idempoten
 def upgrade() -> None:
     bind = _bind()
     rs = _res_schema()
@@ -730,6 +739,7 @@ def upgrade() -> None:
     _create_idx("ix_agenda_room_id", "agenda", ["room_id"], schema=rs)
 
 
+# Mengembalikan perubahan konsolidasi 0004 secara reversibel (SQLite batch-safe & PostgreSQL)
 def downgrade() -> None:
     rs = _res_schema()
     pub_tables = _tables(None)

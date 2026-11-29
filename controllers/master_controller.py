@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - MASTER JABATAN, PEGAWAI & SERTIFIKASI
+# FUNGSI          : Endpoint CRUD Master Kode Jabatan (Admin), Pegawai dengan
+#                   soft-delete/restore & sync Ellipse/Sheets, serta Master Sertifikasi.
+# CARI            : [CARI: master jabatan, data pegawai, soft-delete pegawai, sync ellipse, master sertifikasi]
+# TITIK UBAH UTAMA: create_jabatan, list_pegawai, sync_ellipse_endpoint, update_pegawai, _soft_delete_pegawai, create_master_sertifikasi
+# ============================================================================
+
 """
 Controller: Master Data Management (Kode Jabatan, Pegawai, Master Kode Sertifikasi)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
@@ -229,6 +237,7 @@ def delete_jabatan(
 # 2. ENDPOINT PEGAWAI (CRUD MASTER PEGAWAI DENGAN EMAIL WAJIB NOT NULL)
 # ==============================================================================
 
+# Daftar pegawai terpaginasi dengan pencarian SQL aman (LIKE escape) dan isolasi akses Viewer
 @router.get("/api/pegawai")
 def list_pegawai(
     unit_kerja: Optional[str] = Query(None),
@@ -420,6 +429,7 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
     return {"status": "success", "message": "Data pegawai berhasil disimpan.", "data": new_pegawai.to_dict()}
 
 
+# Pembaruan profil pegawai sekaligus sinkronisasi otomatis perubahan NID ke tabel User & PortalUserAccess
 @router.put("/api/pegawai/{id_pegawai}")
 def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = Depends(get_db),
                 _user: Dict[str, Any] = Depends(require_admin_or_staff)):

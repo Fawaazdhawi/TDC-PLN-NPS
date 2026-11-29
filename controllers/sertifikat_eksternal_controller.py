@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - SERTIFIKAT EKSTERNAL & STUDIO TATA LETAK
+# FUNGSI          : Penerbitan sertifikat satuan/massal (eksternal & pelatihan),
+#                   template Excel/CSV, unggah/ambil TTD HD, konfigurasi layout
+#                   studio, manajemen desain template, & verifikasi QR publik.
+# CARI            : [CARI: sertifikat eksternal, template-excel, upload-signature, studio sertifikat, layout template, verifikasi QR]
+# TITIK UBAH UTAMA: generate_single_certificate, download_excel_template, upload_digital_signature, get_digital_signature_image, attach_template_signature, update_template_layout_config, verify_certificate_api
+# ============================================================================
+
 """
 Controller Sertifikat Pelatihan Eksternal (Non-NID)
 PT PLN Nusantara Power Services (Divisi TDC)
@@ -38,6 +47,7 @@ from services import sertifikat_eksternal_service as svc
 router = APIRouter(prefix="/api/sertifikat-eksternal", tags=["Sertifikat Pelatihan Eksternal (Non-NID)"])
 
 
+# Rate limiter publik untuk endpoint verifikasi keaslian sertifikat via QR
 def _check_api_verify_rate(request: Request, limit: int = 90, window_sec: int = 60) -> None:
     client_host = (request.client.host if request.client else "unknown") or "unknown"
     if client_host == "testclient":
@@ -349,6 +359,7 @@ def download_excel_template(
     )
 
 
+# Mengunggah TTD digital terkompresi HD (<= 45 KB) dan menyajikan citra TTD dengan dukungan ETag
 @router.post("/upload-signature", summary="Unggah Gambar Tanda Tangan Digital PNG/JPG/WebP")
 def upload_digital_signature(
     request: Request,
@@ -673,6 +684,7 @@ def get_template_layout_config(
     return {"status": "ok", "id_template": id_template, "id_dokumen_ttd": id_dokumen_ttd, "data": layout}
 
 
+# Menautkan TTD digital default ke template sertifikat dan memperbarui konfigurasi tata letak 15 layer
 @router.post("/template-desain/{id_template}/signature", summary="Tautkan / Unggah TTD Digital Default untuk Template")
 def attach_template_signature(
     id_template: int,

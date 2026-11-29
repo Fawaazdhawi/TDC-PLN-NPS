@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - SETTINGS, CMS PAGES, OAUTH & KONTAK
+# FUNGSI          : Endpoint pengaturan publik/admin (kontak 01-04 & SMTP terenkripsi),
+#                   alur Google OAuth 2.0 pengirim email, CMS halaman bersanitasi nh3,
+#                   serta formulir pesan kontak sekretariat TDC.
+# CARI            : [CARI: pengaturan sistem, kontak 01-04, google oauth email, CMS pages, nh3 sanitasi, contact send]
+# TITIK UBAH UTAMA: _clean_page_body, get_public_settings, get_settings, save_settings, start_email_oauth, email_oauth_callback, list_pages, send_contact_message
+# ============================================================================
+
 import os
 import re
 import html
@@ -173,6 +182,7 @@ _SAVEABLE_SETTING_ALLOWLIST = _PUBLIC_SETTING_ALLOWLIST | frozenset({
 })
 
 
+# Mengembalikan pengaturan publik non-sensitif berdasarkan allowlist ketat (termasuk kontak 01-04)
 @router.get("/api/setting", summary="Daftar Pengaturan Publik (Non-Sensitif)")
 def get_public_settings(db: Session = Depends(get_db)):
     def _load() -> Dict[str, Any]:
@@ -285,6 +295,7 @@ def _normalize_wa_digits(raw_val: str) -> str:
     return digits
 
 
+# Menyimpan pengaturan aplikasi dengan validasi allowlist, normalisasi WA/URL, & enkripsi secret Fernet
 @router.post("/api/settings/save", summary="Simpan Pengaturan Aplikasi (Admin)")
 def save_settings(
     request: Request,
@@ -519,6 +530,7 @@ def save_email_oauth_app_config(
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+# Alur otorisasi Google OAuth 2.0 (start -> callback -> nonce popup -> disconnect) untuk pengirim email TDC
 @router.post("/api/settings/email-oauth/start", summary="Mulai Otorisasi Google OAuth 2.0 Pengirim Email (Khusus Admin)")
 def start_email_oauth(
     request: Request,
@@ -603,6 +615,7 @@ def _is_cms_admin(user: Optional[Dict[str, Any]]) -> bool:
     return user.get("reservasi_role") == "admin" or bool(user.get("can_manage_master"))
 
 
+# Daftar halaman CMS dengan sanitasi HTML server-side via nh3
 @router.get("/api/pages", summary="Daftar Halaman Konten")
 @router.get("/api/page", summary="Daftar Halaman")
 def list_pages(

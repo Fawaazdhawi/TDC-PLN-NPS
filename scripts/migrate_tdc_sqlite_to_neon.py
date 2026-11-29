@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : SCRIPTS - MIGRASI SQLITE KE NEON POSTGRESQL
+# FUNGSI          : Memigrasikan data ruangan, agenda, slideshow BYTEA, settings,
+#                   pages, dan akun dual-role SSO dari SQLite TDC ke PostgreSQL.
+# CARI            : [CARI: migrasi sqlite ke neon, PortalUserAccess, SlideshowMedia, run_migration]
+# TITIK UBAH UTAMA: _resolve_sqlite_source, _confirm_migration, run_migration
+# ============================================================================
+
 """
 Skrip Migrasi Idempoten SQLite TDC -> PostgreSQL (`schema reservasi` + `public.users`)
 Memindahkan ruangan, agenda, slideshow + carousel media, settings, pages,
@@ -98,6 +106,7 @@ def _confirm_migration(sqlite_source: str) -> None:
             sys.exit(1)
 
 
+# Memvalidasi source SQLite, memblokir env strict, dan menyalin seluruh entitas reservasi + reset sequence
 def run_migration(sqlite_source: str = "", force_confirm: bool = False) -> None:
     source_path = _resolve_sqlite_source(sqlite_source)
     if not force_confirm:

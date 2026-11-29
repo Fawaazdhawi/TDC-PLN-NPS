@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - PORTAL MANAJEMEN TDC (SCHEMA RESERVASI)
+# FUNGSI          : Definisi 10 model tabel skema reservasi (Room, Agenda,
+#                   PresensiPeserta/Media, Slideshow/Media, Setting, Page,
+#                   PortalUserAccess, dan EmailLogReservasi).
+# CARI            : [CARI: schema reservasi, Room, Agenda, PresensiPeserta, PresensiMedia, PortalUserAccess, EmailLogReservasi]
+# TITIK UBAH UTAMA: Room, Agenda, PresensiPeserta, PresensiMedia, Setting, Page, PortalUserAccess, EmailLogReservasi
+# ============================================================================
+
 """
 Model SQLAlchemy Terpadu: Domain Manajemen TDC (Schema `reservasi` di PostgreSQL)
 Menghindari bentrok tabel `users` milik Monitoring Sertifikat (`public.users`)
@@ -24,6 +33,7 @@ from config.timeutil import now_utc_naive
 _RESERVASI_TABLE_ARGS = {"schema": "reservasi"}
 
 
+# Master ruangan TDC beserta kapasitas, lantai, kategori, dan fasilitas
 class Room(Base):
     __tablename__ = "room"
     __table_args__ = _RESERVASI_TABLE_ARGS
@@ -41,6 +51,7 @@ class Room(Base):
     updated_at = Column(DateTime, default=now_utc_naive, onupdate=now_utc_naive)
 
 
+# Agenda reservasi ruangan, status persetujuan (0/1/2), bridge pelatihan, & token presensi QR
 class Agenda(Base):
     __tablename__ = "agenda"
     __table_args__ = (
@@ -188,6 +199,7 @@ class SlideshowMedia(Base):
     created_at = Column(DateTime, default=now_utc_naive)
 
 
+# Pengaturan CMS key-value portal TDC (kontak 01-04, SMTP/OAuth terenkripsi, & info publik)
 class Setting(Base):
     __tablename__ = "settings"
     __table_args__ = _RESERVASI_TABLE_ARGS
@@ -200,6 +212,7 @@ class Setting(Base):
     updated_at = Column(DateTime, default=now_utc_naive, onupdate=now_utc_naive)
 
 
+# Halaman konten statis/dinamis CMS (dibersihkan nh3/DOMPurify)
 class Page(Base):
     __tablename__ = "pages"
     __table_args__ = _RESERVASI_TABLE_ARGS

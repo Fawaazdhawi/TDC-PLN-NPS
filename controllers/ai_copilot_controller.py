@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : BACKEND CONTROLLER - AI COPILOT
+# FUNGSI          : Endpoint HTTP status RBAC 4-tier, uji konektivitas provider,
+#                   konfigurasi Global Admin AI Key, orkestrasi chat, & konfirmasi HitL.
+# CARI            : [CARI: akses AI, endpoint AI copilot, BYOK, global AI key, konfirmasi HitL]
+# TITIK UBAH UTAMA: ai_status, ai_test_connection, get_admin_ai_settings, save_admin_ai_settings, ai_chat, ai_confirm_action
+# ============================================================================
+
 """
 Controller FastAPI untuk TDC Copilot (Dual-Mode Chat + Agent).
 
@@ -82,6 +90,7 @@ class AdminAiSettingsRequest(BaseModel):
     clear_ai_api_key: Optional[bool] = False
 
 
+# Mengembalikan konfigurasi AI aktif, kapabilitas RBAC 4-tier, daftar tool yang diizinkan, dan kuota
 @router.get("/status", summary="Status & kapabilitas RBAC TDC Copilot")
 def ai_status(
     request: Request,
@@ -237,6 +246,7 @@ def get_admin_ai_settings(
     }
 
 
+# Menyimpan pengaturan provider & kunci AI global terenkripsi Fernet (khusus Admin TDC)
 @router.post("/settings", summary="Simpan konfigurasi default AI Copilot (Admin TDC)")
 def save_admin_ai_settings(
     request: Request,
@@ -322,6 +332,7 @@ def save_admin_ai_settings(
     return {"status": "success", "message": "Konfigurasi AI Copilot berhasil disimpan."}
 
 
+# Endpoint utama chat/agent Copilot dengan resolusi kunci BYOK -> DB -> Env serta konfirmasi mutasi HitL
 @router.post("/chat", summary="Kirim pesan ke TDC Copilot (Chat atau Agent mode)")
 async def ai_chat(
     request: Request,

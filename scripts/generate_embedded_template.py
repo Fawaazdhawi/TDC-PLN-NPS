@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : SCRIPTS - GENERATOR TEMPLATE BASE64 SERTIFIKAT
+# FUNGSI          : Mengonversi certificate_template_base.jpg menjadi modul
+#                   Python base64 (services/assets/template_embedded.py).
+# CARI            : [CARI: generate_embedded_template, base64 template sertifikat]
+# TITIK UBAH UTAMA: jpg_path, out_path
+# ============================================================================
+
 import base64
 import os
 

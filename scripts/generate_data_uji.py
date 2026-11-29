@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : SCRIPTS - GENERATOR DATA UJI EXCEL & PDF
+# FUNGSI          : Menghasilkan 23 skenario spreadsheet Excel/CSV uji, PDF scan
+#                   dummy berbasis Pillow/PyMuPDF, dan paket demo presentasi.
+# CARI            : [CARI: data uji, generate_data_uji, skenario import excel, pdf dummy]
+# TITIK UBAH UTAMA: Gen, make_pdf, build, build_demo_mas_risanto, main
+# ============================================================================
+
 """
 Generator DATA UJI — Sistem Monitoring Sertifikasi PLN NPS TDC
 ==============================================================
@@ -64,6 +72,7 @@ PELATIHAN = ["Refreshment K3 Ketenagalistrikan", "Pelatihan Operasi Boiler PLTU"
              "Pelatihan Pengelolaan Limbah B3", "Pelatihan SCADA Pembangkit"]
 
 
+# Generator data pegawai dan baris sertifikasi/pelatihan acak berbasis tanggal acuan relatif
 class Gen:
     def __init__(self, acuan: date, seed: int = 2026):
         self.acuan = acuan
@@ -218,6 +227,7 @@ def make_pdf(target, rnd, out_dir):
     return path
 
 
+# Membangun seluruh 23 berkas skenario Excel/CSV dan aset PDF uji ke folder keluaran
 def build(acuan: date, out: str, with_pdf: bool = True):
     g = Gen(acuan)
     xl = os.path.join(out, "excel")

@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : DATABASE ORM - PELATIHAN INTERNAL PEGAWAI
+# FUNGSI          : Model SQLAlchemy tabel pelatihan non-expired dengan anti-duplikat
+#                   unik, QR verifikasi sertifikat pelatihan, TTD digital, & soft-delete.
+# CARI            : [CARI: tabel pelatihan, sertifikat pelatihan internal, qr_token pelatihan, Pelatihan]
+# TITIK UBAH UTAMA: Pelatihan, to_dict
+# ============================================================================
+
 """
 Model SQLAlchemy: Tabel 'pelatihan'
 Aturan Bisnis: Pelatihan biasa TIDAK MEMILIKI EXPIRED (is_non_expired = 1).
@@ -13,6 +21,7 @@ from config.timeutil import iso_utc
 from services.pdf_storage_service import build_download_filename
 
 
+# Catatan pelatihan internal non-expired lengkap dengan atribut penerbitan sertifikat QR & TTD
 class Pelatihan(Base):
     __tablename__ = "pelatihan"
     __table_args__ = (

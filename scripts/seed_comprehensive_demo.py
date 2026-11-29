@@ -1,3 +1,11 @@
+# ============================================================================
+# KATEGORI        : SCRIPTS - SEEDER DATA DEMO KOMPREHENSIF
+# FUNGSI          : Mengisi skenario demo terintegrasi (agenda disetujui/pending/
+#                   ditolak, bridge pelatihan, CMS pages, dan sertifikat eksternal).
+# CARI            : [CARI: seed demo, data demo reservasi, bridge jadwal demo, seed_demo]
+# TITIK UBAH UTAMA: _guard_seed_execution, seed_demo
+# ============================================================================
+
 """
 Seeder Data Demo Komprehensif (Idempoten) untuk Manajemen TDC & Control Room.
 
@@ -55,6 +63,7 @@ def _guard_seed_execution(auto_confirm: bool = False) -> None:
             sys.exit(1)
 
 
+# Menjalankan pembersihan data uji usang dan menyemai skenario demo secara idempoten (non-strict only)
 def seed_demo(target_date_str: str, auto_confirm: bool = False) -> None:
     _guard_seed_execution(auto_confirm=auto_confirm)
     db = SessionLocal()
