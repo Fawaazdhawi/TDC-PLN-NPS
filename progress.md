@@ -1,9 +1,18 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-11-25 13:47:00
-- **Current Status:** `VERIFIED` — **Wave 12 (Responsive Home Multi-Viewport, Kompresi HD TTD `<= 45 KB` + ETag, Nama Laporan Ruangan Dinamis, & Resolusi URL Presensi Lokal) LULUS SEMUA VERIFICATION GATE**.
-- **Current Objective:** Wave 12 selesai di working tree & lolos seluruh Verification Gate; siap `git add` selektif, `git commit`, dan `git push` bila diperintahkan user.
+- **Last Updated:** 2026-11-29 18:35:00
+- **Current Status:** `IN_PROGRESS` — **Wave 1 (Chat 1): Peta Navigasi GitHub & 10 README Direktori selesai & terverifikasi pada branch `docs/handoff-navigator-annotations`**.
+- **Current Objective:** Melanjutkan Wave 2–6 (anotasi `[CARI: ...]` & komentar simbol utama tanpa perubahan AST logika) pada branch `docs/handoff-navigator-annotations` via estafet relay.
+
+## 0.23. Wave 1 (Chat 1) — Peta Navigasi GitHub & 10 README Direktori (`2026-11-29`)
+- **Branch Kerja:** Membuat dan berpindah dari `main` ke branch `docs/handoff-navigator-annotations` (0 perubahan kode aplikasi; `main` tetap utuh).
+- **Dokumen Navigasi Root:**
+  - Merapikan [`README.md`](file:///home/dapp/Projects/Program_1/README.md) dengan Peta Kategori Fungsional (7 kategori utama) dan Peta Direktori Repositori beserta tautan relatif valid.
+  - Membuat [`CODEBASE_NAVIGATOR.md`](file:///home/dapp/Projects/Program_1/CODEBASE_NAVIGATOR.md) berisi indeks cepat perubahan & audit (AI Copilot 20 tool/RBAC, batas upload/TTD, tampilan UI Monitoring/Studio/Reservasi/Dashboard/TV/Presensi, database/Alembic, auth/CSRF/restore/adapter, perintah tes keamanan, dan konvensi `[CARI: ...]`).
+- **10 `README.md` Direktori:** Membuat [`config/README.md`](file:///home/dapp/Projects/Program_1/config/README.md), [`controllers/README.md`](file:///home/dapp/Projects/Program_1/controllers/README.md), [`services/README.md`](file:///home/dapp/Projects/Program_1/services/README.md), [`models/README.md`](file:///home/dapp/Projects/Program_1/models/README.md), [`migrations/README.md`](file:///home/dapp/Projects/Program_1/migrations/README.md), [`views/README.md`](file:///home/dapp/Projects/Program_1/views/README.md), [`public/README.md`](file:///home/dapp/Projects/Program_1/public/README.md) (khusus daftar publik `css/`, `js/`, `img/` tanpa detail internal sensitif), [`frontend_tdc_public/README.md`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/README.md) (pemisahan tegas 6 berkas tim vs 22 berkas vendor/SRI wajib skip), [`scripts/README.md`](file:///home/dapp/Projects/Program_1/scripts/README.md), dan [`tests/README.md`](file:///home/dapp/Projects/Program_1/tests/README.md).
+- **Kebersihan Karakter & Verifikasi:** Membersihkan 2 simbol Unicode warisan di `progress.md`, memverifikasi 0 broken markdown link (Skrip 1), 0 pelanggaran emoji & vendor zero-touch (Skrip 3), serta commit selektif 12 `.md` + `progress.md` sebelum sinyal `relay.py done chat_1`.
+
 
 ## 0.22. Wave 12 — Responsive Home Multi-Viewport, Kompresi HD TTD Sertifikat (`<= 45 KB`), Nama Laporan Ruangan Dinamis & URL Presensi Lokal (`2026-11-25`)
 - **Poin 1 (Responsive Scaling Beranda `/` — [`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html)):**
@@ -359,7 +368,7 @@
   - Menambahkan deteksi bentrok warna (`roomColorConflicts`: exact match & similar distance — terverifikasi mendeteksi bentrok `#2563EB` antara `Ruangan 401` dan `Ruang 203 - Lantai 2`) serta tombol **"Pilih Warna Unik Otomatis"** berbasis golden-angle HSV & jarak perceptual RGB max-min (terverifikasi memilih `#95E051` lalu `#DBE051` tanpa fallback ke `#005A9C`).
   - Memastikan `/api/display/agenda` mengembalikan `room_id` & `room_warna` (`controllers/reservasi/agenda_controller.py`), dan Portal Utama (`views/reservasi/index.html`) menampilkan `room_warna` pada blok `<v-calendar>` (lengkap dengan kontras teks otomatis WCAG `getContrastTextColor`), tabel `Daftar` Agenda, `Timeline Feed`, serta legenda `WARNA RUANGAN` dinamis (`14` pill terverifikasi).
 - [x] **2. Hapus `.hm-spine` di Sisi Kiri Portal Utama ([`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html)):**
-  - Menghapus `.hm-spine` / `.hm-spine__fill` CSS, markup HTML, panggilan `this.initScrollSpineFallback()`, dan definisinya agar ikon hamburger menu (`☰`) tidak terpotong.
+  - Menghapus `.hm-spine` / `.hm-spine__fill` CSS, markup HTML, panggilan `this.initScrollSpineFallback()`, dan definisinya agar ikon hamburger menu (menu tiga garis) tidak terpotong.
 - [x] **3. Verifikasi & Server Lokal (`http://127.0.0.1:8089`):**
   - `vm.Script`: `views/reservasi/dashboard.html` (`4` blok) & `views/reservasi/index.html` (`3` blok) OK; `py_compile` (`agenda_controller.py`) OK; `rg` zero-gradient (`views/`, `public/css/`, `frontend_tdc_public/css/`) OK; `rg` `hm-spine` = `0`.
   - `node --test tests/frontend/*.test.mjs`: **11/11 PASS**.
@@ -399,7 +408,7 @@
   - Verifikasi pasca-edit: `node --check tdc_copilot.js`, validasi 4 blok skrip inline `dashboard.html` (`DASHBOARD_INLINE_JS_OK`), zero-gradient check, `node --test tests/frontend/*.test.mjs` (`11/11` PASS), dan `.venv/bin/python run_all_tests.py` (`18/18` stage LULUS `100%`).
 - [x] **Deployment GitHub + Neon Cloud PostgreSQL + Vercel Production (`https://pln-nps-monitoring-tdc.vercel.app`):**
   - Membangun link repo Git pada workspace terpadu ke `https://github.com/DapppMC/pln-nps-monitoring-tdc.git` dengan riwayat utuh dari `02bd1e6` (author `Ahmad Dafa Salam <ahmaddafa1017@gmail.com>` agar tidak diblokir proteksi author Vercel), mengabaikan `.venv` symlink dan `writable/` di `.gitignore`/`.vercelignore`.
-  - GitHub Actions CI (`CI — Test Suite (SQLite + PostgreSQL)`) pada commit `98cc8cf` **LULUS (`✓` 3m40s)** untuk unit test frontend, SQLite, dan PostgreSQL 16; deployment produksi Vercel pertama (`7802468383`) berstatus `success`.
+  - GitHub Actions CI (`CI — Test Suite (SQLite + PostgreSQL)`) pada commit `98cc8cf` **LULUS (PASS 3m40s)** untuk unit test frontend, SQLite, dan PostgreSQL 16; deployment produksi Vercel pertama (`7802468383`) berstatus `success`.
   - Mengubah fallback default [`services/ai_copilot_service.py`](file:///home/dapp/Projects/Program_1_Terpadu/services/ai_copilot_service.py#L169) & [`.env.example`](file:///home/dapp/Projects/Program_1_Terpadu/.env.example) dari `"omniroute"` menjadi `"gemini"` (`gemini-3.5-flash-lite`) agar deployment cloud Vercel langsung mengarah ke Google Gemini tanpa menampilkan provider lokal developer.
 - [x] **Hardening Free-Tier (Rp 0) & Arsitektur Pluggable Enterprise-Ready (`ENTERPRISE_ARCHITECTURE_ROADMAP.md`):**
   - **Session `HttpOnly` Cookie + CSRF + Revokasi JWT Real-Time & `sessionStorage` BYOK:**

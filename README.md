@@ -1,20 +1,39 @@
 # Portal Terpadu Monitoring Sertifikasi & Reservasi TDC — PT PLN Nusantara Power Services
 
-> **PANDUAN SERAH TERIMA & UJI DATA ENTERPRISE IT PLN:** Baca [`HANDOFF.md`](./HANDOFF.md) untuk checklist handover, deployment cepat, dan panduan migrasi/uji coba data asli PLN.  
-> **WAJIB BAGI KONTRIBUTOR & AI AGENT:** Baca [`AGENTS.md`](./AGENTS.md) sebelum mengubah kode atau menambah fitur. Dokumen tersebut mengunci arsitektur, keamanan, integritas database, dan gerbang verifikasi hasil finalisasi **Wave 1–12** (`Alembic 0005_wave11_presensi_sertifikat_analytics`).
+> **PANDUAN SERAH TERIMA & UJI DATA ENTERPRISE IT PLN:** Baca [`HANDOFF.md`](./HANDOFF.md) untuk checklist handover, deployment, dan panduan migrasi/uji data PLN.
+> **NAVIGASI KODE CEPAT:** Buka [`CODEBASE_NAVIGATOR.md`](./CODEBASE_NAVIGATOR.md) untuk indeks *"Ingin Mengubah / Mengecek Apa? Buka File & Simbol Ini"*.
+> **ATURAN ARSITEKTUR & KEAMANAN:** Baca [`AGENTS.md`](./AGENTS.md) sebelum memodifikasi kode. Dokumen tersebut mengunci arsitektur, keamanan, integritas database, dan gerbang verifikasi hasil finalisasi **Wave 1–12** (`Alembic 0005_wave11_presensi_sertifikat`).
 
 ---
 
-## Ringkasan Arsitektur (Post-Wave 12 Enterprise Hardened)
+## Peta Kategori Fungsional (Navigasi GitHub)
 
-| Komponen | Lokasi | Deskripsi |
+| Kategori Fungsional | Lokasi Utama | Cakupan & Titik Masuk |
 | :--- | :--- | :--- |
-| **App Entrypoint** | [`main.py`](./main.py) | FastAPI ASGI (`lifespan`), 20 router, `/livez`, `/readyz`, `/api/health`, `/ws`, subpath `APP_ROOT_PATH`, alias `/api/v1/`, CSP & security headers. |
-| **Konfigurasi 12-Factor** | [`config/`](./config/) | `settings.py` (SSOT + fail-fast strict env), `database.py` (PG 16 & SQLite parity), `observability.py` (JSON stdout logs, `X-Request-ID`, Sentry/Prometheus hooks). |
-| **Controllers & Services** | [`controllers/`](./controllers/), [`services/`](./services/) | Thin controllers + fail-closed RBAC (`rbac_middleware.py`), Fernet encryption (`crypto_service.py`), audit atomik (`audit_service.py`), upload/export guards, **Controlled DB Restore 8-lapis** (`restore_service.py` + `scripts/restore_snapshot.py`), **Presensi PDF Daftar Hadir** (`presensi_pdf_service.py`), **Studio Sertifikat 15 Layer + TTD HD `<= 45 KB`**, **Global Admin AI Key** (`BYOK → DB Fernet → Env`), serta **6 Pluggable Enterprise Seams**. |
-| **Database & Migrasi** | [`models/`](./models/), [`migrations/`](./migrations/), [`database_schema.sql`](./database_schema.sql) | 28 tabel ORM aktif across `public` (18) + `reservasi` (10), dikelola penuh via Alembic (`0001`–`0005_wave11_presensi_sertifikat_analytics`), zero runtime DDL, compliance soft-delete (`deleted_at`). |
-| **Frontend Air-Gap** | [`views/`](./views/), [`public/`](./public/), [`frontend_tdc_public/`](./frontend_tdc_public/) | 35 ES Modules di `/monitoring` (+ Studio 15 Layer), `/verify/cert/{token}` (1-kolom fokus privasi), & `/presensi/{token}` (kamera selfie + Signature Pad) dengan CSP `script-src 'self'`; `/` (`@container hm-finder` 9 viewport) & `/dashboard` (Control Room analitik 7 hari + Mode Layar TV Jadwal Lobi Smooth Scroll) dengan `DOMPurify` lokal & 0 CDN eksternal. |
-| **Deploy & CI/CD** | [`Dockerfile`](./Dockerfile), [`vercel.json`](./vercel.json), [`.github/workflows/`](./.github/workflows/) | Multi-stage non-root Docker (`uid 10001`), Vercel serverless + daily cron (`0 2 * * *` UTC), CI matrix SQLite + PostgreSQL 16 + Alembic round-trip. |
+| **1. Frontend Monitoring (`/monitoring`, `/verify/cert/{token}`)** | [`views/index.html`](./views/index.html), [`views/verify_certificate.html`](./views/verify_certificate.html), [`public/README.md`](./public/README.md), [`views/README.md`](./views/README.md) | Konsol Monitoring Sertifikasi (35 ES Modules CSP `script-src 'self'`), Studio Tata Letak Sertifikat 15 Layer, serta halaman verifikasi QR sertifikat 1-kolom fokus privasi. |
+| **2. Frontend Reservasi, Dashboard & Presensi (`/`, `/dashboard`, `/presensi/{token}`)** | [`views/reservasi/index.html`](./views/reservasi/index.html), [`views/reservasi/dashboard.html`](./views/reservasi/dashboard.html), [`views/reservasi/presensi.html`](./views/reservasi/presensi.html), [`frontend_tdc_public/README.md`](./frontend_tdc_public/README.md) | Portal publik reservasi ruangan (`@container hm-finder` + `DOMPurify` lokal), Control Room analitik 7 hari + Mode Layar TV (`?view=tv_signage`), dan form presensi mobile (kamera selfie + Signature Pad). |
+| **3. Backend Core, Adapters & Security** | [`main.py`](./main.py), [`config/README.md`](./config/README.md), [`controllers/README.md`](./controllers/README.md), [`services/README.md`](./services/README.md), [`AGENTS.md`](./AGENTS.md), [`ENTERPRISE_SCALING_GUIDE.md`](./ENTERPRISE_SCALING_GUIDE.md) | Entrypoint ASGI (`lifespan`, subpath `APP_ROOT_PATH`, `/api/v1/`, `/livez`, `/readyz`, `/ws`), fail-closed RBAC, CSRF + JWT JTI revocation, Fernet at-rest encryption, audit atomik, Controlled DB Restore 8-lapis, upload/export security, serta 6 pluggable adapter seams. |
+| **4. AI Copilot (TDC Assistant & 20 Tools RBAC 4-Tier)** | [`controllers/ai_copilot_controller.py`](./controllers/ai_copilot_controller.py), [`services/ai_copilot_service.py`](./services/ai_copilot_service.py), [`services/ai_tools_registry.py`](./services/ai_tools_registry.py), [`frontend_tdc_public/assets/js/tdc_copilot.js`](./frontend_tdc_public/assets/js/tdc_copilot.js), [`frontend_tdc_public/assets/css/tdc_copilot.css`](./frontend_tdc_public/assets/css/tdc_copilot.css) | Orkestrasi LLM multi-provider (Gemini / Omniroute, prioritas konfigurasi `BYOK -> Database Fernet -> Env`), 20 tool internal dengan gate RBAC 4-tier, HitL confirmation, serta widget asisten lintas portal. |
+| **5. Database, ORM & Migrasi Alembic** | [`models/README.md`](./models/README.md), [`migrations/README.md`](./migrations/README.md), [`database_schema.sql`](./database_schema.sql), [`scripts/README.md`](./scripts/README.md), [`alembic.ini`](./alembic.ini) | 28 tabel ORM aktif across skema `public` (18 tabel) + `reservasi` (10 tabel), dikelola penuh via Alembic (`0001_baseline` s.d. `0005_wave11_presensi_sertifikat`), zero runtime DDL, compliance soft-delete (`deleted_at`), serta CLI migrasi/restore. |
+| **6. Testing, E2E & Cybersecurity** | [`tests/README.md`](./tests/README.md), [`run_all_tests.py`](./run_all_tests.py), [`tests/e2e/smoke_playwright.py`](./tests/e2e/smoke_playwright.py), [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | Runner 38 stage terisolasi (`run_all_tests.py`), 268+ unit/integration test `pytest`, 15 unit test frontend Node (`.mjs`), 171 cek Playwright E2E pada 5 rute aktif, dan CI matrix SQLite + PostgreSQL 16. |
+| **7. Konfigurasi `.env.example` & Deployment** | [`.env.example`](./.env.example), [`Dockerfile`](./Dockerfile), [`Procfile`](./Procfile), [`render.yaml`](./render.yaml), [`vercel.json`](./vercel.json), [`requirements.txt`](./requirements.txt), [`requirements-enterprise.txt`](./requirements-enterprise.txt) | Konfigurasi 12-Factor (`config/settings.py`), multi-stage non-root Docker (`uid 10001`), Vercel serverless + daily cron (`0 2 * * *` UTC), serta dependensi Python 3.12 yang dipin eksak. |
+
+---
+
+## Peta Direktori Repositori
+
+| Direktori | Panduan Lokal | Ringkasan Isi |
+| :--- | :--- | :--- |
+| `config/` | [`config/README.md`](./config/README.md) | Pengaturan 12-Factor SSOT, engine database PG/SQLite, observability JSON + `X-Request-ID`, path, dan waktu WIB/UTC. |
+| `controllers/` | [`controllers/README.md`](./controllers/README.md) | 11 controller Monitoring/Core + 8 controller Reservasi TDC (`controllers/reservasi/`). |
+| `services/` | [`services/README.md`](./services/README.md) | Layanan keamanan, adapter enterprise, AI Copilot, backup/restore, domain sertifikasi, dan domain reservasi (`services/reservasi/`). |
+| `models/` | [`models/README.md`](./models/README.md) | 12 modul SQLAlchemy ORM yang memetakan 28 tabel di skema `public` dan `reservasi`. |
+| `migrations/` | [`migrations/README.md`](./migrations/README.md) | Lingkungan Alembic (`env.py`) dan rantai 5 revisi (`0001` s.d. `0005`). |
+| `views/` | [`views/README.md`](./views/README.md) | 5 berkas HTML aktif (`monitoring`, `verify_certificate`, `reservasi/index`, `reservasi/dashboard`, `reservasi/presensi`). |
+| `public/` | [`public/README.md`](./public/README.md) | Aset statis publik Monitoring (`css/`, `js/` ES Modules, `img/`) yang di-mount pada `/public`. |
+| `frontend_tdc_public/` | [`frontend_tdc_public/README.md`](./frontend_tdc_public/README.md) | Aset Portal Reservasi/Copilot/Presensi (6 berkas tim vs 22 berkas vendor/SRI wajib skip + aset gambar/font). |
+| `scripts/` | [`scripts/README.md`](./scripts/README.md) | Skrip CLI pemulihan snapshot DR, migrasi SQLite ke PostgreSQL, seeding demo, dan generator data/template. |
+| `tests/` | [`tests/README.md`](./tests/README.md) | 46 berkas pengujian backend hermetic, security/wave suite, E2E Playwright, dan unit test frontend Node. |
 
 ---
 
@@ -56,11 +75,11 @@ Variabel lingkungan lengkap terdokumentasi di [`.env.example`](./.env.example), 
 Seluruh test berjalan **100% terisolasi (hermetic)** terhadap database sementara sehingga aman dijalankan kapan saja tanpa menyentuh database produksi di `.env`:
 
 ```bash
-# Full stage suite (38 stage) & pytest regression (268 passed)
+# Full stage suite (38 stage) & pytest regression
 .venv/bin/python run_all_tests.py
 .venv/bin/python -m pytest -q tests/
 
-# Frontend unit tests (4 file / 15 tests) & Playwright E2E (5 rute aktif / 171 cek)
+# Frontend unit tests (4 file / 15 tests) & Playwright E2E (5 rute aktif)
 node --test tests/frontend/*.test.mjs
 .venv/bin/python tests/e2e/smoke_playwright.py
 
@@ -72,8 +91,9 @@ node --test tests/frontend/*.test.mjs
 
 ## Dokumen Referensi Utama
 
-- [`HANDOFF.md`](./HANDOFF.md) — **Panduan Serah Terima & Uji Coba Data Enterprise Asli PLN** (checklist aset, rotasi rahasia, panduan migrasi SDM Ellipse/MSO765/Excel/PDF/FTP, & skenario uji penerimaan Tim IT).
-- [`AGENTS.md`](./AGENTS.md) — **Aturan Mutlak** (file terkunci, invarian keamanan/database/stateless, & gerbang verifikasi) — juga disinkronkan ke [`CLAUDE.md`](./CLAUDE.md), [`GEMINI.md`](./GEMINI.md), [`.cursorrules`](./.cursorrules), [`.github/copilot-instructions.md`](./.github/copilot-instructions.md), dan [`.agents/rules/AGENTS.md`](./.agents/rules/AGENTS.md).
+- [`CODEBASE_NAVIGATOR.md`](./CODEBASE_NAVIGATOR.md) — Indeks cepat pencarian lokasi berkas & simbol berdasarkan kebutuhan perubahan atau audit.
+- [`HANDOFF.md`](./HANDOFF.md) — Panduan serah terima & uji coba data enterprise PLN (checklist aset, rotasi rahasia, migrasi SDM Ellipse/MSO765/Excel/PDF/FTP, & skenario uji penerimaan Tim IT).
+- [`AGENTS.md`](./AGENTS.md) — Aturan mutlak arsitektur, file terkunci, invarian keamanan/database/stateless, & gerbang verifikasi (disinkronkan ke [`CLAUDE.md`](./CLAUDE.md), [`GEMINI.md`](./GEMINI.md), [`.cursorrules`](./.cursorrules), [`.github/copilot-instructions.md`](./.github/copilot-instructions.md), dan [`.agents/rules/AGENTS.md`](./.agents/rules/AGENTS.md)).
 - [`ENTERPRISE_SCALING_GUIDE.md`](./ENTERPRISE_SCALING_GUIDE.md) — Peta topologi, matriks env, kontrak 6 adapter seam, playbook upgrade PLN, & runbook cutover 5 fase.
-- [`PRODUCT.md`](./PRODUCT.md) & [`DESIGN.md`](./DESIGN.md) — Konteks produk & standar desain UI.
-- [`progress.md`](./progress.md) — Log progres & bukti verifikasi Wave 1–12.
+- [`PRODUCT.md`](./PRODUCT.md) & [`DESIGN.md`](./DESIGN.md) — Konteks produk & standar desain antarmuka.
+- [`progress.md`](./progress.md) — Log progres & bukti verifikasi per wave.
