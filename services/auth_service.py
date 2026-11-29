@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - AUTENTIKASI, JWT & RATE LIMIT LOGIN
+# FUNGSI          : Verifikasi Bcrypt, kebijakan kata sandi, penerbitan & dekode
+#                   JWT dengan JTI revocation via StateBackend, proteksi lockout
+#                   rate limit login, dan resolusi hak akses dual-portal TDC.
+# CARI            : [CARI: autentikasi JWT, JTI revoke, login rate limit, policy password, bcrypt, dual-role]
+# TITIK UBAH UTAMA: resolve_reservasi_access, fetch_user_by_nid, validate_password_policy, create_access_token, check_login_rate_limit, revoke_token_jti
+# ============================================================================
+
 """
 Service Autentikasi, Verifikasi Password Bcrypt, JWT Token, & Pemetaan RBAC 4 Aktor
 PIC: Ahmad Dafa Salam (Dafa) — Day 1 (Sprint Selasa–Jumat)
@@ -432,6 +441,7 @@ def check_login_rate_limit(nid: str, ip: Optional[str]) -> None:
         )
 
 
+# Mencatat setiap percobaan login berhasil/gagal ke LoginAttempt untuk evaluasi lockout
 def record_login_attempt(nid: str, ip: Optional[str], sukses: bool) -> None:
     from config.database import SessionLocal
     from config.timeutil import now_utc_naive
@@ -478,6 +488,7 @@ def revoke_token_jti(jti: Optional[str], exp_ts: Optional[int] = None) -> None:
         pass
 
 
+# Memeriksa apakah JTI token JWT sudah dicabut melalui StateBackend lintas worker
 def is_token_jti_revoked(jti: Optional[str]) -> bool:
     clean_jti = (jti or "").strip()
     if not clean_jti:

@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - INGESTION & PENAMAAN PDF TUNGGAL
+# FUNGSI          : Normalisasi token nama berkas PDF, pembentukan nama baku
+#                   {NID}_{Nama}_{Kode}_{Tahun}.pdf, serta validasi & parsing
+#                   nama berkas PDF hasil auto-slicer atau unggahan tunggal.
+# CARI            : [CARI: ingest PDF, nama file PDF, sanitize_token, validate_and_store_single_pdf]
+# TITIK UBAH UTAMA: sanitize_token, build_standard_pdf_filename, validate_and_store_single_pdf, parse_standardized_pdf_filename
+# ============================================================================
+
 """
 Service Standarisasi Nama Berkas PDF & Hook Modular Batch Ingestion (FileIngestService)
 PIC: Ahmad Dafa Salam (Dafa) — Day 2 (Sprint Selasa–Jumat)

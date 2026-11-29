@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - ADAPTER STATE TERDISTRIBUSI
+# FUNGSI          : Abstraksi StateBackend (KV JSON TTL, atomic rate limiter, &
+#                   distributed lock) lintas worker dengan implementasi Database +
+#                   L1 cache (Free-Tier) serta Redis Lua (Enterprise).
+# CARI            : [CARI: state backend, rate limit atomik, JTI redis, StateBackend, get_state_backend]
+# TITIK UBAH UTAMA: StateBackend, DatabaseStateBackend, RedisStateBackend, get_state_backend
+# ============================================================================
+
 """
 Pluggable Distributed State Backend (Free-Tier DB+Memory -> Drop-In Enterprise Redis).
 
@@ -68,6 +77,7 @@ def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+# Kontrak antarmuka state terdistribusi untuk KV TTL, rate limit atomik, dan distributed lock
 class StateBackend(ABC):
     name: str = "abstract"
 
@@ -514,6 +524,7 @@ _BACKEND_LOCK = threading.Lock()
 _ACTIVE_BACKEND: Optional[StateBackend] = None
 
 
+# Mengembalikan singleton StateBackend aktif (RedisStateBackend jika REDIS_URL tersedia, atau DatabaseStateBackend)
 def get_state_backend() -> StateBackend:
     global _ACTIVE_BACKEND
     if _ACTIVE_BACKEND is not None:

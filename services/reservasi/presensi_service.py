@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - PRESENSI QR, MEDIA & HANDOFF ZIP
+# FUNGSI          : Manajemen token presensi, gate hari-H WIB, resolusi URL
+#                   lokal/produksi, kompresi selfie strip EXIF & sanitasi TTD
+#                   PNG, ekspor Excel/CSV, auto-batching ZIP handoff, & purge.
+# CARI            : [CARI: presensi QR, foto selfie, tanda tangan presensi, handoff zip, get_presensi_url, evaluate_presensi_gate]
+# TITIK UBAH UTAMA: get_presensi_url, evaluate_presensi_gate, validate_and_normalize_submission, sanitize_and_compress_photo_bytes, sanitize_signature_png_bytes, build_presensi_handoff_zip_bytes
+# ============================================================================
+
 """
 Layanan Inti Modul Presensi Ruangan via QR Code — Divisi TDC PT PLN Nusantara Power Services.
 

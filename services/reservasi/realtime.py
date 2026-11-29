@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - REALTIME WEBSOCKET BROKER
+# FUNGSI          : Kontrak RealtimeBroker (InMemoryBroker lokal vs Redis Pub/Sub
+#                   multi-pod) dan RealtimeManager untuk koneksi WebSocket aktif,
+#                   broadcast event sinkron/asinkron, serta shutdown bersih.
+# CARI            : [CARI: websocket, realtime broker, broadcast_event, RealtimeManager, RedisPubSubBroker]
+# TITIK UBAH UTAMA: RealtimeBroker, InMemoryBroker, RedisPubSubBroker, create_realtime_broker, RealtimeManager, broadcast_event
+# ============================================================================
+
 """
 Real-Time Event Engine & WebSocket Dispatcher (Unified Serverless-Safe + Pluggable RealtimeBroker).
 - Mode default (Free/Lokal): `InMemoryBroker` — mengirim event langsung ke WebSocket lokal.
@@ -133,6 +142,7 @@ class RedisPubSubBroker(RealtimeBroker):
             self._pub_client = None
 
 
+# Membuat instance broker WebSocket aktif (RedisPubSubBroker jika REDIS_URL ada, atau InMemoryBroker)
 def create_realtime_broker() -> RealtimeBroker:
     from config.settings import settings
 
@@ -304,6 +314,7 @@ class RealtimeManager:
 realtime_manager = RealtimeManager()
 
 
+# Mempublikasikan event realtime ke seluruh klien WebSocket dari konteks fungsi sinkron
 def broadcast_event(event_type: str, data: Optional[Dict[str, Any]] = None) -> None:
     if not realtime_manager.active_connections and realtime_manager.broker.name == "in_memory":
         return

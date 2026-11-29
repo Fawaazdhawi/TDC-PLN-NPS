@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - SERTIFIKASI, RIWAYAT ACID & PELATIHAN
+# FUNGSI          : Kalkulasi masa berlaku 0/3/5 tahun, CRUD sertifikasi &
+#                   perpanjangan ACID, riwayat terarsip, pelatihan non-expired,
+#                   KPI eksekutif, soft-delete, PDF, & bulk ZIP sertifikat/pelatihan.
+# CARI            : [CARI: sertifikasi service, masa berlaku, perpanjangan ACID, pelatihan, KPI eksekutif, bulk zip]
+# TITIK UBAH UTAMA: calculate_expiry_and_status, query_sertifikasi, create_new_sertifikasi, renew_existing_sertifikasi, get_executive_dashboard_summary, build_sertifikasi_bulk_zip
+# ============================================================================
+
 """
 Service Logika Bisnis Sertifikasi (Masa Berlaku 3/5 Tahun), Arsip History ACID,
 Pelatihan Non-Expired, & Agregasi Statistik Dashboard Eksekutif Manajemen
@@ -371,6 +380,7 @@ def list_all_sertifikasi(filter_id_pegawai: Optional[int] = None, filter_status:
     return query_sertifikasi(id_pegawai=filter_id_pegawai, status_value=filter_status, page=None)["data"]
 
 
+# Mengembalikan ID pegawai pemilik baris sertifikasi untuk validasi self-access viewer
 def get_sertifikasi_owner_id(id_sertifikasi: int) -> Optional[int]:
     from models import Sertifikasi
     try:
@@ -386,6 +396,7 @@ def get_sertifikasi_owner_id(id_sertifikasi: int) -> Optional[int]:
         raise _db_error(exc)
 
 
+# Mengembalikan ID pegawai pemilik baris pelatihan untuk validasi self-access viewer
 def get_pelatihan_owner_id(id_pelatihan: int) -> Optional[int]:
     from models import Pelatihan
     try:
@@ -739,6 +750,7 @@ def renew_existing_sertifikasi(
         db.close()
 
 
+# Mengambil daftar riwayat perpanjangan milik satu ID sertifikasi beserta relasi pegawai
 def list_riwayat_by_sertifikasi(id_sertifikasi: int) -> List[Dict[str, Any]]:
     from models import RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi
     try:
@@ -833,6 +845,7 @@ def query_riwayat(
     }
 
 
+# Mengambil daftar riwayat perpanjangan sertifikasi (mendukung filter per pegawai dan limit)
 def list_all_riwayat(id_pegawai: Optional[int] = None, db: Optional[Any] = None, limit: Optional[int] = None) -> List[Dict[str, Any]]:
     from models import RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi
     own_db = db is None
@@ -924,6 +937,7 @@ def create_new_pelatihan(
     }
 
 
+# Mengambil daftar pelatihan non-expired terpaginasi dengan filter pegawai, tahun, unit, dan kata kunci
 def list_pelatihan(
     id_pegawai: Optional[int] = None,
     q: Optional[str] = None,
@@ -1012,6 +1026,7 @@ def _tahun_terbit_atau_expired_filter(Sertifikasi, tahun: int):
     )
 
 
+# Menghitung agregasi jumlah sertifikasi per status (AKTIF, WARNING, EXPIRED) di database
 def compute_status_counts(db, tahun: Optional[int] = None) -> Dict[str, Any]:
     from sqlalchemy import func
     from models import Sertifikasi, Pegawai
@@ -1196,6 +1211,7 @@ def delete_sertifikasi(id_sertifikasi: int, user: Optional[Dict[str, Any]] = Non
         raise _db_error(exc, "SertifikasiTableView")
 
 
+# Melakukan soft-delete massal pada daftar ID sertifikasi beserta pencatatan log audit
 def delete_sertifikasi_bulk(ids: List[int], user: Optional[Dict[str, Any]] = None) -> int:
     from config.timeutil import now_utc_naive
     from sqlalchemy.orm import joinedload
@@ -1266,6 +1282,7 @@ def delete_pelatihan(id_pelatihan: int, user: Optional[Dict[str, Any]] = None) -
         raise _db_error(exc, "PelatihanTableView")
 
 
+# Melakukan soft-delete massal pada daftar ID pelatihan beserta pencatatan log audit
 def delete_pelatihan_bulk(ids: List[int], user: Optional[Dict[str, Any]] = None) -> int:
     from config.timeutil import now_utc_naive
     from sqlalchemy.orm import joinedload
@@ -1305,6 +1322,7 @@ def delete_pelatihan_bulk(ids: List[int], user: Optional[Dict[str, Any]] = None)
         raise _db_error(exc, "PelatihanTableView")
 
 
+# Memperbarui metadata sertifikasi, menghitung ulang tanggal kedaluwarsa, dan mencatat audit
 def update_existing_sertifikasi(
     id_sertifikasi: int,
     id_pegawai: Optional[int] = None,
@@ -1398,6 +1416,7 @@ def update_existing_sertifikasi(
         raise _db_error(exc)
 
 
+# Memperbarui data pelatihan pegawai beserta pencatatan log audit
 def update_existing_pelatihan(
     id_pelatihan: int,
     id_pegawai: Optional[int] = None,
@@ -1447,6 +1466,7 @@ def update_existing_pelatihan(
 # ==============================================================================
 # PDF (UNGGAH & UNDUH)
 # ==============================================================================
+# Mengoptimasi PDF di luar transaksi lalu menyimpan unggahan baru pada sertifikasi dengan lock DB
 def upload_sertifikasi_pdf(id_sertifikasi: int, raw: bytes, user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from models import Sertifikasi
     from services.audit_service import record_audit
@@ -1486,6 +1506,7 @@ def upload_sertifikasi_pdf(id_sertifikasi: int, raw: bytes, user: Optional[Dict[
         raise _db_error(exc)
 
 
+# Mengoptimasi PDF di luar transaksi lalu menyimpan unggahan baru pada catatan pelatihan
 def upload_pelatihan_pdf(id_pelatihan: int, raw: bytes, user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from models import Pelatihan
     from services.audit_service import record_audit
@@ -1521,6 +1542,7 @@ def upload_pelatihan_pdf(id_pelatihan: int, raw: bytes, user: Optional[Dict[str,
         raise _db_error(exc, "PelatihanModalView")
 
 
+# Mengambil biner PDF sertifikasi dari storage adapter dengan nama unduhan terstandar
 def get_sertifikasi_pdf(id_sertifikasi: int, prefer_presigned: bool = False) -> Optional[Dict[str, Any]]:
     from models import Sertifikasi
     from services.dokumen_service import read_dokumen
@@ -1541,6 +1563,7 @@ def get_sertifikasi_pdf(id_sertifikasi: int, prefer_presigned: bool = False) -> 
         raise _db_error(exc)
 
 
+# Mengambil biner PDF pelatihan dari storage adapter dengan nama unduhan terstandar
 def get_pelatihan_pdf(id_pelatihan: int, prefer_presigned: bool = False) -> Optional[Dict[str, Any]]:
     from models import Pelatihan
     from services.dokumen_service import read_dokumen

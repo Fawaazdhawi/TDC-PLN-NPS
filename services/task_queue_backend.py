@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - ADAPTER TASK QUEUE & CIRCUIT BREAKER
+# FUNGSI          : Abstraksi TaskQueueAdapter (FastAPI BackgroundTasks vs Redis
+#                   RQ worker) dengan pelacakan status job di StateBackend serta
+#                   CircuitBreaker thread-safe untuk panggilan layanan eksternal.
+# CARI            : [CARI: task queue, antrean job, status job, circuit breaker, get_task_queue_backend]
+# TITIK UBAH UTAMA: TaskQueueAdapter, InlineBackgroundTaskAdapter, RedisWorkerQueueAdapter, get_task_queue_backend, CircuitBreaker
+# ============================================================================
+
 """
 Pluggable Task Queue Adapter & Circuit Breaker Pattern (Free-Tier -> Enterprise Worker Ready).
 - TaskQueueAdapter: Memisahkan pemanggilan tugas berat (email SMTP, kompresi PDF batch, bulk export)
@@ -133,6 +142,7 @@ def _execute_tracked_job(
         raise
 
 
+# Kontrak antarmuka antrean tugas latar belakang dengan pelacakan status job di StateBackend
 class TaskQueueAdapter(ABC):
     name: str = "abstract"
 
@@ -255,6 +265,7 @@ def reset_task_queue_backend() -> None:
         _ACTIVE_QUEUE_SIG = None
 
 
+# Mengembalikan singleton TaskQueueAdapter sesuai konfigurasi TASK_QUEUE_BACKEND aktif
 def get_task_queue_backend() -> TaskQueueAdapter:
     global _ACTIVE_QUEUE, _ACTIVE_QUEUE_SIG
     from config.settings import settings

@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - CONTROLLED DATABASE RESTORE
+# FUNGSI          : Pemulihan snapshot .json.gz Monitoring (public) & Reservasi
+#                   (reservasi) dengan 8 lapis pengaman: anti-gzip-bomb, preview
+#                   token sekali-pakai, proteksi audit_log/secret, & atomic upsert.
+# CARI            : [CARI: restore database, pulihkan snapshot, gzip bomb, preview_restore, execute_restore]
+# TITIK UBAH UTAMA: decompress_gzip_safely, preview_restore, _upsert_table_rows, _apply_restore_tables, execute_restore
+# ============================================================================
+
 """
 Service Controlled Database Restore (Monitoring `public` & Reservasi `reservasi`) — Wave 10 Fase 6.
 
@@ -654,6 +663,7 @@ def preview_restore(
     }
 
 
+# Melakukan upsert baris snapshot per tabel dengan validasi foreign key, natural key, dan sequence
 def _upsert_table_rows(
     db: Session,
     scope: str,
@@ -755,6 +765,7 @@ def _upsert_table_rows(
     return {"inserted": inserted, "updated": updated, "skipped": skipped}
 
 
+# Menjalankan penulisan seluruh tabel restore berurutan sesuai skema dalam satu transaksi atomik
 def _apply_restore_tables(
     db: Session,
     scope: str,

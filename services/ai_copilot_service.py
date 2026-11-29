@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - AI COPILOT & KUOTA LLM
+# FUNGSI          : Orkestrator chat/agent multi-provider (Gemini REST & Omniroute),
+#                   resolusi kunci bertingkat (BYOK -> DB Fernet -> Env), proteksi
+#                   SSRF, rate limit peran, klasifikasi intent, & circuit breaker.
+# CARI            : [CARI: akses AI, global AI key, BYOK, resolve_ai_config, kuota AI, circuit breaker, omniroute, gemini]
+# TITIK UBAH UTAMA: resolve_ai_config, get_quota_status, check_and_consume_quota, classify_auto_intent, test_ai_connection, run_copilot_chat
+# ============================================================================
+
 """
 Layanan Adapter Multi-Provider (Omniroute + Google Gemini Direct) & Quota Optimizer
 untuk TDC Copilot (Dual-Mode Chat + Agent).
@@ -288,6 +297,7 @@ def resolve_ai_config(
     }
 
 
+# Membaca sisa kuota permintaan per menit dan harian tamu tanpa menaikkan penghitung
 def get_quota_status(caps: Dict[str, Any], client_ip: str = "127.0.0.1") -> Dict[str, Any]:
     tier = caps["tier"]
     limit_min = RATE_LIMITS_PER_MIN.get(tier, 8)
@@ -314,6 +324,7 @@ def get_quota_status(caps: Dict[str, Any], client_ip: str = "127.0.0.1") -> Dict
     }
 
 
+# Memeriksa dan mencatat pemakaian kuota rate-limit Copilot secara atomik via StateBackend
 def check_and_consume_quota(caps: Dict[str, Any], client_ip: str = "127.0.0.1") -> Dict[str, Any]:
     tier = caps["tier"]
     limit_min = RATE_LIMITS_PER_MIN.get(tier, 8)
@@ -697,6 +708,7 @@ def _execute_tool_with_scoped_db(
         tool_db.close()
 
 
+# Menjalankan loop percakapan tool-calling ke endpoint Omniroute (OpenAI-compatible)
 async def _run_omniroute_turn(
     cfg: Dict[str, Any],
     mode: str,
@@ -792,6 +804,7 @@ async def _run_omniroute_turn(
     }
 
 
+# Menjalankan loop percakapan function-calling ke Google Gemini REST API v1beta
 async def _run_gemini_turn(
     cfg: Dict[str, Any],
     mode: str,

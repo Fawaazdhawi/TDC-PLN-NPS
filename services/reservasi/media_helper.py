@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - MEDIA PORTAL, RUANGAN & SLIDESHOW
+# FUNGSI          : Validasi Pillow verify(), kompresi & strip EXIF gambar,
+#                   penyimpanan pointer/biner via DocumentStorageAdapter (DB /
+#                   NAS / S3), serta pembacaan dan pembersihan media portal.
+# CARI            : [CARI: media portal, upload gambar ruangan, slideshow media, save_uploaded_media, optimize_uploaded_image]
+# TITIK UBAH UTAMA: optimize_uploaded_image, save_uploaded_media, read_uploaded_media, cleanup_media_file
+# ============================================================================
+
 """Helper bersama unggah, validasi Pillow verify(), kompresi, penyimpanan DocumentStorageAdapter, & pembersihan media portal."""
 
 import io

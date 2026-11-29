@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - DOKUMEN PDF BERVERSI & OPTIMASI
+# FUNGSI          : Validasi magic bytes PDF, optimasi kompresi PyMuPDF <= 500 KB,
+#                   penyimpanan berversi melalui DocumentStorageAdapter (BYTEA /
+#                   NAS / S3), pembersihan versi yatim, dan batch loader anti N+1.
+# CARI            : [CARI: dokumen PDF, kompresi PDF, optimize_pdf, read_dokumen_batch, attach_pdf, BYTEA]
+# TITIK UBAH UTAMA: validate_pdf_upload, optimize_pdf, create_dokumen, attach_pdf_to_sertifikasi, read_dokumen, read_dokumen_batch
+# ============================================================================
+
 """
 Service Dokumen PDF Berversi (FASE 3)
 PIC: Ahmad Dafa Salam (Dafa)
@@ -299,6 +308,7 @@ def attach_pdf_to_sertifikasi(
     return {**doc.meta(), **info}
 
 
+# Menyimpan berkas PDF baru pada catatan pelatihan sekaligus membersihkan versi yatim sebelumnya
 def attach_pdf_to_pelatihan(
     db,
     pel,

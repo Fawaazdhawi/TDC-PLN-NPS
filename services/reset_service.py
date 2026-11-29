@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - ZONA UJI RESET & BASELINE RESTORE
+# FUNGSI          : Pratinjau penghapusan, pengosongan data operasional saat mode
+#                   uji aktif (ALLOW_DATA_RESET / allowlist), & pemulihan snapshot
+#                   baseline demo dalam satu transaksi ACID dengan perlindungan akun.
+# CARI            : [CARI: reset data uji, pulihkan baseline, ALLOW_DATA_RESET, run_reset, run_restore_baseline]
+# TITIK UBAH UTAMA: reset_status, preview, run_reset, run_restore_baseline
+# ============================================================================
+
 """
 Reset Data Uji (khusus Admin) — mengosongkan data operasional agar skenario uji bisa diulang dari awal.
 
@@ -25,6 +34,7 @@ PLACEHOLDER_JABATAN = "BELUM-DITENTUKAN"
 _LEGACY_PDF_TABLES = ("dokumen_riwayat", "dokumen_sertifikasi", "dokumen_pelatihan")
 
 
+# Menentukan aktif/nonaktif fitur zona uji berdasarkan ALLOW_DATA_RESET atau allowlist email
 def reset_status() -> Dict[str, Any]:
     from config.settings import settings
 

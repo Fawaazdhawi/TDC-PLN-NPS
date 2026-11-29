@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - CACHE TTL TERDISTRIBUSI / MEMORI
+# FUNGSI          : Utilitas cache TTL thread-safe untuk endpoint read-heavy:
+#                   otomatis memakai StateBackend (Redis) saat multi-pod atau
+#                   memori proses lokal, dan nonaktif otomatis saat PLN_TESTING=1.
+# CARI            : [CARI: TTL cache, invalidasi cache, cached_call, get_cached, set_cached]
+# TITIK UBAH UTAMA: get_cached, set_cached, cached_call, invalidate_cache
+# ============================================================================
+
 """
 Shared lightweight thread-safe TTL cache for read-heavy public & config endpoints.
 - Saat `REDIS_URL` aktif (Enterprise multi-pod), baca/tulis/invalidasi didelegasikan ke
@@ -31,6 +40,7 @@ def _use_shared_backend() -> bool:
     return bool(settings.redis_url)
 
 
+# Mengambil salinan nilai cache TTL dari StateBackend (Redis) atau memori proses lokal
 def get_cached(key: str) -> Optional[Any]:
     if not _caching_enabled():
         return None
@@ -56,6 +66,7 @@ def get_cached(key: str) -> Optional[Any]:
         return copy.deepcopy(value)
 
 
+# Menyimpan nilai ke cache TTL selama ttl_seconds (dilewati saat PLN_TESTING=1)
 def set_cached(key: str, value: Any, ttl_seconds: float = 30.0) -> Any:
     if _caching_enabled() and ttl_seconds > 0:
         if _use_shared_backend():
@@ -75,6 +86,7 @@ def set_cached(key: str, value: Any, ttl_seconds: float = 30.0) -> Any:
     return value
 
 
+# Membungkus pemanggilan fungsi loader dengan cache TTL otomatis berdasarkan key
 def cached_call(key: str, loader: Callable[[], T], ttl_seconds: float = 30.0) -> T:
     hit = get_cached(key)
     if hit is not None:
@@ -84,6 +96,7 @@ def cached_call(key: str, loader: Callable[[], T], ttl_seconds: float = 30.0) ->
     return val
 
 
+# Menghapus entri cache lokal maupun terdistribusi yang diawali prefix tertentu
 def invalidate_cache(*prefixes: str) -> None:
     with _LOCK:
         if not prefixes:

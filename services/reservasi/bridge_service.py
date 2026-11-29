@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - JEMBATAN MONITORING KE RESERVASI
+# FUNGSI          : Auto-fill identitas pegawai PLN NPS dari Monitoring saat
+#                   booking ruangan serta sinkronisasi Jadwal Pelatihan Mingguan
+#                   ke agenda reservasi ruangan TDC secara terkontrol.
+# CARI            : [CARI: bridge jadwal, autofill pegawai, sinkronisasi agenda ruangan, sync_jadwal_mingguan_to_agenda]
+# TITIK UBAH UTAMA: parse_jadwal_date_range, get_pegawai_autofill, list_jadwal_mingguan_with_room_status, sync_jadwal_mingguan_to_agenda
+# ============================================================================
+
 """
 Jembatan Data Lintas-Modul:
 1. Auto-fill identitas Pegawai PLN NPS (`public.pegawai`) saat booking ruangan di Manajemen TDC

@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - KEAMANAN UNGGAHAN STREAM & MEDIA
+# FUNGSI          : Pembacaan upload chunk 64 KB (cap HTTP 413), validasi magic
+#                   bytes PDF/gambar/spreadsheet, guard anti-ZIP-bomb XLSX,
+#                   validasi dekode Pillow, serta guard MediaBox/DPI PyMuPDF.
+# CARI            : [CARI: batas upload, validasi upload, magic bytes, zip bomb, mediabox PDF, 413]
+# TITIK UBAH UTAMA: read_upload_bytes_sync, read_upload_bytes_async, validate_pdf_upload_bytes, validate_image_magic_and_decode, validate_spreadsheet_bytes, validate_pdf_mediabox_for_render
+# ============================================================================
+
 """
 Centralized Upload Security Guards (Wave 5).
 Provides:

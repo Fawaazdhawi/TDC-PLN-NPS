@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - ADAPTER STORAGE DOKUMEN
+# FUNGSI          : Abstraksi DocumentStorageAdapter memisahkan biner PDF/gambar
+#                   antara PostgreSQL BYTEA (Free-Tier), filesystem NAS lokal
+#                   (on-premise), dan object storage S3/R2/MinIO (Enterprise).
+# CARI            : [CARI: storage backend, adapter dokumen, NAS lokal, S3 R2, BYTEA, get_storage_backend]
+# TITIK UBAH UTAMA: DocumentStorageAdapter, DatabaseByteaStorageAdapter, LocalFilesystemStorageAdapter, S3CompatibleStorageAdapter, get_storage_backend
+# ============================================================================
+
 """
 Pluggable Document Storage Adapter (Free-Tier Neon BYTEA -> Drop-In Enterprise NAS / S3 / R2).
 
@@ -19,6 +28,7 @@ from abc import ABC, abstractmethod
 from typing import Optional
 
 
+# Kontrak antarmuka penyimpanan biner dokumen (BYTEA DB, NAS lokal, atau S3/R2)
 class DocumentStorageAdapter(ABC):
     name: str = "abstract"
 
@@ -164,6 +174,7 @@ def _build_storage_for_mode(mode: str) -> DocumentStorageAdapter:
     return DatabaseByteaStorageAdapter()
 
 
+# Mengembalikan singleton DocumentStorageAdapter sesuai konfigurasi STORAGE_BACKEND aktif
 def get_storage_backend() -> DocumentStorageAdapter:
     global _ACTIVE_STORAGE, _ACTIVE_STORAGE_SIG
     from config.settings import settings

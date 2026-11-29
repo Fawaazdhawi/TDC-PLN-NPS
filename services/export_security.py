@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - KEAMANAN EKSPOR EXCEL & HEADER
+# FUNGSI          : Sanitasi formula injection sel CSV/Excel (=, +, -, @),
+#                   helper openpyxl WriteOnlyCell write-only hemat RAM, batas
+#                   ekspor massal, & pembangun header Content-Disposition RFC-6266.
+# CARI            : [CARI: ekspor aman, formula injection, sanitize_spreadsheet_cell, content disposition, write_only]
+# TITIK UBAH UTAMA: sanitize_spreadsheet_cell, make_write_only_cell, sanitize_content_disposition_filename, build_content_disposition
+# ============================================================================
+
 """
 Centralized Export Security & Safe Streaming Helpers (Wave 5).
 Provides:

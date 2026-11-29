@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - SERTIFIKAT EKSTERNAL, STUDIO & QR
+# FUNGSI          : Generator PDF sertifikat resmi 15 layer (PyMuPDF), tata
+#                   letak Studio v2, kompresi HD TTD <= 45 KB, kalibrasi Gemini
+#                   AI, template peserta .xlsx/.csv, serta verifikasi token QR.
+# CARI            : [CARI: studio sertifikat, sertifikat eksternal, kompresi TTD, layout v2, verifikasi QR, generate_certificate_pdf]
+# TITIK UBAH UTAMA: _sanitize_layout_config, _process_and_compress_signature, upload_custom_template, generate_certificate_pdf, create_single_certificate, get_certificate_verification_data
+# ============================================================================
+
 """
 Service Sertifikat Pelatihan Eksternal (Non-NID)
 PT PLN Nusantara Power Services (Divisi TDC)

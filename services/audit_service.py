@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - AUDIT LOG & TELEMETRI
+# FUNGSI          : Pencatatan jejak audit persisten atomik (aksi, entitas, IP
+#                   proxy terpercaya, request_id, user_agent, & diff changes),
+#                   kueri terindeks per modul, daftar aktor, dan telemetri KPI.
+# CARI            : [CARI: audit log, record_audit, list_audit, telemetri aktivitas, get_audit_actors]
+# TITIK UBAH UTAMA: record_audit, _infer_modul, _apply_modul_filter, list_audit, get_audit_actors, get_audit_telemetry
+# ============================================================================
+
 """
 Service Audit Log Persisten (FASE 3)
 
@@ -235,6 +244,7 @@ def _apply_modul_filter(query, AuditLog, modul: Optional[str] = None):
     return query.filter(AuditLog.modul == m)
 
 
+# Mengambil daftar log audit terpaginasi dengan filter modul, aksi, NID, dan kata kunci
 def list_audit(db, page: int = 1, page_size: int = 50, aksi: Optional[str] = None,
                nid: Optional[str] = None, q: Optional[str] = None,
                modul: Optional[str] = None, include_ip: bool = False) -> Dict[str, Any]:

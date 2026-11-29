@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - METADATA & SERIALISASI RUANGAN TDC
+# FUNGSI          : Konstanta kategori/lantai/palet warna standar, normalisasi
+#                   kode warna heksadesimal, inferensi metadata default ruangan,
+#                   serta serializer objek Room untuk API portal & dashboard.
+# CARI            : [CARI: metadata ruangan, warna ruangan, infer_room_defaults, serialize_room, room_meta]
+# TITIK UBAH UTAMA: normalize_hex_color, infer_room_defaults, serialize_room
+# ============================================================================
+
 """Helper bersama metadata katalog ruangan TDC (lantai, kategori, gambar, warna, fasilitas)."""
 
 from typing import Dict, Any, Optional
@@ -42,6 +51,7 @@ DEFAULT_CLUSTER_IMAGES = {
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
+# Memvalidasi dan menormalkan kode warna heksadesimal ruangan dengan nilai fallback baku
 def normalize_hex_color(value: Optional[str], fallback: str = "#005A9C") -> str:
     val = str(value or "").strip()
     if _HEX_COLOR_RE.match(val):

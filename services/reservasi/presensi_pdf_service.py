@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - GENERATOR PDF DAFTAR HADIR RESMI
+# FUNGSI          : Rendering dokumen Daftar Hadir A4 Portrait via PyMuPDF
+#                   (header korporat, metadata auto-fit, tabel 6-kolom Internal
+#                   vs 4-kolom Eksternal, TTD PNG transparan, & paginasi > 15).
+# CARI            : [CARI: daftar hadir PDF, presensi PDF, generate_daftar_hadir_pdf_bytes, ROWS_PER_PAGE]
+# TITIK UBAH UTAMA: _draw_metadata_table, _draw_participant_table_page, _load_ttd_map_batch, generate_daftar_hadir_pdf_bytes
+# ============================================================================
+
 """
 Engine Generator PDF Daftar Hadir Resmi — Divisi TDC PT PLN Nusantara Power Services.
 

@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - REGISTRI 20 TOOL AI COPILOT
+# FUNGSI          : Definisi skema dan eksekutor 20 tool internal (Publik, Pegawai,
+#                   Operator/Manajemen, & Admin), guard RBAC 4-tier dari JWT,
+#                   serta alur konfirmasi mutasi HitL single-use di StateBackend.
+# CARI            : [CARI: 20 tool AI, role admin AI, RBAC copilot, HitL konfirmasi, resolve_copilot_caps, execute_confirmed_action]
+# TITIK UBAH UTAMA: resolve_copilot_caps, TOOL_SPECS, get_allowed_tools, get_allowed_tools_for_intent, execute_tool_call, execute_confirmed_action
+# ============================================================================
+
 """
 Registry & Eksekutor Tool Coarse-Grained untuk TDC Copilot (RBAC 4-Tier Keras).
 
@@ -222,6 +231,7 @@ def _status_agenda_label(val: Optional[int]) -> str:
     return {0: "Menunggu", 1: "Disetujui", 2: "Ditolak"}.get(int(val or 0), "Menunggu")
 
 
+# Tool AI (Publik): mengembalikan daftar ruangan TDC, jam operasional, dan alur reservasi
 def _tool_get_facility_and_rules(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     cache_key = "facility_rules"
     cached = _cache_get(cache_key)
@@ -246,6 +256,7 @@ def _tool_get_facility_and_rules(db: Session, _caps: Dict[str, Any], _user: Any,
     return _cache_set(cache_key, data, ttl=60.0)
 
 
+# Tool AI (Publik): memeriksa ketersediaan slot dan bentrok ruangan pada tanggal target
 def _tool_find_free_slots(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     target_date = _extract_date(args.get("date")) or today_wib().isoformat()
     start_time = str(args.get("start_time") or "").strip()[:5]
@@ -318,6 +329,7 @@ def _tool_find_free_slots(db: Session, _caps: Dict[str, Any], _user: Any, args: 
     return _cache_set(cache_key, res, ttl=25.0)
 
 
+# Tool AI (Publik/Login): melacak status pengajuan reservasi berdasarkan kode REV atau NID
 def _tool_track_reservation(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     q = str(args.get("query") or "").strip()
     if len(q) < 3:
@@ -354,6 +366,7 @@ def _tool_track_reservation(db: Session, caps: Dict[str, Any], _user: Any, args:
     return {"query": q, "total_matched": len(items), "items": items}
 
 
+# Tool AI (Semua Peran): menghasilkan aksi navigasi UI aman sesuai izin peran pengguna
 def _tool_generate_ui_navigation(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     portal = str(args.get("target_portal") or "reservasi").strip().lower()
     view = str(args.get("view") or "").strip()
@@ -438,6 +451,7 @@ def _tool_generate_ui_navigation(db: Session, caps: Dict[str, Any], _user: Any, 
     return {"allowed": True, "ui_action": action}
 
 
+# Tool AI (Publik/Login): menyiapkan kartu konfirmasi HitL pengajuan reservasi ruangan baru
 def _tool_create_reservation_preview(
     db: Session, caps: Dict[str, Any], current_user: Optional[Dict[str, Any]], args: Dict[str, Any]
 ) -> Dict[str, Any]:
@@ -527,6 +541,7 @@ def _tool_create_reservation_preview(
     return {"status": "awaiting_confirmation", "pending_action": action}
 
 
+# Tool AI (Self-Service): mengambil daftar pengajuan reservasi milik akun atau NID pengguna
 def _tool_get_my_reservations(db: Session, caps: Dict[str, Any], _user: Any, _args: Dict[str, Any]) -> Dict[str, Any]:
     uid = caps["uid"]
     nid = caps["nid"]
@@ -556,6 +571,7 @@ def _tool_get_my_reservations(db: Session, caps: Dict[str, Any], _user: Any, _ar
     }
 
 
+# Tool AI (Self-Service): merangkum sertifikasi dan pelatihan aktif milik pegawai yang login
 def _tool_get_my_certificates_summary(db: Session, caps: Dict[str, Any], _user: Any, _args: Dict[str, Any]) -> Dict[str, Any]:
     nid = caps["nid"]
     peg = db.query(Pegawai).filter(Pegawai.nid == nid.strip().upper()).first() if nid else None
@@ -594,6 +610,7 @@ def _tool_get_my_certificates_summary(db: Session, caps: Dict[str, Any], _user: 
     }
 
 
+# Tool AI (Self-Service): menyiapkan konfirmasi HitL pembatalan reservasi Pending milik sendiri
 def _tool_cancel_own_booking_preview(db: Session, caps: Dict[str, Any], current_user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     ident = str(args.get("agenda_id_or_kode") or "").strip()
     if not ident:
@@ -627,6 +644,7 @@ def _tool_cancel_own_booking_preview(db: Session, caps: Dict[str, Any], current_
     return {"status": "awaiting_confirmation", "pending_action": action}
 
 
+# Tool AI (Operator/Manajemen): mencari agenda dan histori reservasi lintas ruangan dengan filter
 def _tool_search_agendas(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     status_arg = str(args.get("status") or "").strip().lower()
     date_from = _extract_date(args.get("date_from")) or ""
@@ -688,6 +706,7 @@ def _tool_search_agendas(db: Session, caps: Dict[str, Any], _user: Any, args: Di
     return _cache_set(cache_key, res, ttl=20.0)
 
 
+# Tool AI (Operator/Manajemen): memfilter rekap kepatuhan sertifikasi pegawai per unit atau status
 def _tool_search_monitoring_overview(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     unit_q = str(args.get("unit_kerja") or "").strip()
     status_q = str(args.get("status") or "").strip().upper()
@@ -746,6 +765,7 @@ def _tool_search_monitoring_overview(db: Session, _caps: Dict[str, Any], _user: 
     return _cache_set(cache_key, res, ttl=30.0)
 
 
+# Tool AI (Operator/Manajemen): mengambil rincian sertifikasi dan pelatihan milik pegawai target
 def _tool_get_employee_certificates(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     q = str(args.get("nid_or_name") or "").strip()
     if len(q) < 2:
@@ -806,6 +826,7 @@ def _tool_get_employee_certificates(db: Session, _caps: Dict[str, Any], _user: A
     return {"total_matched": len(out), "employees": out}
 
 
+# Tool AI (Operator/Manajemen): mencari data sertifikat pelatihan eksternal beserta URL verifikasi
 def _tool_search_external_certificates(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     q = str(args.get("search_query") or "").strip()
     inst = str(args.get("instansi") or "").strip()
@@ -844,6 +865,7 @@ def _tool_search_external_certificates(db: Session, _caps: Dict[str, Any], _user
     }
 
 
+# Tool AI (Operator/Manajemen): mengambil jadwal pelatihan mingguan beserta status alokasi ruangannya
 def _tool_get_weekly_training_schedule(db: Session, _caps: Dict[str, Any], _user: Any, _args: Dict[str, Any]) -> Dict[str, Any]:
     cache_key = "weekly_schedule"
     cached = _cache_get(cache_key)
@@ -871,6 +893,7 @@ def _tool_get_weekly_training_schedule(db: Session, _caps: Dict[str, Any], _user
     return _cache_set(cache_key, res, ttl=30.0)
 
 
+# Tool AI (Operator/Manajemen): menghitung ringkasan KPI kepatuhan sertifikasi dan antrean reservasi
 def _tool_get_compliance_kpi(db: Session, _caps: Dict[str, Any], _user: Any, _args: Dict[str, Any]) -> Dict[str, Any]:
     cache_key = "compliance_kpi"
     cached = _cache_get(cache_key)
@@ -952,6 +975,7 @@ def _tool_get_compliance_kpi(db: Session, _caps: Dict[str, Any], _user: Any, _ar
     return _cache_set(cache_key, res, ttl=45.0)
 
 
+# Tool AI (Approval): mendeteksi bentrok ruangan dan menyiapkan konfirmasi HitL persetujuan massal
 def _tool_preview_batch_approval(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     raw_ids = args.get("agenda_ids_or_kodes") or []
     check_only = bool(args.get("check_conflicts_only"))
@@ -1017,6 +1041,7 @@ def _tool_preview_batch_approval(db: Session, caps: Dict[str, Any], _user: Any, 
     return {"status": "awaiting_confirmation", "conflicts_skipped": conflicts, "pending_action": action}
 
 
+# Tool AI (Approval): menyiapkan kartu konfirmasi HitL penolakan pengajuan reservasi ruangan
 def _tool_reject_agenda_preview(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     ident = str(args.get("agenda_id_or_kode") or "").strip()
     reason = str(args.get("reason") or "Slot tidak tersedia / perlu penyesuaian jadwal").strip()[:250]
@@ -1043,6 +1068,7 @@ def _tool_reject_agenda_preview(db: Session, caps: Dict[str, Any], _user: Any, a
     return {"status": "awaiting_confirmation", "pending_action": action}
 
 
+# Tool AI (Approval): menyiapkan konfirmasi HitL alokasi ruangan dari jadwal pelatihan mingguan
 def _tool_bridge_jadwal_sync_preview(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     id_jadwal = int(args.get("id_jadwal") or 0)
     room = _resolve_room(db, args.get("room_id_or_name"))
@@ -1075,6 +1101,7 @@ def _tool_bridge_jadwal_sync_preview(db: Session, caps: Dict[str, Any], _user: A
     return {"status": "awaiting_confirmation", "pending_action": action}
 
 
+# Tool AI (Admin): menampilkan daftar akun pengguna Monitoring beserta role Manajemen TDC
 def _tool_list_user_accounts_admin(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     q = str(args.get("search_query") or "").strip().lower()
     role_f = str(args.get("role") or "").strip().lower()
@@ -1107,6 +1134,7 @@ def _tool_list_user_accounts_admin(db: Session, _caps: Dict[str, Any], _user: An
     return {"total_matched": len(items), "items": items[:MAX_ITEMS]}
 
 
+# Tool AI (Admin): mengambil catatan log audit terbaru sesuai filter kata kunci atau aksi
 def _tool_get_audit_logs_admin(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     q = str(args.get("search_query") or "").strip() or None
     aksi = str(args.get("aksi") or "").strip() or None
@@ -1114,6 +1142,7 @@ def _tool_get_audit_logs_admin(db: Session, _caps: Dict[str, Any], _user: Any, a
     return {"total_matched": int(res.get("total") or 0), "items": list(res.get("data") or [])}
 
 
+# Tool AI (Admin): menyiapkan konfirmasi HitL reset kata sandi akun pengguna terenkripsi
 def _tool_reset_user_password_admin_preview(db: Session, caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     nid = str(args.get("nid") or "").strip().upper()
     custom_pw = str(args.get("custom_password") or "").strip()
@@ -1505,6 +1534,7 @@ def get_allowed_tools_for_intent(
     return scoped if scoped else base
 
 
+# Menyusun daftar deklarasi function tools format OpenAI/Omniroute sesuai RBAC dan intent
 def build_openai_tools_schema(
     caps: Dict[str, Any],
     mode: str,
@@ -1524,6 +1554,7 @@ def build_openai_tools_schema(
     ]
 
 
+# Menyusun deklarasi functionDeclarations format Gemini REST API sesuai RBAC dan intent
 def build_gemini_tools_schema(
     caps: Dict[str, Any],
     mode: str,

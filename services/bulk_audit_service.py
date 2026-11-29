@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - BULK AUDIT PESERTA & REKONSILIASI VO
+# FUNGSI          : Parser teks WhatsApp & Excel audit peserta, pencocokan hybrid
+#                   ke DB + katalog FTP Synology (4 status), laporan WA, ekspor
+#                   Excel berpewarnaan otomatis, & pengemasan ZIP tagihan VO.
+# CARI            : [CARI: bulk audit, audit WA, tagihan VO, rekap audit excel, build_bulk_audit_zip]
+# TITIK UBAH UTAMA: parse_wa_raw_text, parse_audit_excel_bytes, run_bulk_audit_check, build_wa_audit_report, export_bulk_audit_excel, build_bulk_audit_zip
+# ============================================================================
+
 """
 Service Bulk Audit Checker, Tagihan VO Reconciler & Excel Yellow-Highlighter (FASE 5)
 PIC: Ahmad Dafa Salam (Dafa)

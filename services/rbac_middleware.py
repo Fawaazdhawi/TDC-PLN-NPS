@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - RBAC MIDDLEWARE & CSRF GUARD
+# FUNGSI          : Penegakan otorisasi fail-closed lintas 4 peran (Admin, Staff,
+#                   Manajemen, Viewer), validasi CSRF double-submit cookie, cache
+#                   status akun aktif, dan dependency guard dual-portal TDC.
+# CARI            : [CARI: RBAC role, CSRF cookie, get_current_user, require_roles, require_permission, require_reservasi_admin]
+# TITIK UBAH UTAMA: _enforce_cookie_csrf, get_current_user, resolve_live_account_and_reservasi, require_roles, require_permission, require_reservasi_operator, require_reservasi_admin
+# ============================================================================
+
 """
 Middleware & Dependency Guard RBAC 4 Role Aktor (Admin, Staff, Manajemen, Viewer)
 PIC: Ahmad Dafa Salam (Dafa) — Day 1 (Sprint Selasa–Jumat)
@@ -523,6 +532,7 @@ def get_tdc_user_optional(
         return None
 
 
+# Memastikan sesi Manajemen TDC terautentikasi valid dan melempar 401 bila anonim
 def require_tdc_auth(
     user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
 ) -> Dict[str, Any]:

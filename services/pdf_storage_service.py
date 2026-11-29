@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - PENAMAAN UNDUHAN PDF SERTIFIKAT
+# FUNGSI          : Sumber tunggal pembentuk dan parser nama berkas PDF unduhan
+#                   terstandar (NID_NamaPegawai_JudulSertifikat.pdf) selaras
+#                   dengan helper sanitasi filename di sisi frontend.
+# CARI            : [CARI: nama download PDF, build_download_filename, parse_download_filename]
+# TITIK UBAH UTAMA: _clean_filename_part, build_download_filename, build_standardized_pdf_filename, parse_download_filename
+# ============================================================================
+
 """
 Aturan Penamaan Berkas PDF Sertifikat (satu sumber kebenaran)
 PIC: Ahmad Dafa Salam (Dafa)

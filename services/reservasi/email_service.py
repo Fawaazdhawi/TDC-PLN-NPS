@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - NOTIFIKASI EMAIL MANAJEMEN TDC
+# FUNGSI          : Validasi target relay SMTP anti-SSRF, perutean penerima,
+#                   pengiriman notifikasi pengajuan/persetujuan/penolakan agenda
+#                   beserta QR Presensi, & pencatatan EmailLogReservasi.
+# CARI            : [CARI: email reservasi, notifikasi persetujuan, validate_smtp_target, send_reservation_approved_notification]
+# TITIK UBAH UTAMA: validate_smtp_target, get_email_routing_config, send_email_message, send_reservation_received_notification, send_reservation_approved_notification, send_reservation_rejected_notification
+# ============================================================================
+
 """
 Layanan Notifikasi Email Terpadu — Manajemen TDC PT PLN Nusantara Power Services
 Prioritas konfigurasi:
@@ -222,6 +231,7 @@ def _read_db_settings_prefixes(prefixes: Tuple[str, ...], exact_keys: Tuple[str,
     return result
 
 
+# Membaca konfigurasi SMTP terpadu dengan prioritas custom override, DB settings, lalu env
 def get_smtp_config(custom_override: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from config.settings import settings
 
@@ -353,6 +363,7 @@ def _log_email_record(
                 pass
 
 
+# Mengirim email notifikasi Manajemen TDC via Google OAuth atau SMTP dan mencatat EmailLogReservasi
 def send_email_message(
     to_email: Union[str, List[str]],
     subject: str,
@@ -582,6 +593,7 @@ def _build_email_html_wrapper(title: str, badge_text: str, badge_color: str, con
 </div></body></html>"""
 
 
+# Menguji koneksi SMTP dan mengirim email verifikasi ke alamat tujuan
 def test_smtp_connection(to_email: str, custom_config: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
     subject = "[TDC PLN NPS] Verifikasi Koneksi Layanan Email Terpadu"
     content = f"<p>Ini adalah email uji coba dari Sistem Terpadu Manajemen & Monitoring TDC PLN NPS ({now_wib().strftime('%Y-%m-%d %H:%M:%S WIB')}).</p>"
@@ -589,6 +601,7 @@ def test_smtp_connection(to_email: str, custom_config: Optional[Dict[str, Any]] 
     return send_email_message(to_email, subject, html_email, custom_config=custom_config, jenis_email="test")
 
 
+# Menguji pengiriman email verifikasi menggunakan koneksi Google OAuth 2.0 aktif
 def test_google_oauth_connection(to_email: str) -> Tuple[bool, str]:
     subject = "[TDC PLN NPS] Verifikasi Koneksi Gmail OAuth 2.0 Terpadu"
     content = (
@@ -600,6 +613,7 @@ def test_google_oauth_connection(to_email: str) -> Tuple[bool, str]:
     return send_email_message(to_email, subject, html_email, custom_config=None, jenis_email="test")
 
 
+# Mengirim notifikasi email ke pemohon saat pengajuan reservasi baru berstatus Pending diterima
 def send_reservation_received_notification(agenda: Dict[str, Any], room_name: str) -> bool:
     to_email = agenda.get("agenda_pic_email")
     if not to_email:
@@ -631,6 +645,7 @@ def send_reservation_received_notification(agenda: Dict[str, Any], room_name: st
     return ok
 
 
+# Mengirim notifikasi persetujuan reservasi beserta QR Code dan tautan presensi digital peserta
 def send_reservation_approved_notification(agenda: Dict[str, Any], room_name: str) -> bool:
     to_email = agenda.get("agenda_pic_email")
     if not to_email:
@@ -697,6 +712,7 @@ def send_reservation_approved_notification(agenda: Dict[str, Any], room_name: st
     return ok
 
 
+# Mengirim notifikasi penolakan pengajuan reservasi beserta catatan alasan pengelola TDC
 def send_reservation_rejected_notification(agenda: Dict[str, Any], room_name: str, reason: str = "") -> bool:
     to_email = agenda.get("agenda_pic_email")
     if not to_email:

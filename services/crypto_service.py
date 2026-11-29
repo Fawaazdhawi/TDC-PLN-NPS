@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - KRIPTOGRAFI FERNET & MASKING PII
+# FUNGSI          : Derivasi kunci HKDF-SHA256, enkripsi/dekripsi secret dan
+#                   payload biner Fernet (enc:v1: / ENCv1:), serta masking PII
+#                   (email, telepon, NID, nama) dan redaksi dict sensitif.
+# CARI            : [CARI: enkripsi secret, Fernet, enc:v1, mask PII, redact_sensitive_dict, decrypt_secret]
+# TITIK UBAH UTAMA: encrypt_secret, decrypt_secret, encrypt_blob, decrypt_blob, mask_email, mask_nid, redact_sensitive_dict
+# ============================================================================
+
 """
 Layanan Kriptografi At-Rest (Fernet AES-128-CBC + HMAC-SHA256) & PII Masking.
 Mengamankan secret di database (`smtp_password`, `ai_*_api_key`) serta menyediakan
@@ -83,6 +92,7 @@ def is_encrypted_secret(value: Optional[str]) -> bool:
     return bool(value and str(value).startswith(SECRET_PREFIX))
 
 
+# Mengenkripsi nilai secret konfigurasi menggunakan Fernet dengan prefix enc:v1:
 def encrypt_secret(plaintext: Optional[str]) -> str:
     val = (plaintext or "").strip()
     if not val:
@@ -93,6 +103,7 @@ def encrypt_secret(plaintext: Optional[str]) -> str:
     return SECRET_PREFIX + token
 
 
+# Mendekripsi nilai secret berawalan enc:v1: atau mengembalikan nilai plaintext legacy
 def decrypt_secret(stored: Optional[str]) -> str:
     val = (stored or "").strip()
     if not val:
@@ -108,6 +119,7 @@ def decrypt_secret(stored: Optional[str]) -> str:
         return ""
 
 
+# Mengenkripsi payload biner menggunakan Fernet dengan awalan header ENCv1:
 def encrypt_blob(raw: bytes) -> bytes:
     if not raw:
         return raw
@@ -116,6 +128,7 @@ def encrypt_blob(raw: bytes) -> bytes:
     return BLOB_PREFIX + _get_fernet().encrypt(raw)
 
 
+# Mendekripsi payload biner berawalan ENCv1: kembali ke byte asli
 def decrypt_blob(raw: bytes) -> bytes:
     if not raw or not raw.startswith(BLOB_PREFIX):
         return raw
@@ -166,6 +179,7 @@ def mask_name_partial(name: Optional[str]) -> str:
     return " ".join(masked)
 
 
+# Mengosongkan nilai field sensitif pada dictionary sebelum pencatatan log atau respon API
 def redact_sensitive_dict(data: Dict[str, Any], secret_keys: set[str]) -> Dict[str, Any]:
     out = dict(data)
     for k in secret_keys:

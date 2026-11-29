@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - EMAIL PENGINGAT & TRANSPORT ADAPTER
+# FUNGSI          : Pemindai pengingat masa berlaku H-60/H-30/H-7/Expired yang
+#                   idempoten lintas instance, adapter transport pluggable (SMTP,
+#                   Google OAuth, MS Graph), CC tim TDC, & log notifikasi DB.
+# CARI            : [CARI: email pengingat, reminder H-60 H-30 H-7, EmailTransportAdapter, CC perencanaan, resolve_unified_smtp_config]
+# TITIK UBAH UTAMA: resolve_unified_smtp_config, EmailTransportAdapter, get_email_transport_adapter, scan_reminder_candidates, run_daily_email_reminder_scan, send_test_email
+# ============================================================================
+
 """
 Service Pengingat Email Masa Berlaku Sertifikat (FASE 3 — ditulis ulang)
 PIC: Ahmad Dafa Salam (Dafa)
@@ -222,6 +231,7 @@ def smtp_config(allow_db: Optional[bool] = None, db_settings: Optional[Dict[str,
     return resolve_unified_smtp_config(allow_db=allow_db, db_settings=db_settings)
 
 
+# Mengecek apakah pengirim Google OAuth 2.0 Gmail API aktif dari konfigurasi database
 def google_oauth_enabled(allow_db: Optional[bool] = None, db_settings: Optional[Dict[str, str]] = None) -> bool:
     if not _should_read_db_settings(allow_db):
         return False
@@ -238,6 +248,7 @@ def google_oauth_enabled(allow_db: Optional[bool] = None, db_settings: Optional[
         return False
 
 
+# Mengecek apakah transport email (Google OAuth atau SMTP) aktif dan terkonfigurasi
 def smtp_enabled(allow_db: Optional[bool] = None) -> bool:
     if google_oauth_enabled(allow_db=allow_db):
         return True
@@ -410,6 +421,7 @@ def allowlist_masked() -> List[str]:
     return [mask(a) for a in _allowlist()]
 
 
+# Memeriksa apakah alamat penerima diizinkan oleh EMAIL_RECIPIENT_ALLOWLIST
 def is_recipient_allowed(email: str) -> bool:
     allow = _allowlist()
     if not allow:
@@ -504,6 +516,7 @@ def render_official_email_html(
 </table></body></html>"""
 
 
+# Merender isi email pengingat sertifikat versi plain-text sebagai fallback multipart
 def render_plain_text(
     cert: Dict[str, Any],
     tipe: str,
@@ -520,6 +533,7 @@ def render_plain_text(
             f"Buka Sistem Monitoring: {link}\n")
 
 
+# Menyusun pesan MIME email pengingat lengkap dengan HTML, plain-text, Reply-To, dan CC
 def build_message(
     cert: Dict[str, Any],
     tipe: str,
@@ -559,6 +573,7 @@ def build_message(
 # ==============================================================================
 # UNIFIED EMAIL TRANSPORT ADAPTER (SMTP | GOOGLE OAUTH 2.0 | MS GRAPH STUB)
 # ==============================================================================
+# Kontrak antarmuka adapter transport pengiriman email (SMTP, Google OAuth, atau MS Graph)
 class EmailTransportAdapter(ABC):
     name: str = "abstract"
 
@@ -573,6 +588,7 @@ class EmailTransportAdapter(ABC):
         ...
 
 
+# Adapter pengiriman email melalui server SMTP menggunakan koneksi _SmtpSession
 class SmtpEmailTransportAdapter(EmailTransportAdapter):
     name = "smtp"
 
@@ -599,6 +615,7 @@ class SmtpEmailTransportAdapter(EmailTransportAdapter):
             sess.close()
 
 
+# Adapter pengiriman email melalui Google OAuth 2.0 dan Gmail REST API
 class GoogleOAuthEmailTransportAdapter(EmailTransportAdapter):
     name = "google_oauth"
 
@@ -640,6 +657,7 @@ class MsGraphEmailTransportAdapter(EmailTransportAdapter):
         return False, "MS Graph API endpoint menunggu aktivasi kredensial produksi PLN."
 
 
+# Memilih adapter transport email aktif (Google OAuth, MS Graph, atau SMTP)
 def get_email_transport_adapter(
     mode: Optional[str] = None,
     *,

@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - BACKUP SNAPSHOT MONITORING
+# FUNGSI          : Pembuatan snapshot JSON terkompresi (.json.gz) secara
+#                   streaming (PostgreSQL/SQLite), redaksi kolom secret, daftar
+#                   arsip, resolusi path anti-traversal, & penghapusan backup.
+# CARI            : [CARI: backup monitoring, snapshot json.gz, create_monitoring_backup, list_monitoring_backups]
+# TITIK UBAH UTAMA: get_monitoring_overview, create_monitoring_backup, list_monitoring_backups, resolve_backup_path, delete_monitoring_backup
+# ============================================================================
+
 """
 Service Backup Database Monitoring Sertifikat (Khusus Admin)
 Mendukung Cloud PostgreSQL (Neon) maupun SQLite lokal melalui snapshot JSON terkompresi (.json.gz)
@@ -114,6 +123,7 @@ def _quote_ident(ident: str) -> str:
     return '"' + ident.replace('"', '""') + '"'
 
 
+# Mendaftar seluruh berkas snapshot backup Monitoring (.json.gz) terurut terbaru
 def list_monitoring_backups() -> List[Dict[str, Any]]:
     backup_dir = get_backup_dir()
     items: List[Dict[str, Any]] = []
@@ -134,6 +144,7 @@ def list_monitoring_backups() -> List[Dict[str, Any]]:
     return items
 
 
+# Menghitung ringkasan jumlah baris tiap tabel Monitoring untuk halaman admin backup
 def get_monitoring_overview(db: Session) -> Dict[str, Any]:
     existing_tables = set(inspect(db.get_bind()).get_table_names())
     counts: Dict[str, int] = {}
@@ -152,6 +163,7 @@ def get_monitoring_overview(db: Session) -> Dict[str, Any]:
     }
 
 
+# Menulis snapshot Monitoring terkompresi (.json.gz) secara streaming dengan redaksi kolom sensitif
 def create_monitoring_backup(
     db: Session,
     *,
@@ -249,6 +261,7 @@ def create_monitoring_backup(
     }
 
 
+# Memvalidasi nama berkas snapshot backup agar aman dari path traversal
 def resolve_backup_path(filename: str) -> str:
     safe_name = os.path.basename(filename or "")
     if not safe_name or safe_name != filename or not safe_name.startswith("monitoring_backup_") or not safe_name.endswith(".json.gz"):
@@ -260,6 +273,7 @@ def resolve_backup_path(filename: str) -> str:
     return target
 
 
+# Menghapus satu berkas snapshot backup Monitoring setelah validasi path aman
 def delete_monitoring_backup(filename: str) -> Dict[str, Any]:
     target = resolve_backup_path(filename)
     os.remove(target)

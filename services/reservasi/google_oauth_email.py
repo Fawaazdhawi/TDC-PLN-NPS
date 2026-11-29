@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - GOOGLE OAUTH 2.0 & GMAIL API
+# FUNGSI          : Alur PKCE S256 dan state single-use, pertukaran & refresh
+#                   token terenkripsi Fernet di DB, pengiriman MIME via Gmail
+#                   REST API, serta pemutusan koneksi OAuth pengirim email.
+# CARI            : [CARI: google oauth email, gmail API, PKCE state, send_via_google_oauth, disconnect_google_oauth]
+# TITIK UBAH UTAMA: get_google_oauth_status, start_google_oauth_flow, complete_google_oauth_callback, send_via_google_oauth, disconnect_google_oauth
+# ============================================================================
+
 """
 Layanan Koneksi Pengirim Email via Google OAuth 2.0 + Gmail REST API
 Divisi TDC PT PLN Nusantara Power Services.
@@ -254,6 +263,7 @@ def _read_oauth_db_rows(db: Optional[Session] = None) -> Dict[str, str]:
     return result
 
 
+# Menentukan mode transport email aktif (google_oauth atau smtp) dari status token DB
 def get_email_transport_mode(db: Optional[Session] = None) -> str:
     rows = _read_oauth_db_rows(db=db)
     mode = rows.get("email_transport_mode", "").strip().lower()
@@ -268,6 +278,7 @@ def is_google_oauth_active(db: Optional[Session] = None) -> bool:
     return get_email_transport_mode(db=db) == "google_oauth"
 
 
+# Mengembalikan status koneksi Google OAuth 2.0, sumber konfigurasi app, dan redirect URI
 def get_google_oauth_status(db: Optional[Session] = None, request: Optional[Request] = None) -> Dict[str, Any]:
     rows = _read_oauth_db_rows(db=db)
     email = rows.get("google_oauth_email", "").strip()
@@ -302,6 +313,7 @@ def get_google_oauth_status(db: Optional[Session] = None, request: Optional[Requ
     }
 
 
+# Memulai alur otorisasi Google OAuth 2.0 + PKCE dan menyimpan state single-use di StateBackend
 def start_google_oauth_flow(
     admin: Dict[str, Any],
     request: Optional[Request] = None,
@@ -352,6 +364,7 @@ def start_google_oauth_flow(
     return {"auth_url": auth_url, "redirect_uri": redirect_uri, "state": state}
 
 
+# Memvalidasi serta mengonsumsi state single-use PKCE milik admin pemulai otorisasi
 def consume_and_validate_state(state: str, admin: Dict[str, Any]) -> Dict[str, Any]:
     clean_state = (state or "").strip()
     if not clean_state:
@@ -374,6 +387,7 @@ def _admin_actor_label(admin: Dict[str, Any]) -> str:
     return (nid or nama or "ADMIN")[:120]
 
 
+# Menukar kode otorisasi Google dengan token OAuth dan menyimpannya terenkripsi Fernet
 def complete_google_oauth_callback(
     db: Session,
     code: str,
@@ -615,6 +629,7 @@ def send_via_google_oauth(mime_msg: Message, db: Optional[Session] = None) -> Tu
     return True, f"Email berhasil dikirim ke {to_display} via Gmail API (Google OAuth: {oauth_email})"
 
 
+# Mencabut token Google OAuth aktif, menghapus kredensial dari DB, dan mengembalikan transport ke SMTP
 def disconnect_google_oauth(db: Session, admin: Dict[str, Any], request: Optional[Request] = None) -> Dict[str, Any]:
     rows = _read_oauth_db_rows(db=db)
     old_email = rows.get("google_oauth_email", "").strip()

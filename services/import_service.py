@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - IMPOR MASSAL EXCEL/CSV SERTIFIKASI
+# FUNGSI          : Pembacaan & pemetaan kolom Excel/CSV (template TDC, cert
+#                   manager, dan ERP MSO765), normalisasi SKP 1-9, deduplikasi,
+#                   dry-run preview, & penulisan batch sertifikasi/eksternal.
+# CARI            : [CARI: import excel, bulk import, level SKP, run_import, run_external_import, read_rows]
+# TITIK UBAH UTAMA: normalize_level_skp, resolve_resource_and_institute, read_rows, _validate, _apply_row, run_external_import, run_import
+# ============================================================================
+
 """
 Service Bulk Import Excel/CSV (FASE 3 & FASE 4 — Certificate Manager v3.0 + MSO765 + Standar TDC)
 PIC: Theo Kawalisa Pinem (Database) & Ahmad Dafa Salam (Backend)
@@ -1356,6 +1365,7 @@ def run_external_import(
     }
 
 
+# Entrypoint utama impor Excel/CSV (mendeteksi template internal, eksternal, atau ERP)
 def run_import(
     content: bytes,
     filename: str,

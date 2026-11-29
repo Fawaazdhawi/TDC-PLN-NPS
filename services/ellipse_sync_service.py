@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - SINKRONISASI DATA SDM ELLIPSE
+# FUNGSI          : Impor master pegawai & mutasi unit/jabatan dari berkas
+#                   Ellipse (.xlsx/.csv) maupun Google Spreadsheet dengan proteksi
+#                   anti-SSRF host whitelist serta pencatatan mutasi ke audit_log.
+# CARI            : [CARI: ellipse sync, mutasi pegawai, google sheet SDM, sync_ellipse_master_sdm]
+# TITIK UBAH UTAMA: normalize_google_sheet_export_url, read_ellipse_rows, sync_ellipse_master_sdm, sync_ellipse_from_google_sheet, get_ellipse_sync_config, save_ellipse_sync_config
+# ============================================================================
+
 """
 Service Sinkronisasi Data Master SDM (Ellipse) Bulanan & Live Google Spreadsheet (FASE 4 — R-09)
 PIC: Ahmad Dafa Salam (Dafa) & Theo Kawalisa Pinem (Database)
@@ -655,6 +664,7 @@ def _enrich_cfg_dict(d: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+# Membaca konfigurasi URL Google Sheet dan status auto-sync Ellipse dari database
 def get_ellipse_sync_config() -> Dict[str, Any]:
     from config.database import SessionLocal, init_database
     from models import EllipseSyncConfig
@@ -675,6 +685,7 @@ def get_ellipse_sync_config() -> Dict[str, Any]:
         db.close()
 
 
+# Menyimpan konfigurasi URL Google Sheet dan flag auto-sync Ellipse beserta jejak audit
 def save_ellipse_sync_config(
     google_sheet_url: str,
     auto_sync_enabled: bool = True,

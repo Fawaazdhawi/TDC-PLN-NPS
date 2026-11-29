@@ -1,3 +1,12 @@
+# ============================================================================
+# KATEGORI        : BACKEND CORE [LOCKED] - REPOSITORY KATALOG ARSIP FTP
+# FUNGSI          : Kontrak FtpCatalogRepository dan implementasi in-process
+#                   berbasis inverted index (array + bisect_left) untuk mencari
+#                   ribuan arsip sertifikat dan pelatihan dari indeks FTP Synology.
+# CARI            : [CARI: katalog FTP, synology arsip, pencarian arsip FTP, FtpCatalogRepository, search_ftp_catalog]
+# TITIK UBAH UTAMA: FtpCatalogRepository, InProcessFtpCatalogRepository, get_ftp_catalog_repository, get_ftp_catalog_summary, search_ftp_catalog
+# ============================================================================
+
 """
 Service Pencarian Katalog Arsip NAS/FTP Synology TDC (`synology_ftp_catalog.json` — 6.214 Folder, 82.989 File)
 PIC: Ahmad Dafa Salam (Dafa)
@@ -365,6 +374,7 @@ _DEFAULT_REPO_LOCK = threading.Lock()
 _DEFAULT_REPO: Optional[FtpCatalogRepository] = None
 
 
+# Mengembalikan singleton repository katalog arsip Synology FTP yang aktif
 def get_ftp_catalog_repository() -> FtpCatalogRepository:
     global _DEFAULT_REPO
     if _DEFAULT_REPO is None:
@@ -381,6 +391,7 @@ def set_ftp_catalog_repository(repo: Optional[FtpCatalogRepository]) -> None:
         _DEFAULT_REPO = repo
 
 
+# Mengembalikan ringkasan statistik jumlah folder, berkas, kategori, dan sebaran tahun katalog
 def get_ftp_catalog_summary() -> Dict[str, Any]:
     return get_ftp_catalog_repository().get_summary()
 
