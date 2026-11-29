@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - PORTAL RESERVASI & DASHBOARD (STYLESHEET DASAR)
+ * FUNGSI          : Gaya dasar bersama untuk scrollbar, overlay preloader, tabel
+ *                   interaktif, animasi spinner, dan tipografi Vuetify portal.
+ * CARI            : [CARI: styles reservasi, preloader css, animasi spinner, scrollbar vuetify]
+ * TITIK UBAH UTAMA: .preloader, .spinner-circle, .v-data-table, .hover-card-elevate
+ * ============================================================================ */
+
 /* width */
 ::-webkit-scrollbar {
   width: 4px;
@@ -215,6 +223,7 @@ body.dark-mode .preloader .loader .spinner-right .spinner-circle {
   }
 }
 
+/* Tata letak root Vuetify, carousel, dan penyesuaian tabel */
 html {
   height: 100%;
   width: 100%;

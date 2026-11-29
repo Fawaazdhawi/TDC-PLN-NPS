@@ -1,8 +1,17 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - PORTAL RESERVASI & DASHBOARD (PRELOADER)
+ * FUNGSI          : Mengelola transisi overlay preloader halaman (fadeout dan
+ *                   showPreloader) beserta fallback pengaman saat load/pageshow.
+ * CARI            : [CARI: preloader reservasi, hidePreloader, showPreloader, loading awal]
+ * TITIK UBAH UTAMA: forceHideNow, fadeout, showPreloader
+ * ============================================================================ */
+
 (function () {
     "use strict";
     var hideTimer = null;
     var safetyTimer = null;
 
+    // Sembunyikan preloader seketika (misal saat navigasi back/forward cache)
     function forceHideNow() {
         var p = document.querySelector(".preloader");
         if (!p) return;
@@ -13,6 +22,7 @@
         p.style.display = "none";
     }
 
+    // Jalankan transisi fade-out lalu sembunyikan elemen preloader
     function fadeout() {
         var p = document.querySelector(".preloader");
         if (p && !p.classList.contains("preloader-hidden")) {
@@ -28,6 +38,7 @@
         }
     }
 
+    // Tampilkan preloader dengan callback aman sebelum halaman berpindah
     function showPreloader(onCoveredCallback, autoHideDelay) {
         var p = document.querySelector(".preloader");
         if (!p || autoHideDelay === false) {

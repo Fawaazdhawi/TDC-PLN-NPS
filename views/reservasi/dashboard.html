@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!-- ==========================================================================
+KATEGORI        : FRONTEND - CONTROL ROOM DASHBOARD RESERVASI (HTML + VUE)
+FUNGSI          : Konsol manajemen TDC (overview analitik 7 hari, persetujuan,
+                  pusat presensi QR/PDF/ZIP, TV signage kiosk, bridge, CMS, & restore).
+CARI            : [CARI: dashboard reservasi, tv signage, approval reservasi, ekspor laporan ruangan, pusat presensi, restore database]
+TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, openPresensiWorkspace, exportRoomManagementExcel, executeReservasiRestore
+========================================================================== -->
 <html lang="id">
 
 <head>
@@ -8375,6 +8382,7 @@
                     }
                     return err.message || fallback;
                 },
+                // Bootstrap awal Control Room pasca verifikasi sesi (deep-link ?view=, OAuth, & preloader)
                 initAuthenticatedDashboard() {
                     this.loadRooms();
                     this.initRealtime();
@@ -9505,6 +9513,7 @@
                         this.loadEmailLogs();
                     }).catch(() => { this.settingsLoading = false; });
                 },
+                // Simpan pengaturan sistem, direktori kontak 01-04, serta konfigurasi pengirim email
                 saveSettingsForm(modeOverride = null) {
                     this.settingsLoading = true;
                     const ALLOWLIST = [
@@ -9685,6 +9694,7 @@
                             this.showNotification('Gagal menghapus Override API Key: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
+                // Simpan konfigurasi default global AI Copilot ke server (terenkripsi)
                 saveAiSettings() {
                     this.aiSettingsLoading = true;
                     this.aiTestResult = null;
@@ -9962,6 +9972,7 @@
                             this.restoreError = this.extractApiError(err, 'Berkas snapshot tidak valid.');
                         });
                 },
+                // Eksekusi pemulihan basis data dua tahap memakai preview_token dan verifikasi password admin
                 executeReservasiRestore() {
                     if (!this.restoreFile || !this.restorePreview || !this.restorePreview.preview_token) {
                         this.showNotification('Silakan unggah berkas snapshot dan jalankan pratinjau terlebih dahulu.', '#DC2626', 'mdi-alert');
@@ -10187,6 +10198,7 @@
                             this.showNotification('Gagal menghapus paksa agenda: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
+                // Unduh workbook analitik & manajemen ruangan 3-sheet dengan penamaan periode dinamis
                 exportRoomManagementExcel() {
                     this.exportingRoomExcel = true;
                     this.showNotification('Menyiapkan laporan analitik & manajemen ruangan (.xlsx)...', '#005A9C', 'mdi-file-excel');
@@ -10616,6 +10628,7 @@
                     this.approveEstimasiPeserta = item.estimasi_peserta ? String(item.estimasi_peserta) : '';
                     this.approveDialog = true;
                 },
+                // Setujui pengajuan reservasi beserta opsi wajib foto presensi dan aktivasi token QR
                 confirmApprove(itemOverride) {
                     const item = itemOverride || this.approveTarget;
                     if (!item) return;
@@ -10952,6 +10965,7 @@
                         el.scrollTop = targetTop;
                     }
                 },
+                // Jalankan timer jam #tvSignageClock, rotasi halaman 15s, serta loop smooth scroll RAF
                 startTvSignageTimers() {
                     this.stopTvSignageTimers();
                     this._updateTvSignageClockDom();
@@ -11070,6 +11084,7 @@
                     this.tvPageProgress = 0;
                     this.tvCurrentPage = (this.tvCurrentPage + 1) % this.tvTotalPages;
                 },
+                // Muat data jadwal hari ini bebas-PII untuk tampilan layar TV lobby
                 loadTvSignageToday(silent = false) {
                     if (!silent) this.tvLoading = true;
                     return axios.get('/api/reservasi/signage/today')
@@ -11367,6 +11382,7 @@
                             this.showNotification('Gagal menghapus baris presensi: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
+                // Unduh PDF Daftar Hadir resmi berformat korporat (PyMuPDF)
                 downloadPresensiPdf() {
                     if (!this.presensiActiveAgendaId) return;
                     const kode = (this.presensiAgendaInfo && this.presensiAgendaInfo.agenda_kode) || ('REV-' + this.presensiActiveAgendaId);
@@ -11403,6 +11419,7 @@
                             this.showNotification('Gagal mengekspor daftar hadir: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
+                // Unduh arsip Handoff ZIP berisi PDF Daftar Hadir, foto kehadiran, dan gambar tanda tangan
                 downloadPresensiHandoffZip(partNum) {
                     if (!this.presensiActiveAgendaId) return;
                     const p = Number(partNum || 1);

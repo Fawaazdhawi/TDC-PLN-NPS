@@ -1,8 +1,14 @@
 /* ============================================================================
- * TDC Copilot (Dual-Mode Chat + Agent) — Flat Solid Tonal Corporate Stylesheet
- * Strict zero-gradient design (flat solid corporate surfaces only)
- * Supports Light & Dark themes across /, /dashboard, and /monitoring
+ * KATEGORI        : FRONTEND - AI COPILOT (STYLESHEET WIDGET)
+ * FUNGSI          : Gaya panel mengambang TDC Copilot (mode chat/agent), tema
+ *                   terang/gelap solid tanpa gradien, kartu konfirmasi, & mobile sheet.
+ * CARI            : [CARI: tampilan copilot, CSS chat AI, kartu konfirmasi AI, pengaturan BYOK]
+ * TITIK UBAH UTAMA: #tdc-copilot-root, .tdc-cop-fab, .tdc-cop-panel, .tdc-cop-confirm-card, .tdc-cop-settings
  * ============================================================================ */
+
+/* TDC Copilot (Dual-Mode Chat + Agent) — Flat Solid Tonal Corporate Stylesheet */
+/* Strict zero-gradient design (flat solid corporate surfaces only) */
+/* Supports Light & Dark themes across /, /dashboard, and /monitoring */
 
 #tdc-copilot-root {
     --cop-navy: #072440;

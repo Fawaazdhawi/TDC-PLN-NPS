@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - PRESENSI QR (INISIALISASI TEMA)
+ * FUNGSI          : Menyelaraskan preferensi tema terang/gelap sebelum render awal
+ *                   halaman presensi publik untuk mencegah kedipan layar (FOUC).
+ * CARI            : [CARI: tema presensi awal, dark mode presensi, FOUC presensi]
+ * TITIK UBAH UTAMA: color-scheme, data-theme
+ * ============================================================================ */
+
 (function () {
   try {
     var stored = localStorage.getItem('color-scheme') || localStorage.getItem('pln_theme');

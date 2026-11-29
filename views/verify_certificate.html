@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!-- ==========================================================================
+KATEGORI        : FRONTEND - VERIFIKASI QR SERTIFIKAT PUBLIK (HTML)
+FUNGSI          : Halaman publik verifikasi keaslian sertifikat via kode QR
+                  (1 kolom penuh, banner status sah/dicabut, & detail peserta).
+CARI            : [CARI: verifikasi sertifikat, halaman QR verify, status dicabut, rincian sertifikat publik]
+TITIK UBAH UTAMA: .hero-banner, .indicator-grid, .content-grid, .invalid-box
+========================================================================== -->
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -8,6 +15,7 @@
   <link rel="icon" type="image/png" href="{{ base_path | default('') }}/public/img/favicon.png">
   <link rel="stylesheet" href="{{ base_path | default('') }}/assets/vendor/fonts.css">
   <style>
+    /* Token warna dan tata letak verifikasi sertifikat 1 kolom penuh */
     :root {
       --pln-navy: #0a2540;
       --pln-blue: #005B94;

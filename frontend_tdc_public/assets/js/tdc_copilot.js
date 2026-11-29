@@ -1,8 +1,14 @@
 /* ============================================================================
- * TDC Copilot (Dual-Mode Chat + Agent) — Frontend Widget & BYOK Adapter
- * Portals: / (reservasi), /dashboard (control room), /monitoring (sertifikat)
- * Strict security: zero inline on*= handlers, strict HTML escaping in Markdown
+ * KATEGORI        : FRONTEND - AI COPILOT (WIDGET CHAT & AGENT)
+ * FUNGSI          : Widget asisten AI lintas-portal (/, /dashboard, /monitoring),
+ *                   BYOK sessionStorage, riwayat lokal per akun, Markdown, & konfirmasi HitL.
+ * CARI            : [CARI: widget AI copilot, BYOK AI, konfirmasi agent HitL, chat AI, tdc_copilot]
+ * TITIK UBAH UTAMA: buildHeaders, renderMarkdown, buildConfirmCard, submitChat, executeUiAction, window.TdcCopilot
  * ============================================================================ */
+
+/* TDC Copilot (Dual-Mode Chat + Agent) — Frontend Widget & BYOK Adapter */
+/* Portals: / (reservasi), /dashboard (control room), /monitoring (sertifikat) */
+/* Strict security: zero inline handler, strict HTML escaping in Markdown */
 (function () {
     'use strict';
 
@@ -104,6 +110,7 @@
         localStorage.removeItem(STORAGE_KEYS.apiKey);
     } catch (_e) { /* noop */ }
 
+    // Baca preferensi provider/model dari localStorage dan API key sesi dari sessionStorage
     function getByokPrefs() {
         let keyVal = '';
         try { keyVal = (sessionStorage.getItem(STORAGE_KEYS.apiKey) || '').trim(); } catch (_e) { keyVal = ''; }
@@ -115,6 +122,7 @@
         };
     }
 
+    // Bangun header request termasuk X-CSRF-Token dan header BYOK saat API key diisi
     function buildHeaders(includeJson) {
         const h = {};
         if (includeJson) {
@@ -172,6 +180,7 @@
         return t.split('|').map((c) => formatInlineMarkdown(c.trim()));
     }
 
+    // Render Markdown respons AI secara aman (escape HTML penuh sebelum format tag)
     function renderMarkdown(rawText) {
         const escaped = escapeHtml(rawText || '');
         const codeBlocks = [];
@@ -849,6 +858,7 @@
         }
     }
 
+    // Navigasi lintas tab internal portal atau pengalihan URL relatif aman
     function executeUiAction(action) {
         if (!action) return;
         const targetPortal = action.portal || 'reservasi';
@@ -1020,6 +1030,7 @@
         };
     }
 
+    // Bangun kartu konfirmasi Human-in-the-Loop (HitL) dengan TTL 4,5 menit sebelum eksekusi mutasi
     function buildConfirmCard(pa) {
         const isDanger = pa.risk_level === 'high' || pa.action_type === 'reset_user_password' || pa.action_type === 'reject_agenda';
         const resolvedStatus = pa._resolvedStatus || '';
@@ -1289,6 +1300,7 @@
         return wrap;
     }
 
+    // Kirim pesan percakapan ke /api/ai/chat beserta riwayat pendek dan dukungan AbortController
     async function submitChat() {
         if (state.loading) {
             if (state.abortController) state.abortController.abort();
@@ -1430,6 +1442,7 @@
         };
     }
 
+    // Terapkan posisi dan ukuran jendela melayang agar tetap di dalam batas viewport
     function applyWindowGeometry() {
         panel.classList.toggle('is-expanded', state.expanded);
         updateWindowActionIcons();

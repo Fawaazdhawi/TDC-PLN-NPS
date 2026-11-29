@@ -1,3 +1,11 @@
+/* ============================================================================
+ * KATEGORI        : FRONTEND - PRESENSI QR PESERTA (FORM & MEDIA)
+ * FUNGSI          : Kontrol tema, validasi form adaptif Internal vs Eksternal,
+ *                   kamera selfie dual-path + kompresi kanvas, signature pad, & submit.
+ * CARI            : [CARI: form presensi, kamera selfie presensi, tanda tangan digital, submit presensi]
+ * TITIK UBAH UTAMA: updateIdentityMode, compressImageClientSide, openLiveCameraOrFallback, setupSignatureCanvas
+ * ============================================================================ */
+
 (function () {
   'use strict';
 
@@ -18,6 +26,7 @@
     return null;
   }
 
+  // Terapkan tema aktif ke meta color-scheme dan atribut data-theme dokumen
   function applyScheme(overrideScheme) {
     var effective = (overrideScheme === 'dark' || overrideScheme === 'light') ? overrideScheme : getSystemScheme();
     if (metaScheme) {
@@ -161,6 +170,7 @@
     return !!(isEksternalCb && isEksternalCb.checked);
   }
 
+  // Tampilkan atau sembunyikan kolom NID/Unit/Jabatan vs Asal Instansi sesuai mode peserta
   function updateIdentityMode() {
     var isAgendaEks = agendaKategori === 'EKSTERNAL';
     var isEks = isGuestOrExternal();
@@ -340,6 +350,7 @@
     return canvas;
   }
 
+  // Kompresi foto peserta di sisi klien ke target <= 55 KB (WebP / JPEG fallback)
   async function compressImageClientSide(file) {
     var srcObj = await loadImageSource(file);
     try {
@@ -456,6 +467,7 @@
     }
   }
 
+  // Buka dialog kamera selfie langsung (getUserMedia) atau fallback ke input kamera bawaan
   async function openLiveCameraOrFallback() {
     if (!cameraModal || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
       if (fotoCameraInput) fotoCameraInput.click();
@@ -567,6 +579,7 @@
     }
   }
 
+  // Siapkan kanvas tanda tangan beresolusi HiDPI (DPR <= 2) untuk pointer/touch
   function setupSignatureCanvas(preserveClear) {
     if (!sigCanvas) return;
     var rect = sigCanvas.getBoundingClientRect();
@@ -689,6 +702,7 @@
     }
   }
 
+  // Kirim data presensi (identitas, foto terkompresi, dan PNG TTD transparan) ke API publik
   form.addEventListener('submit', async function (ev) {
     ev.preventDefault();
     if (isSubmitting || photoBusy) return;

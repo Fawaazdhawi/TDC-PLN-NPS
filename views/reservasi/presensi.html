@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!-- ==========================================================================
+KATEGORI        : FRONTEND - PRESENSI QR PESERTA PUBLIK (HTML)
+FUNGSI          : Halaman mobile-first daftar hadir peserta QR (info kegiatan,
+                  form presensi adaptif, kamera selfie, tanda tangan digital, & struk).
+CARI            : [CARI: halaman presensi QR, form daftar hadir, kamera selfie presensi, kanvas tanda tangan, struk presensi]
+TITIK UBAH UTAMA: .brand-strip, #presensiForm, #fotoPickerActions, #signatureCanvas, #cameraModal, #receiptSection
+========================================================================== -->
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -10,6 +17,7 @@
   <link rel="icon" type="image/png" href="{{ base_path | default('') }}/public/img/favicon.png">
   <link rel="stylesheet" href="{{ base_path | default('') }}/assets/vendor/fonts.css">
   <style>
+    /* Token tema terang/gelap halaman presensi publik */
     :root {
       color-scheme: light dark;
       --bg-page: #EFF4FA;
@@ -916,6 +924,7 @@
   </style>
 </head>
 <body>
+  <!-- Strip Identitas Korporat & Tombol Ganti Tema -->
   <header class="brand-strip">
     <div class="brand-strip__inner">
       <div class="brand-id">
@@ -931,6 +940,7 @@
   <main class="page-shell">
     <article class="surface">
       {% if is_valid %}
+      <!-- Seksi 1: Header Agenda & Status Gerbang Presensi -->
       <section class="section" aria-label="Informasi Kegiatan">
         <div class="agenda-top-row">
           <span class="code-badge">{{ agenda.agenda_kode }}</span>
@@ -975,6 +985,7 @@
       </section>
 
       {% if gate.gate_status == 'open' %}
+      <!-- Seksi 2: Formulir Presensi Adaptif (Internal PLN vs Eksternal), Foto Selfie & Tanda Tangan -->
       <section class="section" id="formSection" aria-label="Formulir Presensi Peserta">
         <h2 class="form-heading">Isi Daftar Hadir</h2>
         <p class="form-lead">Tanggal pelaksanaan aktif: <strong>{{ gate.today_wib }} WIB</strong>. Kolom bertanda * wajib diisi.</p>
@@ -1185,6 +1196,7 @@
         </form>
       </section>
 
+      <!-- Dialog Kamera Selfie Langsung (getUserMedia) -->
       <dialog id="cameraModal" class="camera-dialog" aria-labelledby="cameraModalTitle">
         <div class="camera-dialog__head">
           <h2 id="cameraModalTitle" class="camera-dialog__title">Kamera Selfie Presensi</h2>
@@ -1200,6 +1212,7 @@
         </div>
       </dialog>
 
+      <!-- Seksi 3: Bukti Tanda Terima Presensi Digital -->
       <section class="section receipt-section" id="receiptSection" aria-label="Bukti Presensi Tercatat" tabindex="-1">
         <div class="receipt-banner">
           <span class="receipt-check" aria-hidden="true">&#10003;</span>
@@ -1221,6 +1234,7 @@
         <p class="receipt-note">Anda dapat mengambil tangkapan layar (screenshot) halaman ini sebagai bukti kehadiran digital.</p>
       </section>
       {% else %}
+      <!-- Status Gerbang Presensi (Belum Dibuka / Ditutup / Nonaktif) -->
       <section class="section gate-notice" aria-label="Status Gerbang Presensi">
         <h2 class="gate-notice__title">
           {% if gate.gate_status == 'upcoming' %}
@@ -1237,6 +1251,7 @@
       {% endif %}
 
       {% else %}
+      <!-- Status Tautan QR Presensi Tidak Ditemukan -->
       <section class="section gate-notice" aria-label="Tautan Tidak Valid">
         <div class="agenda-top-row">
           <span class="gate-pill gate-pill--invalid">Tautan Tidak Valid</span>

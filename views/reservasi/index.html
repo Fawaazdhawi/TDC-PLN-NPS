@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!-- ==========================================================================
+KATEGORI        : FRONTEND - PORTAL RESERVASI & BERANDA PUBLIK (HTML + VUE)
+FUNGSI          : Halaman beranda publik TDC, pencari slot ruangan cepat (Quick Finder),
+                  katalog ruangan, matriks jadwal, CMS kontak 01-04, & lacak reservasi.
+CARI            : [CARI: beranda reservasi, quick finder ruangan, form booking, kontak 01-04, lacak tiket, katalog ruangan]
+TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServicesFromFinder, initRealtime
+========================================================================== -->
 <html lang="id">
 
 <head>
@@ -5685,7 +5692,7 @@
                                     </button>
                                 </div>
 
-                                <!-- Live Quick Slot Finder -->
+                                <!-- Live Quick Slot Finder (Pencari Ruangan Cepat Beranda) -->
                                 <div class="hm-finder" aria-label="Pencari Slot Ruangan Instan">
                                     <div class="hm-finder__row">
                                         <div class="hm-field">
@@ -7121,7 +7128,7 @@
                     <div class="hm-container py-5">
                         <!-- Split Workspace: Dispatch Directory (5 cols) + Blueprint Title-Block Form (7 cols) -->
                         <div class="hm-dispatch-split">
-                            <!-- Left Column: Ruled Dispatch Directory -->
+                            <!-- Left Column: Ruled Dispatch Directory (CMS Kontak 01-04) -->
                             <aside class="hm-dispatch-dir" aria-label="Direktori Kontak Resmi TDC">
                                 <div class="hm-dispatch-dir__head" style="padding: 12px 16px;">
                                     <div>
@@ -8710,6 +8717,7 @@
             };
         }
 
+        // Computed properties Vue (filter ruangan, agenda hari ini, peran SSO, & direktori kontak)
         var computedVue = {
             mini: {
                 get() {
@@ -9113,6 +9121,7 @@
                     return nama.includes(q) || nid.includes(q) || unit.includes(q);
                 }).slice(0, 8);
             },
+            // Direktori Kontak Resmi 01-04 (sinkron dengan CMS Settings & saluran WhatsApp)
             contactDir() {
                 const s = this.publicSettings || {};
                 const pick = (key, fallback) => {
@@ -9712,6 +9721,7 @@
             changePwdSuccess: ''
         };
 
+        // Kumpulan method Vue (navigasi view, Quick Finder, matriks drag, auth, booking, & WebSocket)
         var methodsVue = {
             getContrastTextColor(hex) {
                 let s = String(hex || '').trim().toUpperCase();
@@ -10411,6 +10421,7 @@
             scrollToMatrix() {
                 this.setView('matrix');
             },
+            // Aksi Quick Finder beranda: arahkan ke katalog ruangan sesuai rentang jam tersedia
             openServicesFromFinder() {
                 this.serviceFloorFilter = 'all';
                 this.serviceTypeFilter = 'all';
@@ -10733,6 +10744,7 @@
                         this.currentUser = {};
                     });
             },
+            // Autentikasi sesi cookie HttpOnly + pembersihan sisa token lokal
             submitLogin() {
                 if (this.$refs.formLogin && !this.$refs.formLogin.validate()) return;
                 this.authErrorMessage = '';
@@ -10951,6 +10963,7 @@
                     })
                     .catch(() => {});
             },
+            // Muat konfigurasi publik CMS Kontak (01-04) dari /api/setting
             loadPublicSettings() {
                 axios.get('/api/setting')
                     .then(res => {
@@ -10967,6 +10980,7 @@
                 this.activeCmsPage = { title: page.title || 'Informasi TDC', body: page.body || '', slug: key };
                 this.cmsPageDialog = true;
             },
+            // Sanitasi HTML CMS halaman publik via DOMPurify lokal + fallback DOMParser
             sanitizeCmsHtml(raw) {
                 let txt = String(raw || '');
                 // Single-pass decode jika string terlanjur ter-entity-encode tanpa tag mentah
@@ -11305,6 +11319,7 @@
             modalAddClose() {
                 this.modalAdd = false;
             },
+            // Validasi form reservasi (termasuk kategori INTERNAL/EKSTERNAL) dan kirim ke API
             saveAgenda() {
                 const isEksternal = this.kategoriPemohon === 'EKSTERNAL';
                 const instansiVal = String(this.agendaPicInstansi || '').trim();

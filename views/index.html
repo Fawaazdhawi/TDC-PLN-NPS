@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!-- ==========================================================================
+KATEGORI        : FRONTEND - KONSOL MONITORING SERTIFIKASI (HTML)
+FUNGSI          : Shell utama aplikasi SPA Monitoring (login, sidebar, dashboard
+                  admin/staff/manajemen, sertifikasi, pelatihan, & studio sertifikat).
+CARI            : [CARI: tampilan monitoring, studio sertifikat, upload massal monitoring, audit trail, backup monitoring]
+TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-generateSertifikat, #view-backupDb
+========================================================================== -->
 <html lang="id">
 <head>
 <meta charset="UTF-8">
@@ -985,7 +992,7 @@
                   </div>
                 </div>
 
-                <!-- Aksi Template -->
+                <!-- Aksi Template (termasuk pemicu Studio Tata Letak Sertifikat 15 layer) -->
                 <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
                   <button type="button" class="btn btn-outline btn-sm btn-info-outline inline-svg-gap" id="btnActiveLayoutAdjuster" data-action="openActiveLayoutAdjuster">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>

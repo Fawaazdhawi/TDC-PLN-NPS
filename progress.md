@@ -1,9 +1,23 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-11-29 19:03:30
-- **Current Status:** `IN_PROGRESS` — **Wave 4 (Chat 4): Anotasi Navigasi 40 Berkas Frontend Monitoring (`public/**`) selesai & terverifikasi pada branch `docs/handoff-navigator-annotations`**.
-- **Current Objective:** Melanjutkan Wave 5–6 (anotasi `[CARI: ...]` & komentar simbol utama tanpa perubahan logika/AST/markup) pada branch `docs/handoff-navigator-annotations` via estafet relay.
+- **Last Updated:** 2026-11-29 19:11:00
+- **Current Status:** `IN_PROGRESS` — **Wave 5 (Chat 5): Anotasi Navigasi 11 Berkas Frontend Reservasi, Copilot, Presensi & HTML Views selesai & terverifikasi pada branch `docs/handoff-navigator-annotations`**.
+- **Current Objective:** Melanjutkan Wave 6 (Chat 6: anotasi 45 berkas `tests/**` + verifikasi penuh 38 stage) pada branch `docs/handoff-navigator-annotations` via estafet relay.
+
+## 0.27. Wave 5 (Chat 5) — Anotasi Navigasi 11 Berkas Frontend Reservasi, Copilot, Presensi & HTML Views (`2026-11-29`)
+- **6 Aset Tim `frontend_tdc_public/` (2 CSS + 4 JS; 100% Skip 22 Berkas Vendor/Stub):**
+  - Menambahkan header navigasi seragam (`KATEGORI`, `FUNGSI`, `CARI: [CARI: ...]`, `TITIK UBAH UTAMA`) serta komentar singkat fungsi utama pada [`frontend_tdc_public/assets/css/styles.css`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/css/styles.css), [`frontend_tdc_public/assets/css/tdc_copilot.css`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/css/tdc_copilot.css), [`frontend_tdc_public/assets/js/main.js`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/js/main.js), [`frontend_tdc_public/assets/js/presensi-theme-init.js`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/js/presensi-theme-init.js), [`frontend_tdc_public/assets/js/presensi.js`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/js/presensi.js), dan [`frontend_tdc_public/assets/js/tdc_copilot.js`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/js/tdc_copilot.js).
+  - Seluruh 22 berkas vendor/stub (`*.min.js`, `*.min.css`, `dayjs-locale-id.js`, `assets/vendor/**`, `assets/images/index.html`) tetap tidak tersentuh 100%.
+- **5 Template HTML (`views/**/*.html`):**
+  - Menyisipkan header navigasi seragam tepat di baris 2 SETELAH `<!DOCTYPE html>` pada [`views/index.html`](file:///home/dapp/Projects/Program_1/views/index.html), [`views/verify_certificate.html`](file:///home/dapp/Projects/Program_1/views/verify_certificate.html), [`views/reservasi/presensi.html`](file:///home/dapp/Projects/Program_1/views/reservasi/presensi.html), [`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html), dan [`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html), beserta penanda seksi utama (Quick Finder, CMS Kontak 01-04, TV Signage, Form Presensi, pemicu Studio Sertifikat) dan method JS utama tanpa menyentuh DOM, atribut, maupun logika script.
+- **Kepatuhan Sensitivitas & Verifikasi Gate Wave 5 (Seluruhnya Exit Code `0`):**
+  - Mematuhi ketat seluruh pagar sensitivitas Bagian 6 `plan_handoff_navigator.md` (nol literal `__BASE_PATH__`/`__ASSET_VERSION__` pada komentar baru, nol pola terlarang `test_fase2_frontend.py` & `test_wave6..test_wave12`, nol emoji, nol AI-slop).
+  - Header check 11/11 + baris 1 `<!DOCTYPE html>` 5/5 HTML: **PASS**; Skrip 3 Zero-Emoji & Vendor Zero-Touch: **162 files checked -> 0 violations**.
+  - `node --check` 4 JS `frontend_tdc_public/assets/js/`: **PASS**; `vm.Script` 5 HTML + `node --test tests/frontend/*.test.mjs` (di dalam `test_wave6_frontend_security.py`): **PASS**.
+  - Air-gap CDN `rg` pada `views/`: **0**; Zero-gradient `rg` pada 5 HTML `views/` & `tdc_copilot.css`: **0** (catatan: `views/README.md:18` dari Wave 1 memuat teks contoh dokumentasi larangan gradien).
+  - `pytest -q` 8 suite tertarget (`test_fase2_frontend`, `test_wave6_frontend_security`, `test_wave7_perf_deploy_subpath`, `test_wave8_deploy_observability_cli`, `test_wave10_fases1_to_4`, `test_wave11_t1_dashboard_analytics`, `test_wave11_t2_portal_ai_verify`, `test_wave12_polish_perf`): **41 passed**.
+  - Next Action: Wave 6 (Chat 6) melanjutkan anotasi navigasi pada 45 berkas `tests/**` serta verifikasi penuh 38 stage pada branch `docs/handoff-navigator-annotations`.
 
 ## 0.26. Wave 4 (Chat 4) — Anotasi Navigasi 40 Berkas Frontend Monitoring (`public/**`, `2026-11-29`)
 - **Sub-Batch 4A (5 CSS + 18 JS Entry/Core/UI/Utils):**
