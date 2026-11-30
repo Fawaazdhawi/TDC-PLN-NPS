@@ -93,8 +93,8 @@ Pada `APP_ENV=staging|production`, `config/settings.py:validate_startup_settings
 | Kelompok | Variabel Lingkungan | Status & Sumber Pembacaan | Default Dev / Test | Staging / Production PLN | K8s / Vault |
 |---|---|---|---|---|---|
 | **Core** | `APP_ENV` | `[READY IN CODE]` `config/settings.py` | `development` / `test` | `staging` / `production` (wajib) | ConfigMap |
-| | `APP_ROOT_PATH` | `[READY IN CODE]` `config/settings.py` | `""` | `""` atau `/tdc` (subpath reverse proxy) | ConfigMap |
-| | `PUBLIC_BASE_URL` *(alias `APP_BASE_URL`)* | `[READY IN CODE]` `config/settings.py` | `http://127.0.0.1:8000` | `https://tdc.pln-npservices.co.id` | ConfigMap |
+| | `APP_ROOT_PATH` | `[READY IN CODE]` `config/settings.py` | `""` | `""` (subdomain mandiri `tdc.pln-npservices.com`) atau `/tdc` jika subpath | ConfigMap |
+| | `PUBLIC_BASE_URL` *(alias `APP_BASE_URL`)* | `[READY IN CODE]` `config/settings.py` | `http://127.0.0.1:8000` | `https://tdc.pln-npservices.com` | ConfigMap |
 | | `PORT` / `WEB_CONCURRENCY` | `[READY IN CODE]` `Dockerfile` / `Procfile` / `render.yaml` | `8000` / `2` | `8000` / `2–4` (lihat §4) | Deployment |
 | **Secrets** | `JWT_SECRET_KEY` | `[READY IN CODE]` `config/settings.py` (fail-fast) | Ephemeral dev | Acak CSPRNG `>= 32` karakter | **Secret / Vault** |
 | | `APP_ENCRYPTION_KEY` | `[READY IN CODE]` `config/settings.py` (fail-fast) | Ephemeral dev | Kunci Fernet 32-byte URL-safe base64 | **Secret / Vault** |
@@ -253,7 +253,10 @@ $$\text{Pod\_Memory\_Limit} \ge \left(M_{\text{base}} + M_{\text{ftp}} + M_{\tex
 
 ## 5. Playbook 4 Item `[DEFERRED: UPGRADE-AT-PLN]`
 
-### 5.1 `ENT-08` — Corporate SSO / IAM PLN (`OIDC` Entra ID / Keycloak / `LDAP` AD) `[STUB / TODO AT PLN]`
+### 5.1 `ENT-08` — Corporate SSO / IAM PLN (Aplikasi Portal PLN, `OIDC` Entra ID / Keycloak / `LDAP` AD) `[STUB / TODO AT PLN]`
+- **Jalur Integrasi SSO Aplikasi Portal PLN NPS:**
+  - Tim IT PLN NPS membolehkan autentikasi stand-alone (login lokal tetap berfungsi penuh di tahap uji/awal) maupun SSO dari **Aplikasi Portal PLN**.
+  - **Info teknis yang wajib diminta saat pertemuan dengan tim Portal/IT PLN:** protokol autentikasi yang dipakai Portal PLN (OIDC / SAML 2.0 / token portal), endpoint discovery/authorize/token/JWKS atau *signing key*, `client_id` & `client_secret`, callback URL `https://tdc.pln-npservices.com/...`, serta atribut klaim (khususnya **NID** pegawai dan daftar grup/role untuk dipetakan via `SSO_GROUP_ROLE_MAP`).
 - **Migrasi Skema (Alembic `0006_corporate_sso`):**
   1. Ubah `public.users.password_hash` menjadi `NULLABLE` (dengan `CHECK (auth_provider <> 'local' OR password_hash IS NOT NULL)`).
   2. Tambah kolom pada `public.users`: `auth_provider VARCHAR(32) NOT NULL DEFAULT 'local'`, `external_subject VARCHAR(255) UNIQUE NULL`, `token_version INTEGER NOT NULL DEFAULT 1` (revokasi global instan saat offboarding), `last_sso_sync_at TIMESTAMP NULL`.
@@ -270,11 +273,18 @@ $$\text{Pod\_Memory\_Limit} \ge \left(M_{\text{base}} + M_{\text{ftp}} + M_{\tex
   3. Ubah PK `public.kpi_snapshot` menjadi `(id_unit, bulan)` dan unique key `reservasi.settings` menjadi `(id_unit, setting_variable)`.
 - **Defense-in-Depth RLS:** Simpan `id_unit` pada klaim JWT, jalankan `SET LOCAL app.current_unit_id = :id_unit` di `config/database.py:get_db()`, dan aktifkan `ENABLE ROW LEVEL SECURITY` dengan policy `USING (id_unit = current_setting('app.current_unit_id')::int OR current_setting('app.is_superadmin', true) = '1')`.
 
-### 5.3 `ENT-17` — Managed PostgreSQL 16 HA, Read-Replica, PgBouncer & Partitioning `[PROPOSED AT PLN]`
-1. **Primary + Standby Multi-AZ:** Provision Managed PostgreSQL 16 (Azure PG / AWS RDS / Patroni HA on-prem). *(Jika standar unit mewajibkan SQL Server/MSSQL `ENT-15`, pasang `pyodbc` + ODBC Driver 18 di `Dockerfile`; `config/database.py` & partial index `mssql_where` di `models/email_log.py` sudah dipersiapkan.)*
-2. **PgBouncer + Timeout:** Tambahkan dukungan `DB_POOL_CLASS=null` (`NullPool`) & `DB_STATEMENT_TIMEOUT_MS=15000` di `config/settings.py` & `config/database.py`.
-3. **Read-Replica Routing:** Tambahkan `READ_DATABASE_URL`, `ReadSessionLocal`, dan dependency `get_read_db()` untuk endpoint read-heavy (`GET /api/dashboard/summary`, `GET /api/audit-log`, `GET /api/dashboard/analytics`, ekspor `/api/sertifikasi`).
-4. **Normalisasi Tanggal (`ENT-26`) & Partitioning:** Migrasi bertahap (*expand-and-contract*) kolom tanggal `VARCHAR` → `DATE`/`TIMESTAMPTZ`, serta Declarative Partitioning `BY RANGE` tahunan pada `public.audit_log` (arsip >5 thn ke S3 Parquet), `public.log_notifikasi_email`, `reservasi.email_log_reservasi`, `public.riwayat_sertifikasi`, `reservasi.agenda`, dan `reservasi.presensi_peserta`.
+### 5.3 `ENT-17` — Managed PostgreSQL 16 HA, Read-Replica, PgBouncer, Partitioning & Opsi Porting Oracle DB `[PROPOSED AT PLN]`
+1. **Strategi Fase 1 (PostgreSQL via Docker) & Jalur Oracle DB:**
+   - **Fase 1 (Go-Live Cepat):** Meskipun DB corporate SDM PLN memakai **Oracle**, Tim IT menyetujui penggunaan **PostgreSQL 16 via Docker** pada tahap awal agar cepat *go-live* tanpa risiko porting. Sinkronisasi master SDM tetap berjalan mulus melalui fitur Sync Ellipse Excel/CSV (`POST /api/pegawai/sync-ellipse`).
+   - **Opsi Porting ke Oracle DB (Jika Kelak Diwajibkan DBA):** Penyesuaian teknis yang diperlukan meliputi:
+     1. Tambah driver **`oracledb`** (`python-oracledb` thin mode) pada dependensi & `Dockerfile`.
+     2. Perbarui **`config/database.py`**: dukung URL `oracle+oracledb://`, set session timezone `UTC` (`ALTER SESSION SET TIME_ZONE = 'UTC'`), dan ganti advisory lock PostgreSQL dengan `DBMS_LOCK` atau delegasikan seluruh locking ke Redis `StateBackend`.
+     3. Perbarui **`services/state_backend.py`**: ganti `INSERT ... ON CONFLICT DO UPDATE` dengan **`MERGE INTO`** untuk dialek Oracle (atau wajibkan `REDIS_URL` sehingga `RedisStateBackend` menangani seluruh state & rate-limit).
+     4. Sesuaikan **skema & migrasi Alembic (`models/` & `migrations/versions/`)**: petakan 2 skema (`public`/`reservasi` ke owner/schema Oracle), konversi `SERIAL` → `IDENTITY`/sequence, `BYTEA` → `BLOB`, `TEXT` → `CLOB`, `BOOLEAN` (Oracle 23ai native / `NUMBER(1)` pada 19c), dan ubah partial unique index `uq_email_periode` menjadi *function-based unique index*.
+2. **Primary + Standby Multi-AZ:** Provision Managed PostgreSQL 16 (Azure PG / AWS RDS / Patroni HA on-prem). *(Jika standar unit mewajibkan SQL Server/MSSQL `ENT-15`, pasang `pyodbc` + ODBC Driver 18 di `Dockerfile`; `config/database.py` & partial index `mssql_where` di `models/email_log.py` sudah dipersiapkan.)*
+3. **PgBouncer + Timeout:** Tambahkan dukungan `DB_POOL_CLASS=null` (`NullPool`) & `DB_STATEMENT_TIMEOUT_MS=15000` di `config/settings.py` & `config/database.py`.
+4. **Read-Replica Routing:** Tambahkan `READ_DATABASE_URL`, `ReadSessionLocal`, dan dependency `get_read_db()` untuk endpoint read-heavy (`GET /api/dashboard/summary`, `GET /api/audit-log`, `GET /api/dashboard/analytics`, ekspor `/api/sertifikasi`).
+5. **Normalisasi Tanggal (`ENT-26`) & Partitioning:** Migrasi bertahap (*expand-and-contract*) kolom tanggal `VARCHAR` → `DATE`/`TIMESTAMPTZ`, serta Declarative Partitioning `BY RANGE` tahunan pada `public.audit_log` (arsip >5 thn ke S3 Parquet), `public.log_notifikasi_email`, `reservasi.email_log_reservasi`, `public.riwayat_sertifikasi`, `reservasi.agenda`, dan `reservasi.presensi_peserta`.
 
 ### 5.4 `ENT-31` — Disaster Recovery (DR), PITR & Drill Restore Terotomasi `[PROPOSED AT PLN]`
 - **Batas Fitur In-App & Application-Level Recovery:**
@@ -306,9 +316,9 @@ Jangan melompat fase sebelum seluruh *exit gate* fase berjalan lulus.
 3. Deploy minimal 2 replika pod (`WEB_CONCURRENCY=2–4`) di belakang Nginx/Ingress/ALB dengan `APP_ENV=production`, `TRUST_PROXY_HEADERS=1`, `FORWARDED_ALLOW_IPS=<CIDR_INGRESS>`, `PUBLIC_BASE_URL=https://...`, `APP_ROOT_PATH=/tdc` *(jika subpath)*, `livenessProbe: GET /livez`, `readinessProbe: GET /readyz`.
 4. **Exit Gate:** `POST /api/auth/logout` di pod A seketika menolak JWT di pod B; WebSocket `/ws` fan-out diterima lintas pod; `/readyz` mengembalikan HTTP `503` saat DB/Redis/Storage diputus; IP klien asli tercatat pada `audit_log` & rate-limiter.
 
-### Fase 3 — Object Storage (S3/MinIO/NAS) & Backfill Biner Satu Arah
-1. Provision bucket privat S3/MinIO (AES-256 + versioning) atau mount PVC NAS (`STORAGE_NAS_DIR`).
-2. Aktifkan `STORAGE_BACKEND=s3` (atau `local_fs`) pada pod web; unggahan baru langsung masuk Object Storage sementara data lama tetap terbaca lewat `get_storage_backend_for_name()`.
+### Fase 3 — Object Storage (NAS `local_fs` / S3 / MinIO) & Backfill Biner Satu Arah
+1. **Jalur paling praktis & tercepat sesuai arahan Infra IT PLN:** Siapkan *mount* volume Docker / PVC ke **NAS atau storage server** (`STORAGE_NAS_DIR=/mnt/tdc-nas/docs`) dengan hak akses tulis untuk `uid 10001` (`appuser`). *(Alternatif bila klaster sudah menyediakan Object Storage: provision bucket privat S3/MinIO dengan AES-256 + versioning.)*
+2. Aktifkan `STORAGE_BACKEND=local_fs` + `STORAGE_NAS_DIR=/mnt/tdc-nas/docs` (atau `STORAGE_BACKEND=s3`) pada container/pod web; unggahan baru langsung tersimpan di NAS/Object Storage sementara data lama tetap terbaca lewat `get_storage_backend_for_name()`.
 3. Jalankan skrip backfill batch 100 baris berverifikasi **SHA-256 baca-balik identik** untuk ke-4 tabel biner (perhatikan perbedaan skema!):
    - **3 tabel berkolom `storage_backend` & `storage_key` eksplisit:** `public.dokumen` (`isi` nullable), `public.template_sertifikat_eksternal` (`isi_bytes` nullable), `reservasi.presensi_media` (`isi` nullable) → `put_bytes(...)` → verifikasi SHA-256 → `UPDATE storage_backend, storage_key, isi/isi_bytes = NULL`.
    - **1 tabel ber-pointer JSON in-column (`reservasi.slideshow_media`):** kolom `isi` bertipe `LargeBinary NOT NULL` dan tidak memiliki kolom `storage_backend`/`storage_key` (`models/tdc_reservasi.py`, `services/reservasi/media_helper.py`). Backfill hanya baris yang `isi` tidak diawali `b'{"__storage_adapter__":'` → unggah ke key `media/<folder>/<filename>` → verifikasi SHA-256 → `UPDATE isi = '{"__storage_adapter__":"<adapter.name>","storage_key":"<stored_key>"}'::bytea`.

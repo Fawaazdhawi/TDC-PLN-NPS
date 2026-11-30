@@ -21,6 +21,25 @@ Aplikasi ini adalah **Portal Terpadu Divisi TDC** dengan dua domain utama dalam 
 | [`AGENTS.md`](./AGENTS.md) | Aturan keras pengunci arsitektur, keamanan, DB (Zero Runtime DDL & Soft-Delete), & verification gate | Wajib sebelum mengubah kode |
 | [`progress.md`](./progress.md) | Catatan milestone & hasil verifikasi Wave 1–12 | Referensi histori perubahan & skor tes |
 
+### Target Konfigurasi Deployment PLN NPS
+
+| Aspek | Keputusan & Arahan Terkini Tim IT PLN NPS |
+|---|---|
+| **Runtime** | **Docker** (dikonfirmasi Tim IT PLN NPS; image multi-stage non-root `appuser` uid `10001`). |
+| **Database** | **Tahap awal:** **PostgreSQL 16 via Docker** (disetujui Tim IT agar cepat *go-live* tanpa risiko porting; sinkronisasi master SDM tetap via Sync Ellipse Excel/CSV). **Opsi lanjutan:** DB corporate SDM PLN memakai **Oracle** dan dicatat sebagai opsi integrasi/porting tahap lanjutan jika kelak diwajibkan DBA. |
+| **Domain & Akses Jaringan** | Subdomain mandiri HTTPS (`https://tdc.pln-npservices.com`, `APP_ROOT_PATH` kosong). **Keputusan awal:** akses dibuka **publik (HTTPS)** agar scan QR Presensi (`/presensi/{token}`) dan Verifikasi Sertifikat (`/verify/cert/{token}`) berjalan mulus di HP peserta tanpa VPN *(dengan opsi penyesuaian hybrid intranet/publik bila nanti diminta keamanan IT)*. |
+| **Login (SSO) & Email** | IT membolehkan stand-alone atau SSO dari **Aplikasi Portal PLN**. Target rencana: mendukung integrasi SSO Aplikasi Portal PLN setelah spesifikasi protokol & atribut **NID** diterima pada pertemuan IT; login lokal bawaan tetap berfungsi penuh di tahap uji/awal. Untuk notifikasi email `H-60`/`H-30`, tersedia **Email Korporat** (diajukan Key User SDM ke IT). |
+| **Penyimpanan PDF & Foto** | Menggunakan **NAS atau storage server** sesuai koordinasi Infra IT — opsi tercepat menggunakan `STORAGE_BACKEND=local_fs` + `STORAGE_NAS_DIR` melalui *mount* volume Docker (di samping opsi S3/MinIO jika tersedia). |
+| **Pentest/VAPT & Jadwal Staging** | Belum dijawab Tim IT — akan dikonfirmasi pada pertemuan pengajuan resmi bersama Tim IT & Infra IT. |
+
+### Checklist Bahan Rapat / Pengajuan ke Tim IT & Infra IT
+
+- [ ] **SSO Aplikasi Portal PLN:** Protokol yang digunakan (OIDC / SAML 2.0 / token portal), endpoint discovery/authorize/token/JWKS atau *signing key*, `client_id` & `client_secret`, callback URL (`https://tdc.pln-npservices.com/...`), daftar klaim atribut (terutama **NID**, nama, email, grup/role untuk `SSO_GROUP_ROLE_MAP`), serta kebijakan akun *break-glass* admin lokal.
+- [ ] **SMTP Email Korporat:** Host relay (`SMTP_HOST` untuk `SMTP_ALLOWED_RELAY_HOSTS`), port (`587`/`465`/`25`), mode TLS/SSL (`SMTP_USE_TLS`/`SMTP_USE_SSL`), kredensial akun pengirim (`SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`) atau IP whitelist relay, kuota pengiriman harian, dan alamat CC Tim Perencanaan TDC.
+- [ ] **NAS / Storage Server & Backup:** Path *mount* NAS/storage di host Docker (untuk di-mount ke `STORAGE_NAS_DIR`, mis. `/mnt/tdc-nas/docs`), izin tulis untuk `uid 10001` (`appuser`), kuota kapasitas, serta jadwal dan retensi backup NAS maupun volume data PostgreSQL.
+- [ ] **Reverse Proxy, SSL & Domain:** Konfigurasi DNS & sertifikat SSL/TLS untuk `https://tdc.pln-npservices.com`, IP/CIDR Reverse Proxy/Load Balancer (untuk `TRUST_PROXY_HEADERS=1` & `FORWARDED_ALLOW_IPS`), dukungan proxy WebSocket (`/ws`), serta konfirmasi final mode akses publik vs *hybrid* intranet/publik.
+- [ ] **VAPT / Pentest & Jadwal Staging:** Kepastian kewajiban Pentest/VAPT sebelum *go-live* (ruang lingkup & estimasi SLA), jadwal penyediaan VM/host Docker staging & produksi, serta daftar email tim penguji untuk `EMAIL_RECIPIENT_ALLOWLIST`.
+
 ---
 
 ## 2. Checklist Serah Terima Aset, Akses & Rotasi Rahasia
@@ -39,19 +58,37 @@ Aplikasi ini adalah **Portal Terpadu Divisi TDC** dengan dua domain utama dalam 
 
 ## 3. Panduan Cepat Menjalankan untuk Pengujian IT PLN
 
-### Opsi A — Via Docker (Direkomendasikan untuk Tim Infra)
-Container berjalan non-root (`appuser` uid `10001`) dengan `Dockerfile` multi-stage:
+### Opsi A — Via Docker (Direkomendasikan untuk Tim Infra PLN NPS)
+Container aplikasi berjalan non-root (`appuser` uid `10001`) dengan `Dockerfile` multi-stage. Untuk tahap awal PLN NPS, jalankan **PostgreSQL 16 via Docker** dan *mount* volume **NAS/storage server** ke `STORAGE_NAS_DIR` (`STORAGE_BACKEND=local_fs`):
 
 ```bash
 cp .env.example .env
-# Edit .env: set APP_ENV=staging, DATABASE_URL=postgresql://..., JWT_SECRET_KEY, APP_ENCRYPTION_KEY, CRON_SECRET
+# Edit .env:
+#   APP_ENV=staging
+#   PUBLIC_BASE_URL=https://tdc.pln-npservices.com
+#   APP_ROOT_PATH=
+#   DATABASE_URL=postgresql://tdc_app:<PASSWORD>@tdc-postgres:5432/tdc_staging
+#   STORAGE_BACKEND=local_fs
+#   STORAGE_NAS_DIR=/mnt/tdc-nas/docs
+#   JWT_SECRET_KEY=<random-48+>, APP_ENCRYPTION_KEY=<fernet-key>, CRON_SECRET=<random-48+>
 
-# Jalankan migrasi skema terlebih dahulu (atau dari VM admin dengan venv)
-alembic upgrade head
+# Siapkan network & container PostgreSQL 16 (bila DB dijalankan via Docker di host yang sama)
+docker network create tdc-net
+docker run -d --name tdc-postgres --network tdc-net \
+  -e POSTGRES_DB=tdc_staging -e POSTGRES_USER=tdc_app -e POSTGRES_PASSWORD=<PASSWORD> \
+  -v tdc-pgdata:/var/lib/postgresql/data postgres:16-alpine
 
-# Build & jalankan container
+# Siapkan folder mount NAS di host (pastikan dapat ditulisi appuser uid 10001)
+mkdir -p /mnt/host-nas/tdc-docs && chown -R 10001:10001 /mnt/host-nas/tdc-docs
+
+# Build image & jalankan migrasi skema Alembic terlebih dahulu
 docker build -t pln-tdc-portal:wave12 .
-docker run -d --name pln-tdc-staging --env-file .env -p 8000:8000 pln-tdc-portal:wave12
+docker run --rm --network tdc-net --env-file .env pln-tdc-portal:wave12 alembic upgrade head
+
+# Jalankan container aplikasi dengan mount volume NAS
+docker run -d --name pln-tdc-staging --network tdc-net --env-file .env \
+  -v /mnt/host-nas/tdc-docs:/mnt/tdc-nas/docs \
+  -p 8000:8000 pln-tdc-portal:wave12
 
 # Verifikasi kesiapan layanan
 curl -fsS http://127.0.0.1:8000/livez
@@ -77,7 +114,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2
 > **Pengaman WAJIB Sebelum Uji Data Pegawai Asli di Staging:**
 > 1. Isi **`EMAIL_RECIPIENT_ALLOWLIST=tim.it@plnnusantarapower.co.id`** (daftar email tim penguji dipisah koma). Selama variabel ini terisi, seluruh email pengingat `H-60`/`H-30` atau tes email **tidak akan pernah terkirim ke email asli pegawai** meskipun datanya memakai email korporat sungguhan!
 > 2. Pastikan **`ALLOW_DATA_RESET=0`** dan **`ALLOW_WEB_DB_RESTORE=0`** setelah tahap persiapan selesai.
-> 3. Untuk integrasi subpath reverse proxy (mis. `https://portal.pln/tdc/`), set `APP_ROOT_PATH=/tdc` dan `PUBLIC_BASE_URL=https://portal.pln/tdc` serta `TRUST_PROXY_HEADERS=1` + `FORWARDED_ALLOW_IPS=<IP_LB>`.
+> 3. Untuk subdomain mandiri (`https://tdc.pln-npservices.com`), biarkan `APP_ROOT_PATH=` kosong dan isi `PUBLIC_BASE_URL=https://tdc.pln-npservices.com` serta `TRUST_PROXY_HEADERS=1` + `FORWARDED_ALLOW_IPS=<IP_LB>`. (Isi `APP_ROOT_PATH=/tdc` hanya bila kelak dipasang di subpath reverse proxy seperti `https://portal.pln/tdc/`.)
 
 ---
 
