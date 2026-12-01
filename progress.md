@@ -1,9 +1,21 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-01 10:41:00
-- **Current Status:** `DONE` — **Perapian UI & Metadata Pengingat Email TDC 2x (`H-60` & `H-30`) selesai (`39/39` stage `run_all_tests.py`, `277/277` `pytest`, `15/15` `node --test`) di `main`.**
+- **Last Updated:** 2026-12-01 11:12:00
+- **Current Status:** `DONE` — **Perbaikan bug `Host loopback tidak diizinkan` & header Copilot nyangkut `Guest`, serta penghapusan provider Omniroute menjadi Google AI (Google Gemini) Only selesai (`39/39` stage `run_all_tests.py`, `277/277` `pytest`, `15/15` `node --test`).**
 - **Current Objective:** Menyerahkan [`SECURITY_AUDIT_PRE_VPS.md`](file:///home/dapp/Projects/Program_1/SECURITY_AUDIT_PRE_VPS.md) dan [`VPS_DEPLOYMENT_GUIDE.md`](file:///home/dapp/Projects/Program_1/VPS_DEPLOYMENT_GUIDE.md) kepada Tim IT PLN untuk proses *staging* VPS (`4 Core / 4 GB RAM`) dan meninjau tindak lanjut terkendali `F-PRE-01` s.d. `F-PRE-05`.
+
+## 0.32. Perbaikan Bug Loopback/Guest Header AI Copilot & Penghapusan Omniroute (Google AI Only) (`2026-12-01`)
+- **Akar Masalah:** Sisa baris `ai_omniroute_base_url='http://127.0.0.1:20129/v1'` di DB membuat `resolve_ai_config()` selalu memicu `_validate_omniroute_base_url()` meski `ai_provider='gemini'`, sehingga `/api/ai/chat` gagal `400` di `staging`/`production` dan `/api/ai/status` crash `500` (membuat header widget nyangkut di placeholder `Guest` / `Memuat peran...`).
+- **Backend Google AI Only ([`services/ai_copilot_service.py`](file:///home/dapp/Projects/Program_1/services/ai_copilot_service.py), [`controllers/ai_copilot_controller.py`](file:///home/dapp/Projects/Program_1/controllers/ai_copilot_controller.py)):**
+  - Mengunci `resolve_ai_config()`, `test_ai_connection()`, dan `run_copilot_chat()` khusus Google Gemini REST v1beta (`provider="gemini"`, `omniroute_base_url=""`), menghapus `_run_omniroute_turn()`, menolak header/key non-Gemini (`omniroute` / `sk-...`) dengan HTTP `400`, sambil tetap mempertahankan `_validate_omniroute_base_url()` sebagai helper dorman agar unit test SSRF eksisting tetap utuh.
+  - Membungkus `resolve_ai_config()` di `GET /api/ai/status` & `GET /api/ai/settings` dengan `try/except AICopilotUpstreamError` agar peran user (`admin`, `staff`, `viewer`, `guest`) tetap tampil dan tidak pernah 500; `POST /api/ai/settings` membersihkan sisa baris `ai_omniroute_*` di DB.
+- **Frontend & Konfigurasi ([`frontend_tdc_public/assets/js/tdc_copilot.js`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/js/tdc_copilot.js), [`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html), [`.env.example`](file:///home/dapp/Projects/Program_1/.env.example)):**
+  - Menghapus UI/opsi Omniroute & field Base URL dari widget Copilot dan Control Room (`/dashboard`), membersihkan sisa `localStorage` Omniroute saat inisialisasi, serta memperbaiki penanganan `!resp.ok` pada `refreshStatus()`.
+  - Membersihkan 2 baris usang (`ai_omniroute_base_url`, `ai_omniroute_model`) pada DB lokal aktif sehingga hanya tersisa `ai_provider='gemini'`, `ai_gemini_model`, dan `ai_api_key`.
+- **Test & Verifikasi Gate (Exit Code `0`, `0` Perubahan Hard-Locked Core Files):**
+  - Memperbarui & menambah kasus uji regresi `APP_ENV=production` di [`tests/test_ai_copilot_rbac.py`](file:///home/dapp/Projects/Program_1/tests/test_ai_copilot_rbac.py) dan [`tests/test_wave11_t2_portal_ai_verify.py`](file:///home/dapp/Projects/Program_1/tests/test_wave11_t2_portal_ai_verify.py).
+  - `py_compile`, `node --check`, `node --test tests/frontend/*.test.mjs` (**15/15 PASS**), Air-gap CDN `rg` (**0**), Zero-gradient HTML/CSS `rg` (**0**), [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py) (**39/39 stage PASS**), dan `.venv/bin/python -m pytest -q tests/` (**277 passed, 0 failed**).
 
 ## 0.31. Perapian UI & Metadata Pengingat Email TDC 2x (`H-60` & `H-30`) (`2026-12-01`)
 - **UI & Frontend ([`views/index.html`](file:///home/dapp/Projects/Program_1/views/index.html), [`public/js/features/email.js`](file:///home/dapp/Projects/Program_1/public/js/features/email.js)):**

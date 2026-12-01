@@ -1,21 +1,21 @@
 # ============================================================================
 # KATEGORI        : BACKEND SERVICE - AI COPILOT & KUOTA LLM
-# FUNGSI          : Orkestrator chat/agent multi-provider (Gemini REST & Omniroute),
-#                   resolusi kunci bertingkat (BYOK -> DB Fernet -> Env), proteksi
-#                   SSRF, rate limit peran, klasifikasi intent, & circuit breaker.
-# CARI            : [CARI: akses AI, global AI key, BYOK, resolve_ai_config, kuota AI, circuit breaker, omniroute, gemini]
+# FUNGSI          : Orkestrator chat/agent Google Gemini REST v1beta,
+#                   resolusi kunci bertingkat (BYOK -> DB Fernet -> Env),
+#                   rate limit peran, klasifikasi intent, & circuit breaker.
+# CARI            : [CARI: akses AI, global AI key, BYOK, resolve_ai_config, kuota AI, circuit breaker, gemini]
 # TITIK UBAH UTAMA: resolve_ai_config, get_quota_status, check_and_consume_quota, classify_auto_intent, test_ai_connection, run_copilot_chat
 # ============================================================================
 
 """
-Layanan Adapter Multi-Provider (Omniroute + Google Gemini Direct) & Quota Optimizer
+Layanan Adapter Google Gemini Direct & Quota Optimizer
 untuk TDC Copilot (Dual-Mode Chat + Agent).
 
 Fitur Utama:
-- Multi-Provider Async Adapter via `httpx.AsyncClient` (Omniroute OpenAI-compat & Gemini REST v1beta).
+- Async Adapter via `httpx.AsyncClient` (Google Gemini REST v1beta).
 - Adaptive `thinkingConfig`: `minimal` + 768 token (Chat) vs `medium` + 1536 token (Agent).
 - Resolusi Konfigurasi Bertingkat: Header BYOK Klien -> DB `reservasi.settings` -> Server `.env`.
-- Proteksi Anti-SSRF & Non-Leakage: Tidak pernah mengekspos API key plaintext atau hash password.
+- Non-Leakage & Input Validation: Tidak pernah mengekspos API key plaintext atau hash password.
 - Optimizer Kuota Agresif: sliding history trim, tool JSON pruning, loop cap (2 Chat / 3 Agent),
   rate limiter per-tier + kuota Guest harian, dan handler `429` ramah pengguna.
 """
@@ -44,14 +44,13 @@ from models.tdc_reservasi import Setting
 from services.ttl_cache import cached_call, invalidate_cache
 from services.ai_tools_registry import (
     build_gemini_tools_schema,
-    build_openai_tools_schema,
     execute_tool_call,
     get_allowed_tools,
     get_allowed_tools_for_intent,
     prune_tool_output_for_llm,
 )
 
-OMNIROUTE_MODELS = ["Agent", "Agentic-main", "Agentic-hard"]
+OMNIROUTE_MODELS: List[str] = []
 GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-flash-lite-latest",
@@ -136,6 +135,7 @@ def _validate_model_name(model: str) -> str:
 
 
 def _validate_omniroute_base_url(raw_url: str) -> str:
+    """Dormant SSRF validator retained for security unit-test compatibility (Omniroute is disabled at runtime)."""
     import socket
     url = (raw_url or "").strip().rstrip("/")
     if not url:
@@ -197,7 +197,7 @@ def resolve_ai_config(
     header_base_url: Optional[str] = None,
     allow_provider_override_without_key: bool = False,
 ) -> Dict[str, Any]:
-    """Menyusun konfigurasi AI aktif tanpa membocorkan plaintext key ke luar backend."""
+    """Menyusun konfigurasi Google Gemini aktif tanpa membocorkan plaintext key ke luar backend."""
     db_cfg = _load_db_ai_settings(db)
 
     # API Key resolution first (strict priority: BYOK Header -> DB Settings -> .env)
@@ -205,85 +205,55 @@ def resolve_ai_config(
     if byok_key in ("********",):
         byok_key = ""
 
-    env_provider = settings.ai_provider or "gemini"
-    db_provider = (db_cfg.get("ai_provider") or "").strip().lower()
     req_provider = (header_provider or "").strip().lower()
-
-    # Saat byok_key kosong, abaikan header_provider/header_model klien agar user & tamu
-    # mewarisi penuh konfigurasi global Admin dari DB (kecuali mode uji Admin eksplisit).
     allow_client_override = bool(byok_key) or bool(allow_provider_override_without_key)
     if allow_client_override:
-        if byok_key and not req_provider and byok_key.startswith("AIza"):
-            provider = "gemini"
-        else:
-            provider = req_provider or db_provider or env_provider
-    else:
-        provider = db_provider or env_provider
-    if provider not in ("omniroute", "gemini"):
-        provider = "gemini"
+        if req_provider and req_provider != "gemini":
+            raise AICopilotUpstreamError(
+                400,
+                "Provider AI hanya mendukung Google AI (Google Gemini).",
+                "unsupported_provider",
+            )
+        if byok_key.startswith("sk-"):
+            raise AICopilotUpstreamError(
+                400,
+                "API Key tidak didukung. Gunakan API Key Google AI (Google Gemini, umumnya diawali 'AIza...').",
+                "invalid_api_key",
+            )
 
-    # Base URL Omniroute (hanya Admin Monitoring atau kecocokan preset env lokal di dev/test saat override aktif)
-    env_base = settings.omniroute_base_url
-    db_base = (db_cfg.get("ai_omniroute_base_url") or "").strip()
-    raw_base = db_base or env_base
-    if allow_client_override and header_base_url and header_base_url.strip():
-        cand = _validate_omniroute_base_url(header_base_url)
-        is_env_match = bool(env_base and cand == env_base.rstrip("/"))
-        if caps.get("can_user_admin") or (not is_strict_env() and is_env_match):
-            raw_base = cand
-    omniroute_base_url = _validate_omniroute_base_url(raw_base) if raw_base else ""
+    # Hanya gunakan Google Gemini; abaikan seluruh sisa konfigurasi Omniroute lama di DB/env
+    provider = "gemini"
+    omniroute_base_url = ""
 
     # Model aktif (wajib lolos regex ketat)
-    env_omni_model = settings.omniroute_model or "Agent"
-    db_omni_model = (db_cfg.get("ai_omniroute_model") or "").strip()
     env_gem_model = settings.gemini_model_default or "gemini-3.5-flash-lite"
     db_gem_model = (db_cfg.get("ai_gemini_model") or "").strip()
     eff_req_model = (header_model or "").strip() if allow_client_override else ""
+    if eff_req_model in ("Agent", "Agentic-main", "Agentic-hard"):
+        eff_req_model = ""
 
-    if provider == "gemini":
-        raw_model = eff_req_model or db_gem_model or env_gem_model or "gemini-3.5-flash-lite"
-    else:
-        raw_model = eff_req_model or db_omni_model or env_omni_model or "Agent"
+    raw_model = eff_req_model or db_gem_model or env_gem_model or "gemini-3.5-flash-lite"
     model = _validate_model_name(raw_model)
 
     db_generic_key = (db_cfg.get("ai_api_key") or "").strip()
-    db_omni_key = (db_cfg.get("ai_omniroute_api_key") or "").strip()
     db_gem_key = (db_cfg.get("ai_gemini_api_key") or "").strip()
-    env_omni_key = settings.omniroute_api_key
+    if not db_gem_key and db_generic_key and not db_generic_key.startswith("sk-"):
+        db_gem_key = db_generic_key
     env_gem_key = settings.gemini_api_key
 
-    if provider == "gemini":
-        if not db_gem_key and db_generic_key and not db_generic_key.startswith("sk-"):
-            db_gem_key = db_generic_key
-        if byok_key:
-            api_key = byok_key
-            key_source = "byok"
-        elif db_gem_key:
-            api_key = db_gem_key
-            key_source = "database"
-        elif env_gem_key:
-            api_key = env_gem_key
-            key_source = "env"
-        else:
-            api_key = ""
-            key_source = "none"
+    if byok_key:
+        api_key = byok_key
+        key_source = "byok"
+    elif db_gem_key:
+        api_key = db_gem_key
+        key_source = "database"
+    elif env_gem_key:
+        api_key = env_gem_key
+        key_source = "env"
     else:
-        if not db_omni_key and db_generic_key and (db_generic_key.startswith("sk-") or (db_provider == "omniroute" and not db_generic_key.startswith("AIza"))):
-            db_omni_key = db_generic_key
-        if byok_key:
-            api_key = byok_key
-            key_source = "byok"
-        elif db_omni_key:
-            api_key = db_omni_key
-            key_source = "database"
-        elif env_omni_key:
-            api_key = env_omni_key
-            key_source = "env"
-        else:
-            api_key = ""
-            key_source = "none"
+        api_key = ""
+        key_source = "none"
 
-    has_db_key = bool(db_omni_key or db_gem_key or db_generic_key)
     return {
         "provider": provider,
         "model": model,
@@ -291,8 +261,7 @@ def resolve_ai_config(
         "api_key": api_key,
         "key_source": key_source,
         "has_api_key": bool(api_key),
-        "has_db_key": has_db_key,
-        "default_omniroute_model": db_omni_model or env_omni_model or "Agent",
+        "has_db_key": bool(db_gem_key),
         "default_gemini_model": db_gem_model or env_gem_model or "gemini-3.5-flash-lite",
     }
 
@@ -601,8 +570,8 @@ async def _guarded_post_json(
 
 
 async def test_ai_connection(cfg: Dict[str, Any]) -> Dict[str, Any]:
-    """Uji koneksi cepat ke Omniroute atau Google Gemini API dengan biaya token minimal."""
-    provider = cfg["provider"]
+    """Uji koneksi cepat ke Google Gemini API dengan biaya token minimal."""
+    provider = "gemini"
     model = _validate_model_name(cfg["model"])
     api_key = cfg["api_key"]
     if not api_key:
@@ -611,74 +580,39 @@ async def test_ai_connection(cfg: Dict[str, Any]) -> Dict[str, Any]:
             "provider": provider,
             "model": model,
             "key_source": cfg["key_source"],
-            "message": f"API Key untuk {provider.title()} belum dikonfigurasi.",
-        }
-    if provider == "omniroute" and not cfg.get("omniroute_base_url"):
-        return {
-            "ok": False,
-            "provider": provider,
-            "model": model,
-            "key_source": cfg["key_source"],
-            "message": "Base URL Omniroute belum dikonfigurasi.",
+            "message": "API Key Google Gemini belum dikonfigurasi.",
         }
 
     t0 = time.monotonic()
     try:
-        if provider == "gemini":
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-            payload = {
-                "contents": [{"role": "user", "parts": [{"text": "Balas tepat satu kata: OK"}]}],
-                "generationConfig": {
-                    "temperature": 0.0,
-                    "maxOutputTokens": 12,
-                    "thinkingConfig": {"thinkingLevel": "minimal"},
-                },
-            }
-            resp = await _post_json_with_ipv4_fallback(url, payload, headers, timeout=15.0)
-            if resp.status_code == 400 and "thinking" in (resp.text or "").lower():
-                payload["generationConfig"].pop("thinkingConfig", None)
-                resp = await _post_json_with_ipv4_fallback(url, payload, headers, timeout=15.0)
-            if resp.status_code != 200:
-                err = _translate_upstream_error("gemini", resp.status_code, resp.text)
-                return {"ok": False, "provider": provider, "model": model, "key_source": cfg["key_source"], "message": err.message}
-            data = resp.json()
-            usage = data.get("usageMetadata", {})
-            latency_ms = int((time.monotonic() - t0) * 1000)
-            return {
-                "ok": True,
-                "provider": provider,
-                "model": data.get("modelVersion") or model,
-                "key_source": cfg["key_source"],
-                "latency_ms": latency_ms,
-                "total_tokens": usage.get("totalTokenCount", 0),
-                "message": f"Terhubung ke Google Gemini ({model}) dalam {latency_ms} ms.",
-            }
-
-        # Omniroute OpenAI-compatible
-        url = f"{cfg['omniroute_base_url']}/chat/completions"
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
         payload = {
-            "model": model,
-            "messages": [{"role": "user", "content": "Reply with one word: OK"}],
-            "max_tokens": 8,
-            "temperature": 0.0,
+            "contents": [{"role": "user", "parts": [{"text": "Balas tepat satu kata: OK"}]}],
+            "generationConfig": {
+                "temperature": 0.0,
+                "maxOutputTokens": 12,
+                "thinkingConfig": {"thinkingLevel": "minimal"},
+            },
         }
         resp = await _post_json_with_ipv4_fallback(url, payload, headers, timeout=15.0)
+        if resp.status_code == 400 and "thinking" in (resp.text or "").lower():
+            payload["generationConfig"].pop("thinkingConfig", None)
+            resp = await _post_json_with_ipv4_fallback(url, payload, headers, timeout=15.0)
         if resp.status_code != 200:
-            err = _translate_upstream_error("omniroute", resp.status_code, resp.text)
+            err = _translate_upstream_error("gemini", resp.status_code, resp.text)
             return {"ok": False, "provider": provider, "model": model, "key_source": cfg["key_source"], "message": err.message}
         data = resp.json()
-        usage = data.get("usage") or {}
+        usage = data.get("usageMetadata", {})
         latency_ms = int((time.monotonic() - t0) * 1000)
         return {
             "ok": True,
             "provider": provider,
-            "model": data.get("model") or model,
+            "model": data.get("modelVersion") or model,
             "key_source": cfg["key_source"],
             "latency_ms": latency_ms,
-            "total_tokens": usage.get("total_tokens", 0),
-            "message": f"Terhubung ke Omniroute ({model}) dalam {latency_ms} ms.",
+            "total_tokens": usage.get("totalTokenCount", 0),
+            "message": f"Terhubung ke Google Gemini ({model}) dalam {latency_ms} ms.",
         }
     except Exception as exc:
         return {
@@ -686,7 +620,7 @@ async def test_ai_connection(cfg: Dict[str, Any]) -> Dict[str, Any]:
             "provider": provider,
             "model": model,
             "key_source": cfg["key_source"],
-            "message": f"Gagal menghubungi {provider.title()}: {str(exc)[:180]}",
+            "message": f"Gagal menghubungi Google Gemini: {str(exc)[:180]}",
         }
 
 
@@ -706,102 +640,6 @@ def _execute_tool_with_scoped_db(
         return execute_tool_call(tool_name, tool_args, tool_db, caps, current_user, mode)
     finally:
         tool_db.close()
-
-
-# Menjalankan loop percakapan tool-calling ke endpoint Omniroute (OpenAI-compatible)
-async def _run_omniroute_turn(
-    cfg: Dict[str, Any],
-    mode: str,
-    system_prompt: str,
-    trimmed_history: List[Dict[str, str]],
-    user_message: str,
-    db: Optional[Session],
-    caps: Dict[str, Any],
-    current_user: Optional[Dict[str, Any]],
-    intent_group: Optional[str] = None,
-) -> Dict[str, Any]:
-    tools_schema = build_openai_tools_schema(caps, mode, intent_group)
-    messages: List[Dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-    messages.extend(trimmed_history)
-    messages.append({"role": "user", "content": user_message})
-
-    url = f"{cfg['omniroute_base_url']}/chat/completions"
-    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {cfg['api_key']}"}
-    max_iters = 3 if mode == "agent" else 2
-    max_tokens = 1536 if mode == "agent" else 768
-
-    tools_used: List[str] = []
-    pending_actions: List[Dict[str, Any]] = []
-    ui_actions: List[Dict[str, Any]] = []
-    total_tokens = 0
-    reply_text = ""
-
-    for step in range(max_iters):
-        allow_tools_now = bool(tools_schema) and (step < max_iters - 1)
-        payload: Dict[str, Any] = {
-            "model": cfg["model"],
-            "messages": messages,
-            "max_tokens": max_tokens,
-            "temperature": 0.15 if mode == "agent" else 0.25,
-        }
-        if allow_tools_now:
-            payload["tools"] = tools_schema
-            payload["tool_choice"] = "auto"
-
-        resp = await _guarded_post_json("omniroute", url, payload, headers, timeout=40.0)
-        if resp.status_code != 200:
-            raise _translate_upstream_error("omniroute", resp.status_code, resp.text)
-
-        data = resp.json()
-        usage = data.get("usage") or {}
-        total_tokens += int(usage.get("total_tokens") or 0)
-        choices = data.get("choices") or []
-        if not choices:
-            break
-        msg = choices[0].get("message") or {}
-        tool_calls = msg.get("tool_calls") or []
-        content = (msg.get("content") or "").strip()
-
-        if not tool_calls:
-            reply_text = content
-            break
-
-        messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tool_calls})
-        for tc in tool_calls[:4]:
-            fn = tc.get("function") or {}
-            tname = str(fn.get("name") or "")
-            try:
-                targs = json.loads(fn.get("arguments") or "{}")
-            except Exception:
-                targs = {}
-            res = await run_in_threadpool(
-                _execute_tool_with_scoped_db, tname, targs, db, caps, current_user, mode
-            )
-            tools_used.append(tname)
-            if isinstance(res, dict):
-                if res.get("pending_action"):
-                    pending_actions.append(res["pending_action"])
-                if res.get("ui_action"):
-                    ui_actions.append(res["ui_action"])
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tc.get("id") or f"call_{len(tools_used)}",
-                "content": prune_tool_output_for_llm(res),
-            })
-
-    if not reply_text:
-        if pending_actions:
-            reply_text = "Silakan tinjau detail pada kartu konfirmasi di bawah ini sebelum eksekusi."
-        else:
-            reply_text = "Permintaan telah diproses berdasarkan data sistem TDC."
-
-    return {
-        "reply": reply_text,
-        "tools_used": tools_used,
-        "pending_actions": pending_actions,
-        "ui_actions": ui_actions,
-        "tokens_used": total_tokens,
-    }
 
 
 # Menjalankan loop percakapan function-calling ke Google Gemini REST API v1beta
@@ -929,14 +767,8 @@ async def run_copilot_chat(
     if not cfg.get("api_key"):
         raise AICopilotUpstreamError(
             400,
-            f"API Key untuk provider {cfg['provider'].title()} belum tersedia. Isi melalui Pengaturan Copilot (BYOK) atau Control Room.",
+            "API Key Google Gemini belum tersedia. Isi melalui Pengaturan Copilot (BYOK) atau Control Room.",
             "missing_api_key",
-        )
-    if cfg.get("provider") == "omniroute" and not cfg.get("omniroute_base_url"):
-        raise AICopilotUpstreamError(
-            400,
-            "Base URL Omniroute belum dikonfigurasi.",
-            "missing_base_url",
         )
 
     quota_info = check_and_consume_quota(caps, client_ip)
@@ -954,42 +786,29 @@ async def run_copilot_chat(
     trimmed_hist = _trim_history(history or [], norm_mode)
 
     try:
-        if cfg["provider"] == "gemini":
-            result = await _run_gemini_turn(
-                cfg,
-                norm_mode,
-                system_prompt,
-                trimmed_hist,
-                cleaned_msg,
-                db,
-                caps,
-                current_user,
-                intent_group=intent_group,
-            )
-        else:
-            result = await _run_omniroute_turn(
-                cfg,
-                norm_mode,
-                system_prompt,
-                trimmed_hist,
-                cleaned_msg,
-                db,
-                caps,
-                current_user,
-                intent_group=intent_group,
-            )
+        result = await _run_gemini_turn(
+            cfg,
+            norm_mode,
+            system_prompt,
+            trimmed_hist,
+            cleaned_msg,
+            db,
+            caps,
+            current_user,
+            intent_group=intent_group,
+        )
     except AICopilotUpstreamError:
         raise
     except httpx.TimeoutException:
         raise AICopilotUpstreamError(
             504,
-            f"Waktu tunggu provider {cfg['provider'].title()} habis. Silakan coba lagi.",
+            "Waktu tunggu Google Gemini habis. Silakan coba lagi.",
             "upstream_timeout",
         )
     except httpx.ConnectError:
         raise AICopilotUpstreamError(
             502,
-            f"Tidak dapat menjangkau server {cfg['provider'].title()}. Pastikan layanan AI aktif atau beralih ke provider lain.",
+            "Tidak dapat menjangkau server Google Gemini. Pastikan koneksi internet/API aktif.",
             "upstream_offline",
         )
 
@@ -998,9 +817,9 @@ async def run_copilot_chat(
         "mode": norm_mode,
         "requested_mode": req_mode,
         "intent_group": intent_group or "full",
-        "provider": cfg["provider"],
+        "provider": "gemini",
         "model": cfg["model"],
-        "thinking_level": "medium" if (cfg["provider"] == "gemini" and norm_mode == "agent") else ("minimal" if cfg["provider"] == "gemini" else None),
+        "thinking_level": "medium" if norm_mode == "agent" else "minimal",
         "reply": result["reply"],
         "tools_used": result["tools_used"],
         "pending_actions": result["pending_actions"],

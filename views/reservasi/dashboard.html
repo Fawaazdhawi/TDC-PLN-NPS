@@ -5172,7 +5172,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-robot-outline</v-icon>
                                                 Konfigurasi AI Copilot (Default Server)
                                             </div>
-                                            <div class="workbench-head-sub">Atur provider AI default lintas portal (Omniroute atau Google Gemini BYOK/Server) beserta preset model.</div>
+                                            <div class="workbench-head-sub">Atur konfigurasi Google Gemini (Google AI) default lintas portal beserta model dan override API Key terenkripsi.</div>
                                         </div>
                                         <span class="ctrl-status-pill" :class="aiSettingsMeta.effective_configured ? 'is-approved' : 'is-pending'">
                                             <span class="dot-indicator"></span>
@@ -5184,20 +5184,13 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <v-col cols="12" md="4">
                                                 <v-select
                                                     v-model="aiSettingsForm.ai_provider"
-                                                    :items="[{ text: 'Omniroute (OpenAI-Compatible)', value: 'omniroute' }, { text: 'Google Gemini (v1beta)', value: 'gemini' }]"
+                                                    :items="[{ text: 'Google Gemini (Google AI v1beta)', value: 'gemini' }]"
                                                     label="Provider Default Server"
+                                                    readonly
                                                     outlined dense
                                                 ></v-select>
                                             </v-col>
-                                            <v-col cols="12" md="4" v-if="aiSettingsForm.ai_provider === 'omniroute'">
-                                                <v-combobox
-                                                    v-model="aiSettingsForm.ai_omniroute_model"
-                                                    :items="aiSettingsMeta.omniroute_models"
-                                                    label="Model / Preset Omniroute"
-                                                    outlined dense
-                                                ></v-combobox>
-                                            </v-col>
-                                            <v-col cols="12" md="4" v-else>
+                                            <v-col cols="12" md="4">
                                                 <v-combobox
                                                     v-model="aiSettingsForm.ai_gemini_model"
                                                     :items="aiSettingsMeta.gemini_models"
@@ -5205,15 +5198,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     outlined dense
                                                 ></v-combobox>
                                             </v-col>
-                                            <v-col cols="12" md="4" v-if="aiSettingsForm.ai_provider === 'omniroute'">
-                                                <v-text-field
-                                                    v-model="aiSettingsForm.ai_omniroute_base_url"
-                                                    label="Omniroute Base URL"
-                                                    outlined dense
-                                                    placeholder="http://127.0.0.1:20129/v1"
-                                                ></v-text-field>
-                                            </v-col>
-                                            <v-col cols="12" :md="aiSettingsForm.ai_provider === 'omniroute' ? 12 : 4">
+                                            <v-col cols="12" md="4">
                                                 <v-text-field
                                                     v-model="aiSettingsForm.ai_api_key"
                                                     :type="showAiKey ? 'text' : 'password'"
@@ -5221,8 +5206,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     @click:append="showAiKey = !showAiKey"
                                                     label="Override API Key Server (Opsional)"
                                                     outlined dense
-                                                    :placeholder="aiSettingsMeta.has_ai_api_key ? '******** (Tersimpan di Database)' : 'Kosongkan untuk memakai .env server'"
-                                                    :hint="aiSettingsMeta.has_ai_api_key ? 'API Key tersimpan ter-masking aman. Isi nilai baru hanya jika ingin mengganti.' : 'Fallback otomatis membaca OMNIROUTE_API_KEY / GEMINI_API_KEY dari .env bila kosong.'"
+                                                    :placeholder="aiSettingsMeta.has_ai_api_key ? '******** (Tersimpan di Database)' : 'AIza... (Kosongkan untuk memakai .env server)'"
+                                                    :hint="aiSettingsMeta.has_ai_api_key ? 'API Key tersimpan ter-masking aman. Isi nilai baru hanya jika ingin mengganti.' : 'Fallback otomatis membaca GEMINI_API_KEY dari .env bila kosong.'"
                                                     persistent-hint
                                                 ></v-text-field>
                                             </v-col>
@@ -5243,13 +5228,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 outlined
                                                 color="#C81E1E"
                                                 :loading="aiSettingsLoading"
-                                                :disabled="!(aiSettingsMeta.has_ai_api_key || aiSettingsMeta.has_gemini_api_key || aiSettingsMeta.has_omniroute_api_key)"
+                                                :disabled="!(aiSettingsMeta.has_ai_api_key || aiSettingsMeta.has_gemini_api_key)"
                                                 @click="clearAiApiKeyOverride()"
                                             >
                                                 <v-icon left x-small>mdi-key-remove</v-icon> Hapus Override API Key
                                             </v-btn>
                                             <v-btn
-                                                v-if="aiSettingsForm.ai_provider !== 'omniroute'"
                                                 height="34"
                                                 small
                                                 class="ctrl-btn-outline"
@@ -7378,17 +7362,13 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 showAiKey: false,
                 aiSettingsMeta: {
                     has_ai_api_key: false,
-                    has_omniroute_api_key: false,
                     has_gemini_api_key: false,
                     effective_key_source: '',
                     effective_configured: false,
-                    omniroute_models: ['Agent', 'Agentic-main', 'Agentic-hard'],
-                    gemini_models: ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
+                    gemini_models: ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-4-hydrogen', 'gemini-4-argon']
                 },
                 aiSettingsForm: {
                     ai_provider: 'gemini',
-                    ai_omniroute_base_url: 'http://127.0.0.1:20129/v1',
-                    ai_omniroute_model: 'Agent',
                     ai_gemini_model: 'gemini-3.5-flash-lite',
                     ai_api_key: ''
                 },
@@ -9661,16 +9641,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         if (!d) return;
                         this.aiSettingsMeta = {
                             has_ai_api_key: !!d.has_ai_api_key,
-                            has_omniroute_api_key: !!d.has_omniroute_api_key,
                             has_gemini_api_key: !!d.has_gemini_api_key,
                             effective_key_source: d.effective_key_source || '',
                             effective_configured: !!d.effective_configured,
-                            omniroute_models: d.omniroute_models || ['Agent', 'Agentic-main', 'Agentic-hard'],
-                            gemini_models: d.gemini_models || ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash']
+                            gemini_models: d.gemini_models || ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-4-hydrogen', 'gemini-4-argon']
                         };
                         this.aiSettingsForm.ai_provider = d.ai_provider || 'gemini';
-                        this.aiSettingsForm.ai_omniroute_base_url = d.ai_omniroute_base_url || 'http://127.0.0.1:20129/v1';
-                        this.aiSettingsForm.ai_omniroute_model = d.ai_omniroute_model || 'Agent';
                         this.aiSettingsForm.ai_gemini_model = d.ai_gemini_model || 'gemini-3.5-flash-lite';
                         this.aiSettingsForm.ai_api_key = '';
                     }).catch(() => {});
@@ -9699,9 +9675,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     this.aiSettingsLoading = true;
                     this.aiTestResult = null;
                     const payload = {
-                        ai_provider: this.aiSettingsForm.ai_provider,
-                        ai_omniroute_base_url: this.aiSettingsForm.ai_omniroute_base_url,
-                        ai_omniroute_model: this.aiSettingsForm.ai_omniroute_model,
+                        ai_provider: 'gemini',
                         ai_gemini_model: this.aiSettingsForm.ai_gemini_model
                     };
                     if (this.aiSettingsForm.ai_api_key && this.aiSettingsForm.ai_api_key.trim()) {
@@ -9725,11 +9699,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 testAiConnection() {
                     this.aiTestLoading = true;
                     this.aiTestResult = null;
-                    const isGem = this.aiSettingsForm.ai_provider === 'gemini';
                     const payload = {
-                        provider: this.aiSettingsForm.ai_provider,
-                        model: isGem ? this.aiSettingsForm.ai_gemini_model : this.aiSettingsForm.ai_omniroute_model,
-                        base_url: isGem ? undefined : (this.aiSettingsForm.ai_omniroute_base_url || undefined),
+                        provider: 'gemini',
+                        model: this.aiSettingsForm.ai_gemini_model,
                         api_key: (this.aiSettingsForm.ai_api_key && this.aiSettingsForm.ai_api_key.trim()) || undefined
                     };
                     axios.post('/api/ai/test-connection', payload)

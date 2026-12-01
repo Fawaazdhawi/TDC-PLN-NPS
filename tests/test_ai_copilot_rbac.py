@@ -208,11 +208,19 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
         self.assertEqual(st.status_code, 200)
         self.assertNotIn(secret_key, st.text)
 
-        # Kembalikan default ke omniroute untuk skenario uji lain
+        # Provider non-Gemini (mis. omniroute) wajib ditolak 400
+        res_bad_prov = client.post(
+            "/api/ai/settings",
+            headers=self.admin_hdr,
+            json={"ai_provider": "omniroute"},
+        )
+        self.assertEqual(res_bad_prov.status_code, 400, res_bad_prov.text)
+
+        # Kembalikan default ke gemini untuk skenario uji lain
         client.post(
             "/api/ai/settings",
             headers=self.admin_hdr,
-            json={"ai_provider": "omniroute", "ai_omniroute_model": "Agent"},
+            json={"ai_provider": "gemini", "ai_gemini_model": "gemini-3.5-flash-lite"},
         )
 
     def test_02_rbac_tier_status_and_tool_filtering(self):
@@ -291,43 +299,32 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
         finally:
             db.close()
 
-    def test_04_omniroute_and_gemini_thinking_config_adapters(self):
+    def test_04_gemini_only_and_thinking_config_adapters(self):
         captured = []
 
         async def _fake_post(url, payload, headers, timeout=35.0):
             captured.append((url, payload, headers))
-            if "generativelanguage.googleapis.com" in url:
-                return _FakeHttpResp(
-                    200,
-                    {
-                        "candidates": [{"content": {"parts": [{"text": "Ringkasan Gemini siap."}]}}],
-                        "usageMetadata": {"totalTokenCount": 42},
-                    },
-                )
             return _FakeHttpResp(
                 200,
                 {
-                    "choices": [{"message": {"content": "Ringkasan Omniroute siap."}}],
-                    "usage": {"total_tokens": 37},
+                    "candidates": [{"content": {"parts": [{"text": "Ringkasan Gemini siap."}]}}],
+                    "usageMetadata": {"totalTokenCount": 42},
                 },
             )
 
         with patch.object(cop_svc, "_post_json_with_ipv4_fallback", side_effect=_fake_post):
-            # 1) Omniroute Chat
+            # 1) Provider omniroute / non-Gemini ditolak 400
             r_omni = client.post(
                 "/api/ai/chat",
                 headers={
                     **self.viewer_hdr,
                     "X-AI-Provider": "omniroute",
                     "X-AI-Model": "Agent",
-                    "X-AI-Base-URL": "http://127.0.0.1:20129/v1",
                     "X-AI-Api-Key": "sk-test-omni",
                 },
                 json={"message": "Halo copilot", "mode": "chat", "portal": "reservasi", "history": []},
             )
-            self.assertEqual(r_omni.status_code, 200, r_omni.text)
-            self.assertEqual(r_omni.json()["provider"], "omniroute")
-            self.assertEqual(r_omni.json()["reply"], "Ringkasan Omniroute siap.")
+            self.assertEqual(r_omni.status_code, 400, r_omni.text)
 
             # 2) Gemini Chat -> thinkingLevel minimal, maxOutputTokens 768
             r_gem_chat = client.post(
@@ -374,31 +371,36 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
                 return _FakeHttpResp(
                     200,
                     {
-                        "choices": [
+                        "candidates": [
                             {
-                                "message": {
-                                    "content": "",
-                                    "tool_calls": [
+                                "content": {
+                                    "parts": [
                                         {
-                                            "id": "call_rst_1",
-                                            "type": "function",
-                                            "function": {
+                                            "functionCall": {
                                                 "name": "reset_user_password_admin",
-                                                "arguments": json.dumps({"nid": "7799002R"}),
-                                            },
+                                                "args": {"nid": "7799002R"},
+                                            }
                                         }
-                                    ],
+                                    ]
                                 }
                             }
                         ],
-                        "usage": {"total_tokens": 55},
+                        "usageMetadata": {"totalTokenCount": 55},
                     },
                 )
             return _FakeHttpResp(
                 200,
                 {
-                    "choices": [{"message": {"content": "Kartu konfirmasi reset password akun 7799002R telah disiapkan."}}],
-                    "usage": {"total_tokens": 30},
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"text": "Kartu konfirmasi reset password akun 7799002R telah disiapkan."}
+                                ]
+                            }
+                        }
+                    ],
+                    "usageMetadata": {"totalTokenCount": 30},
                 },
             )
 
@@ -407,9 +409,8 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
                 "/api/ai/chat",
                 headers={
                     **self.admin_hdr,
-                    "X-AI-Provider": "omniroute",
-                    "X-AI-Api-Key": "sk-test-omni",
-                    "X-AI-Base-URL": "http://127.0.0.1:20129/v1",
+                    "X-AI-Provider": "gemini",
+                    "X-AI-Api-Key": "AIzaAdminResetTest",
                 },
                 json={"message": "Reset password akun 7799002R", "mode": "agent", "portal": "dashboard", "history": []},
             )
@@ -506,19 +507,25 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
 
         # Uji enforcement kuota Guest per-menit
         async def _fake_ok(url, payload, headers, timeout=35.0):
-            return _FakeHttpResp(200, {"choices": [{"message": {"content": "OK"}}], "usage": {"total_tokens": 5}})
+            return _FakeHttpResp(
+                200,
+                {
+                    "candidates": [{"content": {"parts": [{"text": "OK"}]}}],
+                    "usageMetadata": {"totalTokenCount": 5},
+                },
+            )
 
         with patch.object(cop_svc, "_post_json_with_ipv4_fallback", side_effect=_fake_ok):
             for _ in range(8):
                 ok_g = client.post(
                     "/api/ai/chat",
-                    headers={"X-AI-Provider": "omniroute", "X-AI-Api-Key": "sk-test", "X-AI-Base-URL": "http://127.0.0.1:20129/v1"},
+                    headers={"X-AI-Provider": "gemini", "X-AI-Api-Key": "AIzaGuestRateLimitTest"},
                     json={"message": "Cek jadwal", "mode": "chat", "portal": "reservasi", "history": []},
                 )
                 self.assertEqual(ok_g.status_code, 200)
             blocked_g = client.post(
                 "/api/ai/chat",
-                headers={"X-AI-Provider": "omniroute", "X-AI-Api-Key": "sk-test", "X-AI-Base-URL": "http://127.0.0.1:20129/v1"},
+                headers={"X-AI-Provider": "gemini", "X-AI-Api-Key": "AIzaGuestRateLimitTest"},
                 json={"message": "Ke-9", "mode": "chat", "portal": "reservasi", "history": []},
             )
             self.assertEqual(blocked_g.status_code, 429)

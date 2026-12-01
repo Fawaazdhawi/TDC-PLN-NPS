@@ -133,19 +133,11 @@ class TestWave11Track2PortalAiVerify(unittest.TestCase):
 
         async def _fake_post(url, payload, headers, timeout=35.0):
             captured.append((url, payload, headers))
-            if "generativelanguage.googleapis.com" in url:
-                return _FakeHttpResp(
-                    200,
-                    {
-                        "candidates": [{"content": {"parts": [{"text": "Jawaban via Server DB."}]}}],
-                        "usageMetadata": {"totalTokenCount": 21},
-                    },
-                )
             return _FakeHttpResp(
                 200,
                 {
-                    "choices": [{"message": {"content": "Jawaban via BYOK Omniroute."}}],
-                    "usage": {"total_tokens": 18},
+                    "candidates": [{"content": {"parts": [{"text": "Jawaban via Gemini."}]}}],
+                    "usageMetadata": {"totalTokenCount": 21},
                 },
             )
 
@@ -163,33 +155,93 @@ class TestWave11Track2PortalAiVerify(unittest.TestCase):
             self.assertIn("generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent", url1)
             self.assertEqual(hdr1.get("x-goog-api-key"), secret_global)
 
-            # 2) Dengan BYOK key terisi -> prioritas 1 BYOK menang
+            # 2) Dengan BYOK Gemini key terisi -> prioritas 1 BYOK menang
             r_chat_byok = client.post(
                 "/api/ai/chat",
                 headers={
                     **self.viewer_hdr,
-                    "X-AI-Provider": "omniroute",
-                    "X-AI-Model": "Agent",
-                    "X-AI-Base-URL": "http://127.0.0.1:20129/v1",
-                    "X-AI-Api-Key": "sk-personal-byok-key-777",
+                    "X-AI-Provider": "gemini",
+                    "X-AI-Model": "gemini-3.5-flash-lite",
+                    "X-AI-Api-Key": "AIzaPersonalByokKey777",
                 },
                 json={"message": "Halo BYOK", "mode": "chat", "portal": "reservasi", "history": []},
             )
             self.assertEqual(r_chat_byok.status_code, 200, r_chat_byok.text)
-            self.assertEqual(r_chat_byok.json()["provider"], "omniroute")
+            self.assertEqual(r_chat_byok.json()["provider"], "gemini")
+            self.assertEqual(r_chat_byok.json()["model"], "gemini-3.5-flash-lite")
             url2, _, hdr2 = captured[-1]
-            self.assertIn("/chat/completions", url2)
-            self.assertEqual(hdr2.get("Authorization"), "Bearer sk-personal-byok-key-777")
+            self.assertIn("generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", url2)
+            self.assertEqual(hdr2.get("x-goog-api-key"), "AIzaPersonalByokKey777")
 
-    def test_02_admin_ai_autodetect_aiza_clear_override_and_audit(self):
-        # Admin mengirim AIza... padahal ai_provider masih omniroute (default form) -> auto-detect gemini
+            # 3) Regresi production: sisa ai_omniroute_base_url='http://127.0.0.1:20129/v1' di DB
+            #    saat APP_ENV=production TIDAK boleh memblokir Gemini ataupun membuat /api/ai/status 500
+            with SessionLocal() as db:
+                db.add(
+                    Setting(
+                        setting_group="ai",
+                        setting_variable="ai_omniroute_base_url",
+                        setting_value="http://127.0.0.1:20129/v1",
+                    )
+                )
+                db.commit()
+            cop_svc.invalidate_ai_settings_cache()
+
+            with patch.dict(os.environ, {"APP_ENV": "production"}):
+                st_admin_prod = client.get("/api/ai/status", headers=self.admin_hdr)
+                self.assertEqual(st_admin_prod.status_code, 200, st_admin_prod.text)
+                st_json = st_admin_prod.json()
+                self.assertEqual(st_json["tier"], "admin")
+                self.assertTrue(st_json["is_authenticated"])
+                self.assertEqual(st_json["provider"], "gemini")
+                self.assertTrue(st_json["configured"])
+                self.assertEqual(st_json["available_providers"], ["gemini"])
+
+                adm_set_prod = client.get("/api/ai/settings", headers=self.admin_hdr)
+                self.assertEqual(adm_set_prod.status_code, 200, adm_set_prod.text)
+                self.assertEqual(adm_set_prod.json()["data"]["ai_provider"], "gemini")
+
+                chat_prod = client.post(
+                    "/api/ai/chat",
+                    headers=self.admin_hdr,
+                    json={"message": "Halo di production", "mode": "chat", "portal": "dashboard", "history": []},
+                )
+                self.assertEqual(chat_prod.status_code, 200, chat_prod.text)
+                self.assertEqual(chat_prod.json()["provider"], "gemini")
+
+    def test_02_admin_ai_gemini_only_validation_cleanup_and_audit(self):
+        # Simpan sisa baris legacy omniroute di DB untuk memastikan save /api/ai/settings membersihkannya
+        with SessionLocal() as db:
+            db.add(
+                Setting(
+                    setting_group="ai",
+                    setting_variable="ai_omniroute_base_url",
+                    setting_value="http://127.0.0.1:20129/v1",
+                )
+            )
+            db.commit()
+
+        # Provider omniroute dan key sk-... wajib ditolak 400
+        r_bad_prov = client.post(
+            "/api/ai/settings",
+            headers=self.admin_hdr,
+            json={"ai_provider": "omniroute"},
+        )
+        self.assertEqual(r_bad_prov.status_code, 400, r_bad_prov.text)
+
+        r_bad_key = client.post(
+            "/api/ai/settings",
+            headers=self.admin_hdr,
+            json={"ai_provider": "gemini", "ai_api_key": "sk-not-google-key"},
+        )
+        self.assertEqual(r_bad_key.status_code, 400, r_bad_key.text)
+
+        # Admin mengirim AIza... dengan provider gemini -> sukses & membersihkan sisa omniroute DB
         auto_key = "AIzaSmartAutoDetectKey001122"
         r_save = client.post(
             "/api/ai/settings",
             headers=self.admin_hdr,
             json={
-                "ai_provider": "omniroute",
-                "ai_omniroute_base_url": "http://127.0.0.1:20129/v1",
+                "ai_provider": "gemini",
                 "ai_gemini_model": "gemini-3.5-flash-lite",
                 "ai_api_key": auto_key,
             },
@@ -209,6 +261,14 @@ class TestWave11Track2PortalAiVerify(unittest.TestCase):
         self.assertNotIn(auto_key, st_guest.text)
         self.assertEqual(st_guest.json()["provider"], "gemini")
         self.assertEqual(st_guest.json()["key_source"], "database")
+
+        with SessionLocal() as db:
+            legacy_rows = (
+                db.query(Setting)
+                .filter(Setting.setting_variable.in_(["ai_omniroute_base_url", "ai_omniroute_model", "ai_omniroute_api_key"]))
+                .all()
+            )
+            self.assertEqual(len(legacy_rows), 0)
 
         # Audit log SIMPAN_AI_CONFIG terekam
         with SessionLocal() as db:
@@ -230,7 +290,6 @@ class TestWave11Track2PortalAiVerify(unittest.TestCase):
 
         adm_after = client.get("/api/ai/settings", headers=self.admin_hdr).json()["data"]
         self.assertFalse(adm_after["has_ai_api_key"])
-        self.assertFalse(adm_after["has_omniroute_api_key"])
         self.assertFalse(adm_after["has_gemini_api_key"])
         self.assertNotEqual(adm_after["effective_key_source"], "database")
 
