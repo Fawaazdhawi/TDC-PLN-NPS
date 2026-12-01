@@ -176,9 +176,11 @@ def _create_pending_action(
     summary_lines: List[str],
     payload: Dict[str, Any],
     risk_level: str = "medium",
+    warnings: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     now_wall = time.time()
     action_id = "act_" + secrets.token_urlsafe(12)
+    clean_warnings = [str(w).strip() for w in (warnings or []) if str(w).strip()][:6]
     record = {
         "action_id": action_id,
         "owner_key": caps["owner_key"],
@@ -188,6 +190,7 @@ def _create_pending_action(
         "summary_lines": summary_lines[:8],
         "payload": payload,
         "risk_level": risk_level,
+        "warnings": clean_warnings,
         "created_at": now_wall,
         "wall_expires_at": now_wall + _CONFIRM_TTL_SEC,
     }
@@ -198,7 +201,7 @@ def _create_pending_action(
         record,
         ttl_seconds=int(_CONFIRM_TTL_SEC),
     )
-    return {
+    out = {
         "action_id": action_id,
         "action_type": action_type,
         "title": title,
@@ -206,6 +209,9 @@ def _create_pending_action(
         "risk_level": risk_level,
         "expires_in_seconds": int(_CONFIRM_TTL_SEC),
     }
+    if clean_warnings:
+        out["warnings"] = clean_warnings
+    return out
 
 
 def _resolve_room(db: Session, room_id_or_name: Any) -> Optional[Room]:
@@ -488,9 +494,30 @@ def _tool_create_reservation_preview(
     if kategori_pemohon == "EKSTERNAL" and not pic_instansi:
         return {"error": "Asal instansi / perusahaan (agenda_pic_instansi) wajib diisi untuk pemohon kategori EKSTERNAL."}
 
+    raw_peserta = args.get("jumlah_peserta")
+    jumlah_peserta: Optional[int] = None
+    if raw_peserta is not None and str(raw_peserta).strip() != "":
+        try:
+            parsed_peserta = int(str(raw_peserta).strip())
+            if parsed_peserta > 0:
+                jumlah_peserta = parsed_peserta
+        except (ValueError, TypeError):
+            jumlah_peserta = None
+
+    warnings: List[str] = []
+    if jumlah_peserta is not None and room.room_kapasitas is not None:
+        cap_digits = "".join(ch for ch in str(room.room_kapasitas) if ch.isdigit())
+        cap_num = int(cap_digits) if cap_digits else 0
+        if cap_num > 0 and jumlah_peserta > cap_num:
+            warnings.append(
+                f"Perkiraan {jumlah_peserta} peserta melebihi kapasitas {room.room_nama} ({cap_num} orang)."
+            )
+
     autofill = get_pegawai_autofill(db, current_user) if current_user else {}
     pic_nama = str(args.get("agenda_pic_nama") or autofill.get("nama_lengkap") or "").strip()
-    pic_email = str(args.get("agenda_pic_email") or autofill.get("email_korporat") or "").strip()
+    raw_email = str(args.get("agenda_pic_email") or "").strip()
+    autofill_email = str(autofill.get("email_korporat") or "").strip()
+    pic_email = raw_email if "@" in raw_email else (autofill_email if "@" in autofill_email else raw_email)
     if kategori_pemohon == "EKSTERNAL":
         pic_nid = str(args.get("agenda_pic_nid") or "").strip()
     else:
@@ -502,11 +529,15 @@ def _tool_create_reservation_preview(
     if not pic_nama:
         pic_nama = pic_email.split("@")[0]
 
+    detail_text = str(args.get("agenda_detail") or "").strip()
+    if jumlah_peserta is not None and "peserta" not in detail_text.lower():
+        detail_text = f"{detail_text} | Estimasi peserta: {jumlah_peserta} orang".lstrip(" |")
+
     payload = {
         "room_id": room.room_id,
         "room_nama": room.room_nama,
         "agenda_nama": nama_kegiatan,
-        "agenda_detail": str(args.get("agenda_detail") or "").strip(),
+        "agenda_detail": detail_text,
         "tgl_agenda": tgl_awal,
         "tgl_selesai": tgl_akhir,
         "waktu": w_start,
@@ -524,19 +555,23 @@ def _tool_create_reservation_preview(
         else "Status awal: Menunggu Persetujuan Admin/Staff TDC (Antrean Pending)"
     )
     kat_label = f"EKSTERNAL ({pic_instansi})" if kategori_pemohon == "EKSTERNAL" else "INTERNAL (PLN Group)"
+    summary_lines = [
+        f"Kegiatan: {nama_kegiatan}",
+        f"Ruangan: {room.room_nama} ({tgl_awal} s.d. {tgl_akhir}, {w_start}–{w_end} WIB)",
+        f"Pemohon: {pic_nama} ({pic_email})",
+        f"Kategori Pemohon: {kat_label}",
+    ]
+    if jumlah_peserta is not None:
+        summary_lines.append(f"Peserta: {jumlah_peserta} orang")
+    summary_lines.append(status_note)
     action = _create_pending_action(
         caps=caps,
         action_type="create_reservation",
         title=f"Ajukan Reservasi: {room.room_nama}",
-        summary_lines=[
-            f"Kegiatan: {nama_kegiatan}",
-            f"Ruangan: {room.room_nama} ({tgl_awal} s.d. {tgl_akhir}, {w_start}–{w_end} WIB)",
-            f"Pemohon: {pic_nama} ({pic_email})",
-            f"Kategori Pemohon: {kat_label}",
-            status_note,
-        ],
+        summary_lines=summary_lines,
         payload=payload,
         risk_level="medium",
+        warnings=warnings or None,
     )
     return {"status": "awaiting_confirmation", "pending_action": action}
 
@@ -1237,7 +1272,7 @@ TOOL_SPECS: Dict[str, Dict[str, Any]] = {
     "create_reservation_preview": {
         "modes": ("agent",),
         "guard": lambda _c: True,
-        "description": "Siapkan draf reservasi ruangan TDC baru (cek bentrok dulu & hasilkan kartu konfirmasi sebelum disimpan).",
+        "description": "Siapkan draf reservasi ruangan TDC baru (cek bentrok & kapasitas dulu, lalu hasilkan kartu konfirmasi sebelum disimpan). Untuk 2+ ruangan, panggil 1x per ruangan.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -1248,16 +1283,20 @@ TOOL_SPECS: Dict[str, Dict[str, Any]] = {
                 "waktu": {"type": "string", "description": "Jam mulai HH:MM"},
                 "waktu_selesai": {"type": "string", "description": "Jam selesai HH:MM"},
                 "agenda_pic_nama": {"type": "string", "description": "Nama pemohon (auto-fill bila login)"},
-                "agenda_pic_email": {"type": "string", "description": "Email pemohon untuk notifikasi"},
+                "agenda_pic_email": {"type": "string", "description": "Email pemohon untuk notifikasi (kosongkan agar auto-fill email akun login)"},
                 "agenda_pic_nid": {"type": "string", "description": "NID pemohon (opsional)"},
                 "kategori_pemohon": {
                     "type": "string",
                     "enum": ["INTERNAL", "EKSTERNAL"],
-                    "description": "Kategori pemohon/kegiatan: INTERNAL (PLN Group) atau EKSTERNAL (Mitra/Umum)",
+                    "description": "Kategori kegiatan/pemohon: INTERNAL (PLN Group) atau EKSTERNAL (Mitra/Umum; tetap boleh diajukan oleh akun ADMIN/Staff)",
                 },
                 "agenda_pic_instansi": {
                     "type": "string",
-                    "description": "Asal instansi/perusahaan pemohon (wajib jika kategori_pemohon EKSTERNAL)",
+                    "description": "Asal instansi/perusahaan eksternal (WAJIB jika kategori_pemohon EKSTERNAL, mis. PT Pertamina, Universitas X)",
+                },
+                "jumlah_peserta": {
+                    "type": "integer",
+                    "description": "Perkiraan jumlah peserta/orang (opsional, dicatat ke detail & diperiksa terhadap kapasitas ruangan)",
                 },
                 "agenda_detail": {"type": "string", "description": "Catatan singkat kegiatan (opsional)"},
             },

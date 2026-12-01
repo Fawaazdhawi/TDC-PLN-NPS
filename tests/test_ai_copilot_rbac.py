@@ -603,6 +603,179 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
             self.assertEqual(r_act.json()["mode"], "agent")
             self.assertEqual(r_act.json()["thinking_level"], "medium")
 
+    def test_08_multi_turn_sticky_router_sanitizer_tool_loop_and_peserta(self):
+        admin_caps = reg.resolve_copilot_caps(
+            {"id_user": 1, "nid": "8810001A", "role": "admin", "reservasi_role": "admin", "can_approve_reservasi": True},
+            "127.0.0.1",
+        )
+
+        # 1) Kata kerja informal Indonesia & skenario multi-turn Ruang 201 + 202 tetap sticky di agent
+        self.assertEqual(
+            cop_svc.classify_auto_intent("tolong mesein ruangan 201 dan 202 hari ini jam 12-14", [], "reservasi", admin_caps),
+            ("agent", "reservasi_action"),
+        )
+        self.assertEqual(
+            cop_svc.classify_auto_intent("kok kamu ga buatin reservasinya?", [], "reservasi", admin_caps),
+            ("agent", "reservasi_action"),
+        )
+
+        hist_turn1 = [
+            {"role": "user", "content": "Tolong pesankan ruang 201 internal 10 org Test Internal ADMIN dan 202 eksternal 9 org Test External ADMIN hari ini jam 12-14"},
+            {
+                "role": "assistant",
+                "content": (
+                    "Draf reservasi untuk Ruangan 201 telah disiapkan.\n"
+                    "Namun untuk Ruangan 202 dengan kategori EKSTERNAL, data Asal Instansi/Perusahaan belum disertakan.\n"
+                    '[Info Sistem: Kartu "Ajukan Reservasi: Ruang 201" (DIEKSEKUSI: Reservasi REV-20261201-95DB54 berhasil dibuat)]'
+                ),
+            },
+        ]
+        self.assertEqual(
+            cop_svc.classify_auto_intent("untk yang 202 pemohonnya juga ADMIN", hist_turn1, "reservasi", admin_caps),
+            ("agent", "reservasi_action"),
+        )
+        self.assertEqual(
+            cop_svc.classify_auto_intent(
+                "lho untuk yang 202 itu kan hari ini dan jam 12-14 wib juga. terus kategorinya untuk yang 202 itu eksternal dan nama kegiatannya adalah Test External",
+                hist_turn1,
+                "reservasi",
+                admin_caps,
+            ),
+            ("agent", "reservasi_action"),
+        )
+
+        hist_turn3 = hist_turn1 + [
+            {"role": "user", "content": "untuk yang 202 eksternal nama kegiatan Test External"},
+            {
+                "role": "assistant",
+                "content": "Baik, data Ruang 202 lengkap kecuali Asal Instansi: (Mohon sebutkan nama instansi/perusahaan eksternal pengaju).",
+            },
+        ]
+        self.assertEqual(
+            cop_svc.classify_auto_intent("PT pertamnia", hist_turn3, "reservasi", admin_caps),
+            ("agent", "reservasi_action"),
+        )
+
+        # Pivot bersih ke chat setelah kartu selesai tanpa pertanyaan lanjutan atau saat pindah topik
+        hist_done = [
+            {"role": "user", "content": "Buatkan reservasi ruang 201"},
+            {"role": "assistant", "content": 'Kartu disiapkan.\n[Info Sistem: Kartu "Ajukan Reservasi: Ruang 201" (DIEKSEKUSI: Reservasi REV-1 berhasil dibuat)]'},
+        ]
+        self.assertEqual(
+            cop_svc.classify_auto_intent("Ruangan mana yang kosong besok?", hist_done, "reservasi", admin_caps),
+            ("chat", "reservasi_read"),
+        )
+        self.assertEqual(
+            cop_svc.classify_auto_intent("Berapa sertifikat expired saat ini?", hist_turn3, "reservasi", admin_caps),
+            ("chat", "monitoring_read"),
+        )
+        self.assertEqual(
+            cop_svc.classify_auto_intent("terima kasih", hist_turn3, "reservasi", admin_caps)[0],
+            "chat",
+        )
+
+        # 2) Output sanitizer & history cleaner menghapus raw HTML button & JSON internal
+        dirty = (
+            "Data lengkap:\n- Ruangan: Ruang 202\n\n"
+            "```json\n{\"target_portal\": \"reservasi\", \"view\": \"book\"}\n```\n"
+            '<div style="display: flex; gap: 10px;">\n'
+            '<button onclick="window.location.href=\'/?view=book\'" style="background: #0066cc;">Buka Form Reservasi</button>\n'
+            "</div>"
+        )
+        cleaned = cop_svc._sanitize_copilot_reply(dirty)
+        self.assertIn("- Ruangan: Ruang 202", cleaned)
+        self.assertNotIn("<div", cleaned.lower())
+        self.assertNotIn("<button", cleaned.lower())
+        self.assertNotIn("onclick=", cleaned.lower())
+        self.assertNotIn("target_portal", cleaned)
+
+        trimmed = cop_svc._trim_history([{"role": "assistant", "content": dirty}], "agent")
+        self.assertEqual(len(trimmed), 1)
+        self.assertNotIn("<button", trimmed[0]["content"])
+        self.assertNotIn("target_portal", trimmed[0]["content"])
+
+        # 3) System prompt melarang raw HTML/JSON & mengizinkan ADMIN membuat reservasi EKSTERNAL
+        sp = cop_svc._build_system_prompt("reservasi", "agent", admin_caps, True)
+        self.assertIn("DILARANG KERAS menulis tag HTML", sp)
+        self.assertIn("TETAP BOLEH mengajukan reservasi kategori `EKSTERNAL`", sp)
+
+        # 4) Loop Gemini v1beta: mode NONE pada langkah final, forbidden tool tidak masuk tools_used, & error spesifik muncul
+        captured_payloads = []
+
+        async def _fake_max_iters_chat(url, payload, headers, timeout=35.0):
+            captured_payloads.append(payload)
+            if len(captured_payloads) == 1:
+                return _FakeHttpResp(
+                    200,
+                    {
+                        "candidates": [{"content": {"parts": [{"functionCall": {"name": "create_reservation", "args": {}}}]}}],
+                        "usageMetadata": {"totalTokenCount": 20},
+                    },
+                )
+            if len(captured_payloads) == 2:
+                return _FakeHttpResp(
+                    200,
+                    {
+                        "candidates": [{"content": {"parts": [{"functionCall": {"name": "find_free_slots", "args": {"date": "2030-01-01"}}}]}}],
+                        "usageMetadata": {"totalTokenCount": 20},
+                    },
+                )
+            # Step 3 (last step chat max_iters=3): harus menerima tools + toolConfig NONE; return text kosong -> harus tampilkan error spesifik
+            return _FakeHttpResp(
+                200,
+                {
+                    "candidates": [{"content": {"parts": []}}],
+                    "usageMetadata": {"totalTokenCount": 10},
+                },
+            )
+
+        with patch.object(cop_svc, "_post_json_with_ipv4_fallback", side_effect=_fake_max_iters_chat):
+            r_loop = client.post(
+                "/api/ai/chat",
+                headers={**self.admin_hdr, "X-AI-Provider": "gemini", "X-AI-Api-Key": "AIzaLoopTestKey"},
+                json={"message": "Cek slot besok", "mode": "chat", "portal": "reservasi", "history": []},
+            )
+        self.assertEqual(r_loop.status_code, 200, r_loop.text)
+        body_loop = r_loop.json()
+        self.assertNotIn("create_reservation", body_loop["tools_used"])
+        self.assertIn("find_free_slots", body_loop["tools_used"])
+        self.assertIn("Akses ditolak", body_loop["reply"])
+        self.assertNotEqual(body_loop["reply"], "Permintaan telah diproses berdasarkan data sistem TDC.")
+        self.assertEqual(len(captured_payloads), 3)
+        self.assertIn("tools", captured_payloads[-1])
+        self.assertEqual(captured_payloads[-1]["toolConfig"]["functionCallingConfig"]["mode"], "NONE")
+
+        # 5) create_reservation_preview mendukung jumlah_peserta + fallback email ADMIN saat kategori EKSTERNAL
+        target_day = (date.today() + timedelta(days=9)).isoformat()
+        with SessionLocal() as db:
+            rm = db.query(Room).first()
+            self.assertIsNotNone(rm)
+            prev_ext = reg.execute_tool_call(
+                "create_reservation_preview",
+                {
+                    "room_id_or_name": str(rm.room_id),
+                    "agenda_nama": "Test External",
+                    "tgl_agenda": target_day,
+                    "waktu": "12:00",
+                    "waktu_selesai": "14:00",
+                    "agenda_pic_nama": "ADMIN",
+                    "agenda_pic_email": "ADMIN",
+                    "kategori_pemohon": "EKSTERNAL",
+                    "agenda_pic_instansi": "PT Pertamina",
+                    "jumlah_peserta": 999,
+                },
+                db,
+                admin_caps,
+                {"id_user": 1, "nid": "8810001A", "email": "admin.tdc@plnnusantarapower.co.id"},
+                "agent",
+            )
+            self.assertEqual(prev_ext.get("status"), "awaiting_confirmation", prev_ext)
+            pa_ext = prev_ext["pending_action"]
+            joined_sum = "\n".join(pa_ext["summary_lines"])
+            self.assertIn("EKSTERNAL (PT Pertamina)", joined_sum)
+            self.assertIn("Peserta: 999 orang", joined_sum)
+            self.assertTrue(pa_ext.get("warnings"), "Harus ada peringatan kapasitas jika peserta > kapasitas ruangan")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

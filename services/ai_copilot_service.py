@@ -329,7 +329,7 @@ def check_and_consume_quota(caps: Dict[str, Any], client_ip: str = "127.0.0.1") 
 
 
 _ACTION_INTENT_RE = re.compile(
-    r"\b(buat|buatkan|bikin|pesan|pesankan|ajukan|booking|book|daftarkan|daftar|submit|batalkan|cancel|hapus|setujui|acc|approve|tolak|reject|reset\s+password|jadwal\s+bridge)\b",
+    r"\b(buat|buatkan|buatin|bikin|bikinin|pesan|pesankan|pesenin|mesen|mesenin|mesein|ajukan|ajuin|ngajuin|booking|book|bookingin|reservasiin|daftarkan|daftarin|(?:mau|ingin|tolong)\s+daftar|submit|batalkan|batalin|cancel|hapus|hapusin|setujui|setujuin|acc|acc-?in|acc-?kan|approve|tolak|tolakin|reject|lanjutkan|jadikan|sinkronkan|alokasikan|reset\s+password|jadwal\s+bridge)\b",
     re.IGNORECASE,
 )
 _GUIDANCE_INTENT_RE = re.compile(
@@ -341,11 +341,44 @@ _ADMIN_OPS_RE = re.compile(
     re.IGNORECASE,
 )
 _MONITORING_READ_RE = re.compile(
-    r"\b(sertifikat|sertifikasi|kritis|expired|kadaluarsa|eksternal|internal|pegawai|skp|diklat|kpi|monitoring)\b",
+    r"\b(sertifikat|sertifikasi|kritis|expired|kadaluarsa|pegawai|skp|diklat|kpi|monitoring)\b",
     re.IGNORECASE,
 )
 _RESERVASI_READ_RE = re.compile(
     r"\b(kosong|tersedia|availability|slot|ruangan|ruang|jadwal|agenda|lacak|tracking|kode\s+booking|reservasi\s+saya|status\s+pengajuan|jam\s+operasional|kapasitas|fasilitas)\b",
+    re.IGNORECASE,
+)
+_CLOSING_THANKS_RE = re.compile(
+    r"^(terima\s*kasih|makasih|thanks|thank\s*you|ok\s+makasih)[!.\s]*$",
+    re.IGNORECASE,
+)
+_READ_QUESTION_RE = re.compile(
+    r"\b(apa\s+saja|berapa|mana\s+yang|apakah|siapa|cek|tampilkan|lihat|cari|daftar\s+(?:ruang|ruangan|sertifikat|pegawai|akun|pelatihan|agenda))\b",
+    re.IGNORECASE,
+)
+_DRAFT_ASKING_KWS = (
+    "draf reservasi",
+    "draft reservasi",
+    "draf dapat",
+    "agar draf",
+    "draf reservasinya",
+    "asal instansi",
+    "nama instansi",
+    "instansi pemohon",
+    "instansi pengaju",
+    "perusahaan eksternal",
+    "kartu konfirmasi",
+    "email pemohon",
+    "lengkapi data reservasi",
+    "lengkapi detail",
+    "mohon lengkapi",
+    "mohon informasikan",
+    "belum disertakan",
+    "pembuatan draf",
+    "reset password",
+)
+_ACTION_FOLLOWUP_SIGNALS_RE = re.compile(
+    r"(@|\b20\d{2}-\d{2}-\d{2}\b|\b\d{1,2}\s*[:.-]\s*\d{2}\b|\b\d{1,2}\s*[-–]\s*\d{1,2}\s*wib\b|\b(?:ruang|ruangan|workshop|eksternal|internal|instansi|peserta|pemohon|admin|pt|cv|universitas|yayasan)\b|\b20[1-9]\b|\b30[1-9]\b)",
     re.IGNORECASE,
 )
 
@@ -356,28 +389,82 @@ def classify_auto_intent(
     portal: str,
     caps: Dict[str, Any],
 ) -> Tuple[str, str]:
-    """Unified Smart Copilot intent router: memilih (chat|agent, intent_group) agar cepat dan hemat token."""
+    """Unified Smart Copilot intent router: memilih (chat|agent, intent_group) agar cepat, sticky, dan hemat token."""
     msg = (message or "").strip()
     is_how_to = bool(_GUIDANCE_INTENT_RE.search(msg))
     is_action_verb = bool(_ACTION_INTENT_RE.search(msg))
+    is_closing = bool(_CLOSING_THANKS_RE.match(msg))
 
-    # Cek kelanjutan percakapan draft reservasi/reset jika user membalas slot yang ditanyakan (email/jam/tanggal/ruang)
+    # Cek kelanjutan percakapan draft/aksi aktif pada 6 pesan terakhir
     prev_assistant_asking_draft = False
+    prev_assistant_admin_ops = False
+    recent_user_action = False
+    last_card_fully_done = False
     if history:
-        for h in reversed(history[-4:]):
-            if str(h.get("role") or "").lower() == "assistant":
-                prev_txt = str(h.get("content") or "").lower()
-                if any(kw in prev_txt for kw in ("draf reservasi", "draft reservasi", "email pemohon", "lengkapi data reservasi", "reset password")):
+        saw_latest_assistant = False
+        for h in reversed(history[-6:]):
+            role = str(h.get("role") or "").lower()
+            txt = str(h.get("content") or "").lower()
+            if role == "assistant" and not saw_latest_assistant:
+                saw_latest_assistant = True
+                has_resolved_card = "[info sistem: kartu" in txt and ("dieksekusi" in txt or "dibatalkan" in txt)
+                asks_more = any(
+                    ask in txt
+                    for ask in (
+                        "belum disertakan",
+                        "belum lengkap",
+                        "mohon",
+                        "lengkapi",
+                        "sebutkan",
+                        "asal instansi",
+                        "nama instansi",
+                        "email pemohon",
+                        "agar draf",
+                        "?",
+                    )
+                )
+                if has_resolved_card and not asks_more:
+                    last_card_fully_done = True
+                elif any(kw in txt for kw in _DRAFT_ASKING_KWS):
                     prev_assistant_asking_draft = True
-                break
+                    if "reset password" in txt:
+                        prev_assistant_admin_ops = True
+            elif role == "user" and not recent_user_action:
+                if _ACTION_INTENT_RE.search(txt) and not _GUIDANCE_INTENT_RE.search(txt):
+                    recent_user_action = True
+                    if _ADMIN_OPS_RE.search(txt):
+                        prev_assistant_admin_ops = True
 
-    if (is_action_verb and not is_how_to) or (
-        prev_assistant_asking_draft and ("@" in msg or bool(re.search(r"\b\d{1,2}[:.]\d{2}\b|\bruang|\bworkshop|\b20\d{2}-\d{2}-\d{2}", msg, re.IGNORECASE)))
-    ):
+    is_pure_read_pivot = (
+        not is_action_verb
+        and (
+            is_how_to
+            or bool(_MONITORING_READ_RE.search(msg))
+            or (bool(_READ_QUESTION_RE.search(msg)) and not prev_assistant_asking_draft)
+        )
+    )
+
+    has_active_action_thread = prev_assistant_asking_draft or (
+        recent_user_action and not last_card_fully_done and bool(_ACTION_FOLLOWUP_SIGNALS_RE.search(msg))
+    )
+    should_sticky_continue = (
+        has_active_action_thread
+        and not is_closing
+        and not is_pure_read_pivot
+        and not (_ADMIN_OPS_RE.search(msg) and not prev_assistant_admin_ops)
+    )
+
+    if (is_action_verb and not is_how_to) or should_sticky_continue:
         if _ADMIN_OPS_RE.search(msg) and caps.get("is_super_admin"):
             return "agent", "admin_ops"
-        if "approve" in msg.lower() or "setujui" in msg.lower() or "acc" in msg.lower() or "tolak" in msg.lower():
-            return "agent", "reservasi_action"
+        if (
+            prev_assistant_admin_ops
+            and prev_assistant_asking_draft
+            and not _RESERVASI_READ_RE.search(msg)
+            and "reservasi" not in msg.lower()
+            and caps.get("is_super_admin")
+        ):
+            return "agent", "admin_ops"
         return "agent", "reservasi_action"
 
     if is_how_to and not _RESERVASI_READ_RE.search(msg) and not _MONITORING_READ_RE.search(msg):
@@ -402,11 +489,14 @@ def _build_system_prompt(portal: str, mode: str, caps: Dict[str, Any], has_tools
     }.get(portal, "Portal Terpadu Divisi TDC")
 
     mode_rule = (
-        "MODE READ & GUIDANCE: Jawab ringkas, akurat dari data tool, dan pandu langkah UI secara tepat. Jangan mengubah database."
+        "MODE BACA & PANDUAN (CHAT): Jawab ringkas, akurat dari data tool, dan pandu langkah UI secara tepat. "
+        "Jangan mengubah database pada mode ini; jika user meminta membuat/mengubah/membatalkan/menyetujui data dan tool aksi belum aktif, "
+        "arahkan user menuliskan perintah singkat seperti 'buatkan draf reservasi ...' atau panggil tool `generate_ui_navigation_action` untuk tombol pintas."
         if mode == "chat"
         else (
-            "MODE EKSEKUSI AGENT: Bantu buatkan draf reservasi/approval/bridge/administrasi via tool preview untuk memunculkan Kartu Konfirmasi HitL. "
-            "Draft reservasi Tamu/Pegawai/Manajemen otomatis masuk status MENUNGGU PERSETUJUAN Admin/Staff di Control Room."
+            "MODE EKSEKUSI AGENT: Bantu siapkan draf reservasi/approval/bridge/administrasi via tool preview untuk memunculkan Kartu Konfirmasi HitL. "
+            "Jika ruangan, tanggal, jam, dan kegiatan sudah ada di percakapan, langsung panggil `create_reservation_preview` (tidak perlu menunggu user mengisi form manual). "
+            "Draft reservasi Tamu/Pegawai/Manajemen otomatis masuk status MENUNGGU PERSETUJUAN Admin/Staff di Control Room, sedangkan Admin/Staff disetujui otomatis saat konfirmasi."
         )
     )
     return (
@@ -414,19 +504,59 @@ def _build_system_prompt(portal: str, mode: str, caps: Dict[str, Any], has_tools
         f"Hari ini (WIB): {today_str}. Halaman aktif: {portal_label}. "
         f"Peran tervalidasi server: {caps['tier_label']} (NID: {caps['nid'] or 'Tamu'}).\n"
         f"{mode_rule}\n"
-        f"Panduan navigasi UI resmi (sebutkan jika user ingin langkah manual + panggil `generate_ui_navigation_action` untuk tombol pintas):\n"
-        f"- Portal /: klik tombol 'Ajukan Reservasi' (view='book') untuk 4-langkah stepper form mandiri, 'Lacak Status Pengajuan' (view='track') untuk cek kode booking, atau menu drawer 'Matriks Slot Harian' (view='matrix') & 'Katalog Ruangan' (view='services').\n"
-        f"- /dashboard: tab 'Persetujuan & Antrean' (view='approvals') untuk ACC/Tolak pengajuan Pending, 'Kelola Agenda' (view='agenda'), 'Jadwal Bridge' (view='bridge').\n"
-        f"- /monitoring: 'Ringkasan Eksekutif' (dashboard), 'Sertifikat Internal' (sertifikasi), 'Sertifikat Eksternal' (sertifikatEksternal), 'Direktori Pegawai' (pegawai).\n"
-        f"Aturan wajib: 1) Bahasa Indonesia padat & terstruktur Markdown; 2) Jangan mengarang data ruangan/agenda/sertifikat; "
-        f"3) Untuk buat draf reservasi otomatis, wajib pastikan nama ruangan valid, tanggal/jam, nama kegiatan, nama pemohon, email pemohon, serta kategori pemohon (`INTERNAL` untuk pegawai PLN vs `EKSTERNAL` + `agenda_pic_instansi` asal instansi bila eksternal/mitra/umum) lengkap (jika kurang, tanyakan yang kurang atau tawarkan tombol 'Ajukan Reservasi' mandiri); "
+        f"Panduan navigasi UI resmi (untuk tombol pintas interaktif, WAJIB panggil tool `generate_ui_navigation_action`, JANGAN membuat link/tombol sendiri di teks):\n"
+        f"- Portal /: menu 'Ajukan Reservasi' (target_portal='reservasi', view='book'), 'Lacak Status Pengajuan' (view='track'), 'Matriks Slot Harian' (view='matrix'), & 'Katalog Ruangan' (view='services').\n"
+        f"- /dashboard: tab 'Persetujuan & Antrean' (target_portal='dashboard', view='approvals'), 'Kelola Agenda' (view='agenda'), 'Jadwal Bridge' (view='bridge').\n"
+        f"- /monitoring: 'Ringkasan Eksekutif' (target_portal='monitoring', view='dashboard'), 'Sertifikat Internal' (view='sertifikasi'), 'Sertifikat Eksternal' (view='sertifikatEksternal'), 'Direktori Pegawai' (view='pegawai').\n"
+        f"Aturan wajib:\n"
+        f"1) Bahasa Indonesia padat & murni Markdown. DILARANG KERAS menulis tag HTML (<div>, <button>, <a>, onclick=, style=) atau blok JSON parameter/navigasi di teks balasan — tombol dan kartu konfirmasi dirender otomatis oleh antarmuka dari hasil tool.\n"
+        f"2) Jangan mengarang data ruangan/agenda/sertifikat dan selalu baca seluruh riwayat percakapan (termasuk catatan `[Info Sistem: ...]`) agar tidak menanyakan ulang data yang sudah diberikan user atau membuat ulang kartu yang sudah dieksekusi.\n"
+        f"3) Aturan draf reservasi (`create_reservation_preview`): wajib pastikan nama ruangan valid, tanggal/jam, nama kegiatan, nama & email pemohon (auto-fill jika user login), kategori (`INTERNAL` vs `EKSTERNAL`), serta `agenda_pic_instansi` bila `EKSTERNAL`. "
+        f"PENTING: Pemohon/operator internal (termasuk `ADMIN`, Staff, atau Pegawai) TETAP BOLEH mengajukan reservasi kategori `EKSTERNAL` untuk tamu/mitra luar — jangan mengubah `EKSTERNAL` menjadi `INTERNAL` hanya karena pemohonnya `ADMIN`, cukup isi `agenda_pic_instansi` nama instansi eksternalnya. "
+        f"Jika user menyebut jumlah peserta (mis. 10 orang), sertakan di `jumlah_peserta`. Jika user memesan 2+ ruangan sekaligus, panggil `create_reservation_preview` terpisah untuk tiap ruangan yang datanya lengkap lalu tanyakan hanya bagian yang masih kurang untuk ruangan lainnya.\n"
         f"4) Password tidak pernah dibaca plaintext (hanya Admin dapat reset via kartu konfirmasi)."
         + ("" if has_tools else "\nCatatan: Tidak ada tool aktif untuk permintaan ini.")
     )
 
 
+_RAW_HTML_BLOCK_RE = re.compile(
+    r"<div\b[^>]*>[\s\S]*?(?:<button\b|onclick=|window\.location)[\s\S]*?</div>",
+    re.IGNORECASE,
+)
+_RAW_BUTTON_TAG_RE = re.compile(
+    r"<(?:button|a)\b[^>]*(?:onclick=|style=|window\.location|href=)[^>]*>[\s\S]*?</(?:button|a)>",
+    re.IGNORECASE,
+)
+_RAW_STRAY_HTML_TAG_RE = re.compile(
+    r"</?(?:div|button|span|script|iframe|form|input)\b[^>]*>",
+    re.IGNORECASE,
+)
+_FENCED_TOOL_JSON_RE = re.compile(
+    r"```(?:json)?\s*\{[\s\S]*?\"(?:target_portal|room_id_or_name|agenda_pic_instansi|action_id|action_type)\"[\s\S]*?\}\s*```",
+    re.IGNORECASE,
+)
+_BARE_NAV_JSON_RE = re.compile(
+    r"(?:^|\n)\s*\{\s*\"target_portal\"\s*:[^}]*\}\s*(?=\n|$)",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_copilot_reply(raw_text: str) -> str:
+    """Membersihkan sisa raw HTML tombol/div dan JSON internal dari output LLM agar UI aman & bersih."""
+    txt = str(raw_text or "")
+    if not txt:
+        return ""
+    txt = _FENCED_TOOL_JSON_RE.sub("", txt)
+    txt = _BARE_NAV_JSON_RE.sub("\n", txt)
+    txt = _RAW_HTML_BLOCK_RE.sub("", txt)
+    txt = _RAW_BUTTON_TAG_RE.sub("", txt)
+    txt = _RAW_STRAY_HTML_TAG_RE.sub("", txt)
+    txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
+    return txt
+
+
 def _trim_history(history: List[Dict[str, Any]], mode: str) -> List[Dict[str, str]]:
-    max_turns = 8 if mode == "agent" else 6
+    max_turns = 10 if mode == "agent" else 8
     cleaned: List[Dict[str, str]] = []
     for item in history[-max_turns:]:
         if not isinstance(item, dict):
@@ -435,10 +565,12 @@ def _trim_history(history: List[Dict[str, Any]], mode: str) -> List[Dict[str, st
         if role not in ("user", "assistant"):
             continue
         content = str(item.get("content") or "").strip()
+        if role == "assistant":
+            content = _sanitize_copilot_reply(content)
         if not content:
             continue
-        if len(content) > 800:
-            content = content[:780] + "…"
+        if len(content) > 1200:
+            content = content[:1180] + "…"
         cleaned.append({"role": role, "content": content})
     return cleaned
 
@@ -664,7 +796,7 @@ async def _run_gemini_turn(
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
     headers = {"Content-Type": "application/json", "x-goog-api-key": cfg["api_key"]}
-    max_iters = 3 if mode == "agent" else 2
+    max_iters = 5 if mode == "agent" else 3
     thinking_level = "medium" if mode == "agent" else "minimal"
     max_tokens = 1536 if mode == "agent" else 768
 
@@ -673,9 +805,12 @@ async def _run_gemini_turn(
     ui_actions: List[Dict[str, Any]] = []
     total_tokens = 0
     reply_text = ""
+    last_tool_error = ""
+    has_called_tools_in_turn = False
+    disable_tool_config = False
 
     for step in range(max_iters):
-        allow_tools_now = bool(tools_schema) and (step < max_iters - 1)
+        is_last_step = step == max_iters - 1
         payload: Dict[str, Any] = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
@@ -685,13 +820,29 @@ async def _run_gemini_turn(
                 "thinkingConfig": {"thinkingLevel": thinking_level},
             },
         }
-        if allow_tools_now:
-            payload["tools"] = tools_schema
+        if tools_schema:
+            if not is_last_step:
+                payload["tools"] = tools_schema
+            elif has_called_tools_in_turn and not disable_tool_config:
+                # Gemini v1beta mengharuskan tools tetap ada bila riwayat memiliki functionCall/functionResponse;
+                # mode NONE mencegah pemanggilan tool berulang pada langkah final agar teks ringkasan keluar stabil.
+                payload["tools"] = tools_schema
+                payload["toolConfig"] = {"functionCallingConfig": {"mode": "NONE"}}
 
         resp = await _guarded_post_json("gemini", url, payload, headers, timeout=40.0)
-        if resp.status_code == 400 and "thinking" in (resp.text or "").lower():
-            payload["generationConfig"].pop("thinkingConfig", None)
-            resp = await _guarded_post_json("gemini", url, payload, headers, timeout=40.0)
+        if resp.status_code == 400:
+            err_low = (resp.text or "").lower()
+            retried = False
+            if "thinking" in err_low and "thinkingConfig" in payload["generationConfig"]:
+                payload["generationConfig"].pop("thinkingConfig", None)
+                retried = True
+            if "toolconfig" in err_low and "toolConfig" in payload:
+                payload.pop("toolConfig", None)
+                payload.pop("tools", None)
+                disable_tool_config = True
+                retried = True
+            if retried:
+                resp = await _guarded_post_json("gemini", url, payload, headers, timeout=40.0)
         if resp.status_code != 200:
             raise _translate_upstream_error("gemini", resp.status_code, resp.text)
 
@@ -705,10 +856,12 @@ async def _run_gemini_turn(
         fn_calls = [p["functionCall"] for p in parts if isinstance(p, dict) and p.get("functionCall")]
         texts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p and not p.get("thought")]
 
-        if not fn_calls:
-            reply_text = "\n".join(t for t in texts if t).strip()
+        if not fn_calls or is_last_step:
+            raw_reply = "\n".join(t for t in texts if t).strip()
+            reply_text = _sanitize_copilot_reply(raw_reply)
             break
 
+        has_called_tools_in_turn = True
         contents.append({"role": "model", "parts": parts})
         resp_parts: List[Dict[str, Any]] = []
         for fc in fn_calls[:4]:
@@ -717,7 +870,11 @@ async def _run_gemini_turn(
             res = await run_in_threadpool(
                 _execute_tool_with_scoped_db, tname, targs, db, caps, current_user, mode
             )
-            tools_used.append(tname)
+            is_forbidden = isinstance(res, dict) and bool(res.get("forbidden"))
+            if tname and not is_forbidden:
+                tools_used.append(tname)
+            if isinstance(res, dict) and res.get("error"):
+                last_tool_error = str(res["error"])
             if isinstance(res, dict):
                 if res.get("pending_action"):
                     pending_actions.append(res["pending_action"])
@@ -730,6 +887,10 @@ async def _run_gemini_turn(
     if not reply_text:
         if pending_actions:
             reply_text = "Silakan tinjau detail pada kartu konfirmasi di bawah ini sebelum eksekusi."
+        elif ui_actions:
+            reply_text = "Silakan gunakan tombol navigasi di bawah ini untuk melanjutkan."
+        elif last_tool_error:
+            reply_text = f"Maaf, permintaan belum dapat diproses: {last_tool_error}"
         else:
             reply_text = "Permintaan telah diproses berdasarkan data sistem TDC."
 

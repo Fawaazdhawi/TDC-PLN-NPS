@@ -26,7 +26,7 @@
         chatPrefix: 'tdc_ai_chat_v1:',
     };
 
-    const MAX_UI_HISTORY = 8;
+    const MAX_UI_HISTORY = 10;
     const MAX_PERSIST_MESSAGES = 24;
     const HITL_TTL_MS = 270000;
 
@@ -1302,7 +1302,23 @@
                 .slice(0, -1)
                 .filter((m) => !m.isWelcome && !m.isError && (m.role === 'user' || m.role === 'assistant'))
                 .slice(-MAX_UI_HISTORY)
-                .map((m) => ({ role: m.role, content: m.content }));
+                .map((m) => {
+                    let content = String(m.content || '');
+                    if (m.role === 'assistant' && Array.isArray(m.pending_actions) && m.pending_actions.length) {
+                        const cardNotes = m.pending_actions.map((pa) => {
+                            const title = pa.title || pa.action_type || 'Aksi';
+                            const st = pa._resolvedStatus === 'executed'
+                                ? ('DIEKSEKUSI' + (pa._resolvedMessage ? ': ' + pa._resolvedMessage : ''))
+                                : pa._resolvedStatus === 'cancelled'
+                                    ? 'DIBATALKAN'
+                                    : 'MENUNGGU KONFIRMASI';
+                            const lines = Array.isArray(pa.summary_lines) ? pa.summary_lines.slice(0, 4).join(' | ') : '';
+                            return '[Info Sistem: Kartu "' + title + '" (' + st + ')' + (lines ? ' — ' + lines : '') + ']';
+                        });
+                        content = (content ? content + '\n' : '') + cardNotes.join('\n');
+                    }
+                    return { role: m.role, content };
+                });
 
             const resp = await fetch(apiPath('/api/ai/chat'), {
                 method: 'POST',
