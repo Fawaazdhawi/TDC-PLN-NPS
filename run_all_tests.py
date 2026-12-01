@@ -1,8 +1,8 @@
 # ============================================================================
-# KATEGORI        : TESTING - MASTER TEST RUNNER (38 STAGE)
+# KATEGORI        : TESTING - MASTER TEST RUNNER (39 STAGE)
 # FUNGSI          : Menjalankan seluruh rangkaian verifikasi terintegrasi mulai
-#                   dari Day 1-4, Fase 0-5, hingga Wave 1-12 secara berurutan.
-# CARI            : [CARI: test runner, run_all_tests, 38 stage test, verifikasi integrasi]
+#                   dari Day 1-4, Fase 0-5, hingga Wave 1-12 & Audit Pra-VPS secara berurutan.
+# CARI            : [CARI: test runner, run_all_tests, 39 stage test, verifikasi integrasi]
 # TITIK UBAH UTAMA: run_command, main
 # ============================================================================
 
@@ -159,6 +159,9 @@ def main():
 
     # 38. Wave 12: Responsive Home, TTD HD <=45KB + ETag, Nama Laporan Dinamis & URL Presensi Lokal
     run_command("WAVE 12 POLISH & PERF: Responsive Home, TTD HD <=45KB + ETag, Nama Laporan Dinamis & URL Presensi Lokal", f'"{py}" -m unittest tests/test_wave12_polish_perf.py')
+
+    # 39. Pre-VPS Security Audit: Fuzzing SQL Injection, Path Traversal & Null-Byte
+    run_command("PRE-VPS SECURITY AUDIT: SQL Injection, Path Traversal & LocalStorage Guard", f'"{py}" -m unittest tests/test_security_sqli_traversal_pre_vps.py')
 
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")

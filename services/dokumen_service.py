@@ -1,10 +1,12 @@
 # ============================================================================
 # KATEGORI        : BACKEND CORE [LOCKED] - DOKUMEN PDF BERVERSI & OPTIMASI
-# FUNGSI          : Validasi magic bytes PDF, optimasi kompresi PyMuPDF <= 500 KB,
-#                   penyimpanan berversi melalui DocumentStorageAdapter (BYTEA /
-#                   NAS / S3), pembersihan versi yatim, dan batch loader anti N+1.
+# FUNGSI          : Validasi magic bytes PDF, optimasi kompresi PyMuPDF adaptif
+#                   per halaman (default 300 KB hal-1, +200 KB/hal maks 1.5 MB,
+#                   atau sesuai PDF_TARGET_BYTES), penyimpanan berversi melalui
+#                   DocumentStorageAdapter (BYTEA / NAS / S3), pembersihan versi
+#                   yatim, dan batch loader anti N+1.
 # CARI            : [CARI: dokumen PDF, kompresi PDF, optimize_pdf, read_dokumen_batch, attach_pdf, BYTEA]
-# TITIK UBAH UTAMA: validate_pdf_upload, optimize_pdf, create_dokumen, attach_pdf_to_sertifikasi, read_dokumen, read_dokumen_batch
+# TITIK UBAH UTAMA: validate_pdf_upload, get_pdf_base_target_bytes, compute_adaptive_pdf_target, optimize_pdf, create_dokumen, attach_pdf_to_sertifikasi, read_dokumen, read_dokumen_batch
 # ============================================================================
 
 """
@@ -13,9 +15,9 @@ PIC: Ahmad Dafa Salam (Dafa)
 
 Keputusan penyimpanan (16 Okt 2026): PDF TETAP di Neon PostgreSQL ($0), tetapi:
 1. Disimpan sebagai BYTEA (tabel `dokumen`) — bukan teks base64 yang membengkak ±33%.
-2. Dioptimalkan otomatis ke ≤ 500 KB bila lebih besar (gambar hasil scan di-resample ±150 DPI,
-   JPEG kualitas tinggi), sehingga 1.000 berkas muat di kuota Neon Free 1 GB/project.
-   Berkas ≤ 500 KB disimpan apa adanya (byte-per-byte identik dengan yang diunggah).
+2. Dioptimalkan otomatis secara adaptif per halaman (default 300 KB untuk halaman ke-1,
+   +200 KB per halaman tambahan hingga plafon 1.5 MB, atau sesuai `PDF_TARGET_BYTES`).
+   Berkas yang sudah <= target disimpan apa adanya (byte-per-byte identik dengan unggahan).
 3. BERVERSI: setiap unggahan membuat baris baru. Perpanjangan memindahkan pointer versi lama
    ke riwayat sehingga scan periode lama TIDAK PERNAH tertimpa.
 4. sha256 disimpan untuk integritas & deteksi unggahan ganda.
@@ -38,11 +40,63 @@ from services.upload_security import (
 )
 
 MAX_UPLOAD_BYTES = DEFAULT_MAX_UPLOAD_BYTES  # batas aman body request (4 MB)
-TARGET_BYTES = settings.pdf_target_bytes     # target ukuran tersimpan seragam (default 512000 B = 500 KB)
+TARGET_BYTES = settings.pdf_target_bytes     # dipertahankan untuk kompatibilitas backward
+DEFAULT_SINGLE_PAGE_TARGET_BYTES = 307200    # default 300 KB untuk halaman pertama
+EXTRA_PAGE_TARGET_BYTES = 204800             # +200 KB per halaman tambahan
+MAX_ADAPTIVE_TARGET_BYTES = 1536000          # plafon adaptif 1.5 MB
+MIN_TARGET_BYTES = 65536                     # batas bawah aman 64 KB
 
 # Tahapan optimasi: (DPI target, DPI ambang, kualitas JPEG). Dimulai dari kualitas terbaik;
 # berhenti pada tahap pertama yang sudah <= target agar hasil tetap tajam & terbaca.
 _OPTIMIZE_STEPS = ((170, 190, 82), (150, 165, 75), (130, 140, 68), (110, 120, 60), (96, 100, 55))
+
+
+def _import_pymupdf():
+    """Import PyMuPDF (`pymupdf` or legacy `fitz` alias), returning None if unavailable."""
+    try:
+        import pymupdf
+        return pymupdf
+    except Exception:  # pragma: no cover - library opsional
+        try:
+            import fitz as pymupdf  # type: ignore
+            return pymupdf
+        except Exception:
+            return None
+
+
+def get_pdf_base_target_bytes() -> int:
+    """Resolve page-1 PDF compression target dynamically from `PDF_TARGET_BYTES` or 300 KB default."""
+    raw_env = (os.environ.get("PDF_TARGET_BYTES") or "").strip()
+    if raw_env:
+        return max(MIN_TARGET_BYTES, int(settings.pdf_target_bytes))
+    return DEFAULT_SINGLE_PAGE_TARGET_BYTES
+
+
+def _count_pdf_pages(raw: bytes) -> int:
+    """Return PDF page count (>= 1), falling back to 1 if unreadable or PyMuPDF is absent."""
+    pymupdf = _import_pymupdf()
+    if pymupdf is None:
+        return 1
+    try:
+        doc = pymupdf.open(stream=raw, filetype="pdf")
+        try:
+            return max(1, int(doc.page_count))
+        finally:
+            doc.close()
+    except Exception:
+        return 1
+
+
+def compute_adaptive_pdf_target(raw: bytes, base_target: Optional[int] = None) -> Tuple[int, int]:
+    """Compute effective compression target in bytes scaled by PDF page count."""
+    base = max(MIN_TARGET_BYTES, int(base_target)) if base_target is not None else get_pdf_base_target_bytes()
+    page_count = _count_pdf_pages(raw)
+    if page_count <= 1:
+        return base, page_count
+    extra_per_page = min(EXTRA_PAGE_TARGET_BYTES, base)
+    adaptive_cap = max(MAX_ADAPTIVE_TARGET_BYTES, base)
+    effective = min(base + (page_count - 1) * extra_per_page, adaptive_cap, MAX_UPLOAD_BYTES)
+    return effective, page_count
 
 
 def validate_pdf_upload(raw: Optional[bytes], content_type: Optional[str] = None) -> bytes:
@@ -68,26 +122,46 @@ def validate_pdf_upload(raw: Optional[bytes], content_type: Optional[str] = None
         ) from exc
 
 
-def optimize_pdf(raw: bytes, target: int = TARGET_BYTES) -> Tuple[bytes, Dict[str, Any]]:
+def optimize_pdf(raw: bytes, target: Optional[int] = None) -> Tuple[bytes, Dict[str, Any]]:
     """
-    Mengecilkan PDF hasil scan ke ≤ target byte bila memungkinkan.
-    - PDF ≤ target: dikembalikan TANPA perubahan.
-    - PDF > target: gambar di dalamnya di-resample & dikompres ulang (PyMuPDF), lalu struktur
-      PDF dibersihkan (garbage collection + deflate). Hasil hanya dipakai bila valid & lebih kecil.
+    Mengecilkan PDF hasil scan ke <= target byte bila memungkinkan.
+    - Bila `target` None: memakai target adaptif per halaman (default 300 KB hal-1, +200 KB/hal tambahan).
+    - Bila `target` diisi eksplisit: memakai nilai `target` secara ketat tanpa penskalaan halaman.
+    - PDF <= target efektif: dikembalikan TANPA perubahan.
     """
-    info: Dict[str, Any] = {"ukuran_asli": len(raw), "dioptimalkan": False, "tahap": None}
-    if len(raw) <= target:
+    page_count: Optional[int] = None
+    if target is not None:
+        effective_target = int(target)
+    else:
+        base = get_pdf_base_target_bytes()
+        if len(raw) <= base:
+            return raw, {
+                "ukuran_asli": len(raw),
+                "ukuran": len(raw),
+                "dioptimalkan": False,
+                "tahap": None,
+                "target_bytes": base,
+            }
+        effective_target, page_count = compute_adaptive_pdf_target(raw, base_target=base)
+
+    info: Dict[str, Any] = {
+        "ukuran_asli": len(raw),
+        "dioptimalkan": False,
+        "tahap": None,
+        "target_bytes": effective_target,
+    }
+    if page_count is not None:
+        info["jumlah_halaman"] = page_count
+
+    if len(raw) <= effective_target:
         info["ukuran"] = len(raw)
         return raw, info
-    try:
-        import pymupdf  # PyMuPDF
-    except Exception:  # pragma: no cover - library opsional
-        try:
-            import fitz as pymupdf  # type: ignore
-        except Exception:
-            info["ukuran"] = len(raw)
-            info["catatan"] = "PyMuPDF tidak tersedia; berkas disimpan tanpa optimasi."
-            return raw, info
+
+    pymupdf = _import_pymupdf()
+    if pymupdf is None:
+        info["ukuran"] = len(raw)
+        info["catatan"] = "PyMuPDF tidak tersedia; berkas disimpan tanpa optimasi."
+        return raw, info
 
     best = raw
     for dpi_target, dpi_threshold, quality in _OPTIMIZE_STEPS:
@@ -107,7 +181,7 @@ def optimize_pdf(raw: bytes, target: int = TARGET_BYTES) -> Tuple[bytes, Dict[st
             if ok and len(out) < len(best):
                 best = out
                 info.update({"dioptimalkan": True, "tahap": {"dpi": dpi_target, "kualitas_jpeg": quality}})
-            if len(best) <= target:
+            if len(best) <= effective_target:
                 break
         except Exception as exc:  # berkas rusak/terenkripsi: simpan apa adanya
             info["catatan"] = f"Optimasi dilewati: {type(exc).__name__}"
@@ -135,9 +209,8 @@ def prepare_pdf_for_storage(
     Returns `(optimized_bytes, info_dict, original_size)`.
     """
     orig_len = len(raw)
-    target_bytes = target if target is not None else TARGET_BYTES
     if optimize:
-        data, info = optimize_pdf(raw, target=target_bytes)
+        data, info = optimize_pdf(raw, target=target)
     else:
         data = raw
         info = {"ukuran_asli": orig_len, "ukuran": orig_len, "dioptimalkan": False}
@@ -498,5 +571,5 @@ def storage_usage(db) -> Dict[str, Any]:
         "rata_rata_kb": round((int(total or 0) / int(count)) / 1024, 1) if count else 0,
         "kuota_bytes": quota,
         "persen_kuota_pdf": round(int(total or 0) / quota * 100, 2) if quota else None,
-        "target_per_berkas_kb": settings.pdf_target_bytes // 1024,
+        "target_per_berkas_kb": get_pdf_base_target_bytes() // 1024,
     }

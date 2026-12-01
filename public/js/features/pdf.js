@@ -8,7 +8,7 @@
 
 /**
  * Berkas PDF: pratinjau, unduh dengan nama baku {NID}_{Nama}_{Judul}.pdf, dan penyiapan berkas unggahan.
- * Optimasi ukuran (≤ 500 KB) dilakukan di SERVER (PyMuPDF) agar teks/vektor tetap tajam.
+ * Optimasi ukuran adaptif per halaman dilakukan di SERVER (PyMuPDF) agar teks/vektor tetap tajam.
  * Browser hanya mengubah FOTO (JPG/PNG) menjadi PDF dan mengecilkan berkas > 4 MB (batas Vercel).
  */
 import { api, apiUrl, filenameFromDisposition } from '../core/api.js';
@@ -82,7 +82,7 @@ export async function prepareUpload(file, targetName, onProgress = () => {}) {
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
   const isImg = /^image\/(jpeg|png)$/.test(file.type);
   if (!isPdf && !isImg) throw new Error('Format berkas harus PDF, JPG, atau PNG.');
-  if (isPdf && file.size <= MAX_UPLOAD) return { file: new File([file], targetName, { type: 'application/pdf' }), info: `${kb(file.size)} — akan dioptimalkan server bila > 500 KB` };
+  if (isPdf && file.size <= MAX_UPLOAD) return { file: new File([file], targetName, { type: 'application/pdf' }), info: `${kb(file.size)} — dioptimalkan otomatis di server bila perlu` };
   onProgress('Menyiapkan berkas...');
   await ensureLibs();
   const { jsPDF } = window.jspdf;
@@ -194,7 +194,7 @@ function openEditScan(el) {
   openModal(`<h3>${item.has_pdf ? 'Ganti' : 'Unggah'} scan ${kind === 'pelatihan' ? 'bukti pelatihan' : 'sertifikat'}</h3>
     <p class="note">Untuk memperbaiki salah unggah pada periode yang sama. Untuk periode baru gunakan <b>Perpanjang</b> — scan lama otomatis diarsipkan.</p>
     <div class="detail-grid detail-2"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(item.nid)})</div><div><span>Disimpan sebagai</span><code class="wrap">${esc(name)}</code></div></div>
-    <label class="upload-box full" for="fEditScan"><span class="upload-ico">${ICON.upload}</span><b>Pilih PDF / foto scan</b><small>PDF, JPG, PNG · maks. 4 MB · berkas > 500 KB dioptimalkan otomatis</small>
+    <label class="upload-box full" for="fEditScan"><span class="upload-ico">${ICON.upload}</span><b>Pilih PDF / foto scan</b><small>PDF, JPG, PNG · maks. 4 MB · dioptimalkan otomatis di server (adaptif per halaman)</small>
       <input type="file" id="fEditScan" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fEditScanInfo" data-submit="btnSaveScan" data-filename="${esc(name)}" class="visually-hidden"></label>
     <div class="file-info" id="fEditScanInfo" hidden></div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>

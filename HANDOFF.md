@@ -19,7 +19,8 @@ Aplikasi ini adalah **Portal Terpadu Divisi TDC** dengan dua domain utama dalam 
 | [`HANDOFF.md`](./HANDOFF.md) *(file ini)* | Checklist serah terima, mode aman uji coba, panduan migrasi data asli PLN, & skenario UAT/stress test IT | Saat serah terima & uji coba data asli |
 | [`ENTERPRISE_SCALING_GUIDE.md`](./ENTERPRISE_SCALING_GUIDE.md) | Matriks lengkap env 12-Factor, kontrak 6 adapter seam (Redis/S3/NAS/RQ/Exchange/SSO), capacity planning, & runbook cutover 5 fase | Saat masuk ke server/K8s/infra produksi PLN |
 | [`AGENTS.md`](./AGENTS.md) | Aturan keras pengunci arsitektur, keamanan, DB (Zero Runtime DDL & Soft-Delete), & verification gate | Wajib sebelum mengubah kode |
-| [`progress.md`](./progress.md) | Catatan milestone & hasil verifikasi Wave 1–12 | Referensi histori perubahan & skor tes |
+| [`SECURITY_AUDIT_PRE_VPS.md`](./SECURITY_AUDIT_PRE_VPS.md) | Laporan audit keamanan menyeluruh (Pilar A 9 kategori serangan + Pilar B Uji 1–4 Pra-VPS, CVE, ZAP, load test, PG16 & `local_fs`) | Review keamanan & kesiapan *staging* Tim IT/Security PLN |
+| [`progress.md`](./progress.md) | Catatan milestone & hasil verifikasi Wave 1–12 serta Audit Pra-VPS | Referensi histori perubahan & skor tes |
 
 ### Target Konfigurasi Deployment PLN NPS
 
@@ -190,7 +191,7 @@ Tim IT dapat menjalankan 8 pengujian objektif berikut untuk memvalidasi sistem t
 | **5** | **Uji Presensi QR & PDF Daftar Hadir Resmi** | Buat agenda hari ini WIB, buka `/presensi/{token}` di HP (uji Internal vs Eksternal + selfie + Signature Pad), lalu unduh PDF & ZIP di `/dashboard`. | Sukses submit tanpa login (meski browser sempat login admin), foto bersih EXIF, PDF Daftar Hadir kop PLN tercetak rapi (paginasi otomatis > 15 peserta). |
 | **6** | **Uji Studio Sertifikat 15 Layer & Verify QR** | Unggah foto TTD di Studio `/monitoring`, cek ukuran & header `ETag`, generate sertifikat, lalu pindai QR ke `/verify/cert/{token}`. | Latar TTD bersih otomatis (`<= 45 KB`, `ETag 304`), halaman `/verify/cert/{token}` tampil 1-kolom fokus privasi tanpa tombol download bebas. |
 | **7** | **Uji Intranet Air-Gap (0 CDN)** | Buka DevTools tab Network pada ke-5 rute aktif dan blokir akses internet keluar. | `0` request ke domain CDN/font eksternal; seluruh tampilan, Chart, PDF, XLSX, & font `.woff2` berfungsi 100% lokal. |
-| **8** | **Suite Regresi Otomatis (Hermetic)** | Jalankan `.venv/bin/python run_all_tests.py`, `.venv/bin/python -m pytest -q tests/`, `node --test tests/frontend/*.test.mjs`, & Playwright E2E. | Exit code `0`: **38/38** stage, **268/268** pytest, **15/15** frontend unit test, **171/171** cek Playwright E2E (aman karena memakai DB sementara terisolasi). |
+| **8** | **Suite Regresi Otomatis (Hermetic) & Audit Pra-VPS** | Jalankan `.venv/bin/python run_all_tests.py`, `.venv/bin/python -m pytest -q tests/`, `node --test tests/frontend/*.test.mjs`, Playwright E2E, & rujuk [`SECURITY_AUDIT_PRE_VPS.md`](./SECURITY_AUDIT_PRE_VPS.md). | Exit code `0`: **39/39** stage (termasuk Stage #39 SQLi & Path Traversal), **277/277** pytest, **15/15** frontend unit test, **171/171** cek Playwright E2E, serta bukti Pilar B (`pip-audit` `0` CVE, Trivy `0` CRITICAL, ZAP `0` FAIL-NEW, Load Test `237,08 req/s`, `local_fs` `uid 10001`). |
 
 ---
 

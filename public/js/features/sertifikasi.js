@@ -290,7 +290,7 @@ function openUploadSert(el) {
         <option value="5">5 Tahun</option>
       </select></label>
       <div class="field"><span>Berlaku sampai (otomatis)</span><div class="readonly" id="fBerlaku">—</div></div>
-      <label class="upload-box full" for="fPdfFile"><span class="upload-ico">${ICON.upload}</span><b>Lampirkan scan sertifikat (disarankan)</b><small>PDF / JPG / PNG · maks. 4 MB · dioptimalkan ≤ 500 KB</small>
+      <label class="upload-box full" for="fPdfFile"><span class="upload-ico">${ICON.upload}</span><b>Lampirkan scan sertifikat (disarankan)</b><small>PDF / JPG / PNG · maks. 4 MB · dioptimalkan otomatis di server</small>
         <input type="file" id="fPdfFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fPdfInfo" data-submit="btnSaveSert"></label>
       <div class="file-info full" id="fPdfInfo" hidden></div>
       <div class="note full">Nama berkas baku: <code id="fNamePreview">—</code></div>

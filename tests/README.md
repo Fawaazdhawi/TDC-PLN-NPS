@@ -6,7 +6,7 @@ Seluruh pengujian di direktori ini berjalan **100% terisolasi (hermetic)** melal
 
 | Berkas | Peran |
 | :--- | :--- |
-| [`../run_all_tests.py`](../run_all_tests.py) | Orkestrator resmi yang menjalankan seluruh **38 stage** pengujian secara berurutan (Day 1 hingga Wave 12). |
+| [`../run_all_tests.py`](../run_all_tests.py) | Orkestrator resmi yang menjalankan seluruh **39 stage** pengujian secara berurutan (Day 1 hingga Wave 12 & Audit Pra-VPS). |
 | [`_isolated_env.py`](./_isolated_env.py) | Inisialisasi environment hermetic (`DATABASE_URL`, `WRITABLE_DIR`, `EMAIL_OUTBOX_DIR`, `STORAGE_NAS_DIR`, `FTP_CATALOG_PATH`). |
 | [`fixtures/ftp_catalog_sample.json`](./fixtures/ftp_catalog_sample.json) | Fixture mini katalog arsip Synology FTP (4 folder, 6 berkas) untuk pengujian terisolasi. |
 | [`e2e/smoke_playwright.py`](./e2e/smoke_playwright.py) | Uji browser Chromium E2E pada 5 rute aktif (`/`, `/dashboard`, `/presensi/{token}`, `/monitoring`, `/verify/cert/{token}`) lintas viewport desktop & mobile. |
@@ -19,7 +19,7 @@ Seluruh pengujian di direktori ini berjalan **100% terisolasi (hermetic)** melal
 2. **Fitur Domain & Integrasi Lintas Portal:**
    - [`test_sertifikat_eksternal.py`](./test_sertifikat_eksternal.py), [`test_presensi_qr.py`](./test_presensi_qr.py), [`test_ai_copilot_rbac.py`](./test_ai_copilot_rbac.py), [`test_unified_bridge_rbac.py`](./test_unified_bridge_rbac.py), [`test_tdc_catalog_cms_slideshow.py`](./test_tdc_catalog_cms_slideshow.py), [`test_email_settings_routing.py`](./test_email_settings_routing.py), [`test_monitoring_backup.py`](./test_monitoring_backup.py), [`test_reset_data.py`](./test_reset_data.py).
 3. **Keamanan, Enterprise & Regresi Wave 1–12:**
-   - [`test_security_hardening.py`](./test_security_hardening.py), [`test_finalization_security_enterprise.py`](./test_finalization_security_enterprise.py).
+   - [`test_security_hardening.py`](./test_security_hardening.py), [`test_finalization_security_enterprise.py`](./test_finalization_security_enterprise.py), [`test_security_sqli_traversal_pre_vps.py`](./test_security_sqli_traversal_pre_vps.py).
    - [`test_wave1_security_hotfix.py`](./test_wave1_security_hotfix.py), [`test_wave2_hardening.py`](./test_wave2_hardening.py), [`test_wave3_schema_integrity.py`](./test_wave3_schema_integrity.py), [`test_wave4_adapters_streaming.py`](./test_wave4_adapters_streaming.py), [`test_wave5_perf_upload_export.py`](./test_wave5_perf_upload_export.py), [`test_wave6_frontend_security.py`](./test_wave6_frontend_security.py), [`test_wave7_perf_deploy_subpath.py`](./test_wave7_perf_deploy_subpath.py), [`test_wave8_deploy_observability_cli.py`](./test_wave8_deploy_observability_cli.py).
    - [`test_wave10_fases1_to_4.py`](./test_wave10_fases1_to_4.py), [`test_wave10_cert_studio.py`](./test_wave10_cert_studio.py), [`test_wave10_restore.py`](./test_wave10_restore.py), [`test_wave11_t1_dashboard_analytics.py`](./test_wave11_t1_dashboard_analytics.py), [`test_wave11_t2_portal_ai_verify.py`](./test_wave11_t2_portal_ai_verify.py), [`test_wave11_t3_presensi_pdf.py`](./test_wave11_t3_presensi_pdf.py), [`test_wave11_t4_sertifikat_studio.py`](./test_wave11_t4_sertifikat_studio.py), [`test_wave12_polish_perf.py`](./test_wave12_polish_perf.py).
 
@@ -34,7 +34,7 @@ Dijalankan menggunakan Node test runner bawaan (`node --test`):
 ## Perintah Menjalankan Tes
 
 ```bash
-# Seluruh 38 stage & pytest discovery penuh
+# Seluruh 39 stage & pytest discovery penuh
 .venv/bin/python run_all_tests.py
 .venv/bin/python -m pytest -q tests/
 
