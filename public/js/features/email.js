@@ -6,7 +6,7 @@
  * TITIK UBAH UTAMA: loadLogs, showPlan, scanEmailCandidates, sendEmailRemindersTdc, previewTemplate, loadAudit, initEmail
  * ============================================================================ */
 
-/** Pengingat Email (H-60 bulanan, H-30 mingguan, H-7 harian) + Audit Log persisten (Admin). */
+/** Pengingat Email TDC 2x (H-60 & H-30) + Audit Log persisten (Admin). */
 import { api } from '../core/api.js';
 import { state, isAdmin } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
@@ -40,10 +40,14 @@ async function loadLogs() {
         <span class="muted">CC: ${esc(data.cc_tim_perencanaan_default)}</span>`;
     }
     const sent = state.emailLogs.filter((l) => l.status_kirim === 'SENT');
-    byId('emailStatTotal').textContent = sent.length;
-    byId('emailStatWarning').textContent = sent.filter((l) => l.tipe_pengingat !== 'EXPIRED').length;
-    byId('emailStatExpired').textContent = sent.filter((l) => l.tipe_pengingat === 'EXPIRED').length;
-    byId('emailStatFailed').textContent = state.emailLogs.filter((l) => l.status_kirim === 'FAILED').length;
+    const statTotal = byId('emailStatTotal');
+    const statH60 = byId('emailStatH60');
+    const statH30 = byId('emailStatH30');
+    const statFailed = byId('emailStatFailed');
+    if (statTotal) statTotal.textContent = sent.length;
+    if (statH60) statH60.textContent = sent.filter((l) => l.tipe_pengingat === 'H-60').length;
+    if (statH30) statH30.textContent = sent.filter((l) => l.tipe_pengingat === 'H-30').length;
+    if (statFailed) statFailed.textContent = state.emailLogs.filter((l) => l.status_kirim === 'FAILED').length;
     tbl.innerHTML = `<thead><tr><th>Waktu</th><th>Pegawai</th><th>Tujuan</th><th>Sertifikat</th><th>Jenis</th><th>Status</th></tr></thead><tbody>${
       state.emailLogs.length ? state.emailLogs.slice(0, 300).map((l) => { const [cls, label] = TIPE[l.tipe_pengingat] || ['history', l.tipe_pengingat]; return `<tr>
         <td class="nowrap">${esc(fmtDateTime(l.waktu_kirim))}</td><td><b>${esc(l.nama_lengkap)}</b><small class="muted-block">${esc(l.nid)}</small></td>
@@ -134,7 +138,7 @@ function openTestEmail() {
     <p class="note">Mengirim satu email contoh untuk memastikan SMTP produksi berfungsi. Tidak dicatat sebagai pengingat sertifikat.</p>
     <div class="form-grid two">
       <label class="field full"><span>Alamat tujuan</span><input type="email" id="fTestTo" value="${esc(me.email || '')}" placeholder="nama@gmail.com"></label>
-      <label class="field"><span>Tampilan</span><select id="fTestTipe"><option value="H-60">H-60 (bulanan)</option><option value="H-30" selected>H-30 (pengingat ke-1)</option><option value="H-20">H-20 (pengingat ke-2)</option><option value="H-7">H-7 (harian)</option><option value="EXPIRED">Expired</option></select></label>
+      <label class="field"><span>Tampilan</span><select id="fTestTipe"><option value="H-60">H-60 (Pengingat ke-1 · sisa 31–60 hari)</option><option value="H-30" selected>H-30 (Pengingat ke-2 · sisa 20–30 hari)</option></select></label>
     </div>
     <div class="file-info" id="fTestResult" hidden></div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>

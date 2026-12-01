@@ -1320,9 +1320,9 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
           </div>
           <div class="email-telemetry-ribbon">
             <div class="etr-cell"><span class="etr-label">Total Terkirim</span><b class="num" id="emailStatTotal">–</b></div>
-            <div class="etr-cell warn"><span class="etr-label"><i class="dot-indicator warn"></i> Pra-Expired (H-60/H-30)</span><b class="num" id="emailStatWarning">–</b></div>
-            <div class="etr-cell danger"><span class="etr-label"><i class="dot-indicator danger"></i> Notifikasi Expired</span><b class="num" id="emailStatExpired">–</b></div>
-            <div class="etr-cell"><span class="etr-label">Gagal Kirim</span><b class="num" id="emailStatFailed">–</b></div>
+            <div class="etr-cell aktif"><span class="etr-label"><i class="dot-indicator aktif"></i> Terkirim H-60</span><b class="num" id="emailStatH60">–</b></div>
+            <div class="etr-cell warn"><span class="etr-label"><i class="dot-indicator warn"></i> Terkirim H-30</span><b class="num" id="emailStatH30">–</b></div>
+            <div class="etr-cell danger"><span class="etr-label"><i class="dot-indicator danger"></i> Gagal Kirim</span><b class="num" id="emailStatFailed">–</b></div>
           </div>
         </div>
 
@@ -1335,9 +1335,6 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div class="segmented-control" role="group" aria-label="Pratinjau template email">
                 <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-60">H-60</button>
                 <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-30">H-30</button>
-                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-20">H-20</button>
-                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="H-7">H-7</button>
-                <button type="button" class="seg-btn" data-action="previewEmailTemplate" data-tipe="EXPIRED">Expired</button>
               </div>
             </div>
             <button type="button" class="btn btn-outline btn-sm" data-action="reloadEmailLogs">Muat ulang log</button>

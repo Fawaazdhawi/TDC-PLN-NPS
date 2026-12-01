@@ -1,9 +1,18 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-11-30 23:55:00
-- **Current Status:** `DONE` — **Audit Keamanan Menyeluruh & Simulasi Pra-VPS Selesai (`39/39` stage `run_all_tests.py`, `277/277` `pytest`, `15/15` `node --test`, Pilar B Uji 1–4 terverifikasi) di `main`.**
+- **Last Updated:** 2026-12-01 10:41:00
+- **Current Status:** `DONE` — **Perapian UI & Metadata Pengingat Email TDC 2x (`H-60` & `H-30`) selesai (`39/39` stage `run_all_tests.py`, `277/277` `pytest`, `15/15` `node --test`) di `main`.**
 - **Current Objective:** Menyerahkan [`SECURITY_AUDIT_PRE_VPS.md`](file:///home/dapp/Projects/Program_1/SECURITY_AUDIT_PRE_VPS.md) dan [`VPS_DEPLOYMENT_GUIDE.md`](file:///home/dapp/Projects/Program_1/VPS_DEPLOYMENT_GUIDE.md) kepada Tim IT PLN untuk proses *staging* VPS (`4 Core / 4 GB RAM`) dan meninjau tindak lanjut terkendali `F-PRE-01` s.d. `F-PRE-05`.
+
+## 0.31. Perapian UI & Metadata Pengingat Email TDC 2x (`H-60` & `H-30`) (`2026-12-01`)
+- **UI & Frontend ([`views/index.html`](file:///home/dapp/Projects/Program_1/views/index.html), [`public/js/features/email.js`](file:///home/dapp/Projects/Program_1/public/js/features/email.js)):**
+  - Menyederhanakan pita statistik `.email-telemetry-ribbon` menjadi 4 metrik aktif: `Total Terkirim` (`#emailStatTotal`), `Terkirim H-60` (`#emailStatH60`), `Terkirim H-30` (`#emailStatH30`), dan `Gagal Kirim` (`#emailStatFailed`), serta memperbarui `loadLogs()` dengan null-check per elemen.
+  - Menyederhanakan tombol pratinjau template dan opsi dropdown modal Uji Email SMTP (`#fTestTipe`) agar hanya menampilkan `H-60` (31–60 hari) dan `H-30` (20–30 hari), sambil tetap mempertahankan mapping `TIPE` di tabel riwayat untuk log historis.
+- **Metadata Controller & Service ([`controllers/email_controller.py`](file:///home/dapp/Projects/Program_1/controllers/email_controller.py), [`services/email_service.py`](file:///home/dapp/Projects/Program_1/services/email_service.py)):**
+  - Menyelaraskan komentar header, docstring modul, tag OpenAPI (`3. Pengingat Email H-60 & H-30 + CC Tim Perencanaan TDC`), deskripsi `TestEmailRequest.tipe`, dan `TIER_LABEL["H-60"]` (`"Pemberitahuan 2 Bulan Sebelum Expired (H-60)"`) dengan aturan aktif `TDC_2X`, tanpa mengubah logika pengiriman/jendela `H-60` (31–60 hari) & `H-30` (20–30 hari), subjek email, maupun kompatibilitas backward endpoint/test regresi.
+- **Verifikasi Gate (Exit Code `0`):**
+  - `py_compile`, `node --check public/js/features/email.js`, `node --test tests/frontend/*.test.mjs` (**15/15 PASS**), Air-gap CDN `rg` (**0**), Zero-gradient HTML/CSS `rg` (**0**), [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py) (**39/39 stage PASS**), dan `.venv/bin/python -m pytest -q tests/` (**277 passed, 0 failed**).
 
 ## 0.30. Audit Keamanan Menyeluruh & Simulasi Pra-VPS (`2026-11-30`)
 - **Pilar A & Suite Baru Stage #39 ([`tests/test_security_sqli_traversal_pre_vps.py`](file:///home/dapp/Projects/Program_1/tests/test_security_sqli_traversal_pre_vps.py), [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py), [`tests/README.md`](file:///home/dapp/Projects/Program_1/tests/README.md)):**

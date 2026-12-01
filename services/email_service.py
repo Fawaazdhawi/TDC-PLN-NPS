@@ -1,22 +1,22 @@
 # ============================================================================
 # KATEGORI        : BACKEND SERVICE - EMAIL PENGINGAT & TRANSPORT ADAPTER
-# FUNGSI          : Pemindai pengingat masa berlaku H-60/H-30/H-7/Expired yang
+# FUNGSI          : Pemindai pengingat masa berlaku TDC 2x (H-60 & H-30) yang
 #                   idempoten lintas instance, adapter transport pluggable (SMTP,
 #                   Google OAuth, MS Graph), CC tim TDC, & log notifikasi DB.
-# CARI            : [CARI: email pengingat, reminder H-60 H-30 H-7, EmailTransportAdapter, CC perencanaan, resolve_unified_smtp_config]
+# CARI            : [CARI: email pengingat, reminder TDC 2x H-60 H-30, EmailTransportAdapter, CC perencanaan, resolve_unified_smtp_config]
 # TITIK UBAH UTAMA: resolve_unified_smtp_config, EmailTransportAdapter, get_email_transport_adapter, scan_reminder_candidates, run_daily_email_reminder_scan, send_test_email
 # ============================================================================
 
 """
-Service Pengingat Email Masa Berlaku Sertifikat (FASE 3 — ditulis ulang)
+Service Pengingat Email Masa Berlaku Sertifikat (FASE 3 — diperbarui ke TDC 2x)
 PIC: Ahmad Dafa Salam (Dafa)
 
-JADWAL PENGINGAT (desain: bulanan → mingguan → harian), dijalankan Vercel Cron setiap pagi 09.00–10.00 WIB (02:00 UTC):
-- H-60  (sisa 31–60 hari) : 1x per bulan  → praktis sekali saat masuk jendela 60 hari
-- H-30  (sisa 8–30 hari)  : 1x per minggu → sisa 30, 23, 16, 9 hari (atau hari pertama masuk tiap minggu)
-- H-7   (sisa 0–7 hari)   : 1x per hari   → setiap hari sampai tanggal expired
-- EXPIRED (sudah lewat)   : 1x per 30 hari, hanya s/d EMAIL_EXPIRED_MAX_DAYS (default 90) hari setelah expired,
-                            agar data historis hasil import tidak memicu email massal ke pegawai.
+JADWAL PENGINGAT AKTIF (`TDC_2X`, default Cron harian 09.00–10.00 WIB / 02:00 UTC):
+- H-60  (sisa 31–60 hari) : 1x kirim (`{tgl_expired}|H60|ONCE`)
+- H-30  (sisa 20–30 hari) : 1x kirim (`{tgl_expired}|H30|ONCE`)
+- Di luar jendela H-60 & H-30 (sisa > 60 hari, sisa < 20 hari, Always Active, atau sudah EXPIRED)
+  TIDAK dikirimi email pengingat.
+(Mode `DEFAULT` lama — H-60/H-30/H-7/EXPIRED — tetap dipertahankan untuk kompatibilitas & test regresi.)
 
 IDEMPOTEN LINTAS INSTANCE: sebelum mengirim, satu baris PENDING "diklaim" di log_notifikasi_email dengan
 kunci unik (id_sertifikasi, tipe, periode_key). Instance/cron kedua yang mencoba periode yang sama
@@ -327,7 +327,7 @@ except Exception:  # Vercel: filesystem read-only kecuali /tmp
 
 TIER_PRIORITY = {"EXPIRED": 0, "H-7": 1, "H-20": 2, "H-30": 3, "H-60": 4}
 TIER_LABEL = {
-    "H-60": "Pemberitahuan Awal (H-60, bulanan)",
+    "H-60": "Pemberitahuan 2 Bulan Sebelum Expired (H-60)",
     "H-30": "Pengingat 1 Bulan Sebelum Expired (H-30)",
     "H-20": "Pengingat Kedua 20 Hari Sebelum Expired (H-20)",
     "H-7": "Pengingat Harian (H-7)",

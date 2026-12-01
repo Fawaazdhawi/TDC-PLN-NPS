@@ -1,13 +1,13 @@
 # ============================================================================
 # KATEGORI        : BACKEND CONTROLLER - PENGINGAT EMAIL & CRON HARIAN
-# FUNGSI          : Pemindaian kandidat jatuh tempo (H-60/H-30/H-7), pengiriman
+# FUNGSI          : Pemindaian kandidat jatuh tempo TDC 2x (H-60 & H-30), pengiriman
 #                   email notifikasi idempoten, pratinjau HTML, dan Vercel Cron harian.
 # CARI            : [CARI: pengingat email, cron-daily, CRON_SECRET, H-60 H-30, send-reminders, log email]
 # TITIK UBAH UTAMA: verify_cron_secret, trigger_email_reminder_scan, scan_email_candidates, send_email_reminders, cron_daily_email_reminder
 # ============================================================================
 
 """
-Controller Pengingat Email (H-60 bulanan, H-30 mingguan, H-7 harian, EXPIRED) + CC Tim Perencanaan TDC
+Controller Pengingat Email TDC 2x (H-60 & H-30) + CC Tim Perencanaan TDC
 PIC: Ahmad Dafa Salam (Dafa)
 """
 
@@ -56,7 +56,7 @@ def verify_cron_secret(request: Request, authorization: Optional[str] = Header(N
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Cron secret tidak valid.")
 
 
-router = APIRouter(prefix="/api/notifications/email", tags=["3. Pengingat Email H-60/H-30/H-7 + CC Tim Perencanaan TDC"])
+router = APIRouter(prefix="/api/notifications/email", tags=["3. Pengingat Email H-60 & H-30 + CC Tim Perencanaan TDC"])
 
 
 def _summary_message(r: Dict[str, Any], prefix: str) -> str:
@@ -258,7 +258,7 @@ def get_reminder_plan(
 
 class TestEmailRequest(BaseModel):
     to: str = Field(..., description="Alamat email tujuan uji")
-    tipe: str = Field("H-30", description="H-60 / H-30 / H-7 / EXPIRED")
+    tipe: str = Field("H-30", description="Tipe pengingat: H-60 atau H-30 (mendukung H-7 / EXPIRED untuk kompatibilitas uji)")
 
 
 @router.post("/test", summary="Kirim email UJI ke satu alamat (Admin) — verifikasi SMTP produksi")
