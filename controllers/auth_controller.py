@@ -487,6 +487,99 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
     }
 
 
+class AccountRequestPayload(BaseModel):
+    nid: Optional[str] = ""
+    username: Optional[str] = ""
+    fullname: str = Field(..., description="Nama lengkap pegawai")
+    email: str = Field(..., description="Alamat email pegawai")
+    unit_kerja: Optional[str] = Field(default="", description="Unit kerja pegawai")
+    password: str = Field(..., description="Kata sandi minimal 8 karakter")
+
+
+@tdc_auth_router.post("/auth/request-account", summary="Ajukan Permintaan Pembuatan Akun Baru (Menunggu Persetujuan Admin)")
+def request_account(payload: AccountRequestPayload, request: Request) -> Dict[str, Any]:
+    """Mengajukan permintaan pembuatan akun baru yang masuk ke antrean persetujuan Admin."""
+    ip = _client_ip(request) or "127.0.0.1"
+    ok, _, _ = get_state_backend().check_and_increment_rate_limit(
+        f"rl:req_acct:{ip}", limit=10, window_seconds=300
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "status": False,
+                "error_code": "TOO_MANY_ATTEMPTS",
+                "message": "Terlalu banyak pengajuan akun dari alamat IP ini. Coba lagi nanti.",
+            },
+        )
+
+    from sqlalchemy import func
+    from config.database import SessionLocal
+    from models import AccountRequest, Pegawai, User
+
+    uname = (payload.nid or payload.username or "").strip().upper()
+    fullname = (payload.fullname or "").strip()
+    email_clean = (payload.email or "").strip()
+    unit_clean = (payload.unit_kerja or "").strip()
+    pwd = (payload.password or "").strip()
+
+    if not uname or len(uname) < 4 or len(uname) > 30 or not uname.replace("_", "").replace("-", "").isalnum():
+        return {"status": False, "message": "NID/Username harus 4–30 karakter alfanumerik tanpa spasi."}
+    if uname == "ADMIN":
+        return {"status": False, "message": "Username 'ADMIN' tidak dapat diajukan."}
+    if not fullname:
+        return {"status": False, "message": "Nama lengkap wajib diisi."}
+    if not email_clean or "@" not in email_clean or "." not in email_clean:
+        return {"status": False, "message": "Format alamat email tidak valid."}
+    pwd_err = validate_password_policy(pwd)
+    if pwd_err:
+        return {"status": False, "message": pwd_err}
+
+    db = SessionLocal()
+    try:
+        if db.query(User).filter(func.upper(User.username_nid) == uname, User.deleted_at.is_(None)).first():
+            return {"status": False, "message": f"NID/Username '{uname}' sudah memiliki akun aktif."}
+        if db.query(AccountRequest).filter(
+            func.upper(AccountRequest.nid) == uname,
+            AccountRequest.status == "pending",
+        ).first():
+            return {"status": False, "message": f"Permintaan akun untuk NID '{uname}' sudah dalam antrean persetujuan Admin."}
+        if db.query(AccountRequest).filter(
+            func.lower(AccountRequest.email) == email_clean.lower(),
+            AccountRequest.status == "pending",
+        ).first():
+            return {"status": False, "message": f"Email '{email_clean}' sudah memiliki permintaan akun yang menunggu persetujuan."}
+
+        req_row = AccountRequest(
+            nid=uname,
+            fullname=fullname,
+            email=email_clean,
+            unit_kerja=unit_clean or None,
+            password_hash=hash_password(pwd),
+            requested_role="viewer",
+            status="pending",
+        )
+        db.add(req_row)
+        db.flush()
+        record_audit(
+            "REQUEST_AKUN",
+            "AccountRequest",
+            uname,
+            f"Pengajuan akun baru oleh '{fullname}' ({email_clean}) menunggu persetujuan Admin",
+            {"request_id": req_row.id, "nid": uname, "email": email_clean},
+            request=request,
+            db=db,
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    return {
+        "status": True,
+        "message": "Permintaan akun berhasil dikirim. Silakan tunggu persetujuan Admin TDC sebelum login.",
+    }
+
+
 class ChangePasswordRequest(BaseModel):
     password_lama: Optional[str] = Field(default=None, description="Password saat ini (Monitoring)")
     password_baru: Optional[str] = Field(default=None, description="Password baru min 8/6 char (Monitoring)")

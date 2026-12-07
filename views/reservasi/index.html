@@ -8011,13 +8011,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <v-text-field v-model="registerForm.email" :rules="[rules.required, rules.email]"
                                     label="Alamat Email Aktif *" type="email" placeholder="nama@pln-npservices.com"
                                     prepend-inner-icon="mdi-email" outlined dense class="mb-1"></v-text-field>
+                                <v-text-field v-model="registerForm.unit_kerja"
+                                    label="Unit Kerja / Divisi" placeholder="Contoh: Divisi TDC Pusat"
+                                    prepend-inner-icon="mdi-domain" outlined dense class="mb-1"></v-text-field>
                                 <v-text-field v-model="registerForm.password" :rules="[rules.required, rules.min]"
                                     :append-icon="showRegPwd ? 'mdi-eye' : 'mdi-eye-off'"
                                     :type="showRegPwd ? 'text' : 'password'" @click:append="showRegPwd = !showRegPwd"
                                     label="Kata Sandi Baru (Min. 8 karakter) *" prepend-inner-icon="mdi-lock" outlined
                                     dense class="mb-2"></v-text-field>
+                                <div class="caption mb-2" style="color:#475569;">
+                                    Pengajuan akun akan ditinjau dan disetujui oleh Admin TDC terlebih dahulu.
+                                </div>
                                 <v-btn type="submit" color="primary" large :loading="registerLoading" elevation="2"
-                                    block class="mb-3">Buat Akun Pengguna</v-btn>
+                                    block class="mb-3">Ajukan Pembuatan Akun</v-btn>
                                 <div class="text-center caption">
                                     Sudah memiliki akun? <a class="font-weight-bold" href="javascript:void(0)"
                                         @click="authMode = 'login'; authTabIdx = 0; authErrorMessage = '';"
@@ -9567,6 +9573,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 nid: '',
                 fullname: '',
                 email: '',
+                unit_kerja: '',
                 password: ''
             },
             modalForgotInfo: false,
@@ -10328,7 +10335,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.loginUsername = "";
                 this.loginPassword = "";
                 this.loginSuggestionsOpen = false;
-                this.registerForm = { nid: '', fullname: '', email: '', password: '' };
+                this.registerForm = { nid: '', fullname: '', email: '', unit_kerja: '', password: '' };
                 if (this.$refs.formLogin) this.$refs.formLogin.resetValidation();
                 if (this.$refs.formRegister) this.$refs.formRegister.resetValidation();
             },
@@ -10499,35 +10506,30 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (this.$refs.formRegister && !this.$refs.formRegister.validate()) return;
                 this.authErrorMessage = '';
                 this.registerLoading = true;
-                axios.post('/auth/register', {
+                axios.post('/auth/request-account', {
                     nid: (this.registerForm.nid || '').trim(),
                     fullname: (this.registerForm.fullname || '').trim(),
                     email: (this.registerForm.email || '').trim(),
+                    unit_kerja: (this.registerForm.unit_kerja || '').trim(),
                     password: this.registerForm.password
                 })
                     .then(res => {
                         this.registerLoading = false;
                         const data = res.data || {};
-                        if (data.status && (data.data || data.user)) {
-                            try {
-                                localStorage.removeItem('access_token');
-                                localStorage.removeItem('pln_tdc_token');
-                            } catch (_e) { }
-                            delete axios.defaults.headers.common['Authorization'];
-                            this.isLoggedIn = true;
-                            this.currentUser = data.data || data.user || {};
-                            window.dispatchEvent(new CustomEvent('tdc-auth-changed', { detail: { action: 'login' } }));
-                            this.modalAuth = false;
-                            this.registerForm = { nid: '', fullname: '', email: '', password: '' };
+                        if (data.status) {
+                            this.registerForm = { nid: '', fullname: '', email: '', unit_kerja: '', password: '' };
+                            if (this.$refs.formRegister) this.$refs.formRegister.resetValidation();
+                            this.authMode = 'login';
+                            this.authTabIdx = 0;
                             this.snackbar = true;
-                            this.snackbarMessage = data.message || 'Pendaftaran berhasil! Anda login sebagai Pengguna TDC.';
+                            this.snackbarMessage = data.message || 'Permintaan akun dikirim. Silakan tunggu persetujuan Admin TDC.';
                         } else {
-                            this.authErrorMessage = data.message || 'Gagal mendaftarkan akun.';
+                            this.authErrorMessage = data.message || 'Gagal mengajukan permintaan akun.';
                         }
                     })
                     .catch(err => {
                         this.registerLoading = false;
-                        this.authErrorMessage = this.extractApiError(err, 'Pendaftaran akun gagal.');
+                        this.authErrorMessage = this.extractApiError(err, 'Pengajuan akun gagal.');
                     });
             },
             openMyBookings() {

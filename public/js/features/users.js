@@ -18,12 +18,82 @@ import { esc, byId } from '../utils/html.js';
 import { fmtDateTime } from '../utils/date.js';
 
 let users = [];
+let accountRequests = [];
 const ROLES = ['admin', 'staff', 'manajemen', 'viewer'];
+
+async function loadAccountRequests() {
+  const tbl = byId('userRequestsTable');
+  if (!tbl) return;
+  const st = byId('userReqStatusFilter')?.value || 'pending';
+  try {
+    const res = await api.get(`/api/users/requests?status_filter=${encodeURIComponent(st)}`);
+    accountRequests = res.data || [];
+    const badge = byId('userRequestsBadge');
+    if (badge) badge.textContent = `${res.pending_count ?? 0} Menunggu`;
+  } catch (e) {
+    tbl.innerHTML = `<tbody>${emptyRow(6, e.message)}</tbody>`;
+    return;
+  }
+  renderAccountRequests();
+}
+
+function renderAccountRequests() {
+  const tbl = byId('userRequestsTable');
+  if (!tbl) return;
+  const statusMap = {
+    pending: '<span class="status warning">Menunggu</span>',
+    approved: '<span class="status aktif">Disetujui</span>',
+    rejected: '<span class="status expired">Ditolak</span>',
+  };
+  tbl.innerHTML = `<thead><tr><th>Pemohon</th><th>Email &amp; Unit</th><th>Diajukan</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${
+    accountRequests.length ? accountRequests.map((r) => `<tr>
+      <td><b>${esc(r.fullname)}</b><small class="muted-block">${esc(r.nid)}</small></td>
+      <td>${esc(r.email)}<small class="muted-block">${esc(r.unit_kerja || '-')}</small></td>
+      <td class="nowrap">${r.created_at ? fmtDateTime(r.created_at) : '-'}</td>
+      <td>${r.status === 'pending'
+        ? `<select id="reqRole_${r.id}" aria-label="Role untuk ${esc(r.nid)}">${ROLES.map((rl) => `<option value="${rl}" ${rl === (r.requested_role || 'viewer') ? 'selected' : ''}>${esc(ROLE_LABEL[rl])}</option>`).join('')}</select>`
+        : esc(ROLE_LABEL[r.requested_role] || r.requested_role)}</td>
+      <td>${statusMap[r.status] || esc(r.status)}${r.reviewed_by ? `<small class="muted-block">oleh ${esc(r.reviewed_by)}</small>` : ''}</td>
+      <td class="nowrap row-actions">${r.status === 'pending'
+        ? `<button type="button" class="btn btn-primary btn-sm" data-action="approveAccountRequest" data-id="${r.id}" data-nid="${esc(r.nid)}">Setujui</button>
+           <button type="button" class="btn btn-outline btn-sm" data-action="rejectAccountRequest" data-id="${r.id}" data-nid="${esc(r.nid)}">Tolak</button>`
+        : '<span class="muted">Selesai</span>'}</td>
+    </tr>`).join('') : emptyRow(6, 'Tidak ada permintaan pembuatan akun.')}</tbody>`;
+}
+
+async function approveAccountRequest(btn) {
+  const id = Number(btn.dataset.id);
+  const nid = btn.dataset.nid || '';
+  const roleSel = byId(`reqRole_${id}`);
+  const role = roleSel ? roleSel.value : 'viewer';
+  if (!(await confirmDialog(`Setujui permintaan akun ${nid} dengan role ${ROLE_LABEL[role] || role}?`, { title: 'Setujui Akun', confirmText: 'Setujui', danger: false }))) return;
+  await withBusy(btn, 'Menyetujui...', async () => {
+    try {
+      const r = await api.post(`/api/users/requests/${id}/approve`, { role });
+      toast.ok(r.message);
+      await Promise.all([loadAccountRequests(), loadUsers()]);
+    } catch (e) { toast.err(e.message, 'Gagal Menyetujui'); }
+  });
+}
+
+async function rejectAccountRequest(btn) {
+  const id = Number(btn.dataset.id);
+  const nid = btn.dataset.nid || '';
+  if (!(await confirmDialog(`Tolak permintaan pembuatan akun ${nid}?`, { title: 'Tolak Akun', confirmText: 'Tolak' }))) return;
+  await withBusy(btn, 'Menolak...', async () => {
+    try {
+      const r = await api.post(`/api/users/requests/${id}/reject`, {});
+      toast.ok(r.message);
+      await loadAccountRequests();
+    } catch (e) { toast.err(e.message, 'Gagal Menolak'); }
+  });
+}
 
 /** Ambil daftar seluruh akun pengguna dari server lalu render tabel manajemen akun. */
 async function loadUsers() {
   const tbl = byId('userMgmtTable');
   if (!tbl) return;
+  loadAccountRequests();
   try { users = (await api.get('/api/users')).data || []; } catch (e) { tbl.innerHTML = `<tbody>${emptyRow(6, e.message)}</tbody>`; return; }
   renderUsers();
 }
@@ -158,6 +228,7 @@ export function initUsers() {
   registerView('user', loadUsers);
   registerActions({
     renderUsers: () => { state.page.user = 1; renderUsers(); },
+    loadAccountRequests, approveAccountRequest, rejectAccountRequest,
     openCreateUser, saveNewUser, changeUserRole, toggleUserActive, resetUserPassword,
     submitResetUserPassword, quickClearResetPass, copyTempPass,
   });

@@ -140,6 +140,153 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
     }
 
 
+class ApproveAccountRequestPayload(BaseModel):
+    role: str = "viewer"
+    catatan: Optional[str] = None
+
+
+class RejectAccountRequestPayload(BaseModel):
+    catatan: Optional[str] = None
+
+
+@router.get("/requests", summary="Daftar permintaan pembuatan akun baru (Khusus Admin)")
+def list_account_requests(
+    status_filter: str = "pending",
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    _user: Dict[str, Any] = Depends(require_admin),
+):
+    from models import AccountRequest
+
+    limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    q = db.query(AccountRequest)
+    if status_filter and status_filter != "all":
+        q = q.filter(AccountRequest.status == status_filter)
+    total = q.count()
+    pending_count = db.query(AccountRequest).filter(AccountRequest.status == "pending").count()
+    items = q.order_by(AccountRequest.created_at.desc()).offset(offset).limit(limit).all()
+    return {
+        "status": "success",
+        "total": total,
+        "pending_count": pending_count,
+        "data": [item.to_dict() for item in items],
+    }
+
+
+@router.post("/requests/{req_id}/approve", summary="Setujui permintaan pembuatan akun baru (Khusus Admin)")
+def approve_account_request(
+    req_id: int,
+    request: Request,
+    payload: Optional[ApproveAccountRequestPayload] = None,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+):
+    from models import AccountRequest, KodeJabatan
+
+    req = db.query(AccountRequest).filter(AccountRequest.id == req_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Permintaan akun tidak ditemukan.")
+    if req.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Permintaan akun sudah diproses ({req.status}).")
+
+    target_role = (payload.role if payload and payload.role else req.requested_role or "viewer").strip().lower()
+    if target_role not in ROLES:
+        raise HTTPException(status_code=400, detail=f"Role harus salah satu dari: {', '.join(ROLES)}")
+
+    if db.query(User).filter(func.upper(User.username_nid) == req.nid.upper(), User.deleted_at.is_(None)).first():
+        raise HTTPException(status_code=409, detail=f"Akun dengan NID '{req.nid}' sudah terdaftar.")
+
+    peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == req.nid.upper(), Pegawai.deleted_at.is_(None)).first()
+    if not peg:
+        if db.query(Pegawai).filter(func.lower(Pegawai.email_korporat) == req.email.lower(), Pegawai.deleted_at.is_(None)).first():
+            raise HTTPException(status_code=409, detail=f"Email '{req.email}' sudah dipakai pegawai lain.")
+        jab = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
+        if not jab:
+            raise HTTPException(status_code=400, detail="Master kode jabatan kosong; tambahkan kode jabatan terlebih dahulu.")
+        peg = Pegawai(
+            nid=req.nid,
+            nama_lengkap=req.fullname,
+            id_jabatan=jab.id_jabatan,
+            email_korporat=req.email,
+            unit_kerja=(req.unit_kerja or "Divisi TDC").strip(),
+            status_aktif=1,
+        )
+        db.add(peg)
+        db.flush()
+
+    user = User(
+        id_pegawai=peg.id_pegawai,
+        username_nid=peg.nid,
+        password_hash=req.password_hash,
+        role=target_role,
+        is_active=1,
+    )
+    db.add(user)
+    db.flush()
+    db.add(PortalUserAccess(
+        id_user=user.id_user,
+        username_nid=user.username_nid,
+        reservasi_role=target_role,
+        can_approve_reservasi=1 if target_role in ("admin", "staff") else 0,
+        can_manage_master=1 if target_role == "admin" else 0,
+        catatan_skenario="Disetujui Admin dari permintaan registrasi",
+    ))
+
+    req.status = "approved"
+    req.requested_role = target_role
+    req.catatan_admin = (payload.catatan or "").strip() if payload and payload.catatan else None
+    req.reviewed_by = current_user.get("username_nid") or "ADMIN"
+    req.reviewed_at = now_utc_naive()
+
+    record_audit(
+        "APPROVE_AKUN",
+        "AccountRequest",
+        req.nid,
+        f"Admin menyetujui permintaan akun '{req.fullname}' ({req.nid}) dengan role {target_role}",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    return {"status": "success", "message": f"Akun '{req.nid}' ({target_role}) disetujui dan langsung aktif.", "data": _user_dict(user)}
+
+
+@router.post("/requests/{req_id}/reject", summary="Tolak permintaan pembuatan akun baru (Khusus Admin)")
+def reject_account_request(
+    req_id: int,
+    request: Request,
+    payload: Optional[RejectAccountRequestPayload] = None,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+):
+    from models import AccountRequest
+
+    req = db.query(AccountRequest).filter(AccountRequest.id == req_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Permintaan akun tidak ditemukan.")
+    if req.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Permintaan akun sudah diproses ({req.status}).")
+
+    req.status = "rejected"
+    req.catatan_admin = (payload.catatan or "").strip() if payload and payload.catatan else None
+    req.reviewed_by = current_user.get("username_nid") or "ADMIN"
+    req.reviewed_at = now_utc_naive()
+
+    record_audit(
+        "REJECT_AKUN",
+        "AccountRequest",
+        req.nid,
+        f"Admin menolak permintaan akun '{req.fullname}' ({req.nid})",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    return {"status": "success", "message": f"Permintaan akun '{req.nid}' ditolak."}
+
+
 # Memperbarui role atau status aktif akun sekaligus menyelaraskan PortalUserAccess agar hak akses tidak melampaui role baru
 @router.put("/{nid}", summary="Ubah role / status aktif akun")
 def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Session = Depends(get_db),

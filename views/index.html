@@ -1481,6 +1481,23 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
 
       <!-- ===================== KELOLA USER ===================== -->
       <section class="view" id="view-user" aria-label="Kelola user">
+        <div class="workbench-sheet" style="margin-bottom:16px;" id="userRequestsSheet">
+          <div class="workbench-head">
+            <div>
+              <h3>Permintaan Pembuatan Akun <span class="badge-audit-live" id="userRequestsBadge">0 Menunggu</span></h3>
+              <span class="muted">Tinjau pengajuan akun baru dari pengguna sebelum diaktifkan</span>
+            </div>
+            <div class="toolbar flush">
+              <select id="userReqStatusFilter" data-change="loadAccountRequests" aria-label="Filter status pengajuan">
+                <option value="pending" selected>Menunggu Persetujuan</option>
+                <option value="approved">Disetujui</option>
+                <option value="rejected">Ditolak</option>
+                <option value="all">Semua</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll-container flush"><table id="userRequestsTable"></table></div>
+        </div>
         <div class="workbench-sheet">
           <div class="workbench-head">
             <div class="toolbar flush" style="flex:1;">

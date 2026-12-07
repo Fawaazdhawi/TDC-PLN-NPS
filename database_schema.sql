@@ -635,3 +635,23 @@ CREATE TABLE IF NOT EXISTS public.dokumen_riwayat (
     file_size INTEGER,
     uploaded_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS account_requests (
+    id INTEGER NOT NULL,
+    nid VARCHAR(30) NOT NULL,
+    fullname VARCHAR(120) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    unit_kerja VARCHAR(120),
+    password_hash VARCHAR(255) NOT NULL,
+    requested_role VARCHAR(20) NOT NULL DEFAULT 'viewer',
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    catatan_admin TEXT,
+    reviewed_by VARCHAR(50),
+    reviewed_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+);
+CREATE INDEX ix_account_requests_nid ON account_requests (nid);
+CREATE INDEX ix_account_requests_email ON account_requests (email);
+CREATE INDEX ix_account_requests_status ON account_requests (status);
