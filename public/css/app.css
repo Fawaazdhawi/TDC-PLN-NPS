@@ -254,6 +254,12 @@ button.sync-pill {
 }
 
 /* Compact Modern Pill Filter for Period / Range */
+.dash-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .dash-filter-pill-group {
   display: inline-flex;
   align-items: center;

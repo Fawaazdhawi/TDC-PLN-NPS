@@ -191,23 +191,34 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             <span class="context-tag">KONSOL OPERASIONAL</span>
             <p class="context-desc">Pemantauan masa berlaku sertifikasi kompetensi, antrean perpanjangan prioritas, dan kepatuhan unit pembangkit.</p>
           </div>
-          <div class="dash-filter-pill-group">
-            <span class="dash-filter-pill-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-              Periode
-            </span>
-            <select id="mainDashYearMode" data-change="onDashYearModeChange" class="dash-filter-mode-select" aria-label="Mode Filter Periode">
-              <option value="range" selected>Rentang Tahun</option>
-              <option value="single">Per Tahun</option>
-              <option value="all">Semua Tahun</option>
-            </select>
-            <div id="mainDashRangeWrap" class="dash-filter-range-wrap">
-              <select id="mainDashYearFrom" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Dari Tahun"></select>
-              <span class="dash-filter-range-sep">s/d</span>
-              <select id="mainDashYearTo" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Sampai Tahun"></select>
+          <div class="dash-filter-bar">
+            <div class="dash-filter-pill-group">
+              <span class="dash-filter-pill-label">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 21h18"></path><path d="M5 21V7l8-4v18"></path><path d="M19 21V11l-6-4"></path></svg>
+                Unit Kerja
+              </span>
+              <select id="mainDashUnitFilter" data-change="renderDashboard" class="dash-filter-mode-select" aria-label="Filter Unit Kerja">
+                <option value="">Semua Unit</option>
+              </select>
             </div>
-            <div id="mainDashSingleWrap" class="dash-filter-single-wrap" style="display:none;">
-              <select id="mainDashYearFilter" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Tahun"></select>
+            <div class="dash-filter-pill-group">
+              <span class="dash-filter-pill-label">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                Periode
+              </span>
+              <select id="mainDashYearMode" data-change="onDashYearModeChange" class="dash-filter-mode-select" aria-label="Mode Filter Periode">
+                <option value="range" selected>Rentang Tahun</option>
+                <option value="single">Per Tahun</option>
+                <option value="all">Semua Tahun</option>
+              </select>
+              <div id="mainDashRangeWrap" class="dash-filter-range-wrap">
+                <select id="mainDashYearFrom" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Dari Tahun"></select>
+                <span class="dash-filter-range-sep">s/d</span>
+                <select id="mainDashYearTo" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Sampai Tahun"></select>
+              </div>
+              <div id="mainDashSingleWrap" class="dash-filter-single-wrap" style="display:none;">
+                <select id="mainDashYearFilter" data-change="renderDashboard" class="dash-filter-year-select" aria-label="Tahun"></select>
+              </div>
             </div>
           </div>
         </div>
@@ -346,23 +357,34 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             <span class="context-tag">LAPORAN EKSEKUTIF</span>
             <p class="context-desc">Evaluasi tingkat kepatuhan sertifikasi kompetensi pegawai di seluruh unit kerja PT PLN Nusantara Power Services.</p>
           </div>
-          <div class="dash-filter-pill-group">
-            <span class="dash-filter-pill-label">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-              Periode
-            </span>
-            <select id="manajemenDashYearMode" data-change="onManajemenYearModeChange" class="dash-filter-mode-select" aria-label="Mode Filter Periode">
-              <option value="range" selected>Rentang Tahun</option>
-              <option value="single">Per Tahun</option>
-              <option value="all">Semua Tahun</option>
-            </select>
-            <div id="manajemenDashRangeWrap" class="dash-filter-range-wrap">
-              <select id="manajemenDashYearFrom" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Dari Tahun"></select>
-              <span class="dash-filter-range-sep">s/d</span>
-              <select id="manajemenDashYearTo" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Sampai Tahun"></select>
+          <div class="dash-filter-bar">
+            <div class="dash-filter-pill-group">
+              <span class="dash-filter-pill-label">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 21h18"></path><path d="M5 21V7l8-4v18"></path><path d="M19 21V11l-6-4"></path></svg>
+                Unit Kerja
+              </span>
+              <select id="manajemenUnitFilter" data-change="renderManajemen" class="dash-filter-mode-select" aria-label="Filter Unit Kerja">
+                <option value="">Semua Unit</option>
+              </select>
             </div>
-            <div id="manajemenDashSingleWrap" class="dash-filter-single-wrap" style="display:none;">
-              <select id="manajemenYearFilter" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Tahun"></select>
+            <div class="dash-filter-pill-group">
+              <span class="dash-filter-pill-label">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                Periode
+              </span>
+              <select id="manajemenDashYearMode" data-change="onManajemenYearModeChange" class="dash-filter-mode-select" aria-label="Mode Filter Periode">
+                <option value="range" selected>Rentang Tahun</option>
+                <option value="single">Per Tahun</option>
+                <option value="all">Semua Tahun</option>
+              </select>
+              <div id="manajemenDashRangeWrap" class="dash-filter-range-wrap">
+                <select id="manajemenDashYearFrom" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Dari Tahun"></select>
+                <span class="dash-filter-range-sep">s/d</span>
+                <select id="manajemenDashYearTo" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Sampai Tahun"></select>
+              </div>
+              <div id="manajemenDashSingleWrap" class="dash-filter-single-wrap" style="display:none;">
+                <select id="manajemenYearFilter" data-change="renderManajemen" class="dash-filter-year-select" aria-label="Tahun"></select>
+              </div>
             </div>
           </div>
         </div>

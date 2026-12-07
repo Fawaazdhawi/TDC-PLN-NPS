@@ -17,7 +17,26 @@ import { emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
 import { loadDashboardActivityFeed } from './audit.js';
 
-function activeCerts() { return state.sertifikasi.filter((s) => !s.is_history); }
+function selectedUnit(prefix) {
+  return byId(`${prefix}UnitFilter`)?.value || '';
+}
+
+function activeCerts(prefix = '') {
+  const unit = prefix ? selectedUnit(prefix) : '';
+  return state.sertifikasi.filter((s) => !s.is_history && (!unit || (s.unit || 'Tanpa Unit') === unit));
+}
+
+function fillUnitControls(prefix) {
+  const sel = byId(`${prefix}UnitFilter`);
+  if (!sel) return;
+  const units = new Set();
+  state.pegawai.forEach((p) => units.add(p.unit || 'Tanpa Unit'));
+  state.sertifikasi.forEach((s) => { if (!s.is_history) units.add(s.unit || 'Tanpa Unit'); });
+  const list = [...units].sort((a, b) => a.localeCompare(b, 'id'));
+  const prev = sel.value || '';
+  sel.innerHTML = '<option value="">Semua Unit</option>' + list.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+  sel.value = list.includes(prev) ? prev : '';
+}
 
 function countStatus(certs) {
   const c = { AKTIF: 0, WARNING: 0, EXPIRED: 0 };
@@ -30,8 +49,9 @@ function countStatus(certs) {
 
 /** Mengambil data sertifikasi dan label berdasarkan mode filter (range, single, all). */
 function getPeriodFilter(prefix) {
-  const allCerts = activeCerts();
-  const modeSel = byId(`${prefix}YearMode`);
+  const allCerts = activeCerts(prefix);
+  const yearPrefix = prefix === 'manajemen' ? 'manajemenDash' : prefix;
+  const modeSel = byId(`${yearPrefix}YearMode`);
   const mode = modeSel ? modeSel.value : 'range';
 
   if (mode === 'all') {
@@ -54,8 +74,8 @@ function getPeriodFilter(prefix) {
 
   // Mode 'range'
   const nowY = new Date().getFullYear();
-  const fromVal = byId(`${prefix}YearFrom`)?.value;
-  const toVal = byId(`${prefix}YearTo`)?.value;
+  const fromVal = byId(`${yearPrefix}YearFrom`)?.value;
+  const toVal = byId(`${yearPrefix}YearTo`)?.value;
   const yFrom = fromVal ? Number(fromVal) : (nowY - 1);
   const yTo = toVal ? Number(toVal) : nowY;
 
@@ -128,11 +148,11 @@ export function onManajemenYearModeChange() {
 }
 
 /** Render 3 kartu prioritas Perlu Tindakan (Expired, <=30 hari, 31-60 hari). */
-function renderActionQueue() {
+function renderActionQueue(prefix = 'mainDash') {
   const el = byId('actionGrid');
   if (!el) return;
   let exp = 0; let d30 = 0; let d60 = 0;
-  activeCerts().forEach((s) => {
+  activeCerts(prefix).forEach((s) => {
     if (s.is_permanent || s.sisa_hari === null || s.sisa_hari === undefined) return;
     const d = s.sisa_hari;
     if (d < 0) exp += 1; else if (d <= 30) d30 += 1; else if (d <= 60) d60 += 1;
@@ -146,7 +166,7 @@ function renderActionQueue() {
 }
 
 /** Render ringkasan metrik kepatuhan, sparkline tren bulanan, dan realisasi pelatihan. */
-function renderKpiTrend() {
+function renderKpiTrend(prefix = 'mainDash') {
   const el = byId('kpiTrend');
   if (!el) return;
   const d = state.dashboard;
@@ -154,17 +174,19 @@ function renderKpiTrend() {
   const comp = trend.map((t) => ({ label: t.bulan, value: t.kepatuhan_pct }));
   const last = trend[trend.length - 1]; const prev = trend[trend.length - 2];
   const delta = last && prev && last.kepatuhan_pct !== null && prev.kepatuhan_pct !== null ? (last.kepatuhan_pct - prev.kepatuhan_pct).toFixed(1) : null;
-  const certs = activeCerts();
+  const unit = selectedUnit(prefix);
+  const certs = activeCerts(prefix);
   const c = countStatus(certs);
   const d90 = certs.filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari >= 0 && s.sisa_hari <= 90).length;
   const year = new Date().getFullYear();
-  const latYear = state.pelatihan.filter((l) => l.tahun === year).length;
+  const latYear = state.pelatihan.filter((l) => l.tahun === year && (!unit || (l.unit || 'Tanpa Unit') === unit)).length;
+  const pegCount = unit ? state.pegawai.filter((p) => (p.unit || 'Tanpa Unit') === unit).length : state.pegawai.length;
   el.innerHTML = `
     <div class="kpi"><div class="label">Tingkat kepatuhan</div><div class="num">${pct(c.AKTIF, c.AKTIF + c.WARNING + c.EXPIRED)}%</div>
       <div class="kpi-foot">${sparkline(comp)}${delta !== null ? `<span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} poin vs bulan lalu</span>` : ''}</div></div>
     <div class="kpi"><div class="label">Sertifikat aktif</div><div class="num">${c.AKTIF}</div><div class="kpi-foot">dari ${certs.length} sertifikat tercatat</div></div>
     <div class="kpi warn"><div class="label">Akan expired ≤ 90 hari</div><div class="num">${d90}</div><div class="kpi-foot">perlu masuk rencana diklat</div></div>
-    <div class="kpi"><div class="label">Pelatihan tahun ${year}</div><div class="num">${latYear}</div><div class="kpi-foot">${state.pegawai.length} pegawai terdaftar</div></div>`;
+    <div class="kpi"><div class="label">Pelatihan tahun ${year}</div><div class="num">${latYear}</div><div class="kpi-foot">${pegCount} pegawai terdaftar</div></div>`;
 }
 
 function renderStatusCharts(prefix) {
@@ -204,11 +226,17 @@ function detailTable(tableId, certs, searchId, statusId, withActions) {
   if (rows.length > shown.length) tbl.insertAdjacentHTML('beforeend', `<tfoot><tr><td colspan="7" class="table-note">Menampilkan 300 dari ${rows.length} baris — persempit dengan pencarian atau buka menu Monitoring Sertifikasi.</td></tr></tfoot>`);
 }
 
-function renderUnitTable(tableId, certs) {
+function renderUnitTable(tableId, certs, prefix = '') {
   const tbl = byId(tableId);
   if (!tbl) return;
+  const unitFilter = prefix ? selectedUnit(prefix) : '';
   const units = {};
-  state.pegawai.forEach((p) => { const u = p.unit || 'Tanpa Unit'; units[u] = units[u] || { unit: u, peg: 0, AKTIF: 0, WARNING: 0, EXPIRED: 0 }; units[u].peg += 1; });
+  state.pegawai.forEach((p) => {
+    const u = p.unit || 'Tanpa Unit';
+    if (unitFilter && u !== unitFilter) return;
+    units[u] = units[u] || { unit: u, peg: 0, AKTIF: 0, WARNING: 0, EXPIRED: 0 };
+    units[u].peg += 1;
+  });
   certs.forEach((s) => {
     const u = s.unit || 'Tanpa Unit';
     units[u] = units[u] || { unit: u, peg: 0, AKTIF: 0, WARNING: 0, EXPIRED: 0 };
@@ -229,7 +257,7 @@ function renderReminderTable() {
   const tbl = byId('reminderTable');
   if (!tbl) return;
   const months = Number(byId('reminderMonths')?.value || 2);
-  const rows = activeCerts().filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari <= months * 30).sort((a, b) => a.sisa_hari - b.sisa_hari).slice(0, 200);
+  const rows = activeCerts('mainDash').filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari <= months * 30).sort((a, b) => a.sisa_hari - b.sisa_hari).slice(0, 200);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th></tr></thead><tbody>${
     rows.length ? rows.map((s) => `<tr>
       <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}</small></button></td>
@@ -238,26 +266,28 @@ function renderReminderTable() {
 }
 
 function renderRecentUploads() {
+  const unit = selectedUnit('mainDash');
   const recent = (list, id, kind, mode) => {
     const tbl = byId(id);
     if (!tbl) return;
-    const rows = list.filter((x) => x.created_at).sort((a, b) => b.created_at - a.created_at).slice(0, 8);
+    const rows = list.filter((x) => x.created_at && (!unit || (x.unit || 'Tanpa Unit') === unit)).sort((a, b) => b.created_at - a.created_at).slice(0, 8);
     tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>${kind}</th><th>Dicatat</th></tr></thead><tbody>${
       rows.length ? rows.map((x) => `<tr><td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(x.nid)}" data-mode="${mode}">${esc(x.nama)}</button></td><td>${esc(x.judul)}</td><td class="nowrap">${fmtDateTime(x.created_at)}</td></tr>`).join('')
         : emptyRow(3, 'Belum ada data.')}</tbody>`;
   };
-  recent(activeCerts(), 'dashSertHistTable', 'Sertifikasi', 'sertifikasi');
+  recent(activeCerts('mainDash'), 'dashSertHistTable', 'Sertifikasi', 'sertifikasi');
   recent(state.pelatihan, 'dashLatHistTable', 'Pelatihan', 'pelatihan');
 }
 
 /** Render seluruh panel Dashboard Utama dan memicu activity feed audit sertifikasi. */
 export function renderDashboard() {
   if (!byId('view-dashboard')) return;
+  fillUnitControls('mainDash');
   fillYearControls('mainDash');
-  renderActionQueue();
-  renderKpiTrend();
+  renderActionQueue('mainDash');
+  renderKpiTrend('mainDash');
   const certs = renderStatusCharts('mainDash');
-  renderUnitTable('unitTableMain', certs);
+  renderUnitTable('unitTableMain', certs, 'mainDash');
   detailTable('mainDetailTable', certs, 'mainTableSearch', 'mainTableStatusFilter', true);
   renderReminderTable();
   renderRecentUploads();
@@ -266,9 +296,10 @@ export function renderDashboard() {
 
 /** Render tampilan Executive Management Dashboard dengan filter periode khusus. */
 export function renderManajemen() {
+  fillUnitControls('manajemen');
   fillYearControls('manajemen');
   const certs = renderStatusCharts('manajemen');
-  renderUnitTable('unitTableManajemen', certs);
+  renderUnitTable('unitTableManajemen', certs, 'manajemen');
   detailTable('manajemenDetailTable', certs, 'manajemenTableSearch', 'manajemenTableStatusFilter', false);
 }
 

@@ -94,3 +94,22 @@ docker builder prune -f             # hapus cache build lama
 ```
 
 > **PERINGATAN:** Jangan pernah jalankan `docker compose down -v` atau `docker volume prune` di VPS produksi karena akan menghapus volume database PostgreSQL (`pg_data`).
+
+---
+
+## 7. Environment `/dev` (`http://103.157.97.105/dev`)
+
+Folder di VPS: `~/pln-nps-monitoring-tdc-dev` (branch `dev`, memakai `docker-compose.dev.yml` + database terpisah `pg_data_dev`).
+
+```bash
+# Update & rebuild stack /dev:
+cd ~/pln-nps-monitoring-tdc-dev
+git pull origin dev
+docker compose -f docker-compose.dev.yml build app-dev
+docker compose -f docker-compose.dev.yml run --rm app-dev alembic upgrade head
+docker compose -f docker-compose.dev.yml up -d
+
+# Cek log /dev:
+docker compose -f docker-compose.dev.yml logs -f app-dev
+```
+
