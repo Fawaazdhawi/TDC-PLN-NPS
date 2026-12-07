@@ -5426,7 +5426,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title class="font-weight-bold">Control Room Console</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" link href="/monitoring"
+                    <v-list-item class="hm-drawer-item" link href="__BASE_PATH__/monitoring"
                         @click.prevent="drawer = false; goToMonitoring();">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small color="#0F766E">mdi-certificate-outline</v-icon>
@@ -10457,7 +10457,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             if (this.$refs.formLogin) this.$refs.formLogin.resetValidation();
                             const urlParams = new URLSearchParams(window.location.search);
                             const redir = urlParams.get('redirect');
-                            const targetUrl = (redir === '/dashboard' && this.canAccessDashboard) ? '/dashboard' : '/';
+                            const basePath = window.__BASE_PATH__ || '';
+                            const targetUrl = basePath + ((redir === '/dashboard' && this.canAccessDashboard) ? '/dashboard' : '/');
                             setTimeout(() => {
                                 const navigateAfterLogin = () => {
                                     window.location.href = targetUrl;
