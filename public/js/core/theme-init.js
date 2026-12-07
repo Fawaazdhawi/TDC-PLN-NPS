@@ -12,7 +12,7 @@
     if (!t && localStorage.getItem('dark_theme') !== null) {
       t = localStorage.getItem('dark_theme') === 'true' ? 'dark' : 'light';
     }
-    if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    if (t === 'dark') {
       document.documentElement.setAttribute('data-theme', 'dark');
     }
   } catch (e) {}
