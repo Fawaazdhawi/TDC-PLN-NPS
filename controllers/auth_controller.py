@@ -72,6 +72,10 @@ def _is_https_request(request: Optional[Request]) -> bool:
     return str(request.url.scheme).lower() == "https"
 
 
+def _cookie_path() -> str:
+    return settings.app_root_path or "/"
+
+
 def _set_auth_cookies(
     request: Optional[Request],
     response: Response,
@@ -81,6 +85,7 @@ def _set_auth_cookies(
     effective_max_age = int(max_age) if max_age is not None else (settings.jwt_expire_hours * 3600)
     secure_flag = _is_https_request(request)
     csrf_tok = secrets.token_urlsafe(32)
+    c_path = _cookie_path()
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -88,7 +93,7 @@ def _set_auth_cookies(
         httponly=True,
         samesite="lax",
         secure=secure_flag,
-        path="/",
+        path=c_path,
     )
     response.set_cookie(
         key="pln_csrf_token",
@@ -97,7 +102,7 @@ def _set_auth_cookies(
         httponly=False,
         samesite="lax",
         secure=secure_flag,
-        path="/",
+        path=c_path,
     )
     return csrf_tok
 
@@ -277,8 +282,9 @@ def tdc_logout_api(request: Request, response: Response) -> Dict[str, Any]:
             revoked_payload,
             request=request,
         )
-    response.delete_cookie(key="access_token", path="/")
-    response.delete_cookie(key="pln_csrf_token", path="/")
+    c_path = _cookie_path()
+    response.delete_cookie(key="access_token", path=c_path)
+    response.delete_cookie(key="pln_csrf_token", path=c_path)
     return {"status": True, "message": "Berhasil logout SSO"}
 
 
@@ -629,8 +635,9 @@ def change_my_password(
         db.close()
     revoke_token_jti(current_user.get("jti"), current_user.get("exp"))
     _revoke_request_token(request)
-    response.delete_cookie(key="access_token", path="/")
-    response.delete_cookie(key="pln_csrf_token", path="/")
+    c_path = _cookie_path()
+    response.delete_cookie(key="access_token", path=c_path)
+    response.delete_cookie(key="pln_csrf_token", path=c_path)
     return {"status": "success", "message": "Password berhasil diganti. Silakan login kembali dengan password baru."}
 
 
