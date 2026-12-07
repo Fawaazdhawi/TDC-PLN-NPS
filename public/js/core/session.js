@@ -221,20 +221,24 @@ window.tdcMonitoringNav = function (action) {
 /** Periksa sesi aktif dari server saat halaman dimuat dan muat direktori akun bila diizinkan. */
 export async function restoreSession() {
   setToken(null);
+  let data = null;
   try {
-    const data = await api.get('/api/auth/session');
-    if (data && data.allow_public_account_directory === false) {
-      accountsDirectoryEnabled = false;
-      accountsLoaded = true;
-    } else if (data && data.allow_public_account_directory === true) {
-      accountsDirectoryEnabled = true;
-    }
-    if (data && data.authenticated && data.user && data.user.role) {
+    data = await api.get('/api/auth/session');
+  } catch (e) {
+    console.error('Session check failed:', e);
+    setToken(null);
+    window.location.replace(apiUrl('/'));
+    return false;
+  }
+  if (data && data.authenticated && data.user && data.user.role) {
+    try {
       await enterApp(data.user);
       return true;
+    } catch (e) {
+      console.error('enterApp failed:', e);
+      document.body.classList.add('ready');
+      return false;
     }
-  } catch {
-    setToken(null);
   }
   window.location.replace(apiUrl('/'));
   return false;
