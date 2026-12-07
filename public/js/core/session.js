@@ -26,6 +26,13 @@ export const ROLE_LABEL = {
   viewer: 'Viewer (Pegawai)',
 };
 
+const ROLE_SHORT_LABEL = {
+  admin: 'Admin TDC',
+  staff: 'Staff TDC',
+  manajemen: 'Manajemen',
+  viewer: 'Pegawai',
+};
+
 export const VIEW_TITLES = {
   dashboard: 'Dashboard Utama',
   dashboardManajemen: 'Executive Management Dashboard',
@@ -135,9 +142,15 @@ function applyRoleToNav() {
   }
 
   const badge = byId('roleBadge');
-  if (badge) { badge.textContent = ROLE_LABEL[state.role] || state.role; badge.className = `badge-role role-${state.role}`; }
-  byId('sbUserName').textContent = `${state.currentUser.nama} (${state.currentUser.nid})`;
-  byId('sbUserRole').textContent = ROLE_LABEL[state.role] || state.role;
+  if (badge) { badge.textContent = ROLE_SHORT_LABEL[state.role] || ROLE_LABEL[state.role] || state.role; badge.className = `badge-role role-${state.role}`; }
+  const sbName = byId('sbUserName');
+  if (sbName) sbName.textContent = state.currentUser.nama || state.currentUser.nid || '-';
+  const sbRole = byId('sbUserRole');
+  if (sbRole) sbRole.textContent = ROLE_SHORT_LABEL[state.role] || state.role;
+  const sbNid = byId('sbUserNid');
+  if (sbNid) sbNid.textContent = state.currentUser.nid || '-';
+  const sbRoleSub = byId('sbUserRoleSub');
+  if (sbRoleSub) sbRoleSub.textContent = ROLE_LABEL[state.role] || state.role;
   document.body.dataset.role = state.role;
 }
 

@@ -8,8 +8,8 @@
 
 /* Token warna & tema (terang/gelap) — PLN NPS TDC Control Room Harmonized (Surface Mode: Operate) */
 :root {
-  /* Typography Stack — Technical Enterprise Operations */
-  --font-ui: 'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Typography Stack — Corporate Operations (Montserrat air-gap local) */
+  --font-ui: 'Montserrat', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 
   /* PLN Brand Identity */

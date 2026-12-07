@@ -42,7 +42,12 @@
   .sidebar.collapsed .nav .section-label,
   .sidebar.collapsed .nav button span,
   .sidebar.collapsed .profile-box .p-text,
-  .sidebar.collapsed .profile-box .p-role { display: revert !important; }
+  .sidebar.collapsed .profile-box .p-name,
+  .sidebar.collapsed .profile-box .p-meta,
+  .sidebar.collapsed .profile-box .p-portal-meta { display: revert !important; }
+  .sidebar.collapsed .profile-box .p-meta { display: flex !important; }
+  .sidebar.collapsed .profile-box .p-actions { flex-direction: row !important; margin-top: 9px !important; }
+  .sidebar.collapsed .profile-box { padding: 10px 12px 12px !important; text-align: left !important; }
   .sidebar.collapsed .nav button,
   .sidebar .nav button {
     justify-content: flex-start;

@@ -3,7 +3,7 @@
  * FUNGSI          : Penyelarasan palet Control Room /dashboard, kanvas grid PLN,
  *                   strip kartu Perlu Tindakan, aksesibilitas fokus, dan dialog konfirmasi.
  * CARI            : [CARI: tema control room, perlu tindakan, kanvas grid, dialog konfirmasi]
- * TITIK UBAH UTAMA: #pln-grid-field, .action-grid, .action-card, .confirm-overlay
+ * TITIK UBAH UTAMA: .action-grid, .action-card, .confirm-overlay
  * ============================================================================ */
 
 /* Sistem Desain "Control Room" PLN NPS (Surface Mode: Operate) — Harmonized with /dashboard */
@@ -63,7 +63,7 @@ html[data-theme="dark"] {
 }
 
 :root {
-  --font-ui: 'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ui: 'Montserrat', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
 }
 
@@ -76,24 +76,14 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
   font-variant-numeric: tabular-nums;
 }
 
-/* Interactive PLN Electrical Grid Field Canvas (Behind App Content) */
-#pln-grid-field {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
-}
-
 .app {
   position: relative;
   z-index: 1;
-  background: transparent;
+  background: var(--bg-app);
 }
 
 .main {
-  background: transparent;
+  background: var(--bg-app);
   position: relative;
   z-index: 1;
 }
@@ -103,9 +93,19 @@ table, .kpi .num, .num, td, th, .ac-num, .status, .sisa-num {
 .nav-sub-menu button.active {
   position: relative;
   background: var(--bg-sidebar-active);
-  box-shadow: inset 3px 0 0 var(--pln-yellow);
   color: #FFFFFF;
   font-weight: 600;
+}
+.nav button.active::after,
+.nav-sub-menu button.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: 2px;
+  background-color: var(--pln-yellow);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--pln-blue-hover);

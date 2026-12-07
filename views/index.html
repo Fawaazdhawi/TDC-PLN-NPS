@@ -33,7 +33,6 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
 <link rel="modulepreload" href="__BASE_PATH__/public/js/ui/charts.js">
 <link rel="modulepreload" href="__BASE_PATH__/public/js/ui/table.js">
 <link rel="modulepreload" href="__BASE_PATH__/public/js/ui/icons.js">
-<link rel="modulepreload" href="__BASE_PATH__/public/js/ui/grid_field.js">
 <link rel="modulepreload" href="__BASE_PATH__/public/js/utils/html.js">
 <link rel="modulepreload" href="__BASE_PATH__/public/js/utils/date.js">
 <link rel="modulepreload" href="__BASE_PATH__/public/js/utils/filename.js">
@@ -46,7 +45,6 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
   <div class="il-spinner"></div>
   <div class="il-text">Memuat Sistem Monitoring PLN NPS TDC...</div>
 </div>
-<canvas id="pln-grid-field" aria-hidden="true"></canvas>
 
 <!-- ============================== LOGIN ============================== -->
 <main class="login-wrap" id="loginScreen">
@@ -76,7 +74,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
     <div class="brand">
       <div class="brand-left">
         <img src="__BASE_PATH__/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" class="logo-img" width="28" height="28">
-        <div class="brand-text"><h1>PLN NPS · TDC</h1><p>Operations Console</p></div>
+        <div class="brand-text"><h1>Monitoring TDC</h1><p>PT PLN NPS &middot; DIVISI TDC</p></div>
       </div>
       <button type="button" class="sidebar-toggle-btn" data-action="toggleSidebar" title="Kecilkan / lebarkan sidebar" aria-label="Kecilkan atau lebarkan sidebar">
         <svg id="sbToggleIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -136,15 +134,25 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
     </nav>
     <div class="profile-box">
       <div class="p-name" id="sbUserName">-</div>
-      <div class="p-role-row">
+      <div class="p-meta">
         <span class="p-role" id="sbUserRole">-</span>
+        <span class="p-nid" id="sbUserNid">-</span>
       </div>
-      <a href="__BASE_PATH__/" class="sb-portal-link" title="Buka Portal Manajemen TDC &amp; Reservasi Ruangan">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path><path d="M14 9h3"></path><path d="M14 13h3"></path></svg>
-        <span class="p-text">Manajemen TDC</span></a>
-      <button type="button" data-action="doLogout" title="Keluar dari akun">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-        <span class="p-text">Keluar Sesi</span></button>
+      <div class="p-portal-meta">Monitoring: <span id="sbUserRoleSub">-</span></div>
+      <div class="p-actions">
+        <a href="__BASE_PATH__/" class="sb-act-btn" title="Kembali ke Portal Publik Reservasi">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#C7DBEE" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+          <span class="p-text">Portal</span>
+        </a>
+        <a href="__BASE_PATH__/dashboard" class="sb-act-btn" title="Buka Console Manajemen TDC">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFD200" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          <span class="p-text">Console</span>
+        </a>
+        <button type="button" class="sb-act-btn is-logout" data-action="doLogout" title="Keluar dari akun">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FCA5A5" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+          <span class="p-text">Keluar</span>
+        </button>
+      </div>
     </div>
   </aside>
 
@@ -160,13 +168,12 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             <span class="crumb-sep">/</span>
             <h2 id="pageTitle">Dashboard</h2>
           </div>
-          <div class="sub"><span id="todayDate"></span></div>
         </div>
       </div>
       <div class="topbar-right">
+        <div class="sub top-date-pill"><span id="todayDate"></span></div>
         <button type="button" id="cloudSyncIndicator" class="sync-pill synced" data-action="syncNow" title="Status sinkronisasi database cloud. Klik untuk memuat ulang data.">
           <span class="sync-dot"></span><span id="cloudSyncText">Menghubungkan...</span></button>
-        <span class="topbar-divider" aria-hidden="true"></span>
         <button type="button" id="themeToggleBtn" class="theme-toggle-btn" data-action="toggleDarkMode" title="Ganti tema tampilan (Terang / Gelap)" aria-label="Ganti tema tampilan" aria-pressed="false">
           <svg class="sun-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
           <svg class="moon-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
@@ -1360,7 +1367,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
       <section class="view" id="view-auditLogSertifikasi" aria-label="Log Aktivitas Sertifikat &amp; Pelatihan">
         <div class="context-toolbar">
           <div class="context-toolbar-left">
-            <span class="context-tag">AUDIT TRAIL // SERTIFIKAT &amp; PELATIHAN</span>
+            <span class="context-tag">AUDIT TRAIL SERTIFIKAT &amp; PELATIHAN</span>
             <p class="context-desc">Rekaman lengkap dan transparan seluruh aktivitas data sertifikasi: input sertifikat baru, perpanjangan, edit, hapus, unggah scan PDF, riwayat pegawai, dan import massal Excel.</p>
           </div>
           <div class="toolbar flush" style="gap: 8px; flex-wrap: wrap;">

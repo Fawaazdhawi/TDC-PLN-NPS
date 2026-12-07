@@ -281,7 +281,7 @@ html {
 body, .v-application {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-family: 'Roboto', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-family: 'Montserrat', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important;
 }
 
 /* Modern Rounded Scrollbar */

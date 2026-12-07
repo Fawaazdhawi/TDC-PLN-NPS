@@ -13,7 +13,6 @@
  */
 import { installDelegation, registerActions, setMissingActionLoader } from './core/actions.js';
 import { installModal } from './ui/modal.js';
-import { initPlnGridCanvas } from './ui/grid_field.js';
 import { initSession, restoreSession, renderCurrent, setViewLoader } from './core/session.js';
 import { onDataChanged, state } from './core/store.js';
 import { installAutoSync } from './core/data.js';
@@ -140,7 +139,6 @@ async function handleGotoPage(el) {
 
 /** Titik inisialisasi awal delegasi event, modal, sesi, dan sinkronisasi data. */
 function boot() {
-  initPlnGridCanvas();
   setViewLoader(ensureViewModule);
   setMissingActionLoader(ensureActionModule);
   installDelegation(document);

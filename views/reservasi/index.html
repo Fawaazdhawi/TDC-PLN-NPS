@@ -63,10 +63,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             --color-key-face: #F5F9FF;
             --color-key-edge: #A9C0DA;
 
-            --font-display: "Familjen Grotesk", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-            --font-arch: "Familjen Grotesk", "IBM Plex Sans", ui-sans-serif, sans-serif;
-            --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-            --font-mono: "JetBrains Mono", ui-monospace, monospace;
+            --font-display: "Montserrat", ui-sans-serif, system-ui, -apple-system, sans-serif;
+            --font-arch: "Montserrat", ui-sans-serif, system-ui, -apple-system, sans-serif;
+            --font-body: "Montserrat", ui-sans-serif, system-ui, -apple-system, sans-serif;
+            --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
 
             --hm-container: 1320px;
             --hm-gutter: clamp(18px, 3.6vw, 48px);
@@ -1187,18 +1187,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             border: 1px solid #072440;
         }
 
-        /* ============================================================== */
-        /* HALLMARK OPSI A (COBALT BENTO) + OPSI C (BLUEPRINT INTERACTIVE)*/
-        /* ============================================================== */
-        #pln-grid-field {
-            position: fixed;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 0;
-        }
-
         .v-application--wrap {
             position: relative;
         }
@@ -1206,7 +1194,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
         .v-main {
             position: relative;
             z-index: 1;
-            background: transparent !important;
+            background: var(--color-paper) !important;
         }
 
         /* Connected Architectural Topbar & Telemetry Strip */
@@ -2555,10 +2543,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
         }
 
         .hm-mono-tag {
-            font-family: var(--font-mono);
+            font-family: var(--font-body);
             font-size: 11px;
-            font-weight: 600;
-            letter-spacing: 0.08em;
+            font-weight: 700;
+            letter-spacing: 0.06em;
             text-transform: uppercase;
             color: var(--color-muted);
         }
@@ -2595,10 +2583,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            font-family: var(--font-mono);
+            font-family: var(--font-body);
             font-size: 11.5px;
             font-weight: 700;
-            letter-spacing: 0.08em;
+            letter-spacing: 0.06em;
             text-transform: uppercase;
             color: var(--color-accent);
         }
@@ -5172,9 +5160,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
     <div id="app" v-cloak>
         <v-app>
-            <!-- Global Interactive PLN Power Grid Canvas (Active across all views) -->
-            <canvas v-once id="pln-grid-field" aria-hidden="true"></canvas>
-
             <!-- Topbar App Bar (Connected Blueprint + SSO Switcher) -->
             <v-app-bar app flat height="64" class="hm-appbar" :dark="$vuetify.theme.dark" :light="!$vuetify.theme.dark">
                 <v-btn icon class="mr-1" @click="drawer = !drawer" aria-label="Buka Menu Navigasi Samping" title="Menu Navigasi Samping">
@@ -5842,7 +5827,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <div>
                                         <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                             <div>
-                                                <div class="hm-mono-tag">EKSPLORASI LANTAI // DETAIL RUANG</div>
+                                                <div class="hm-mono-tag">EKSPLORASI LANTAI &middot; DETAIL RUANG</div>
                                                 <h3 class="hm-tile__h" style="margin: 2px 0 0; font-size: 16.5px;">
                                                     Cek Jadwal Ruangan Hari Ini
                                                 </h3>
@@ -5929,7 +5914,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact" style="padding: 22px 0 18px;">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">SEC-02 // PROFIL &amp; INFRASTRUKTUR DIVISI</span>
+                                <span class="hm-subhero__code">PROFIL &amp; INFRASTRUKTUR DIVISI</span>
                                 <span class="hm-mono-tag">PT PLN NUSANTARA POWER SERVICES &bull; DIVISI TDC</span>
                             </div>
 
@@ -5974,7 +5959,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                 class="hm-cyanotype-frame__img" />
                                         </div>
                                         <div class="hm-cyanotype-frame__cap">
-                                            <span>FIG. TDC-HQ // KOMPLEKS PELATIHAN &amp; SIMULATOR</span>
+                                            <span>TDC HQ &middot; KOMPLEKS PELATIHAN &amp; SIMULATOR</span>
                                             <span>SIDOARJO &bull; JATIM</span>
                                         </div>
                                     </div>
@@ -5988,22 +5973,22 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="mb-7" aria-label="Standar Mutu dan Kapabilitas TDC">
                             <div class="hm-dim-strip">
                                 <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">METRIC // 01</div>
+                                    <div class="hm-dim-cell__k">INDIKATOR 01</div>
                                     <div class="hm-dim-cell__v">100+</div>
                                     <div class="hm-dim-cell__sub">Mitra Industri &amp; BUMN Terlayani</div>
                                 </div>
                                 <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">METRIC // 02</div>
+                                    <div class="hm-dim-cell__k">INDIKATOR 02</div>
                                     <div class="hm-dim-cell__v">200+</div>
                                     <div class="hm-dim-cell__sub">Silabus Modul Teknik &amp; Manajerial</div>
                                 </div>
                                 <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">METRIC // 03</div>
+                                    <div class="hm-dim-cell__k">INDIKATOR 03</div>
                                     <div class="hm-dim-cell__v">100+</div>
                                     <div class="hm-dim-cell__sub">Instruktur &amp; Praktisi Tersertifikasi</div>
                                 </div>
                                 <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">METRIC // 04</div>
+                                    <div class="hm-dim-cell__k">INDIKATOR 04</div>
                                     <div class="hm-dim-cell__v">Certified</div>
                                     <div class="hm-dim-cell__sub">Personnel &amp; Standards — SDM Lulusan &amp; Tenaga Teknik Berkualifikasi</div>
                                 </div>
@@ -6014,7 +5999,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="mb-7" aria-label="Ekosistem Fasilitas Unggulan">
                             <div class="hm-sec-head" style="margin-bottom: 14px; padding-bottom: 10px;">
                                 <div>
-                                    <div class="hm-mono-tag">DOSSIER // INFRASTRUKTUR VISUAL</div>
+                                    <div class="hm-mono-tag">INFRASTRUKTUR VISUAL</div>
                                     <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
                                         Klaster Fasilitas Utama TDC
                                     </h2>
@@ -6047,7 +6032,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </div>
                                         <div class="hm-cluster-card__body">
                                             <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">01 / SIM · LT. 3</span>
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">SIMULATOR · LT. 3</span>
                                             </div>
                                             <h3 class="hm-dir-row__title" style="font-size: 15px;">Ruang Simulator PLTU &amp; PLTMG</h3>
                                             <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
@@ -6080,7 +6065,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </div>
                                         <div class="hm-cluster-card__body">
                                             <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">02 / WKS · LT. 1</span>
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">WORKSHOP · LT. 1</span>
                                             </div>
                                             <h3 class="hm-dir-row__title" style="font-size: 15px;">Workshop Praktikum Kejuruan</h3>
                                             <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
@@ -6112,7 +6097,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </div>
                                         <div class="hm-cluster-card__body">
                                             <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">03 / AUD &amp; CLS · LT. 2–3</span>
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">AUDITORIUM &amp; KELAS · LT. 2–3</span>
                                             </div>
                                             <h3 class="hm-dir-row__title" style="font-size: 15px;">Auditorium, Kelas &amp; VIOLA VR</h3>
                                             <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
@@ -6144,7 +6129,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </div>
                                         <div class="hm-cluster-card__body">
                                             <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">04 / LIB · TDC HQ</span>
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">PERPUSTAKAAN · TDC HQ</span>
                                             </div>
                                             <h3 class="hm-dir-row__title" style="font-size: 15px;">Perpustakaan Fisik &amp; E-Library</h3>
                                             <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
@@ -6170,7 +6155,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="mb-7" aria-label="Katalog Program dan Modul Pelatihan">
                             <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 10px;">
                                 <div>
-                                    <div class="hm-mono-tag">INDEX // SILABUS PROGRAM PELATIHAN</div>
+                                    <div class="hm-mono-tag">SILABUS PROGRAM PELATIHAN</div>
                                     <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
                                         Kurikulum Teknis &amp; Manajerial TDC
                                     </h2>
@@ -6242,7 +6227,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="mb-4" aria-label="Mitra dan Entitas Industri Terpercaya">
                             <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 8px;">
                                 <div>
-                                    <div class="hm-mono-tag">NETWORK // MITRA &amp; CUSTOMER RESMI</div>
+                                    <div class="hm-mono-tag">MITRA &amp; CUSTOMER RESMI</div>
                                     <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
                                         Entitas Industri Pengguna Layanan TDC
                                     </h2>
@@ -6285,7 +6270,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">SEC-03 // KATALOG FASILITAS &amp; STANDAR OPERASIONAL</span>
+                                <span class="hm-subhero__code">KATALOG FASILITAS &amp; STANDAR OPERASIONAL</span>
                                 <span class="hm-mono-tag">MENAMPILKAN {{ filteredRooms.length }} DARI {{ dataRoom.length
                                     || 12 }} RUANGAN TERDAFTAR</span>
                             </div>
@@ -6456,7 +6441,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="hm-accordion-group" aria-label="Prosedur Peminjaman dan Tata Tertib K3">
                             <details class="hm-details">
                                 <summary>
-                                    <span class="hm-details__summary-main">SOP // 4 Tahap Standar Peminjaman Ruangan TDC</span>
+                                    <span class="hm-details__summary-main">SOP &middot; 4 Tahap Standar Peminjaman Ruangan TDC</span>
                                     <span class="hm-details__summary-meta">KLIK UNTUK BUKA</span>
                                 </summary>
                                 <div class="hm-details__body">
@@ -6478,7 +6463,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <div class="hm-sop-detail-bar" v-if="sopSteps[serviceSopStep]">
                                         <div class="d-flex align-center" style="gap: 10px;">
                                             <span class="hm-mono-tag" style="color: var(--color-accent);">CATATAN TAHAP 0{{
-                                                serviceSopStep + 1 }} //</span>
+                                                serviceSopStep + 1 }}</span>
                                             <span class="text-body-2 font-weight-medium hm-ink">{{
                                                 sopSteps[serviceSopStep].detail }}</span>
                                         </div>
@@ -6491,7 +6476,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                             <details class="hm-details">
                                 <summary>
-                                    <span class="hm-details__summary-main">REGULASI // Tata Tertib K3 &amp; 5S Penggunaan Fasilitas</span>
+                                    <span class="hm-details__summary-main">REGULASI &middot; Tata Tertib K3 &amp; 5S Penggunaan Fasilitas</span>
                                     <span class="hm-details__summary-meta">6 ATURAN WAJIB</span>
                                 </summary>
                                 <div class="hm-details__body" style="padding: 0;">
@@ -6541,7 +6526,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">SEC-04 // AGENDA HARIAN &amp; KALENDER KEGIATAN</span>
+                                <span class="hm-subhero__code">AGENDA HARIAN &amp; KALENDER KEGIATAN</span>
                                 <div class="d-flex align-center" style="gap: 10px;">
                                     <span class="hm-sso-pill__dot"
                                         :style="{ background: isLiveConnected ? '#10B981' : '#3B82F6' }"></span>
@@ -6648,7 +6633,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             aria-label="Daftar Jadwal dan Kegiatan">
                             <div class="hm-wb-pane__head">
                                 <div>
-                                    <div class="hm-mono-tag">DAFTAR TERSTRUKTUR // {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
+                                    <div class="hm-mono-tag">DAFTAR TERSTRUKTUR &middot; {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
                                     <div class="font-weight-bold hm-ink"
                                         style="font-family: var(--font-display); font-size: 16px;">
                                         {{ filteredScopedAgendas.length }} Kegiatan Sesuai Filter
@@ -6754,7 +6739,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 aria-label="Linimasa Kegiatan">
                                 <div class="hm-wb-pane__head">
                                     <div>
-                                        <div class="hm-mono-tag">TIMELINE FEED // {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
+                                        <div class="hm-mono-tag">TIMELINE KEGIATAN &middot; {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
                                         <div class="font-weight-bold hm-ink"
                                             style="font-family: var(--font-display); font-size: 16px;">
                                             {{ filteredScopedAgendas.length }} Kegiatan Sesuai Filter
@@ -6923,7 +6908,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">SEC-05 // SWITCHBOARD KETERSEDIAAN JAM OPERASIONAL</span>
+                                <span class="hm-subhero__code">KETERSEDIAAN JAM OPERASIONAL</span>
                                 <span class="hm-mono-tag">
                                     {{ formatDate(matrixDate) }} &bull; {{ matrixAvailableStats.free }} / {{
                                     matrixAvailableStats.total }} SLOT TERSEDIA
@@ -6957,7 +6942,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             aria-label="Kendali Matriks Slot Ruangan">
                             <template v-if="matrixDragSelectionSummary">
                                 <div class="d-flex align-center flex-wrap" style="gap: 10px;">
-                                    <span class="hm-mono-tag" style="color: var(--color-accent);">RENTANG DIPILIH //</span>
+                                    <span class="hm-mono-tag" style="color: var(--color-accent);">RENTANG DIPILIH</span>
                                     <strong class="hm-ink" style="font-size: 14px;">
                                         {{ matrixDragSelectionSummary.roomName }} &bull; {{
                                         matrixDragSelectionSummary.startTime }} – {{ matrixDragSelectionSummary.endTime
@@ -7083,7 +7068,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">SEC-06 // SEKRETARIAT &amp; PUSAT BANTUAN RESMI</span>
+                                <span class="hm-subhero__code">SEKRETARIAT &amp; PUSAT BANTUAN RESMI</span>
                                 <div class="d-flex align-center" style="gap: 8px;">
                                     <span class="hm-status-dot"
                                         :class="isSekretariatOpenNow ? 'hm-status-dot--ok' : 'hm-status-dot--off'"></span>
@@ -7132,7 +7117,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <aside class="hm-dispatch-dir" aria-label="Direktori Kontak Resmi TDC">
                                 <div class="hm-dispatch-dir__head" style="padding: 12px 16px;">
                                     <div>
-                                        <div class="hm-mono-tag">DIRECTORY // SALURAN RESMI</div>
+                                        <div class="hm-mono-tag">SALURAN RESMI</div>
                                         <div class="font-weight-bold hm-ink"
                                             style="font-family: var(--font-display); font-size: 15.5px;">
                                             Sekretariat &amp; Lokasi Kantor
@@ -7142,7 +7127,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <!-- PIC WhatsApp -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">01 // CONTACT PERSON &amp; PIC RESERVASI</div>
+                                    <div class="hm-dispatch-row__k">CONTACT PERSON &amp; PIC RESERVASI</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <div class="hm-dispatch-row__v hm-mono-num hm-status-ok-text"
                                             style="font-size: 16px;">
@@ -7168,7 +7153,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <!-- Email Resmi -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">02 // ALAMAT EMAIL RESMI</div>
+                                    <div class="hm-dispatch-row__k">ALAMAT EMAIL RESMI</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <span class="hm-dispatch-row__v hm-mono-num"
                                             style="color: var(--color-accent);">{{ contactDir.emailPrimary }}</span>
@@ -7187,7 +7172,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <!-- Head Office -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
                                     <div class="d-flex align-center justify-space-between">
-                                        <span class="hm-dispatch-row__k">03 // HEAD OFFICE &amp; GEDUNG TDC</span>
+                                        <span class="hm-dispatch-row__k">HEAD OFFICE &amp; GEDUNG TDC</span>
                                         <button type="button" class="hm-seg-btn"
                                             style="min-height: 28px; padding: 0 9px; font-size: 11px;"
                                             @click="copyContactValue(contactDir.addressHeadOffice, 'Alamat Gedung TDC')">
@@ -7204,7 +7189,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <!-- Representative & Hours -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">04 // JAKARTA OFFICE &amp; JAM LAYANAN</div>
+                                    <div class="hm-dispatch-row__k">JAKARTA OFFICE &amp; JAM LAYANAN</div>
                                     <div class="hm-dispatch-row__v" style="font-size: 13px;">
                                         {{ contactDir.addressJakarta }}
                                     </div>
@@ -7224,45 +7209,45 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <section class="hm-titleblock" aria-label="Formulir Bantuan Reservasi TDC">
                                 <div class="hm-titleblock__head" style="padding: 12px 16px;">
                                     <div>
-                                        <div class="hm-mono-tag">DISPATCH TICKET // HELPDESK SEKRETARIAT</div>
+                                        <div class="hm-mono-tag">HELPDESK SEKRETARIAT</div>
                                         <h2 class="font-weight-bold hm-ink mb-0"
                                             style="font-family: var(--font-display); font-size: 16.5px;">
                                             Kirim Pesan / Konsultasi Pemakaian Fasilitas
                                         </h2>
                                     </div>
-                                    <span class="hm-mono-tag">FORM // TDC-MSG</span>
+                                    <span class="hm-mono-tag">FORMULIR KONTAK</span>
                                 </div>
 
                                 <form @submit.prevent="sendContactMessage" novalidate>
                                     <div class="hm-titleblock__grid">
                                         <div class="hm-tb-cell">
-                                            <label class="hm-tb-cell__label" for="hm-c-nama">01 / NAMA LENGKAP *</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-nama">NAMA LENGKAP *</label>
                                             <input id="hm-c-nama" type="text" class="hm-tb-input"
                                                 v-model="contactForm.nama" placeholder="Contoh: Budi Santoso"
                                                 required />
                                         </div>
 
                                         <div class="hm-tb-cell">
-                                            <label class="hm-tb-cell__label" for="hm-c-kontak">02 / NOMOR WHATSAPP *</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-kontak">NOMOR WHATSAPP *</label>
                                             <input id="hm-c-kontak" type="text" class="hm-tb-input hm-mono-num"
                                                 v-model="contactForm.kontak" placeholder="08xxxxxxxxxx" required />
                                         </div>
 
                                         <div class="hm-tb-cell">
-                                            <label class="hm-tb-cell__label" for="hm-c-email">03 / EMAIL PEMOHON (OPSIONAL)</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-email">EMAIL PEMOHON (OPSIONAL)</label>
                                             <input id="hm-c-email" type="email" class="hm-tb-input"
                                                 v-model="contactForm.email" placeholder="nama@pln-npservices.com" />
                                         </div>
 
                                         <div class="hm-tb-cell">
-                                            <label class="hm-tb-cell__label" for="hm-c-unit">04 / UNIT KERJA / INSTANSI</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-unit">UNIT KERJA / INSTANSI</label>
                                             <input id="hm-c-unit" type="text" class="hm-tb-input"
                                                 v-model="contactForm.unit"
                                                 placeholder="Unit Pembangkitan Gresik / Eksternal" />
                                         </div>
 
                                         <div class="hm-tb-cell hm-tb-cell--full">
-                                            <label class="hm-tb-cell__label" for="hm-c-subjek">05 / KATEGORI PERTANYAAN</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-subjek">KATEGORI PERTANYAAN</label>
                                             <select id="hm-c-subjek" class="hm-tb-input" v-model="contactForm.subjek">
                                                 <option value="Pertanyaan Reservasi Ruangan">Pertanyaan Reservasi Ruangan</option>
                                                 <option value="Permohonan Fasilitas Simulator &amp; Workshop">Permohonan Fasilitas Simulator &amp; Workshop</option>
@@ -7273,7 +7258,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </div>
 
                                         <div class="hm-tb-cell hm-tb-cell--full">
-                                            <label class="hm-tb-cell__label" for="hm-c-pesan">06 / ISI PESAN / KEBUTUHAN ACARA *</label>
+                                            <label class="hm-tb-cell__label" for="hm-c-pesan">ISI PESAN / KEBUTUHAN ACARA *</label>
                                             <textarea id="hm-c-pesan" class="hm-tb-input" rows="3"
                                                 v-model="contactForm.pesan"
                                                 placeholder="Tuliskan pertanyaan, rencana jadwal, perkiraan jumlah peserta, atau kebutuhan alat khusus..."
@@ -7302,7 +7287,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="hm-map-frame" style="margin-top: 16px;" aria-label="Peta Lokasi Gedung TDC PLN NPS">
                             <div class="hm-map-frame__head">
                                 <div>
-                                    <div class="hm-mono-tag">KOORDINAT LOKASI // -7.37826, 112.73752</div>
+                                    <div class="hm-mono-tag">KOORDINAT LOKASI &middot; -7.37826, 112.73752</div>
                                     <div class="font-weight-bold hm-ink"
                                         style="font-family: var(--font-display); font-size: 15px;">
                                         Gedung Training Development Center — Kawasan Bandara Juanda, Sidoarjo
@@ -7320,7 +7305,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div
                                     style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; z-index: 1;">
                                     <v-icon size="28" style="color: var(--color-accent);" class="mb-1">mdi-map-marker-radius</v-icon>
-                                    <div class="hm-mono-tag" style="color: var(--color-accent);">GPS // -7.3782603, 112.7375232</div>
+                                    <div class="hm-mono-tag" style="color: var(--color-accent);">GPS &middot; -7.3782603, 112.7375232</div>
                                     <div class="font-weight-bold hm-ink mt-1" style="font-size: 13.5px;">Jl. Raya Bandara Juanda No. 17, Semambung, Gedangan, Sidoarjo 61254</div>
                                 </div>
                                 <iframe title="Peta Lokasi TDC PLN NPS" width="100%" height="100%" loading="eager"
@@ -9290,7 +9275,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             });
 
             this.$nextTick(() => {
-                this.initPlnGridCanvas();
                 this.startHeroAuto();
             });
 
@@ -9361,11 +9345,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             activeView(val) {
                 this.$nextTick(() => {
-                    if (this._hmCobaltResize) {
-                        this._hmCobaltResize();
-                    } else if (this._hmCobaltRedraw) {
-                        this._hmCobaltRedraw();
-                    }
                     if (val === 'home') {
                         this.resumeHeroAuto();
                     }
@@ -9769,9 +9748,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             const cals = Array.isArray(this.$refs.calendar) ? this.$refs.calendar : [this.$refs.calendar];
                             cals.forEach(c => { if (c && c.checkChange) c.checkChange(); });
                         }
-                        if (view === 'home' && this._hmCobaltResize) {
-                            this._hmCobaltResize();
-                        }
                     });
                 }
             },
@@ -9826,301 +9802,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (el) {
                     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
-            },
-            initPlnGridCanvas() {
-                const canvas = document.getElementById('pln-grid-field');
-                if (!canvas || canvas.dataset.hmInit === '1') return;
-                canvas.dataset.hmInit = '1';
-
-                const ctx = canvas.getContext('2d', { alpha: true });
-                if (!ctx) return;
-
-                const spacing = 46;
-                const indRadius = 178;
-                let vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-                let vh = window.innerHeight || document.documentElement.clientHeight || 720;
-                let mx = -9999;
-                let my = -9999;
-                let lastActiveAt = performance.now();
-                let ripples = [];
-                let dirty = true;
-                const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
-                // Offscreen cache for static lattice lines + base grid nodes (rebuilt only on resize or theme change)
-                const bgCanvas = document.createElement('canvas');
-                const bgCtx = bgCanvas.getContext('2d');
-                let bgThemeKey = '';
-
-                const rebuildStaticGrid = (isDark) => {
-                    if (!bgCtx || !vw || !vh) return;
-                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                    const nextKey = `${vw}x${vh}@${dpr}:${isDark ? 'd' : 'l'}`;
-                    if (bgThemeKey === nextKey) return;
-                    bgThemeKey = nextKey;
-
-                    bgCanvas.width = Math.floor(vw * dpr);
-                    bgCanvas.height = Math.floor(vh * dpr);
-                    bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                    bgCtx.clearRect(0, 0, vw, vh);
-
-                    const cols = Math.ceil(vw / spacing) + 1;
-                    const rows = Math.ceil(vh / spacing) + 1;
-                    bgCtx.lineWidth = 1;
-                    bgCtx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.068)' : 'rgba(0, 90, 156, 0.08)';
-                    bgCtx.beginPath();
-                    for (let c = 0; c <= cols; c++) {
-                        const x = c * spacing;
-                        bgCtx.moveTo(x, 0);
-                        bgCtx.lineTo(x, vh);
-                    }
-                    for (let r = 0; r <= rows; r++) {
-                        const y = r * spacing;
-                        bgCtx.moveTo(0, y);
-                        bgCtx.lineTo(vw, y);
-                    }
-                    bgCtx.stroke();
-
-                    bgCtx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.19)' : 'rgba(15, 42, 74, 0.16)';
-                    bgCtx.beginPath();
-                    for (let r = 0; r <= rows; r++) {
-                        const y = r * spacing;
-                        for (let c = 0; c <= cols; c++) {
-                            if ((c + r) % 2 === 0) {
-                                bgCtx.rect(c * spacing - 1, y - 1, 2, 2);
-                            }
-                        }
-                    }
-                    bgCtx.fill();
-                };
-
-                const draw = () => {
-                    try {
-                        if (!vw || !vh) return;
-                        const now = performance.now();
-                        const isDark = document.documentElement.getAttribute('data-theme') === 'dark' || this.dark;
-                        rebuildStaticGrid(isDark);
-
-                        ctx.clearRect(0, 0, vw, vh);
-                        if (bgCanvas.width > 0 && bgCanvas.height > 0) {
-                            ctx.drawImage(bgCanvas, 0, 0, vw, vh);
-                        }
-
-                        // Filter expired ripples cleanly using unified monotonic performance.now()
-                        if (ripples.length) {
-                            ripples = ripples.filter(rp => (now - rp.start) < 780);
-                        }
-
-                        const cols = Math.ceil(vw / spacing) + 1;
-                        const rows = Math.ceil(vh / spacing) + 1;
-                        const hasPointer = mx > -100 && my > -100;
-
-                        // Compute localized bounding box instead of scanning all 1000+ grid nodes
-                        if (hasPointer || ripples.length) {
-                            const maxReach = 295;
-                            let minC = cols;
-                            let maxC = -1;
-                            let minR = rows;
-                            let maxR = -1;
-                            if (hasPointer) {
-                                minC = Math.min(minC, Math.max(0, Math.floor((mx - indRadius) / spacing)));
-                                maxC = Math.max(maxC, Math.min(cols, Math.ceil((mx + indRadius) / spacing)));
-                                minR = Math.min(minR, Math.max(0, Math.floor((my - indRadius) / spacing)));
-                                maxR = Math.max(maxR, Math.min(rows, Math.ceil((my + indRadius) / spacing)));
-                            }
-                            for (let k = 0; k < ripples.length; k++) {
-                                const rp = ripples[k];
-                                minC = Math.min(minC, Math.max(0, Math.floor((rp.x - maxReach) / spacing)));
-                                maxC = Math.max(maxC, Math.min(cols, Math.ceil((rp.x + maxReach) / spacing)));
-                                minR = Math.min(minR, Math.max(0, Math.floor((rp.y - maxReach) / spacing)));
-                                maxR = Math.max(maxR, Math.min(rows, Math.ceil((rp.y + maxReach) / spacing)));
-                            }
-
-                            for (let r = minR; r <= maxR; r++) {
-                                const y = r * spacing;
-                                for (let c = minC; c <= maxC; c++) {
-                                    const x = c * spacing;
-                                    let cursorBoost = 0;
-                                    if (hasPointer) {
-                                        const dx = x - mx;
-                                        const dy = y - my;
-                                        if (Math.abs(dx) < indRadius && Math.abs(dy) < indRadius) {
-                                            const dist = Math.hypot(dx, dy);
-                                            if (dist < indRadius) {
-                                                cursorBoost = Math.pow(1 - dist / indRadius, 1.55);
-                                            }
-                                        }
-                                    }
-
-                                    let rippleBoost = 0;
-                                    for (let k = 0; k < ripples.length; k++) {
-                                        const rp = ripples[k];
-                                        const age = Math.max(0, Math.min(1, (now - rp.start) / 780));
-                                        const ringR = age * 250;
-                                        const dRing = Math.abs(Math.hypot(x - rp.x, y - rp.y) - ringR);
-                                        if (dRing < 42) {
-                                            rippleBoost = Math.max(rippleBoost, (1 - dRing / 42) * (1 - age));
-                                        }
-                                    }
-
-                                    const energy = Math.min(1, cursorBoost + rippleBoost);
-                                    if (energy > 0.06) {
-                                        if (cursorBoost > 0.15 && hasPointer) {
-                                            ctx.strokeStyle = isDark
-                                                ? `rgba(56, 189, 248, ${(0.08 + cursorBoost * 0.25).toFixed(3)})`
-                                                : `rgba(0, 90, 156, ${(0.08 + cursorBoost * 0.23).toFixed(3)})`;
-                                            ctx.lineWidth = 0.85 + cursorBoost * 0.7;
-                                            ctx.beginPath();
-                                            ctx.moveTo(x, y);
-                                            ctx.lineTo(mx, my);
-                                            ctx.stroke();
-                                        }
-                                        ctx.fillStyle = isDark
-                                            ? `rgba(56, 189, 248, ${(0.28 + energy * 0.56).toFixed(3)})`
-                                            : `rgba(0, 90, 156, ${(0.28 + energy * 0.52).toFixed(3)})`;
-                                        ctx.beginPath();
-                                        ctx.arc(x, y, Math.max(1, 1.6 + energy * 1.9), 0, Math.PI * 2);
-                                        ctx.fill();
-                                        if (energy > 0.48) {
-                                            ctx.strokeStyle = isDark
-                                                ? `rgba(255, 204, 0, ${(energy * 0.46).toFixed(3)})`
-                                                : `rgba(2, 132, 199, ${(energy * 0.36).toFixed(3)})`;
-                                            ctx.lineWidth = 1;
-                                            ctx.beginPath();
-                                            ctx.arc(x, y, Math.max(2, 4.5 + energy * 2.5), 0, Math.PI * 2);
-                                            ctx.stroke();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Crisp geometric conductor reticle on pointer
-                        if (hasPointer) {
-                            ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.32)' : 'rgba(0, 90, 156, 0.26)';
-                            ctx.lineWidth = 1;
-                            ctx.beginPath();
-                            ctx.arc(mx, my, 18, 0, Math.PI * 2);
-                            ctx.stroke();
-
-                            ctx.strokeStyle = isDark ? 'rgba(255, 204, 0, 0.24)' : 'rgba(2, 132, 199, 0.16)';
-                            ctx.beginPath();
-                            ctx.arc(mx, my, 46, 0, Math.PI * 2);
-                            ctx.stroke();
-
-                            ctx.fillStyle = isDark ? 'rgba(56, 189, 248, 0.68)' : 'rgba(0, 90, 156, 0.62)';
-                            ctx.beginPath();
-                            ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
-                            ctx.fill();
-                        }
-
-                        // Crisp dual-ring electric ripple on click (clamped >= 0 radius so arc never throws)
-                        for (let k = 0; k < ripples.length; k++) {
-                            const rp = ripples[k];
-                            const age = Math.max(0, Math.min(1, (now - rp.start) / 780));
-                            const radius = Math.max(2, 12 + age * 238);
-                            const alpha = (1 - age) * (isDark ? 0.52 : 0.44);
-                            ctx.strokeStyle = isDark
-                                ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
-                                : `rgba(0, 90, 156, ${alpha.toFixed(3)})`;
-                            ctx.lineWidth = Math.max(1, 2.2 * (1 - age));
-                            ctx.beginPath();
-                            ctx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
-                            ctx.stroke();
-
-                            if (age > 0.12) {
-                                const secAlpha = (1 - age) * (isDark ? 0.36 : 0.28);
-                                ctx.strokeStyle = isDark
-                                    ? `rgba(255, 204, 0, ${secAlpha.toFixed(3)})`
-                                    : `rgba(2, 132, 199, ${secAlpha.toFixed(3)})`;
-                                ctx.lineWidth = 1;
-                                ctx.beginPath();
-                                ctx.arc(rp.x, rp.y, Math.max(4, radius * 0.72), 0, Math.PI * 2);
-                                ctx.stroke();
-                            }
-                        }
-                    } catch (_err) {
-                        // Fail-safe so transient draw issues never freeze the loop
-                    }
-                };
-
-                const scheduleDraw = () => {
-                    dirty = true;
-                };
-
-                const resize = () => {
-                    vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-                    vh = window.innerHeight || document.documentElement.clientHeight || 720;
-                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                    canvas.width = Math.floor(vw * dpr);
-                    canvas.height = Math.floor(vh * dpr);
-                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                    bgThemeKey = '';
-                    dirty = true;
-                    draw();
-                };
-
-                this._hmCobaltResize = resize;
-                this._hmCobaltRedraw = () => {
-                    bgThemeKey = '';
-                    dirty = true;
-                    draw();
-                };
-
-                const onPointerMove = (e) => {
-                    if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
-                        mx = e.clientX;
-                        my = e.clientY;
-                        lastActiveAt = performance.now();
-                        scheduleDraw();
-                    }
-                };
-
-                // Use capture + passive on BOTH pointer and mouse events so inner stopPropagation() never stalls tracking
-                window.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
-                window.addEventListener('mousemove', onPointerMove, { passive: true, capture: true });
-
-                window.addEventListener('pointerdown', (e) => {
-                    if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
-                        mx = e.clientX;
-                        my = e.clientY;
-                    }
-                    lastActiveAt = performance.now();
-                    if (!reduced && typeof e.clientX === 'number') {
-                        ripples.push({ x: e.clientX, y: e.clientY, start: performance.now() });
-                        if (ripples.length > 6) ripples.shift();
-                    }
-                    scheduleDraw();
-                }, { passive: true, capture: true });
-
-                document.addEventListener('mouseleave', () => {
-                    mx = -9999;
-                    my = -9999;
-                    scheduleDraw();
-                });
-
-                window.addEventListener('blur', () => {
-                    mx = -9999;
-                    my = -9999;
-                    scheduleDraw();
-                });
-
-                window.addEventListener('resize', resize);
-                resize();
-
-                const loop = () => {
-                    // Schedule next frame first so any transient exception inside draw() cannot kill future frames
-                    requestAnimationFrame(loop);
-                    if (document.hidden) return;
-                    const now = performance.now();
-                    const needsRippleAnim = !reduced && ripples.length > 0;
-                    if (dirty || needsRippleAnim) {
-                        dirty = false;
-                        draw();
-                    } else if (!reduced && (now - lastActiveAt) < 1200) {
-                        draw();
-                    }
-                };
-                requestAnimationFrame(loop);
             },
             _setHeroProgressDom(pct) {
                 const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -11473,9 +11154,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 localStorage.setItem("dark_theme", dark.toString());
                 localStorage.setItem("pln_theme", dark ? "dark" : "light");
                 _hmSyncDocumentTheme(dark);
-                if (this._hmCobaltRedraw) {
-                    this._hmCobaltRedraw();
-                }
             },
             modalSettingsOpen() {
                 this.rightMenu = true;

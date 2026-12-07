@@ -121,7 +121,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
         }
 
         html, body, .v-application {
-            font-family: 'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important;
+            font-family: 'Montserrat', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important;
             background-color: var(--bg-app) !important;
             color: var(--text-main) !important;
             font-size: 13px;
@@ -136,7 +136,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
         .v-application .body-1,
         .v-application .body-2,
         .v-application .caption {
-            font-family: 'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important;
+            font-family: 'Montserrat', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif !important;
         }
 
         .ctrl-mono,
@@ -161,7 +161,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             display: none !important;
         }
         .ctrl-brand {
-            height: 48px;
+            min-height: 48px;
             padding: 8px 12px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             display: flex;
@@ -199,9 +199,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             text-overflow: ellipsis;
         }
         .ctrl-brand-sub {
-            font-family: 'IBM Plex Mono', monospace;
+            font-family: 'Montserrat', 'Segoe UI', sans-serif;
             font-size: 9.5px;
-            font-weight: 500;
+            font-weight: 600;
             color: #8FB4D8;
             letter-spacing: 0.05em;
             text-transform: uppercase;
@@ -233,9 +233,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             margin: 10px 10px 4px;
             padding: 10px 6px 4px;
             border-top: 1px solid rgba(255, 255, 255, 0.10);
-            font-family: 'IBM Plex Mono', monospace;
+            font-family: 'Montserrat', 'Segoe UI', sans-serif;
             font-size: 10px;
-            font-weight: 600;
+            font-weight: 700;
             color: rgba(184, 204, 224, 0.72);
             letter-spacing: 0.06em;
             text-transform: uppercase;
@@ -318,11 +318,17 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             font-variant-numeric: tabular-nums;
         }
         .v-navigation-drawer--mini-variant .ctrl-brand {
+            flex-direction: column;
             justify-content: center;
+            gap: 6px;
             padding: 8px 6px;
         }
         .v-navigation-drawer--mini-variant .ctrl-brand-left {
             justify-content: center;
+            width: 100%;
+        }
+        .v-navigation-drawer--mini-variant .ctrl-collapse-btn {
+            margin: 0 auto;
         }
         .v-navigation-drawer--mini-variant .ctrl-nav-item.v-list-item {
             justify-content: center !important;
@@ -353,10 +359,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             margin-top: 3px;
         }
         .ctrl-profile-role {
-            font-family: 'IBM Plex Mono', monospace;
+            font-family: 'Montserrat', 'Segoe UI', sans-serif;
             font-size: 9.5px;
-            font-weight: 600;
-            letter-spacing: 0.05em;
+            font-weight: 700;
+            letter-spacing: 0.04em;
             text-transform: uppercase;
             padding: 1px 6px;
             border-radius: 3px;
@@ -377,19 +383,22 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
         .ctrl-sb-btn {
             flex: 1 1 0;
             height: 29px;
+            padding: 0 4px;
             border-radius: 4px;
             border: 1px solid rgba(255, 255, 255, 0.14);
             background: rgba(255, 255, 255, 0.06);
             color: #D7E5F4;
-            font-size: 11px;
+            font-size: 10.5px;
             font-weight: 600;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 5px;
+            gap: 4px;
             cursor: pointer;
             transition: all 0.15s;
             text-decoration: none;
+            white-space: nowrap;
+            min-width: 0;
         }
         .ctrl-sb-btn:hover {
             background: rgba(255, 255, 255, 0.14);
@@ -440,9 +449,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             min-width: 0;
         }
         .ctrl-crumb-root {
-            font-family: 'IBM Plex Mono', monospace;
+            font-family: 'Montserrat', 'Segoe UI', sans-serif;
             font-size: 11px;
-            font-weight: 600;
+            font-weight: 700;
             color: var(--text-muted);
             letter-spacing: 0.04em;
             white-space: nowrap;
@@ -541,16 +550,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
         /* ======================================================== */
         /* WORKBENCH SURFACES, CONTEXT TOOLBAR, KPIs & TABLES       */
         /* ======================================================== */
-        #pln-grid-field {
-            position: fixed;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 0;
-        }
         .dashboard-main {
-            background: transparent !important;
+            background: var(--bg-app) !important;
             color: var(--text-main) !important;
             position: relative;
             z-index: 1;
@@ -583,22 +584,27 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             min-width: 0;
         }
         .ctrl-context-tag {
-            font-family: 'IBM Plex Mono', monospace;
-            font-size: 10px;
-            font-weight: 600;
-            padding: 2px 8px;
+            display: inline-flex;
+            align-items: center;
+            font-family: 'Montserrat', 'Segoe UI', sans-serif;
+            font-size: 10.5px;
+            font-weight: 700;
+            line-height: 1.3;
+            padding: 3px 8px;
             border-radius: 4px;
             background: var(--pln-blue-soft);
             color: var(--pln-blue);
             border: 1px solid var(--badge-info-border);
-            letter-spacing: 0.05em;
+            letter-spacing: 0.04em;
             text-transform: uppercase;
             white-space: nowrap;
         }
+        .v-application p.ctrl-context-desc,
         .ctrl-context-desc {
             font-size: 12.5px;
+            line-height: 1.45;
             color: var(--text-muted);
-            margin: 0;
+            margin: 0 !important;
         }
         .ctrl-context-actions {
             display: flex;
@@ -2498,7 +2504,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
     <div id="app" v-cloak>
         <v-app>
-            <canvas v-once id="pln-grid-field" aria-hidden="true"></canvas>
             <!-- CONTROL ROOM LEFT SIDEBAR NAVIGATION DRAWER -->
             <v-navigation-drawer v-model="sidebarMenu" app :mini-variant="toggleMini" mini-variant-width="64" width="236" class="ctrl-sidebar" dark>
                 <div class="ctrl-brand">
@@ -2509,6 +2514,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <div class="ctrl-brand-sub">PT PLN NPS &middot; DIVISI TDC</div>
                         </div>
                     </div>
+                    <button type="button" class="ctrl-collapse-btn d-none d-lg-inline-flex" @click.stop="toggleSidebar" title="Kecilkan / lebarkan sidebar" aria-label="Kecilkan atau lebarkan sidebar">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <polyline v-if="!toggleMini" points="15 18 9 12 15 6"></polyline>
+                            <polyline v-else points="9 18 15 12 9 6"></polyline>
+                        </svg>
+                    </button>
                 </div>
 
                 <v-list dense nav class="py-2 px-0">
@@ -2684,7 +2695,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
             <!-- CONTROL ROOM 48px STICKY TOPBAR -->
             <v-app-bar app height="48" flat class="ctrl-topbar">
-                <v-app-bar-nav-icon @click.stop="toggleSidebar" aria-label="Buka atau tutup menu samping"></v-app-bar-nav-icon>
+                <v-app-bar-nav-icon class="d-lg-none" @click.stop="toggleSidebar" aria-label="Buka atau tutup menu samping"></v-app-bar-nav-icon>
 
                 <div class="ctrl-crumb">
                     <span class="ctrl-crumb-root d-none d-sm-inline">TDC OPS</span>
@@ -2693,16 +2704,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 </div>
 
                 <v-spacer></v-spacer>
-
-                <!-- DUAL PORTAL SSO QUICK SWITCHERS -->
-                <a href="__BASE_PATH__/" class="ctrl-top-btn d-none d-md-inline-flex" style="text-decoration: none;" title="Portal Publik Reservasi">
-                    <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-web</v-icon>
-                    <span>Portal</span>
-                </a>
-                <a href="__BASE_PATH__/monitoring" class="ctrl-top-btn d-none d-sm-inline-flex" style="text-decoration: none; border-color: var(--pln-blue);" title="Buka Dashboard Monitoring Sertifikat (SSO)">
-                    <v-icon x-small :color="$vuetify.theme.dark ? '#FFD200' : '#005A9C'">mdi-certificate-outline</v-icon>
-                    <span>Monitoring</span>
-                </a>
 
                 <!-- LIVE CLOCK (diperbarui independen di luar reaktivitas Vue) -->
                 <div class="ctrl-top-clock d-none d-md-inline-flex align-center">
@@ -4609,7 +4610,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 01 // CONTACT PERSON & PIC RESERVASI -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">01 // CONTACT PERSON &amp; PIC RESERVASI</div>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">CONTACT PERSON &amp; PIC RESERVASI</div>
                                                     <v-text-field v-model="settingsForm.contact_pic_name" label="Nama PIC Sekretariat" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-text-field v-model="settingsForm.contact_pic_role" label="Jabatan / Unit PIC" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-row dense>
@@ -4639,7 +4640,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 02 // ALAMAT EMAIL RESMI -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">02 // ALAMAT EMAIL RESMI</div>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">ALAMAT EMAIL RESMI</div>
                                                     <v-text-field v-model="settingsForm.contact_email_primary" label="Email Utama Sekretariat" placeholder="tdc@pln-npservices.com" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-text-field v-model="settingsForm.contact_email_marketing" label="Email Pemasaran" placeholder="marketing@pln-npservices.com" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-text-field v-model="settingsForm.contact_email_general" label="Email Umum" placeholder="info@pln-npservices.com" outlined dense maxlength="160" hide-details></v-text-field>
@@ -4649,7 +4650,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 03 // HEAD OFFICE & GEDUNG TDC -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">03 // HEAD OFFICE &amp; GEDUNG TDC</div>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">HEAD OFFICE &amp; GEDUNG TDC</div>
                                                     <v-textarea v-model="settingsForm.company_address" label="Alamat Head Office / Gedung TDC" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
                                                     <v-row dense>
                                                         <v-col cols="12" sm="6">
@@ -4665,7 +4666,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 04 // JAKARTA OFFICE & JAM LAYANAN -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption ctrl-mono font-weight-bold mb-2" style="color: var(--pln-blue);">04 // JAKARTA OFFICE &amp; JAM LAYANAN</div>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">JAKARTA OFFICE &amp; JAM LAYANAN</div>
                                                     <v-textarea v-model="settingsForm.contact_jakarta_address" label="Alamat Jakarta Office" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
                                                     <v-row dense>
                                                         <v-col cols="12" sm="6">
@@ -6922,9 +6923,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             : (localStorage.getItem('pln_theme') === 'dark');
 
         if (window.VueChartJs) {
-            // Shared Chart.js v2 look & feel (PLN Control Room palette & IBM Plex Sans)
+            // Shared Chart.js v2 look & feel (PLN Control Room palette & Montserrat)
             if (window.Chart && Chart.defaults && Chart.defaults.global) {
-                Chart.defaults.global.defaultFontFamily = "'IBM Plex Sans', 'Segoe UI', sans-serif";
+                Chart.defaults.global.defaultFontFamily = "'Montserrat', 'Segoe UI', sans-serif";
                 Chart.defaults.global.defaultFontColor = initialDarkTheme ? '#94A3B8' : '#475569';
                 Chart.defaults.global.tooltips.backgroundColor = '#072440';
                 Chart.defaults.global.tooltips.titleFontStyle = '600';
@@ -7639,7 +7640,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'approvals': { tag: 'ANTRIAN VERIFIKASI', title: 'Persetujuan Reservasi Ruangan', subtitle: 'Verifikasi, validasi jadwal bebas bentrok, dan persetujuan permohonan reservasi ruangan TDC.', icon: 'mdi-clipboard-check-outline' },
                         'agenda': { tag: 'KALENDER KEGIATAN', title: 'Manajemen Agenda & Reservasi', subtitle: 'Kelola seluruh agenda kegiatan, jadwal pelatihan, dan status pelaksanaan di TDC.', icon: 'mdi-calendar-month' },
                         'presensi': { tag: 'PRESENSI DIGITAL QR', title: 'Pusat Presensi Digital', subtitle: 'Katalog kegiatan disetujui, distribusi QR & tautan WhatsApp, daftar hadir real-time, dan paket handoff arsip.', icon: 'mdi-qrcode-scan' },
-                        'tv_signage': { tag: 'LAYAR TV LOBBY // SIGNAGE', title: 'Layar TV Jadwal Kegiatan Hari Ini', subtitle: 'Tampilan jadwal real-time Lantai 1 Gedung TDC PLN NPS beserta detail ruangan & QR Code presensi.', icon: 'mdi-television-classic' },
+                        'tv_signage': { tag: 'LAYAR TV LOBBY', title: 'Layar TV Jadwal Kegiatan Hari Ini', subtitle: 'Tampilan jadwal real-time Lantai 1 Gedung TDC PLN NPS beserta detail ruangan & QR Code presensi.', icon: 'mdi-television-classic' },
                         'bridge': { tag: 'BRIDGE DUAL-PORTAL', title: 'Sinkronisasi Jadwal Pelatihan <-> Ruang TDC', subtitle: 'Hubungkan agenda pelatihan Portal Monitoring Sertifikat secara langsung ke ruangan kelas TDC bebas bentrok.', icon: 'mdi-link-variant' },
                         'rooms': { tag: 'MASTER FASILITAS', title: 'Master Data Katalog Ruangan', subtitle: 'Kelola inventaris ruangan, kapasitas peserta, dan fasilitas pendukung diklat.', icon: 'mdi-office-building' },
                         'slideshow': { tag: 'BANNER PORTAL', title: 'Manajemen Slideshow Beranda', subtitle: 'Kelola gambar banner carousel, judul, dan urutan tampilan pada portal publik.', icon: 'mdi-image-multiple' },
@@ -7647,8 +7648,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'users': { tag: 'HAK AKSES DUAL-PORTAL', title: 'Manajemen Pengguna SSO & Dual-Role', subtitle: 'Kelola akun SSO NID, hak akses Portal Monitoring Sertifikat dan Manajemen TDC secara terpisah.', icon: 'mdi-account-multiple' },
                         'settings': { tag: 'INTEGRASI & SMTP', title: 'Pengaturan Sistem & Konfigurasi', subtitle: 'Kelola konfigurasi aplikasi, kontak instansi, dan integrasi notifikasi.', icon: 'mdi-cog' },
                         'backup': { tag: 'PEMULIHAN DATA', title: 'Backup & Pemulihan Basis Data', subtitle: 'Cadangkan dan unduh snapshot basis data TDC secara aman.', icon: 'mdi-database' },
-                        'log_reservasi': { tag: 'AUDIT TRAIL // RESERVASI', title: 'Log Aktivitas Reservasi Ruangan', subtitle: 'Rekaman transparan seluruh permohonan peminjaman ruangan, approval operator, penolakan, dan pembatalan.', icon: 'mdi-calendar-clock' },
-                        'log_sertifikasi': { tag: 'AUDIT TRAIL // MONITORING', title: 'Log Aktivitas Monitoring Sertifikat', subtitle: 'Rekaman riwayat penambahan, perpanjangan, edit status sertifikasi, dan data pegawai.', icon: 'mdi-certificate' }
+                        'log_reservasi': { tag: 'AUDIT TRAIL RESERVASI', title: 'Log Aktivitas Reservasi Ruangan', subtitle: 'Rekaman transparan seluruh permohonan peminjaman ruangan, approval operator, penolakan, dan pembatalan.', icon: 'mdi-calendar-clock' },
+                        'log_sertifikasi': { tag: 'AUDIT TRAIL MONITORING', title: 'Log Aktivitas Monitoring Sertifikat', subtitle: 'Rekaman riwayat penambahan, perpanjangan, edit status sertifikasi, dan data pegawai.', icon: 'mdi-certificate' }
                     };
                     return metaMap[this.currentView] || metaMap['overview'];
                 },
@@ -7986,7 +7987,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             },
             mounted() {
                 this.syncThemeFromStorage();
-                this.initPlnGridCanvas();
                 this.updateSyncStatusText();
                 this._syncStatusTimer = setInterval(() => {
                     if (!document.hidden) this.updateSyncStatusText();
@@ -8024,294 +8024,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 this.checkAdminAuth();
             },
             methods: {
-                initPlnGridCanvas() {
-                    const canvas = document.getElementById('pln-grid-field');
-                    if (!canvas || canvas.dataset.hmInit === '1') return;
-                    canvas.dataset.hmInit = '1';
-                    const ctx = canvas.getContext('2d', { alpha: true });
-                    if (!ctx) return;
-
-                    const spacing = 48;
-                    const indRadius = 175;
-                    let vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-                    let vh = window.innerHeight || document.documentElement.clientHeight || 720;
-                    let mx = -9999;
-                    let my = -9999;
-                    let lastActiveAt = performance.now();
-                    let ripples = [];
-                    let dirty = true;
-                    let rafId = null;
-                    let scheduleFrame = () => {};
-                    const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-
-                    const bgCanvas = document.createElement('canvas');
-                    const bgCtx = bgCanvas.getContext('2d');
-                    let bgThemeKey = '';
-
-                    const rebuildStaticGrid = (isDark) => {
-                        if (!bgCtx || !vw || !vh) return;
-                        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                        const nextKey = `${vw}x${vh}@${dpr}:${isDark ? 'd' : 'l'}`;
-                        if (bgThemeKey === nextKey) return;
-                        bgThemeKey = nextKey;
-
-                        bgCanvas.width = Math.floor(vw * dpr);
-                        bgCanvas.height = Math.floor(vh * dpr);
-                        bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                        bgCtx.clearRect(0, 0, vw, vh);
-
-                        const cols = Math.ceil(vw / spacing) + 1;
-                        const rows = Math.ceil(vh / spacing) + 1;
-                        bgCtx.lineWidth = 1;
-                        bgCtx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.068)' : 'rgba(0, 90, 156, 0.078)';
-                        bgCtx.beginPath();
-                        for (let c = 0; c <= cols; c++) {
-                            const x = c * spacing;
-                            bgCtx.moveTo(x, 0);
-                            bgCtx.lineTo(x, vh);
-                        }
-                        for (let r = 0; r <= rows; r++) {
-                            const y = r * spacing;
-                            bgCtx.moveTo(0, y);
-                            bgCtx.lineTo(vw, y);
-                        }
-                        bgCtx.stroke();
-
-                        bgCtx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 42, 74, 0.14)';
-                        bgCtx.beginPath();
-                        for (let r = 0; r <= rows; r++) {
-                            const y = r * spacing;
-                            for (let c = 0; c <= cols; c++) {
-                                if ((c + r) % 2 === 0) {
-                                    bgCtx.rect(c * spacing - 1, y - 1, 2, 2);
-                                }
-                            }
-                        }
-                        bgCtx.fill();
-                    };
-
-                    const draw = () => {
-                        try {
-                            if (!vw || !vh) return;
-                            const now = performance.now();
-                            const isDark = document.documentElement.getAttribute('data-theme') === 'dark' || this.dark;
-                            rebuildStaticGrid(isDark);
-
-                            ctx.clearRect(0, 0, vw, vh);
-                            if (bgCanvas.width > 0 && bgCanvas.height > 0) {
-                                ctx.drawImage(bgCanvas, 0, 0, vw, vh);
-                            }
-
-                            if (ripples.length) {
-                                ripples = ripples.filter(rp => (now - rp.start) < 780);
-                            }
-
-                            const cols = Math.ceil(vw / spacing) + 1;
-                            const rows = Math.ceil(vh / spacing) + 1;
-                            const hasPointer = mx > -100 && my > -100;
-
-                            if (hasPointer || ripples.length) {
-                                const maxReach = 295;
-                                let minC = cols;
-                                let maxC = -1;
-                                let minR = rows;
-                                let maxR = -1;
-                                if (hasPointer) {
-                                    minC = Math.min(minC, Math.max(0, Math.floor((mx - indRadius) / spacing)));
-                                    maxC = Math.max(maxC, Math.min(cols, Math.ceil((mx + indRadius) / spacing)));
-                                    minR = Math.min(minR, Math.max(0, Math.floor((my - indRadius) / spacing)));
-                                    maxR = Math.max(maxR, Math.min(rows, Math.ceil((my + indRadius) / spacing)));
-                                }
-                                for (let k = 0; k < ripples.length; k++) {
-                                    const rp = ripples[k];
-                                    minC = Math.min(minC, Math.max(0, Math.floor((rp.x - maxReach) / spacing)));
-                                    maxC = Math.max(maxC, Math.min(cols, Math.ceil((rp.x + maxReach) / spacing)));
-                                    minR = Math.min(minR, Math.max(0, Math.floor((rp.y - maxReach) / spacing)));
-                                    maxR = Math.max(maxR, Math.min(rows, Math.ceil((rp.y + maxReach) / spacing)));
-                                }
-
-                                for (let r = minR; r <= maxR; r++) {
-                                    const y = r * spacing;
-                                    for (let c = minC; c <= maxC; c++) {
-                                        const x = c * spacing;
-                                        let cursorBoost = 0;
-                                        if (hasPointer) {
-                                            const dx = x - mx;
-                                            const dy = y - my;
-                                            if (Math.abs(dx) < indRadius && Math.abs(dy) < indRadius) {
-                                                const dist = Math.hypot(dx, dy);
-                                                if (dist < indRadius) cursorBoost = Math.pow(1 - dist / indRadius, 1.55);
-                                            }
-                                        }
-                                        let rippleBoost = 0;
-                                        for (let k = 0; k < ripples.length; k++) {
-                                            const rp = ripples[k];
-                                            const age = Math.max(0, Math.min(1, (now - rp.start) / 780));
-                                            const dRing = Math.abs(Math.hypot(x - rp.x, y - rp.y) - age * 250);
-                                            if (dRing < 42) rippleBoost = Math.max(rippleBoost, (1 - dRing / 42) * (1 - age));
-                                        }
-                                        const energy = Math.min(1, cursorBoost + rippleBoost);
-                                        if (energy > 0.06) {
-                                            if (cursorBoost > 0.16 && hasPointer) {
-                                                ctx.strokeStyle = isDark
-                                                    ? `rgba(56, 189, 248, ${(0.08 + cursorBoost * 0.24).toFixed(3)})`
-                                                    : `rgba(0, 90, 156, ${(0.08 + cursorBoost * 0.22).toFixed(3)})`;
-                                                ctx.lineWidth = 0.85 + cursorBoost * 0.7;
-                                                ctx.beginPath();
-                                                ctx.moveTo(x, y);
-                                                ctx.lineTo(mx, my);
-                                                ctx.stroke();
-                                            }
-                                            ctx.fillStyle = isDark
-                                                ? `rgba(56, 189, 248, ${(0.28 + energy * 0.56).toFixed(3)})`
-                                                : `rgba(0, 90, 156, ${(0.28 + energy * 0.52).toFixed(3)})`;
-                                            ctx.beginPath();
-                                            ctx.arc(x, y, Math.max(1, 1.6 + energy * 1.9), 0, Math.PI * 2);
-                                            ctx.fill();
-                                            if (energy > 0.48) {
-                                                ctx.strokeStyle = isDark
-                                                    ? `rgba(255, 204, 0, ${(energy * 0.45).toFixed(3)})`
-                                                    : `rgba(2, 132, 199, ${(energy * 0.35).toFixed(3)})`;
-                                                ctx.lineWidth = 1;
-                                                ctx.beginPath();
-                                                ctx.arc(x, y, Math.max(2, 4.5 + energy * 2.5), 0, Math.PI * 2);
-                                                ctx.stroke();
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (hasPointer) {
-                                ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.30)' : 'rgba(0, 90, 156, 0.25)';
-                                ctx.lineWidth = 1;
-                                ctx.beginPath();
-                                ctx.arc(mx, my, 18, 0, Math.PI * 2);
-                                ctx.stroke();
-
-                                ctx.strokeStyle = isDark ? 'rgba(255, 204, 0, 0.24)' : 'rgba(2, 132, 199, 0.16)';
-                                ctx.beginPath();
-                                ctx.arc(mx, my, 46, 0, Math.PI * 2);
-                                ctx.stroke();
-
-                                ctx.fillStyle = isDark ? 'rgba(56, 189, 248, 0.68)' : 'rgba(0, 90, 156, 0.62)';
-                                ctx.beginPath();
-                                ctx.arc(mx, my, 2.2, 0, Math.PI * 2);
-                                ctx.fill();
-                            }
-
-                            for (let k = 0; k < ripples.length; k++) {
-                                const rp = ripples[k];
-                                const age = Math.max(0, Math.min(1, (now - rp.start) / 780));
-                                const alpha = (1 - age) * (isDark ? 0.52 : 0.44);
-                                const radius = Math.max(2, 12 + age * 238);
-                                ctx.strokeStyle = isDark
-                                    ? `rgba(56, 189, 248, ${alpha.toFixed(3)})`
-                                    : `rgba(0, 90, 156, ${alpha.toFixed(3)})`;
-                                ctx.lineWidth = Math.max(1, 2.2 * (1 - age));
-                                ctx.beginPath();
-                                ctx.arc(rp.x, rp.y, radius, 0, Math.PI * 2);
-                                ctx.stroke();
-
-                                if (age > 0.12) {
-                                    const goldAlpha = (1 - age) * (isDark ? 0.36 : 0.28);
-                                    ctx.strokeStyle = isDark
-                                        ? `rgba(255, 204, 0, ${goldAlpha.toFixed(3)})`
-                                        : `rgba(2, 132, 199, ${goldAlpha.toFixed(3)})`;
-                                    ctx.lineWidth = 1;
-                                    ctx.beginPath();
-                                    ctx.arc(rp.x, rp.y, Math.max(4, radius - 22), 0, Math.PI * 2);
-                                    ctx.stroke();
-                                }
-                            }
-                        } catch (_err) {
-                            // Fail-safe so transient draw issues never stop animation loop
-                        }
-                    };
-
-                    const resize = () => {
-                        vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-                        vh = window.innerHeight || document.documentElement.clientHeight || 720;
-                        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                        canvas.width = Math.floor(vw * dpr);
-                        canvas.height = Math.floor(vh * dpr);
-                        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-                        bgThemeKey = '';
-                        dirty = true;
-                        draw();
-                    };
-                    this._hmGridRedraw = () => {
-                        bgThemeKey = '';
-                        dirty = true;
-                        draw();
-                    };
-
-                    const loop = () => {
-                        rafId = null;
-                        if (document.hidden) return;
-                        const now = performance.now();
-                        const needsRippleAnim = !reduced && ripples.length > 0;
-                        const isWarm = !reduced && (now - lastActiveAt) < 1200;
-                        if (dirty || needsRippleAnim || isWarm) {
-                            dirty = false;
-                            draw();
-                            if (needsRippleAnim || isWarm) {
-                                scheduleFrame();
-                            }
-                        }
-                    };
-                    scheduleFrame = () => {
-                        if (rafId !== null || document.hidden) return;
-                        rafId = requestAnimationFrame(loop);
-                    };
-
-                    const onPointerMove = (e) => {
-                        if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
-                            mx = e.clientX;
-                            my = e.clientY;
-                            lastActiveAt = performance.now();
-                            dirty = true;
-                            scheduleFrame();
-                        }
-                    };
-                    window.addEventListener(window.PointerEvent ? 'pointermove' : 'mousemove', onPointerMove, { passive: true, capture: true });
-                    window.addEventListener('pointerdown', (e) => {
-                        if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
-                            mx = e.clientX;
-                            my = e.clientY;
-                        }
-                        lastActiveAt = performance.now();
-                        if (!reduced && typeof e.clientX === 'number') {
-                            ripples.push({ x: e.clientX, y: e.clientY, start: performance.now() });
-                            if (ripples.length > 6) ripples.shift();
-                        }
-                        dirty = true;
-                        scheduleFrame();
-                    }, { passive: true, capture: true });
-                    document.addEventListener('mouseleave', () => {
-                        mx = -9999;
-                        my = -9999;
-                        dirty = true;
-                        scheduleFrame();
-                    });
-                    window.addEventListener('blur', () => {
-                        mx = -9999;
-                        my = -9999;
-                        dirty = true;
-                        scheduleFrame();
-                    });
-                    document.addEventListener('visibilitychange', () => {
-                        if (document.hidden && rafId !== null) {
-                            cancelAnimationFrame(rafId);
-                            rafId = null;
-                        } else if (!document.hidden) {
-                            dirty = true;
-                            scheduleFrame();
-                        }
-                    });
-                    window.addEventListener('resize', resize);
-                    resize();
-                },
                 syncThemeFromStorage() {
                     const storedDark = localStorage.getItem('dark_theme');
                     const isDark = storedDark !== null
@@ -8329,9 +8041,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }
                     if (window.Chart && Chart.defaults && Chart.defaults.global) {
                         Chart.defaults.global.defaultFontColor = isDark ? '#94A3B8' : '#475569';
-                    }
-                    if (this._hmGridRedraw) {
-                        this._hmGridRedraw();
                     }
                 },
                 toggleTheme() {
@@ -11204,7 +10913,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     '<title>Door Sign Presensi - ' + esc(info.agenda_kode) + '</title>' +
                                     '<style>' +
                                     '@page { size: A4 portrait; margin: 16mm; }' +
-                                    'body { margin: 0; font-family: "IBM Plex Sans", "Segoe UI", Arial, sans-serif; color: #0F172A; background: #FFFFFF; }' +
+                                    'body { margin: 0; font-family: "Montserrat", "Segoe UI", Arial, sans-serif; color: #0F172A; background: #FFFFFF; }' +
                                     '.sheet { border: 2px solid #072440; border-radius: 8px; overflow: hidden; }' +
                                     '.brand { background: #072440; color: #FFFFFF; padding: 20px 28px; border-bottom: 5px solid #FFCC00; }' +
                                     '.brand-kicker { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #FFCC00; font-weight: 700; }' +
