@@ -783,3 +783,37 @@ def send_reservation_admin_new_booking_notification(agenda: Dict[str, Any], room
         jenis_email="booking_admin_notify",
     )
     return ok
+
+
+def send_account_approved_notification(to_email: str, fullname: str, nid: str, role: str) -> bool:
+    """Mengirim email pemberitahuan ke pendaftar ketika pengajuan akun telah disetujui Admin."""
+    recipient = str(to_email or "").strip()
+    if not recipient:
+        return False
+    from config.settings import settings as _app_settings
+
+    app_url = (_app_settings.public_base_url or "http://127.0.0.1:8000").rstrip("/")
+    safe_name = html.escape(str(fullname or "Pengguna"))
+    safe_nid = html.escape(str(nid or "-"))
+    safe_role = html.escape(str(role or "viewer").upper())
+    safe_url = html.escape(app_url)
+    content = f"""
+    <p>Halo <strong>{safe_name}</strong>,</p>
+    <p>Pengajuan pembuatan akun Portal Terpadu <strong>Training &amp; Development Center (TDC) PT PLN Nusantara Power Services</strong> Anda telah <strong>disetujui oleh Admin</strong> dan kini sudah aktif.</p>
+    <table class="tbl">
+      <tr><td>NID / Username</td><td><strong>{safe_nid}</strong></td></tr>
+      <tr><td>Role Akses</td><td><strong>{safe_role}</strong></td></tr>
+      <tr><td>Status Akun</td><td><strong>AKTIF</strong></td></tr>
+    </table>
+    <p style="margin-top:12px;">Silakan masuk menggunakan NID dan kata sandi yang Anda daftarkan saat pengajuan:</p>
+    <div style="text-align:center;margin-top:18px;">
+      <a href="{safe_url}" style="display:inline-block;background:#005A9C;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:6px;">Buka Portal TDC &amp; Masuk</a>
+    </div>"""
+    html_email = _build_email_html_wrapper("Akun TDC Anda Telah Disetujui", "Akun Aktif", "#15803D", content)
+    ok, _ = send_email_message(
+        recipient,
+        f"[TDC PLN NPS] Pengajuan Akun Disetujui - {nid}",
+        html_email,
+        jenis_email="account_approved",
+    )
+    return ok

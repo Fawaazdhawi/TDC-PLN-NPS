@@ -250,7 +250,19 @@ def approve_account_request(
         db=db,
     )
     db.commit()
-    return {"status": "success", "message": f"Akun '{req.nid}' ({target_role}) disetujui dan langsung aktif.", "data": _user_dict(user)}
+    email_sent = False
+    try:
+        from services.reservasi.email_service import send_account_approved_notification
+
+        email_sent = bool(send_account_approved_notification(req.email, req.fullname, req.nid, target_role))
+    except Exception:
+        email_sent = False
+    return {
+        "status": "success",
+        "message": f"Akun '{req.nid}' ({target_role}) disetujui dan langsung aktif.",
+        "email_sent": email_sent,
+        "data": _user_dict(user),
+    }
 
 
 @router.post("/requests/{req_id}/reject", summary="Tolak permintaan pembuatan akun baru (Khusus Admin)")

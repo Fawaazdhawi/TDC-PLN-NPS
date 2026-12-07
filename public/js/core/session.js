@@ -170,7 +170,6 @@ function userFromServer(u) {
 async function enterApp(user) {
   state.currentUser = userFromServer(user);
   state.role = user.role;
-  byId('loginScreen').style.display = 'none';
   byId('appRoot').style.display = 'flex';
   document.body.classList.add('ready');
   applyRoleToNav();
@@ -234,119 +233,11 @@ export async function restoreSession() {
       await enterApp(data.user);
       return true;
     }
-    if (accountsDirectoryEnabled === true) {
-      loadRegisteredAccounts();
-    }
   } catch {
     setToken(null);
-  } finally {
-    document.body.classList.add('ready');
   }
+  window.location.replace(apiUrl('/'));
   return false;
-}
-
-let cachedAccounts = [];
-let accountsLoaded = false;
-let accountsDirectoryEnabled = null;
-
-export async function loadRegisteredAccounts() {
-  if (accountsLoaded || accountsDirectoryEnabled === false) return cachedAccounts;
-  try {
-    const res = await api.get('/api/auth/registered-accounts');
-    if (res && Array.isArray(res.accounts)) {
-      cachedAccounts = res.accounts;
-      accountsLoaded = true;
-      accountsDirectoryEnabled = true;
-    }
-  } catch (e) {
-    if (e && (e.status === 403 || e.status === 401)) {
-      accountsLoaded = true;
-      accountsDirectoryEnabled = false;
-      cachedAccounts = [];
-    } else {
-      console.warn('Gagal memuat daftar akun terdaftar:', e);
-    }
-  }
-  return cachedAccounts;
-}
-
-function renderLoginSuggestions(accounts) {
-  const box = byId('loginSuggestions');
-  if (!box) return;
-  if (!accounts.length) {
-    box.innerHTML = '';
-    box.hidden = true;
-    return;
-  }
-  box.innerHTML = accounts.slice(0, 8).map((acc) => `
-    <div class="login-suggestion-item" data-action="pickLoginAccount" data-nid="${esc(acc.nid)}">
-      <div class="lsi-top">
-        <span class="lsi-nama">${esc(acc.nama)}</span>
-        <span class="lsi-badge role-${esc(acc.role)}">${esc(acc.role_label || acc.role)}</span>
-      </div>
-      <div class="lsi-sub">
-        <span class="lsi-nid">NID: <b>${esc(acc.nid)}</b></span>
-        ${acc.unit ? `<span class="lsi-unit">· ${esc(acc.unit)}</span>` : ''}
-      </div>
-    </div>
-  `).join('');
-  box.hidden = false;
-}
-
-export async function onLoginNidInput(el) {
-  const query = (el.value || '').trim().toLowerCase();
-  const box = byId('loginSuggestions');
-  if (!box) return;
-  if (!query) {
-    box.innerHTML = '';
-    box.hidden = true;
-    return;
-  }
-  const accounts = await loadRegisteredAccounts();
-  const filtered = accounts.filter((acc) => {
-    const nama = (acc.nama || '').toLowerCase();
-    const nid = (acc.nid || '').toLowerCase();
-    return nama.includes(query) || nid.includes(query);
-  });
-  renderLoginSuggestions(filtered);
-}
-
-export function pickLoginAccount(el) {
-  const nid = el.dataset.nid;
-  if (!nid) return;
-  const nidInput = byId('loginNid');
-  if (nidInput) {
-    nidInput.value = nid;
-  }
-  const box = byId('loginSuggestions');
-  if (box) {
-    box.innerHTML = '';
-    box.hidden = true;
-  }
-  const passInput = byId('loginPass');
-  if (passInput) passInput.focus();
-}
-
-async function doLogin(el) {
-  const nid = byId('loginNid').value.trim();
-  const pass = byId('loginPass').value;
-  const err = byId('loginError');
-  const box = byId('loginSuggestions');
-  if (box) { box.innerHTML = ''; box.hidden = true; }
-  if (!nid || !pass) { err.textContent = 'NID dan password wajib diisi.'; return; }
-  err.textContent = '';
-  const btn = byId('btnLogin');
-  setBusy(btn, true, 'Memeriksa...');
-  try {
-    const data = await api.post('/api/auth/login', { username_nid: nid, password: pass, set_cookie: true });
-    setToken(null);
-    byId('loginPass').value = '';
-    await enterApp(data.user);
-  } catch (e) {
-    err.textContent = e.message || 'NID atau password salah.';
-  } finally {
-    setBusy(btn, false);
-  }
 }
 
 /** Keluar sesi secara aman (bersihkan kunci lokal/BYOK, panggil logout POST + CSRF, reset state). */
@@ -378,14 +269,7 @@ export function doLogout(reason) {
   resetData();
   stopIdleTimer();
   closeModal();
-  const box = byId('loginSuggestions');
-  if (box) { box.innerHTML = ''; box.hidden = true; }
-  byId('loginScreen').style.display = 'flex';
-  byId('appRoot').style.display = 'none';
-  byId('loginNid').value = '';
-  byId('loginPass').value = '';
-  byId('loginError').textContent = reason || '';
-  history.replaceState(null, '', location.pathname);
+  window.location.replace(apiUrl('/'));
 }
 
 // ---------------------------------------------------------------- idle timeout
@@ -482,15 +366,6 @@ export function initSession() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       toggleMobileNav(false);
-      const box = byId('loginSuggestions');
-      if (box) box.hidden = true;
-    }
-  });
-  document.addEventListener('click', (e) => {
-    const box = byId('loginSuggestions');
-    if (!box || box.hidden) return;
-    if (!e.target.closest('.login-field-wrap')) {
-      box.hidden = true;
     }
   });
   window.addEventListener('pageshow', (e) => {
@@ -505,7 +380,6 @@ export function initSession() {
   });
   window.addEventListener('hashchange', () => { if (state.currentUser) activateView((location.hash || '').replace('#', ''), { push: false }); });
   registerActions({
-    doLogin,
     doLogout: () => doLogout(''),
     navigate: (el) => activateView(el.dataset.view),
     toggleSidebarSertifikat,
@@ -517,8 +391,6 @@ export function initSession() {
     openChangePassword,
     submitChangePassword,
     syncNow: async () => { try { await syncData(); toast.ok('Data terbaru sudah dimuat dari database cloud.', 'Sinkronisasi'); } catch (e) { toast.err(e.message, 'Sinkronisasi Gagal'); } },
-    onLoginNidInput,
-    pickLoginAccount,
   });
 }
 

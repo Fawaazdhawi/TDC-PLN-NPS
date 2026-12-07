@@ -46,27 +46,6 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
   <div class="il-text">Memuat Sistem Monitoring PLN NPS TDC...</div>
 </div>
 
-<!-- ============================== LOGIN ============================== -->
-<main class="login-wrap" id="loginScreen">
-  <div class="login-card">
-    <div class="login-brand">
-      <img src="__BASE_PATH__/public/img/pln_logo.png?v=__ASSET_VERSION__" alt="Logo PLN" width="36" height="36">
-      <div><div class="lb-title">PLN NPS TDC</div><div class="lb-sub">Sistem Monitoring Sertifikasi &amp; Pelatihan</div></div>
-    </div>
-    <h2>Masuk ke Sistem</h2>
-    <label for="loginNid">NID atau Nama Pengguna</label>
-    <div class="login-field-wrap">
-      <input id="loginNid" placeholder="Ketik nama atau NID..." autocomplete="off" autocapitalize="off" spellcheck="false" data-input="onLoginNidInput" data-enter="doLogin">
-      <div id="loginSuggestions" class="login-suggestions" hidden></div>
-    </div>
-    <label for="loginPass">Password</label>
-    <input id="loginPass" type="password" placeholder="Masukkan password" autocomplete="off" data-enter="doLogin">
-    <div class="login-error" id="loginError" role="alert" aria-live="polite"></div>
-    <button type="button" class="btn btn-primary" id="btnLogin" data-action="doLogin">Masuk</button>
-    <p class="login-foot">Lupa password? Hubungi Admin TDC.</p>
-  </div>
-</main>
-
 <!-- ============================== APLIKASI ============================== -->
 <div class="app" id="appRoot" style="display:none;">
   <div class="sb-backdrop" id="sbBackdrop" data-action="closeMobileNav"></div>

@@ -151,7 +151,6 @@ function boot() {
   installAutoSync();
   restoreSession().finally(() => {
     document.body.classList.add('ready');
-    if (!state.currentUser) byId('loginNid')?.focus();
   });
 }
 
