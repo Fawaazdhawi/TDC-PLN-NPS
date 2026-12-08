@@ -8372,16 +8372,34 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }
                 },
                 getAuditBadgeColor(aksi) {
-                    if (['APPROVE_RESERVASI', 'COPILOT_APPROVE', 'TAMBAH_SERTIFIKASI', 'TAMBAH_PEGAWAI', 'BUAT_AKUN'].includes(aksi)) return '#10B981';
-                    if (['REJECT_RESERVASI', 'COPILOT_REJECT', 'HAPUS_SERTIFIKASI', 'HAPUS_PELATIHAN', 'HAPUS_PEGAWAI', 'RESET_DATA'].includes(aksi)) return '#EF4444';
+                    if (['APPROVE_RESERVASI', 'COPILOT_APPROVE', 'TAMBAH_SERTIFIKASI', 'TAMBAH_PEGAWAI', 'BUAT_AKUN', 'LOGIN_SUKSES', 'APPROVE_AKUN', 'APPROVE_ACCOUNT_REQUEST'].includes(aksi)) return '#10B981';
+                    if (['REJECT_RESERVASI', 'COPILOT_REJECT', 'HAPUS_SERTIFIKASI', 'HAPUS_PELATIHAN', 'HAPUS_PEGAWAI', 'RESET_DATA', 'LOGIN_GAGAL', 'REJECT_AKUN', 'REJECT_ACCOUNT_REQUEST', 'HAPUS_AKUN'].includes(aksi)) return '#EF4444';
                     if (['PERPANJANGAN', 'UPDATE_RESERVASI', 'RESET_PASSWORD'].includes(aksi)) return '#F59E0B';
-                    if (['BUAT_RESERVASI', 'CREATE_RESERVASI', 'UBAH_SERTIFIKASI', 'UBAH_PELATIHAN', 'UBAH_PEGAWAI'].includes(aksi)) return '#0284C7';
+                    if (['BUAT_RESERVASI', 'CREATE_RESERVASI', 'UBAH_SERTIFIKASI', 'UBAH_PELATIHAN', 'UBAH_PEGAWAI', 'REGISTER_AKUN', 'UBAH_AKUN'].includes(aksi)) return '#0284C7';
                     if (['UNGGAH_PDF', 'RESCHEDULE_RESERVASI'].includes(aksi)) return '#8B5CF6';
-                    if (['IMPORT_EXCEL', 'BRIDGE_JADWAL_RUANGAN', 'ALOKASI_RUANG'].includes(aksi)) return '#0D9488';
+                    if (['IMPORT_EXCEL', 'BRIDGE_JADWAL_RUANGAN', 'ALOKASI_RUANG', 'BACKUP_DATA', 'BACKUP_MONITORING', 'BACKUP_RESERVASI', 'RESTORE_MONITORING', 'RESTORE_RESERVASI'].includes(aksi)) return '#0D9488';
                     return '#64748B';
                 },
                 getAuditBadgeLabel(aksi) {
                     const map = {
+                        'LOGIN_SUKSES': 'Login Sukses',
+                        'LOGIN_GAGAL': 'Login Gagal',
+                        'LOGOUT': 'Keluar Sesi',
+                        'REGISTER_AKUN': 'Pengajuan Akun',
+                        'APPROVE_AKUN': 'Setujui Akun',
+                        'REJECT_AKUN': 'Tolak Akun',
+                        'APPROVE_ACCOUNT_REQUEST': 'Setujui Akun',
+                        'REJECT_ACCOUNT_REQUEST': 'Tolak Akun',
+                        'BUAT_AKUN': 'Buat Akun',
+                        'UBAH_AKUN': 'Ubah Akun',
+                        'HAPUS_AKUN': 'Hapus Akun',
+                        'RESET_PASSWORD': 'Reset Kata Sandi',
+                        'GANTI_PASSWORD': 'Ganti Kata Sandi',
+                        'BACKUP_DATA': 'Backup Data',
+                        'BACKUP_MONITORING': 'Backup Monitoring',
+                        'RESTORE_MONITORING': 'Restore Monitoring',
+                        'BACKUP_RESERVASI': 'Backup Reservasi',
+                        'RESTORE_RESERVASI': 'Restore Reservasi',
                         'BUAT_RESERVASI': 'Pengajuan Baru',
                         'CREATE_RESERVASI': 'Pengajuan Baru',
                         'APPROVE_RESERVASI': 'Disetujui',
@@ -8390,7 +8408,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'COPILOT_REJECT': 'Ditolak (Copilot)',
                         'BATAL_RESERVASI': 'Dibatalkan',
                         'UPDATE_RESERVASI': 'Ubah Jadwal',
-                        'RESCHEDULE_RESERVASI': 'Reschedule',
+                        'RESCHEDULE_RESERVASI': 'Jadwalkan Ulang',
                         'BRIDGE_JADWAL_RUANGAN': 'Bridge Ruang TDC',
                         'TAMBAH_SERTIFIKASI': 'Tambah Sertifikasi',
                         'PERPANJANGAN': 'Perpanjangan',
@@ -8398,22 +8416,34 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'HAPUS_SERTIFIKASI': 'Hapus Sertifikasi',
                         'TAMBAH_PELATIHAN': 'Tambah Pelatihan',
                         'UNGGAH_PDF': 'Unggah PDF',
-                        'IMPORT_EXCEL': 'Bulk Import',
+                        'IMPORT_EXCEL': 'Impor Massal',
                         'TAMBAH_PEGAWAI': 'Tambah Pegawai',
                     };
-                    return map[aksi] || aksi || 'Aktivitas';
+                    if (map[aksi]) return map[aksi];
+                    if (!aksi) return 'Aktivitas';
+                    return String(aksi).replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
                 },
                 goToPublicPortal() {
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
-                    window.location.href = (window.__BASE_PATH__ || '') + '/';
+                    const target = (window.__BASE_PATH__ || '') + '/';
+                    if (typeof window.showPreloader === 'function') {
+                        window.showPreloader(() => { setTimeout(() => { window.location.href = target; }, 470); });
+                    } else {
+                        window.location.href = target;
+                    }
                 },
                 goToMonitoring(view) {
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
-                    window.location.href = (window.__BASE_PATH__ || '') + '/monitoring' + (view ? ('?view=' + encodeURIComponent(view)) : '');
+                    const target = (window.__BASE_PATH__ || '') + '/monitoring' + (view ? ('?view=' + encodeURIComponent(view)) : '');
+                    if (typeof window.showPreloader === 'function') {
+                        window.showPreloader(() => { setTimeout(() => { window.location.href = target; }, 470); });
+                    } else {
+                        window.location.href = target;
+                    }
                 },
                 doLogout() {
                     const executeLogout = () => {

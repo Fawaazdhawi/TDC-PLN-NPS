@@ -42,13 +42,28 @@ const ACTION_MAP = {
   TAMBAH_JABATAN: { label: 'Tambah Jabatan', bg: '#6366F1', fg: '#FFFFFF' },
   UBAH_JABATAN: { label: 'Ubah Jabatan', bg: '#6366F1', fg: '#FFFFFF' },
   HAPUS_JABATAN: { label: 'Hapus Jabatan', bg: '#EF4444', fg: '#FFFFFF' },
+  // --- Modul Autentikasi, Akun, & Sistem ---
+  LOGIN_SUKSES: { label: 'Login Sukses', bg: '#10B981', fg: '#FFFFFF' },
+  LOGIN_GAGAL: { label: 'Login Gagal', bg: '#EF4444', fg: '#FFFFFF' },
+  LOGOUT: { label: 'Keluar Sesi', bg: '#64748B', fg: '#FFFFFF' },
+  REGISTER_AKUN: { label: 'Pengajuan Akun', bg: '#0284C7', fg: '#FFFFFF' },
+  APPROVE_AKUN: { label: 'Setujui Akun', bg: '#10B981', fg: '#FFFFFF' },
+  REJECT_AKUN: { label: 'Tolak Akun', bg: '#EF4444', fg: '#FFFFFF' },
+  APPROVE_ACCOUNT_REQUEST: { label: 'Setujui Akun', bg: '#10B981', fg: '#FFFFFF' },
+  REJECT_ACCOUNT_REQUEST: { label: 'Tolak Akun', bg: '#EF4444', fg: '#FFFFFF' },
   BUAT_AKUN: { label: 'Buat Akun', bg: '#10B981', fg: '#FFFFFF' },
   UBAH_AKUN: { label: 'Ubah Akun', bg: '#0284C7', fg: '#FFFFFF' },
+  HAPUS_AKUN: { label: 'Hapus Akun', bg: '#EF4444', fg: '#FFFFFF' },
   RESET_PASSWORD: { label: 'Reset Kata Sandi', bg: '#F59E0B', fg: '#FFFFFF' },
   GANTI_PASSWORD: { label: 'Ganti Kata Sandi', bg: '#64748B', fg: '#FFFFFF' },
   PINDAI_PENGINGAT: { label: 'Pindai Pengingat', bg: '#64748B', fg: '#FFFFFF' },
   CRON_PENGINGAT: { label: 'Cron Pengingat', bg: '#64748B', fg: '#FFFFFF' },
   UJI_EMAIL: { label: 'Uji Email', bg: '#64748B', fg: '#FFFFFF' },
+  BACKUP_DATA: { label: 'Backup Data', bg: '#0D9488', fg: '#FFFFFF' },
+  BACKUP_MONITORING: { label: 'Backup Monitoring', bg: '#0D9488', fg: '#FFFFFF' },
+  RESTORE_MONITORING: { label: 'Restore Monitoring', bg: '#3B82F6', fg: '#FFFFFF' },
+  BACKUP_RESERVASI: { label: 'Backup Reservasi', bg: '#0D9488', fg: '#FFFFFF' },
+  RESTORE_RESERVASI: { label: 'Restore Reservasi', bg: '#3B82F6', fg: '#FFFFFF' },
   RESTORE_BASELINE: { label: 'Restore Data', bg: '#3B82F6', fg: '#FFFFFF' },
   RESET_DATA: { label: 'Reset Data', bg: '#EF4444', fg: '#FFFFFF' },
   EKSPOR_LAPORAN: { label: 'Ekspor Laporan', bg: '#0D9488', fg: '#FFFFFF' },
@@ -68,9 +83,12 @@ const ACTION_MAP = {
   ALOKASI_RUANG: { label: 'Alokasi Ruang', bg: '#0D9488', fg: '#FFFFFF' },
 };
 
-/** Render lencana aksi berwarna sesuai kamus ACTION_MAP. */
+/** Render lencana aksi berwarna sesuai kamus ACTION_MAP (tanpa underscore mentah). */
 export function actionBadge(aksi) {
-  const meta = ACTION_MAP[aksi] || { label: aksi || 'Aktivitas', bg: 'rgba(0,90,156,0.14)', fg: '#005A9C' };
+  const fallbackLabel = aksi
+    ? String(aksi).replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+    : 'Aktivitas';
+  const meta = ACTION_MAP[aksi] || { label: fallbackLabel, bg: 'rgba(0,90,156,0.14)', fg: '#005A9C' };
   return `<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:${meta.bg};color:${meta.fg};white-space:nowrap;">${esc(meta.label)}</span>`;
 }
 

@@ -38,6 +38,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
   <link rel="modulepreload" href="__BASE_PATH__/public/js/utils/html.js">
   <link rel="modulepreload" href="__BASE_PATH__/public/js/utils/date.js">
   <link rel="modulepreload" href="__BASE_PATH__/public/js/utils/filename.js">
+  <script defer src="__BASE_PATH__/assets/js/main.js?v=__ASSET_VERSION__"></script>
   <script type="module" src="__BASE_PATH__/public/js/main.js?v=__ASSET_VERSION__"></script>
   <script defer src="__BASE_PATH__/assets/js/tdc_copilot.js?v=__ASSET_VERSION__"></script>
 </head>
@@ -46,9 +47,25 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
   <noscript>
     <div class="callout danger noscript">Aplikasi ini membutuhkan JavaScript. Aktifkan JavaScript di browser Anda.</div>
   </noscript>
-  <div id="initialLoader" class="initial-loader" aria-live="polite">
-    <div class="il-spinner"></div>
-    <div class="il-text">Memuat Sistem Monitoring PLN NPS TDC...</div>
+  <div id="initialLoader" class="preloader" aria-live="polite">
+    <div class="loader">
+      <div class="loader-logo">
+        <img src="__BASE_PATH__/assets/images/1767688832_5122e646fbcc5a637f54.png" alt="Preloader" width="64"
+          style="margin-top: 5px;">
+      </div>
+      <div class="spinner">
+        <div class="spinner-container">
+          <div class="spinner-rotator">
+            <div class="spinner-left">
+              <div class="spinner-circle"></div>
+            </div>
+            <div class="spinner-right">
+              <div class="spinner-circle"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ============================== APLIKASI ============================== -->

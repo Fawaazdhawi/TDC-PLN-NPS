@@ -157,8 +157,21 @@ function boot() {
   });
   onDataChanged(renderCurrent);
   installAutoSync();
+  document.querySelectorAll('.sb-act-btn[href]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (typeof window.showPreloader === 'function') {
+        e.preventDefault();
+        const targetHref = link.href;
+        window.showPreloader(() => { setTimeout(() => { window.location.href = targetHref; }, 470); });
+      }
+    });
+  });
   restoreSession().finally(() => {
     document.body.classList.add('ready');
+    requestAnimationFrame(() => {
+      if (typeof window.hidePreloader === 'function') window.hidePreloader();
+    });
   });
 }
 
