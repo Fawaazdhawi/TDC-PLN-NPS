@@ -286,6 +286,8 @@ button.sync-pill {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  flex: 1 1 260px;
+  min-width: 0;
 }
 
 .context-tag {
@@ -357,6 +359,8 @@ button.sync-pill {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .dash-filter-pill-group {

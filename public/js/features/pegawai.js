@@ -236,10 +236,10 @@ export function personilHtml(p, { withActions = true, mode = 'all' } = {}) {
         </div>
       </div>
       <div class="modal-actions-inline">
-        ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti password</button>` : ''}
+        ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti kata sandi</button>` : ''}
         ${withActions && canManage() && showSert ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
         ${withActions && canManage() && !showSert && showLat ? `<button class="btn btn-outline" data-action="openPelatihanForm" data-nid="${esc(p.nid)}">+ Pelatihan</button>` : ''}
-        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Export Excel</button>
+        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Ekspor Excel</button>
       </div>
     </div>
     <div class="dossier-meta-grid">

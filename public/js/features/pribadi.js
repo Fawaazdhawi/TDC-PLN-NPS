@@ -19,7 +19,7 @@ function renderPribadi() {
   const p = state.pegawai.find((x) => x.nid === me.nid) || { nid: me.nid, nama: me.nama, jabatan: me.jabatan, kode_jabatan: me.kode_jabatan, unit: me.unit, email: me.email };
   el.innerHTML = `${personilHtml(p, { withActions: false })}
     <div class="callout">
-      <div><b>Keamanan akun &amp; bantuan data</b><div class="muted">Ganti password secara berkala melalui tombol <b>Ganti password</b> di atas. Jika terdapat ketidaksesuaian data kompetensi, hubungi Admin TDC (${esc('perencanaan.tdc@plnnusantarapower.co.id')}).</div></div>
+      <div><b>Keamanan akun &amp; bantuan data</b><div class="muted">Ganti kata sandi secara berkala melalui tombol <b>Ganti kata sandi</b> di atas. Jika terdapat ketidaksesuaian data kompetensi, hubungi Admin TDC (${esc('perencanaan.tdc@plnnusantarapower.co.id')}).</div></div>
     </div>`;
 }
 

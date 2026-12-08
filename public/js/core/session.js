@@ -20,9 +20,9 @@ import { esc, byId, $$ } from '../utils/html.js';
 import { fmtDate, todayWib } from '../utils/date.js';
 
 export const ROLE_LABEL = {
-  admin: 'Admin TDC (Super Admin)',
+  admin: 'Admin TDC (Administrator Utama)',
   staff: 'Staff TDC (Operasional)',
-  manajemen: 'Manajemen (Executive View)',
+  manajemen: 'Manajemen (Tampilan Eksekutif)',
   viewer: 'Viewer (Pegawai)',
 };
 
@@ -35,7 +35,7 @@ const ROLE_SHORT_LABEL = {
 
 export const VIEW_TITLES = {
   dashboard: 'Dashboard Utama',
-  dashboardManajemen: 'Executive Management Dashboard',
+  dashboardManajemen: 'Dashboard Manajemen Eksekutif',
   dataPribadi: 'Data Pribadi Pegawai',
   sertifikasi: 'Data Sertifikasi Pegawai',
   pelatihan: 'Data Pelatihan Pegawai',
@@ -46,7 +46,7 @@ export const VIEW_TITLES = {
   import: 'Bulk Import Excel & PDF',
   email: 'Pengingat Email & Audit',
   kode: 'Kelola Kode Jabatan (Khusus Admin)',
-  user: 'Manajemen Pengguna SSO & Dual-Role',
+  user: 'Manajemen Pengguna SSO & Peran Ganda',
   backupDb: 'Backup Database Monitoring (Khusus Admin)',
   zonaUji: 'Zona Uji — Reset Data (Khusus Admin)',
 };
@@ -297,27 +297,27 @@ function stopIdleTimer() { if (idleTimer) clearInterval(idleTimer); idleTimer = 
 // ---------------------------------------------------------------- ganti password
 function openChangePassword() {
   openModal(`
-    <h3>Ganti Password</h3>
+    <h3>Ganti Kata Sandi</h3>
     <p class="note">Minimal 8 karakter. Setelah diganti, sesi di perangkat lain otomatis berakhir.</p>
     <div class="form-grid">
-      <label class="field"><span>Password lama</span><input type="password" id="fPwOld" autocomplete="current-password" required></label>
-      <label class="field"><span>Password baru</span><input type="password" id="fPwNew" autocomplete="new-password" minlength="8" required></label>
-      <label class="field"><span>Ulangi password baru</span><input type="password" id="fPwNew2" autocomplete="new-password" minlength="8" required data-enter="submitChangePassword"></label>
+      <label class="field"><span>Kata sandi lama</span><input type="password" id="fPwOld" autocomplete="current-password" required></label>
+      <label class="field"><span>Kata sandi baru</span><input type="password" id="fPwNew" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>Ulangi kata sandi baru</span><input type="password" id="fPwNew2" autocomplete="new-password" minlength="8" required data-enter="submitChangePassword"></label>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
-    <button type="button" class="btn btn-primary" id="btnChangePw" data-action="submitChangePassword">Simpan Password</button></div>`, { label: 'Ganti password' });
+    <button type="button" class="btn btn-primary" id="btnChangePw" data-action="submitChangePassword">Simpan Kata Sandi</button></div>`, { label: 'Ganti kata sandi' });
 }
 async function submitChangePassword() {
   const lama = byId('fPwOld').value; const baru = byId('fPwNew').value; const ulang = byId('fPwNew2').value;
-  if (baru.length < 8) return toast.warn('Password baru minimal 8 karakter.');
-  if (baru !== ulang) return toast.warn('Ulangan password baru tidak sama.');
+  if (baru.length < 8) return toast.warn('Kata sandi baru minimal 8 karakter.');
+  if (baru !== ulang) return toast.warn('Ulangan kata sandi baru tidak sama.');
   const btn = byId('btnChangePw');
   setBusy(btn, true, 'Menyimpan...');
   try {
     await api.post('/api/auth/change-password', { password_lama: lama, password_baru: baru });
     closeModal();
-    doLogout('Password berhasil diganti. Silakan masuk dengan password baru.');
-  } catch (e) { toast.err(e.message, 'Ganti Password Gagal'); } finally { setBusy(btn, false); }
+    doLogout('Kata sandi berhasil diganti. Silakan masuk dengan kata sandi baru.');
+  } catch (e) { toast.err(e.message, 'Ganti Kata Sandi Gagal'); } finally { setBusy(btn, false); }
 }
 
 // ---------------------------------------------------------------- tema, sidebar, laci

@@ -25,9 +25,9 @@ const ROLES = ['admin', 'staff', 'manajemen', 'viewer'];
 const PROTECTED_NIDS = new Set(['ADMIN', '8810001A']);
 
 const ROLE_SELECT_ITEMS = [
-  { value: 'admin', text: 'Administrator (Full Akses)' },
+  { value: 'admin', text: 'Administrator (Akses Penuh)' },
   { value: 'staff', text: 'Staff Operator' },
-  { value: 'manajemen', text: 'Manajemen (Read-Only)' },
+  { value: 'manajemen', text: 'Manajemen (Hanya Baca)' },
   { value: 'viewer', text: 'Viewer / Pengguna Biasa' },
 ];
 
@@ -166,7 +166,7 @@ function renderUsers() {
   const delIco = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
 
   tbl.innerHTML = `<thead><tr>
-    <th>NID / Username</th>
+    <th>NID / Nama Pengguna</th>
     <th>Nama &amp; Unit Kerja</th>
     <th style="width:145px;">Role Monitoring</th>
     <th style="width:165px;">Role Manajemen TDC</th>

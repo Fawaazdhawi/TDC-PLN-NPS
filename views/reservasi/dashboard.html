@@ -2826,7 +2826,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <p class="ctrl-context-desc">{{ currentViewMeta.subtitle }}</p>
                         </div>
                         <div class="ctrl-context-actions">
-                            <span v-if="!canApproveReservasi" class="ctrl-status-pill is-pending ctrl-mono">MODE PANTAU (READ-ONLY)</span>
+                            <span v-if="!canApproveReservasi" class="ctrl-status-pill is-pending ctrl-mono">MODE PANTAU (HANYA BACA)</span>
                             <v-btn v-if="currentView === 'rooms' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openRoomDialog()">
                                 <v-icon left x-small>mdi-plus</v-icon> Tambah Ruangan
                             </v-btn>
@@ -2910,7 +2910,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                             <div class="ctrl-kpi is-clickable accent-warn" @click="setView('approvals')" title="Lihat antrian persetujuan reservasi">
                                 <div class="ctrl-kpi-top">
-                                    <span class="ctrl-kpi-label">Pending Approval</span>
+                                    <span class="ctrl-kpi-label">Menunggu Persetujuan</span>
                                     <v-icon small color="#D97706">mdi-bell-ring-outline</v-icon>
                                 </div>
                                 <div class="ctrl-kpi-num" style="color: var(--warn-amber);">{{ formatNumber(countPending) }}</div>
@@ -3281,7 +3281,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 Semua <span class="ctrl-pill-count">{{ approvalCounts.total }}</span>
                                             </button>
                                             <button type="button" class="ctrl-tab-pill" :class="{ active: approvalStatusFilter === 'pending' }" @click="approvalStatusFilter = 'pending'">
-                                                Pending <span class="ctrl-pill-count">{{ approvalCounts.pending }}</span>
+                                                Menunggu <span class="ctrl-pill-count">{{ approvalCounts.pending }}</span>
                                             </button>
                                             <button type="button" class="ctrl-tab-pill" :class="{ active: approvalStatusFilter === 'approved' }" @click="approvalStatusFilter = 'approved'">
                                                 Disetujui <span class="ctrl-pill-count">{{ approvalCounts.approved }}</span>
@@ -3895,10 +3895,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 <!-- Aksi Utama Digital-First -->
                                                 <div class="prs-actions-row">
                                                     <v-btn small height="32" class="ctrl-btn-primary" @click="copyPresensiLink()" :disabled="!presensiAgendaInfo.presensi_url">
-                                                        <v-icon left x-small>mdi-content-copy</v-icon> Salin Link Presensi
+                                                        <v-icon left x-small>mdi-content-copy</v-icon> Salin Tautan Presensi
                                                     </v-btn>
                                                     <v-btn small height="32" color="#0D7A52" dark elevation="0" @click="sharePresensiWhatsApp()" :disabled="!presensiAgendaInfo.presensi_url">
-                                                        <v-icon left x-small>mdi-whatsapp</v-icon> Share WhatsApp
+                                                        <v-icon left x-small>mdi-whatsapp</v-icon> Bagikan ke WhatsApp
                                                     </v-btn>
                                                     <v-btn small height="32" class="ctrl-btn-outline" @click="downloadPresensiQr()" :disabled="!presensiAgendaInfo.presensi_token" :loading="presensiExporting === 'qr'">
                                                         <v-icon left x-small>mdi-download</v-icon> Unduh QR (PNG)
@@ -3910,7 +3910,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <v-icon left x-small>mdi-television-play</v-icon> Tampil Layar Penuh
                                                     </v-btn>
                                                     <v-btn x-small height="28" class="ctrl-btn-outline" @click="printPresensiDoorSign()" :disabled="!presensiAgendaInfo.presensi_token">
-                                                        <v-icon left x-small>mdi-printer-outline</v-icon> Cetak Door Sign (A4)
+                                                        <v-icon left x-small>mdi-printer-outline</v-icon> Cetak Papan Pintu (A4)
                                                     </v-btn>
                                                     <v-btn x-small height="28" text color="#005A9C" :href="presensiAgendaInfo.presensi_url" target="_blank" rel="noopener noreferrer" :disabled="!presensiAgendaInfo.presensi_url">
                                                         <v-icon left x-small>mdi-open-in-new</v-icon> Buka Form Publik
@@ -4720,7 +4720,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 01 // CONTACT PERSON & PIC RESERVASI -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">CONTACT PERSON &amp; PIC RESERVASI</div>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">NARAHUBUNG &amp; PIC RESERVASI</div>
                                                     <v-text-field v-model="settingsForm.contact_pic_name" label="Nama PIC Sekretariat" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-text-field v-model="settingsForm.contact_pic_role" label="Jabatan / Unit PIC" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-row dense>
@@ -4736,7 +4736,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <v-col cols="12" sm="6">
                                                             <v-text-field
                                                                 v-model="settingsForm.contact_whatsapp_number"
-                                                                label="Nomor WA Link (wa.me)"
+                                                                label="Nomor Tautan WA (wa.me)"
                                                                 placeholder="6281234869737"
                                                                 hint="Format digit internasional (otomatis 62...)"
                                                                 persistent-hint outlined dense maxlength="24"
@@ -4760,7 +4760,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 03 // HEAD OFFICE & GEDUNG TDC -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">HEAD OFFICE &amp; GEDUNG TDC</div>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">KANTOR PUSAT &amp; GEDUNG TDC</div>
                                                     <v-text-field v-model="settingsForm.contact_fax" label="Nomor Fax" placeholder="031-85483060" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <div class="caption" style="color: var(--text-muted);">Alamat &amp; nomor telepon utama mengikuti isian pada kartu <b>Profil &amp; Identitas Instansi</b> di atas.</div>
                                                 </div>
@@ -4769,8 +4769,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 04 // JAKARTA OFFICE & JAM LAYANAN -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">JAKARTA OFFICE &amp; JAM LAYANAN</div>
-                                                    <v-textarea v-model="settingsForm.contact_jakarta_address" label="Alamat Jakarta Office" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">KANTOR JAKARTA &amp; JAM LAYANAN</div>
+                                                    <v-textarea v-model="settingsForm.contact_jakarta_address" label="Alamat Kantor Jakarta" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
                                                     <v-row dense>
                                                         <v-col cols="12" sm="6">
                                                             <v-text-field v-model="settingsForm.operational_hours" label="Jam Layanan" placeholder="Senin – Jumat: 07.30 – 16.30 WIB" outlined dense maxlength="160" hide-details></v-text-field>
@@ -5248,7 +5248,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         <div v-else class="ctrl-log-list">
                                             <div v-for="(log, idx) in emailLogs" :key="idx" class="ctrl-log-row">
                                                 <span class="ctrl-status-pill ctrl-mono" :class="log.includes('[SENT]') ? 'is-approved' : (log.includes('[SIMULATED]') ? 'is-pending' : 'is-rejected')">
-                                                    {{ log.includes('[SENT]') ? 'SENT' : (log.includes('[SIMULATED]') ? 'SIMULATED' : 'ERROR') }}
+                                                    {{ log.includes('[SENT]') ? 'TERKIRIM' : (log.includes('[SIMULATED]') ? 'SIMULASI' : 'GAGAL') }}
                                                 </span>
                                                 <span class="caption ctrl-mono" style="color: var(--text-main); word-break: break-word;">{{ log }}</span>
                                             </div>
@@ -5726,17 +5726,17 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     title="Ganti Tema Kanvas Signage"
                                 >
                                     <v-icon small :color="tvTheme === 'dark' ? '#FFCC00' : '#072440'">{{ tvTheme === 'dark' ? 'mdi-weather-night' : 'mdi-weather-sunny' }}</v-icon>
-                                    <span>Tema: {{ tvTheme === 'dark' ? 'Dark Lobby' : 'Light Clean' }}</span>
+                                    <span>Tema: {{ tvTheme === 'dark' ? 'Gelap (Lobi)' : 'Terang (Bersih)' }}</span>
                                 </button>
                                 <button
                                     type="button"
                                     class="ctrl-top-btn"
                                     @click="toggleTvDisplayMode()"
                                     :style="tvDisplayMode === 'scroll' ? 'border-color: var(--pln-blue); color: var(--pln-blue);' : ''"
-                                    title="Beralih antara mode Smooth Scroll (semua agenda) dan mode Paginasi (12 kartu/halaman)"
+                                    title="Beralih antara mode Gulir Halus (semua agenda) dan mode Paginasi (12 kartu/halaman)"
                                 >
                                     <v-icon small>{{ tvDisplayMode === 'scroll' ? 'mdi-arrow-down-drop-circle-outline' : 'mdi-book-open-page-variant-outline' }}</v-icon>
-                                    <span>Mode: {{ tvDisplayMode === 'scroll' ? 'Smooth Scroll' : 'Paginasi (12/Hal)' }}</span>
+                                    <span>Mode: {{ tvDisplayMode === 'scroll' ? 'Gulir Halus' : 'Paginasi (12/Halaman)' }}</span>
                                 </button>
                                 <button
                                     v-if="tvDisplayMode === 'scroll'"
@@ -5747,7 +5747,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     title="Aktifkan atau jeda pengguliran otomatis halus (~30 px/detik)"
                                 >
                                     <v-icon small>{{ tvAutoScrollEnabled ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline' }}</v-icon>
-                                    <span>Auto-Scroll: {{ tvAutoScrollEnabled ? 'Aktif' : 'Jeda' }}</span>
+                                    <span>Gulir Otomatis: {{ tvAutoScrollEnabled ? 'Aktif' : 'Jeda' }}</span>
                                 </button>
                                 <button
                                     v-else
@@ -5758,7 +5758,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     title="Rotasi otomatis halaman setiap 15 detik bila jadwal &gt; 12"
                                 >
                                     <v-icon small>mdi-play-box-multiple-outline</v-icon>
-                                    <span>Auto-Halaman (15d): {{ tvAutoPageEnabled ? 'Aktif' : 'Mati' }}</span>
+                                    <span>Ganti Halaman Otomatis (15 detik): {{ tvAutoPageEnabled ? 'Aktif' : 'Mati' }}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -5811,7 +5811,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         title="Keluar dari Mode Layar Penuh (Esc)"
                                     >
                                         <v-icon x-small color="#FFFFFF">mdi-fullscreen-exit</v-icon>
-                                        <span>Keluar Fullscreen / Esc</span>
+                                        <span>Keluar Layar Penuh / Esc</span>
                                     </button>
                                 </div>
                             </header>
@@ -5839,9 +5839,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <!-- Progress Smooth Scroll / Auto-Halaman -->
                             <div v-if="tvDisplayMode === 'scroll' && tvSortedItems.length > 0" class="tv-progress-wrap">
                                 <span>
-                                    Smooth Scroll &middot; {{ tvSortedItems.length }} kegiatan
-                                    <template v-if="tvScrollPausedManual"> (Jeda Manual 8d)</template>
-                                    <template v-else-if="!tvAutoScrollEnabled"> (Auto-Scroll Dijeda)</template>
+                                    Gulir Halus &middot; {{ tvSortedItems.length }} kegiatan
+                                    <template v-if="tvScrollPausedManual"> (Jeda Manual 8 detik)</template>
+                                    <template v-else-if="!tvAutoScrollEnabled"> (Gulir Otomatis Dijeda)</template>
                                 </span>
                                 <div class="tv-progress-track">
                                     <div class="tv-progress-fill" :style="{ width: tvScrollProgress + '%' }"></div>
@@ -7353,9 +7353,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 userDialog: false,
                 userSubmitting: false,
                 roleSelectItems: [
-                    { text: 'Administrator (Full Akses)', value: 'admin' },
+                    { text: 'Administrator (Akses Penuh)', value: 'admin' },
                     { text: 'Staff Operator', value: 'staff' },
-                    { text: 'Manajemen (Read-Only)', value: 'manajemen' },
+                    { text: 'Manajemen (Hanya Baca)', value: 'manajemen' },
                     { text: 'Viewer / Pengguna Biasa', value: 'viewer' }
                 ],
                 userForm: {

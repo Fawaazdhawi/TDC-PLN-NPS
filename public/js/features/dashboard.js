@@ -115,8 +115,9 @@ function fillYearControls(prefix) {
   }
 
   // Range from & to selects
-  const fromSel = byId(`${prefix}YearFrom`);
-  const toSel = byId(`${prefix}YearTo`);
+  const yearPrefix = prefix === 'manajemen' ? 'manajemenDash' : prefix;
+  const fromSel = byId(`${yearPrefix}YearFrom`);
+  const toSel = byId(`${yearPrefix}YearTo`);
   if (fromSel && (!fromSel.options.length || fromSel.options.length <= 1)) {
     const prevFrom = fromSel.value || String(now - 1);
     fromSel.innerHTML = listAsc.map((y) => `<option value="${y}">${y}</option>`).join('');
@@ -160,9 +161,9 @@ function renderActionQueue(prefix = 'mainDash') {
   const card = (cls, kind, label, num, hint) => `<button type="button" class="action-card ${cls}" data-action="openActionQueue" data-kind="${kind}">
       <span class="ac-top"><span class="ac-label">${label}</span><span class="ac-go">Lihat daftar →</span></span>
       <span class="ac-body-row"><span class="ac-num">${num}</span><span class="ac-hint">${hint}</span></span></button>`;
-  el.innerHTML = card('bad', 'expired', 'Sudah Expired', exp, 'Perlu perpanjangan segera')
-    + card('warn', 'd30', 'Expired ≤ 30 hari', d30, 'Masa berlaku ≤ 30 hari')
-    + card('soon', 'd60', 'Expired 31–60 hari', d60, 'Masa berlaku 31–60 hari');
+  el.innerHTML = card('bad', 'expired', 'Sudah Kedaluwarsa', exp, 'Perlu perpanjangan segera')
+    + card('warn', 'd30', 'Kedaluwarsa ≤ 30 hari', d30, 'Masa berlaku ≤ 30 hari')
+    + card('soon', 'd60', 'Kedaluwarsa 31–60 hari', d60, 'Masa berlaku 31–60 hari');
 }
 
 function renderStatusCharts(prefix) {
@@ -221,7 +222,7 @@ function renderUnitTable(tableId, certs, prefix = '') {
   });
   const rows = Object.values(units).map((u) => ({ ...u, total: u.AKTIF + u.WARNING + u.EXPIRED }))
     .filter((u) => u.total > 0).sort((a, b) => b.EXPIRED - a.EXPIRED || pct(a.AKTIF, a.total) - pct(b.AKTIF, b.total));
-  tbl.innerHTML = `<thead><tr><th>Unit kerja</th><th class="num-col">Pegawai</th><th class="num-col">Aktif</th><th class="num-col">Akan expired</th><th class="num-col">Expired</th><th>Kepatuhan</th></tr></thead><tbody>${
+  tbl.innerHTML = `<thead><tr><th>Unit kerja</th><th class="num-col">Pegawai</th><th class="num-col">Aktif</th><th class="num-col">Segera Berakhir</th><th class="num-col">Kedaluwarsa</th><th>Kepatuhan</th></tr></thead><tbody>${
     rows.length ? rows.map((u) => {
       const k = pct(u.AKTIF, u.total);
       return `<tr><td><b>${esc(u.unit)}</b></td><td class="num-col">${u.peg}</td><td class="num-col">${u.AKTIF}</td><td class="num-col">${u.WARNING}</td><td class="num-col">${u.EXPIRED}</td>
@@ -307,7 +308,7 @@ export function initDashboard() {
   registerActions({
     openActionQueue: (el) => {
       const kind = el.dataset.kind;
-      state.sertRange = kind === 'expired' ? { min: -100000, max: -1, label: 'sudah expired' }
+      state.sertRange = kind === 'expired' ? { min: -100000, max: -1, label: 'sudah kedaluwarsa' }
         : kind === 'd30' ? { min: 0, max: 30, label: '0–30 hari' } : { min: 31, max: 60, label: '31–60 hari' };
       const unitVal = selectedUnit('mainDash');
       const sertUnitEl = byId('sertUnitFilter');

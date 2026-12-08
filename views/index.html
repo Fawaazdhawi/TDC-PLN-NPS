@@ -414,9 +414,9 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <select id="mainTableStatusFilter" data-change="filterMainDetailTable" aria-label="Filter status">
                     <option value="">Semua status</option>
                     <option value="AKTIF">Aktif</option>
-                    <option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option>
-                    <option value="WARNING">Akan expired</option>
-                    <option value="EXPIRED">Expired</option>
+                    <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
+                    <option value="WARNING">Segera berakhir</option>
+                    <option value="EXPIRED">Kedaluwarsa</option>
                   </select>
                 </div>
               </div>
@@ -432,7 +432,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div>
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <h3 style="margin: 0;">Log Aktivitas Pengguna</h3>
-                  <span class="badge-audit-live">Audit Trail Live</span>
+                  <span class="badge-audit-live">Jejak Audit Langsung</span>
                 </div>
                 <span class="muted">Rekaman langsung aktivitas input data, perpanjangan, edit, dan unggah dokumen per
                   operator</span>
@@ -567,7 +567,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div class="workbench-head">
                 <div>
                   <h3>Indeks Kepatuhan Korporat</h3>
-                  <span class="muted">Komposisi sertifikat aktif, akan expired, dan expired</span>
+                  <span class="muted">Komposisi sertifikat aktif, segera berakhir, dan kedaluwarsa</span>
                 </div>
               </div>
               <div class="workbench-body chart-wrap" id="manajemenDonutChartWrap"></div>
@@ -605,9 +605,9 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     aria-label="Filter status">
                     <option value="">Semua status</option>
                     <option value="AKTIF">Aktif</option>
-                    <option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option>
-                    <option value="WARNING">Akan expired</option>
-                    <option value="EXPIRED">Expired</option>
+                    <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
+                    <option value="WARNING">Segera berakhir</option>
+                    <option value="EXPIRED">Kedaluwarsa</option>
                   </select>
                 </div>
               </div>
@@ -654,9 +654,9 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status">
                   <option value="">Semua status</option>
                   <option value="AKTIF">Aktif</option>
-                  <option value="ALWAYS_ACTIVE">Always Active (Selamanya)</option>
-                  <option value="WARNING">Akan expired (≤ 60 hari)</option>
-                  <option value="EXPIRED">Expired</option>
+                  <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
+                  <option value="WARNING">Segera berakhir (≤ 60 hari)</option>
+                  <option value="EXPIRED">Kedaluwarsa</option>
                 </select>
                 <button type="button" class="btn btn-outline chip" id="sertRangeChip" data-action="clearSertRange"
                   hidden title="Hapus filter sisa hari"></button>
@@ -675,7 +675,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   </svg>
                   Filter Tambahan ▾
                 </button>
-                <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export Excel</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Ekspor Excel</button>
               </div>
               <div class="toolbar toolbar-sub flush" id="sertAdvancedFilters" hidden>
                 <select id="sertResourceFilter" data-change="renderSertTable" aria-label="Filter resource code">
@@ -701,7 +701,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 <span id="sertBulkCount">0 dipilih</span>
                 <button type="button" class="btn btn-outline btn-sm" data-action="unduhSertifikasiTerpilih">Unduh ZIP
                   terpilih</button>
-                <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Export
+                <button type="button" class="btn btn-outline btn-sm" data-action="exportSertExcel">Ekspor
                   terpilih</button>
                 <button type="button" class="btn btn-danger btn-sm" id="btnBulkDeleteSert"
                   data-action="hapusSertifikasiTerpilih">Hapus terpilih</button>
@@ -812,7 +812,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <polyline points="7 10 12 15 17 10"></polyline>
                   <line x1="12" y1="15" x2="12" y2="3"></line>
                 </svg>
-                Export Excel
+                Ekspor Excel
               </button>
               <button type="button" class="btn btn-primary" data-action="gotoGenerateSertifikat">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -848,7 +848,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     <option value="">Semua Status</option>
                     <option value="AKTIF">Aktif / Berlaku</option>
                     <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
-                    <option value="EXPIRED">Expired</option>
+                    <option value="EXPIRED">Kedaluwarsa</option>
                   </select>
                   <select id="extYearFilter" data-change="filterExtCertificates" aria-label="Filter tahun">
                     <option value="">Semua Tahun</option>
@@ -866,7 +866,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                       <polyline points="1 20 1 14 7 14"></polyline>
                       <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
                     </svg>
-                    Sync QR
+                    Sinkronkan QR
                   </button>
                 </div>
               </div>
