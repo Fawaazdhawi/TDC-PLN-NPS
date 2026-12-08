@@ -5280,7 +5280,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         </v-list-item>
 
                         <!-- Portal Monitoring Sertifikat (SSO) -->
-                        <v-list-item link href="__BASE_PATH__/monitoring">
+                        <v-list-item link href="__BASE_PATH__/monitoring" @click.prevent="goToMonitoring()">
                             <v-list-item-icon class="mr-3">
                                 <v-icon color="teal darken-1">mdi-certificate-outline</v-icon>
                             </v-list-item-icon>
@@ -9758,17 +9758,23 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     });
                 }
             },
-            goToDashboard() {
+            _navigateWithPreloader(path) {
                 if (this.ws) {
                     try { this.ws.close(); } catch (_e) {}
                 }
-                window.location.href = (window.__BASE_PATH__ || '') + '/dashboard';
+                const targetUrl = (window.__BASE_PATH__ || '') + path;
+                const go = () => { window.location.href = targetUrl; };
+                if (typeof window.showPreloader === 'function') {
+                    window.showPreloader(go, false);
+                } else {
+                    go();
+                }
+            },
+            goToDashboard() {
+                this._navigateWithPreloader('/dashboard');
             },
             goToMonitoring() {
-                if (this.ws) {
-                    try { this.ws.close(); } catch (_e) {}
-                }
-                window.location.href = (window.__BASE_PATH__ || '') + '/monitoring';
+                this._navigateWithPreloader('/monitoring');
             },
             selectRoomAndBook(room) {
                 this.tempatAgenda = room.room_id;
