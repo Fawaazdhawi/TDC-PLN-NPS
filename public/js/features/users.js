@@ -69,19 +69,33 @@ function renderAccountRequests() {
     approved: '<span class="ctrl-status-pill is-approved"><span class="dot-indicator"></span>Disetujui</span>',
     rejected: '<span class="ctrl-status-pill is-rejected"><span class="dot-indicator"></span>Ditolak</span>',
   };
-  tbl.innerHTML = `<thead><tr><th>Pemohon</th><th>Email &amp; Unit</th><th>Diajukan</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${
-    accountRequests.length ? accountRequests.map((r) => `<tr>
-      <td><b>${esc(r.fullname)}</b><small class="muted-block">${esc(r.nid)}</small></td>
-      <td>${esc(r.email)}<small class="muted-block">${esc(r.unit_kerja || '-')}</small></td>
-      <td class="nowrap">${r.created_at ? fmtDateTime(r.created_at) : '-'}</td>
+  tbl.innerHTML = `<thead><tr>
+    <th>Pemohon</th>
+    <th>Email &amp; Unit Kerja</th>
+    <th style="width:160px;">Diajukan</th>
+    <th style="width:145px;">Role</th>
+    <th style="width:130px;">Status</th>
+    <th style="width:160px;text-align:center;">Aksi</th>
+  </tr></thead><tbody>${accountRequests.length ? accountRequests.map((r) => `<tr>
+      <td>
+        <div class="user-name-title">${esc(r.fullname)}</div>
+        <div class="user-nid-cell" style="font-size:11.5px;">${esc(r.nid)}</div>
+      </td>
+      <td>
+        <div>${esc(r.email)}</div>
+        <div class="user-name-sub">${esc(r.unit_kerja || '-')}</div>
+      </td>
+      <td class="nowrap mono" style="font-size:12px;">${r.created_at ? fmtDateTime(r.created_at) : '-'}</td>
       <td>${r.status === 'pending'
-        ? `<select id="reqRole_${r.id}" aria-label="Role untuk ${esc(r.nid)}">${ROLES.map((rl) => `<option value="${rl}" ${rl === (r.requested_role || 'viewer') ? 'selected' : ''}>${esc(ROLE_LABEL[rl])}</option>`).join('')}</select>`
-        : esc(ROLE_LABEL[r.requested_role] || r.requested_role)}</td>
+      ? `<select id="reqRole_${r.id}" aria-label="Role untuk ${esc(r.nid)}">${ROLES.map((rl) => `<option value="${rl}" ${rl === (r.requested_role || 'viewer') ? 'selected' : ''}>${esc(rl)}</option>`).join('')}</select>`
+      : `<span class="ctrl-status-pill is-info mono">${esc((r.requested_role || 'viewer').toUpperCase())}</span>`}</td>
       <td>${statusMap[r.status] || esc(r.status)}${r.reviewed_by ? `<small class="muted-block">oleh ${esc(r.reviewed_by)}</small>` : ''}</td>
-      <td class="nowrap row-actions">${r.status === 'pending'
-        ? `<button type="button" class="btn btn-primary btn-sm" data-action="approveAccountRequest" data-id="${r.id}" data-nid="${esc(r.nid)}">Setujui</button>
-           <button type="button" class="btn btn-outline btn-sm" data-action="rejectAccountRequest" data-id="${r.id}" data-nid="${esc(r.nid)}">Tolak</button>`
-        : '<span class="muted">Selesai</span>'}</td>
+      <td class="user-actions-cell">${r.status === 'pending'
+      ? `<div class="user-act-group">
+             <button type="button" class="btn btn-primary btn-sm" data-action="approveAccountRequest" data-id="${r.id}" data-nid="${esc(r.nid)}">Setujui</button>
+             <button type="button" class="btn btn-danger-outline btn-sm" data-action="rejectAccountRequest" data-id="${r.id}" data-nid="${esc(r.nid)}">Tolak</button>
+           </div>`
+      : '<span class="muted">Selesai</span>'}</td>
     </tr>`).join('') : emptyRow(6, 'Tidak ada permintaan pembuatan akun.')}</tbody>`;
 }
 
@@ -158,23 +172,22 @@ function renderUsers() {
     <th style="width:165px;">Role Manajemen TDC</th>
     <th style="width:115px;">Status</th>
     <th style="width:110px;text-align:center;">Aksi</th>
-  </tr></thead><tbody>${
-    pg.items.length
+  </tr></thead><tbody>${pg.items.length
       ? pg.items.map((u) => {
-          const nid = u.nid || u.username || '';
-          const fullname = u.fullname || u.nama_lengkap || nid || '-';
-          const email = u.email || '-';
-          const unit = u.unit_kerja || 'Divisi TDC';
-          const mRole = String(u.monitoring_role || u.role || 'viewer').toLowerCase();
-          const rRole = String(u.reservasi_role || mRole || 'viewer').toLowerCase();
-          const active = u.is_active !== false && u.is_active !== 0;
-          const self = nid.toUpperCase() === me;
-          const disableDelete = isProtectedUser(u, me);
-          const noteHtml = u.catatan_skenario
-            ? `<div class="user-note-line">${esc(u.catatan_skenario)}</div>`
-            : '';
+        const nid = u.nid || u.username || '';
+        const fullname = u.fullname || u.nama_lengkap || nid || '-';
+        const email = u.email || '-';
+        const unit = u.unit_kerja || 'Divisi TDC';
+        const mRole = String(u.monitoring_role || u.role || 'viewer').toLowerCase();
+        const rRole = String(u.reservasi_role || mRole || 'viewer').toLowerCase();
+        const active = u.is_active !== false && u.is_active !== 0;
+        const self = nid.toUpperCase() === me;
+        const disableDelete = isProtectedUser(u, me);
+        const noteHtml = u.catatan_skenario
+          ? `<div class="user-note-line">${esc(u.catatan_skenario)}</div>`
+          : '';
 
-          return `<tr>
+        return `<tr>
             <td><span class="user-nid-cell">${esc(nid)}</span></td>
             <td>
               <div class="user-name-title">${esc(fullname)}${self ? ' <span class="muted">· akun Anda</span>' : ''}</div>
@@ -196,9 +209,9 @@ function renderUsers() {
               </div>
             </td>
           </tr>`;
-        }).join('')
+      }).join('')
       : emptyRow(6, users.length ? 'Tidak ada pengguna yang cocok dengan pencarian.' : 'Belum ada data pengguna.')
-  }</tbody>`;
+    }</tbody>`;
 
   const pager = byId('userPager');
   if (pager) pager.innerHTML = pagerHtml('user', pg);
