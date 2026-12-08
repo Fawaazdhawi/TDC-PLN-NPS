@@ -2628,13 +2628,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                     <div class="ctrl-nav-section" v-if="!toggleMini">03 &middot; SISTEM &amp; ADMIN</div>
 
-                    <v-list-item link @click="setView('users')" class="ctrl-nav-item" :class="currentView === 'users' ? 'v-item--active v-list-item--active' : ''" title="Kelola Pengguna">
+                    <v-list-item link @click="setView('users')" class="ctrl-nav-item" :class="currentView === 'users' ? 'v-item--active v-list-item--active' : ''" title="Hak Akses Console">
                         <v-list-item-icon>
-                            <v-icon>mdi-account-multiple-outline</v-icon>
+                            <v-icon>mdi-account-key-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Kelola Pengguna</v-list-item-title>
+                            <v-list-item-title>Hak Akses Console</v-list-item-title>
                         </v-list-item-content>
+                        <span v-if="!toggleMini && accountRequestsPendingCount > 0" class="ctrl-nav-badge">{{ accountRequestsPendingCount }}</span>
                     </v-list-item>
 
                     <v-list-item link @click="setView('settings')" class="ctrl-nav-item" :class="currentView === 'settings' ? 'v-item--active v-list-item--active' : ''" title="Pengaturan Sistem">
@@ -2804,8 +2805,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <v-btn v-if="currentView === 'pages' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openPageDialog()">
                                 <v-icon left x-small>mdi-file-plus-outline</v-icon> Tambah Halaman
                             </v-btn>
-                            <v-btn v-if="currentView === 'users' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openUserDialog()">
-                                <v-icon left x-small>mdi-account-plus</v-icon> Tambah Pengguna
+                            <v-btn v-if="currentView === 'users' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="goToMonitoring('user')">
+                                <v-icon left x-small>mdi-account-cog-outline</v-icon> Kelola Akun SSO &rarr;
                             </v-btn>
                             <v-btn v-if="currentView === 'backup' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="createBackupNow()" :loading="backingUp">
                                 <v-icon left x-small>mdi-database-plus</v-icon> Buat Backup Baru
@@ -4465,15 +4466,87 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     </div>
 
                     <!-- ======================================================== -->
-                    <!-- TAB 7: KELOLA PENGGUNA                                   -->
+                    <!-- TAB 7: HAK AKSES CONSOLE & PERMINTAAN AKUN               -->
                     <!-- ======================================================== -->
                     <div v-show="currentView === 'users'">
+                        <div class="workbench-sheet mb-4">
+                            <div class="workbench-head">
+                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                    <div class="workbench-head-title">
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-account-clock-outline</v-icon>
+                                        Permintaan Pembuatan Akun Baru
+                                    </div>
+                                    <span class="ctrl-status-pill is-pending ctrl-mono">{{ accountRequestsPendingCount }} Menunggu</span>
+                                </div>
+                                <div class="d-flex align-center" style="gap: 8px;">
+                                    <v-select
+                                        v-model="accountReqStatusFilter"
+                                        :items="[
+                                            { text: 'Menunggu Persetujuan', value: 'pending' },
+                                            { text: 'Disetujui', value: 'approved' },
+                                            { text: 'Ditolak', value: 'rejected' },
+                                            { text: 'Semua', value: 'all' }
+                                        ]"
+                                        @change="loadAccountRequests()"
+                                        outlined dense hide-details style="max-width: 210px;"
+                                    ></v-select>
+                                </div>
+                            </div>
+                            <v-data-table
+                                :headers="[
+                                    { text: 'Pemohon', value: 'nid' },
+                                    { text: 'Email & Unit Kerja', value: 'email' },
+                                    { text: 'Diajukan', value: 'created_at', width: '160px' },
+                                    { text: 'Role', value: 'requested_role', width: '145px' },
+                                    { text: 'Status', value: 'status', width: '130px' },
+                                    { text: 'Aksi', value: 'actions', sortable: false, width: '160px', align: 'center' }
+                                ]"
+                                :items="accountRequests"
+                                :loading="accountRequestsLoading"
+                                class="elevation-0"
+                                no-data-text="Tidak ada permintaan pembuatan akun"
+                            >
+                                <template v-slot:item.nid="{ item }">
+                                    <div class="font-weight-bold" style="color: var(--text-heading);">{{ item.fullname }}</div>
+                                    <span class="ctrl-mono caption" style="color: var(--pln-blue);">{{ item.nid }}</span>
+                                </template>
+                                <template v-slot:item.email="{ item }">
+                                    <div>{{ item.email }}</div>
+                                    <div class="caption" style="color: var(--text-muted);">{{ item.unit_kerja || '-' }}</div>
+                                </template>
+                                <template v-slot:item.created_at="{ item }">
+                                    <span class="caption ctrl-mono">{{ item.created_at ? formatDate(item.created_at) : '-' }}</span>
+                                </template>
+                                <template v-slot:item.requested_role="{ item }">
+                                    <v-select
+                                        v-if="item.status === 'pending'"
+                                        v-model="item.requested_role"
+                                        :items="['viewer', 'staff', 'manajemen', 'admin']"
+                                        outlined dense hide-details style="max-width: 130px;"
+                                    ></v-select>
+                                    <span v-else class="ctrl-status-pill is-info ctrl-mono">{{ (item.requested_role || 'viewer').toUpperCase() }}</span>
+                                </template>
+                                <template v-slot:item.status="{ item }">
+                                    <span class="ctrl-status-pill" :class="item.status === 'approved' ? 'is-approved' : (item.status === 'rejected' ? 'is-rejected' : 'is-pending')">
+                                        {{ item.status === 'approved' ? 'Disetujui' : (item.status === 'rejected' ? 'Ditolak' : 'Menunggu') }}
+                                    </span>
+                                </template>
+                                <template v-slot:item.actions="{ item }">
+                                    <div v-if="item.status === 'pending'" class="d-inline-flex align-center" style="gap: 6px;">
+                                        <v-btn x-small color="primary" depressed @click="approveAccountRequest(item)">Setujui</v-btn>
+                                        <v-btn x-small outlined color="error" @click="rejectAccountRequest(item)">Tolak</v-btn>
+                                    </div>
+                                    <span v-else class="caption" style="color: var(--text-muted);">Selesai</span>
+                                </template>
+                            </v-data-table>
+                        </div>
+
                         <div class="workbench-sheet">
                             <div class="workbench-head">
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
                                     <div class="workbench-head-title">
-                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-account-multiple-outline</v-icon>
-                                        Direktori Akun Pengguna &amp; Hak Akses
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-account-key-outline</v-icon>
+                                        Hak Akses Operator Console (Reservasi &amp; Master)
                                     </div>
                                     <span class="ctrl-status-pill is-info ctrl-mono">{{ filteredUserList.length }} Terdaftar</span>
                                 </div>
@@ -7230,11 +7303,15 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 pageSubmitting: false,
                 pageForm: { page_id: null, page_title: '', page_body: '', slug: '', active: 1 },
 
-                // User Master State (Dual-Role SSO)
+                // User Master State (Dual-Role SSO & Account Requests)
                 userList: [],
                 groupList: [],
                 userLoading: false,
                 userSearch: '',
+                accountRequests: [],
+                accountRequestsPendingCount: 0,
+                accountRequestsLoading: false,
+                accountReqStatusFilter: 'pending',
                 userDialog: false,
                 userSubmitting: false,
                 roleSelectItems: [
@@ -8175,6 +8252,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.loadPages();
                     } else if (viewName === 'users') {
                         this.loadUsers();
+                        this.loadAccountRequests();
                         this.loadGroups();
                     } else if (viewName === 'settings') {
                         this.loadSettings();
@@ -8295,11 +8373,11 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }
                     window.location.href = (window.__BASE_PATH__ || '') + '/';
                 },
-                goToMonitoring() {
+                goToMonitoring(view) {
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
-                    window.location.href = (window.__BASE_PATH__ || '') + '/monitoring';
+                    window.location.href = (window.__BASE_PATH__ || '') + '/monitoring' + (view ? ('?view=' + encodeURIComponent(view)) : '');
                 },
                 doLogout() {
                     const executeLogout = () => {
@@ -9016,6 +9094,36 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.userLoading = false;
                         if (res.data.status) this.userList = res.data.data || [];
                     }).catch(() => { this.userLoading = false; });
+                },
+                loadAccountRequests() {
+                    this.accountRequestsLoading = true;
+                    const st = this.accountReqStatusFilter || 'pending';
+                    axios.get('/api/users/requests?status_filter=' + encodeURIComponent(st)).then(res => {
+                        this.accountRequestsLoading = false;
+                        const d = res.data || {};
+                        this.accountRequests = d.data || [];
+                        this.accountRequestsPendingCount = Number(d.pending_count || 0);
+                    }).catch(() => { this.accountRequestsLoading = false; });
+                },
+                approveAccountRequest(item) {
+                    const role = (item && item.requested_role) || 'viewer';
+                    if (!confirm(`Setujui permintaan akun ${item.nid} dengan role ${role}?`)) return;
+                    axios.post(`/api/users/requests/${item.id}/approve`, { role }).then(res => {
+                        this.showNotification((res.data && res.data.message) || 'Akun disetujui.', '#16A34A', 'mdi-check-circle');
+                        this.loadAccountRequests();
+                        this.loadUsers();
+                    }).catch(err => {
+                        this.showNotification('Gagal menyetujui akun: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    });
+                },
+                rejectAccountRequest(item) {
+                    if (!confirm(`Tolak permintaan akun ${item.nid}?`)) return;
+                    axios.post(`/api/users/requests/${item.id}/reject`, {}).then(res => {
+                        this.showNotification((res.data && res.data.message) || 'Permintaan ditolak.', '#D97706', 'mdi-close-circle');
+                        this.loadAccountRequests();
+                    }).catch(err => {
+                        this.showNotification('Gagal menolak akun: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    });
                 },
                 loadGroups() {
                     axios.get('/api/group').then(res => {
@@ -9971,7 +10079,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     else if (v === 'rooms') this.loadRooms();
                     else if (v === 'slideshow') this.loadSlideshows();
                     else if (v === 'pages') this.loadPages();
-                    else if (v === 'users') { this.loadUsers(); this.loadGroups(); }
+                    else if (v === 'users') { this.loadUsers(); this.loadAccountRequests(); this.loadGroups(); }
                     else if (v === 'settings') this.loadSettings();
                     else if (v === 'backup') this.loadBackups();
 
