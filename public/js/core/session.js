@@ -354,7 +354,13 @@ function toggleSidebar() {
 }
 
 function toggleSidebarSertifikat() {
+  const sb = document.querySelector('.sidebar');
   const dd = byId('nav-dropdown-sertifikat');
+  if (sb && sb.classList.contains('collapsed')) {
+    toggleSidebar();
+    if (dd) dd.classList.add('open');
+    return;
+  }
   if (dd) dd.classList.toggle('open');
 }
 

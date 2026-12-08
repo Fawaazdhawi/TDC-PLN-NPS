@@ -5427,6 +5427,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item class="hm-drawer-item" link href="__BASE_PATH__/monitoring"
+                        v-if="isLoggedIn"
                         @click.prevent="drawer = false; goToMonitoring();">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small color="#0F766E">mdi-certificate-outline</v-icon>
@@ -7536,7 +7537,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                     style="color: #072440;">
                                                     Nomor WhatsApp Aktif <span class="red--text">*</span>
                                                 </label>
-                                                <v-text-field v-model="picKontak" v-on:keyup="changeNumber"
+                                                <v-text-field v-model="picKontak"
                                                     placeholder="Contoh: 081234567890"
                                                     :error-messages="agenda_pic_kontakError"
                                                     prepend-inner-icon="mdi-whatsapp"
@@ -8917,6 +8918,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             filteredRooms() {
                 let list = _hmFilterRooms(this.dataRoom, this.serviceFloorFilter, this.serviceTypeFilter, this.serviceSearch);
+                if (this.serviceAvailabilityFilter) {
+                    const availIds = new Set((this.finderAvailableRooms || []).map(r => r.room_id));
+                    list = list.filter(r => availIds.has(r.room_id));
+                }
                 if (this.serviceCapacityFilter && this.serviceCapacityFilter !== 'all') {
                     list = list.filter(r => {
                         const cap = Number(r.room_kapasitas || 0);
@@ -9620,7 +9625,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             modalAdd: false,
             bookingStep: 1,
             matrixMenu: false,
-            matrixDate: new Date().toISOString().substring(0, 10),
+            matrixDate: _hmGetLocalToday(),
+            serviceAvailabilityFilter: false,
             matrixLoading: false,
             matrixData: [],
             operatingHours: ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'],
@@ -9742,8 +9748,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     return;
                 }
                 this.activeView = view;
+                if (view === 'services' && !this._keepAvailabilityFilter) {
+                    this.serviceAvailabilityFilter = false;
+                }
+                this._keepAvailabilityFilter = false;
                 if (window.history && window.history.pushState) {
-                    const targetUrl = view === 'home' ? '/' : ('#' + view);
+                    const base = window.__BASE_PATH__ || '';
+                    const targetUrl = view === 'home' ? (base + '/') : ('#' + view);
                     window.history.pushState(null, '', targetUrl);
                 }
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -9777,6 +9788,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this._navigateWithPreloader('/monitoring');
             },
             selectRoomAndBook(room) {
+                if (this.serviceAvailabilityFilter) {
+                    this.openBookingWithSlot(room, this.finderDate, this.finderStart, this.finderEnd);
+                    return;
+                }
                 this.tempatAgenda = room.room_id;
                 this.modalAddOpen();
             },
@@ -10121,12 +10136,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.serviceTypeFilter = 'all';
                 this.serviceCapacityFilter = 'all';
                 this.serviceSearch = '';
+                this.serviceAvailabilityFilter = true;
+                this._keepAvailabilityFilter = true;
                 this.setView('services');
                 const count = (this.finderAvailableRooms || []).length;
                 this.snackbar = true;
                 this.snackbarMessage = count > 0
-                    ? `Menampilkan katalog ruangan (${count} ruangan tersedia pada ${this.finderStart}–${this.finderEnd} WIB).`
-                    : 'Rentang jam penuh atau tidak valid. Pilih ruangan lain di katalog.';
+                    ? `Menampilkan ${count} ruangan tersedia pada ${this.finderStart}–${this.finderEnd} WIB.`
+                    : 'Rentang jam penuh atau tidak valid. Pilih rentang waktu lain di beranda.';
             },
             openBookingStepper(step = 1) {
                 this.bookingStep = step;
@@ -11234,12 +11251,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (status === 1) return 'Disetujui';
                 if (status === 2) return 'Ditolak';
                 return 'Menunggu Persetujuan';
-            },
-            cleanPhone(phone) {
-                if (!phone) return '';
-                let p = phone.replace(/[^0-9]/g, '');
-                if (p.startsWith('0')) p = '62' + p.substring(1);
-                return p;
             },
 
             // --- REAL-TIME WEBSOCKET INTEGRATION ---

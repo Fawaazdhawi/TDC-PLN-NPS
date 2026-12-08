@@ -472,11 +472,13 @@ async function restoreExtCert(el) {
   const id = el.dataset.id;
   const nama = el.dataset.nama || 'peserta';
   if (!id) return;
-  const ok = await confirmDialog({
-    title: 'Pulihkan Keaslian Sertifikat',
-    message: `Pulihkan status aktif sertifikat milik <b>${esc(nama)}</b>? Halaman verifikasi QR akan kembali berstatus terverifikasi.`,
-    confirmLabel: 'Ya, Pulihkan',
-  });
+  const ok = await confirmDialog(
+    `Pulihkan status aktif sertifikat milik <b>${esc(nama)}</b>? Halaman verifikasi QR akan kembali berstatus terverifikasi.`,
+    {
+      title: 'Pulihkan Keaslian Sertifikat',
+      confirmLabel: 'Ya, Pulihkan',
+    },
+  );
   if (!ok) return;
   try {
     const res = await api.post(`/api/sertifikat-eksternal/${id}/restore`, {});
@@ -503,12 +505,14 @@ async function deleteExtCert(el) {
   const id = el.dataset.id;
   const nama = el.dataset.nama || 'peserta';
   if (!id) return;
-  const ok = await confirmDialog({
-    title: 'Hapus Sertifikat Eksternal',
-    message: `Apakah Anda yakin ingin menghapus sertifikat untuk <b>${esc(nama)}</b>? Data dokumen PDF yang tersimpan akan dihapus secara permanen.`,
-    confirmLabel: 'Ya, Hapus',
-    danger: true,
-  });
+  const ok = await confirmDialog(
+    `Apakah Anda yakin ingin menghapus sertifikat untuk <b>${esc(nama)}</b>? Data dokumen PDF yang tersimpan akan dihapus secara permanen.`,
+    {
+      title: 'Hapus Sertifikat Eksternal',
+      confirmLabel: 'Ya, Hapus',
+      danger: true,
+    },
+  );
   if (!ok) return;
 
   try {
@@ -2235,7 +2239,10 @@ async function submitUploadTemplate() {
 }
 
 async function resetTemplateToDefault() {
-  const confirmed = confirm('Yakin ingin mereset desain template kembali ke template standar resmi korporat bawaan?');
+  const confirmed = await confirmDialog(
+    'Yakin ingin mereset desain template kembali ke template standar resmi korporat bawaan?',
+    { title: 'Reset Template', confirmLabel: 'Ya, Reset', danger: true },
+  );
   if (!confirmed) return;
 
   try {
@@ -2256,7 +2263,10 @@ async function deleteActiveTemplate() {
   }
   const id = activeTemplateData.id_template;
   const nama = activeTemplateData.nama_template || 'Template Aktif';
-  const ok = confirm(`Template "${nama}" saat ini sedang AKTIF DIGUNAKAN.\n\nJika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat.\n\nYakin ingin menghapus template ini dari sistem?`);
+  const ok = await confirmDialog(
+    `Template <b>${esc(nama)}</b> saat ini sedang <b>AKTIF DIGUNAKAN</b>.<br><br>Jika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat.<br><br>Yakin ingin menghapus template ini dari sistem?`,
+    { title: 'Hapus Template Aktif', confirmLabel: 'Ya, Hapus', danger: true },
+  );
   if (!ok) return;
 
   try {
@@ -2857,7 +2867,10 @@ async function activateSpecificTemplate(el) {
     return;
   }
 
-  const ok = confirm(`Aktifkan template "${nama}" sebagai template default sistem? Sertifikat baru akan otomatis menggunakan template ini kecuali ditentukan lain.`);
+  const ok = await confirmDialog(
+    `Aktifkan template <b>${esc(nama)}</b> sebagai template default sistem? Sertifikat baru akan otomatis menggunakan template ini kecuali ditentukan lain.`,
+    { title: 'Aktifkan Template', confirmLabel: 'Ya, Aktifkan' },
+  );
   if (!ok) return;
 
   try {
@@ -2878,10 +2891,10 @@ async function deleteSpecificTemplate(el) {
 
   const isCurrentlyActive = (extState.templateOptions || []).find(t => t.id_template === id)?.is_active;
   const confirmMsg = isCurrentlyActive
-    ? `Perhatian: Template "${nama}" saat ini sedang AKTIF DIGUNAKAN.\n\nJika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat bawaan.\n\nYakin ingin menghapus template ini permanen?`
-    : `Yakin ingin menghapus template "${nama}" dari riwayat desain tersimpan?\n\nFile template ini akan dihapus dari sistem agar tidak memenuhi ruang penyimpanan data.`;
+    ? `Perhatian: Template <b>${esc(nama)}</b> saat ini sedang <b>AKTIF DIGUNAKAN</b>.<br><br>Jika dihapus, sistem akan otomatis beralih ke template tersimpan lainnya atau kembali ke template standar korporat bawaan.<br><br>Yakin ingin menghapus template ini permanen?`
+    : `Yakin ingin menghapus template <b>${esc(nama)}</b> dari riwayat desain tersimpan?<br><br>File template ini akan dihapus dari sistem agar tidak memenuhi ruang penyimpanan data.`;
 
-  const ok = confirm(confirmMsg);
+  const ok = await confirmDialog(confirmMsg, { title: 'Hapus Template', confirmLabel: 'Ya, Hapus', danger: true });
   if (!ok) return;
 
   try {

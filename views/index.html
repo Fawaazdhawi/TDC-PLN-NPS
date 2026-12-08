@@ -338,7 +338,6 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
           </div>
 
           <div class="action-grid" id="actionGrid"></div>
-          <div class="kpi-grid kpi-4" id="kpiTrend" hidden></div>
 
           <div class="kpi-grid kpi-4" id="mainDashKpiGrid"></div>
 
@@ -1738,7 +1737,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                       </svg>
                       <b>Privasi &amp; Efisiensi AI:</b>
                     </span>
-                    API Key pribadi disimpan lokal di browser (<code>localStorage</code>) atau otomatis memakai
+                    API Key pribadi disimpan sementara di sesi browser (<code>sessionStorage</code>) atau otomatis memakai
                     konfigurasi server (<code>.env GEMINI_API_KEY</code>) bila kolom ini kosong. AI memanggil model
                     <code>gemini-flash-lite-latest</code> dengan <i>minimal thinking</i> &amp; cache SHA-256 per
                     template sehingga sangat hemat kuota dan hanya aktif saat upload/re-kalkulasi tata letak template.
@@ -2074,8 +2073,6 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 </select>
                 <input type="search" id="sertAuditSearch" placeholder="Cari rincian / NID..."
                   data-enter="reloadSertAudit" aria-label="Cari audit" style="min-width: 180px;">
-                <button type="button" class="btn btn-primary btn-sm" data-action="reloadSertAudit">Terapkan
-                  Filter</button>
               </div>
             </div>
             <div class="table-scroll-container flush">
@@ -2126,13 +2123,12 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
           <div class="dossier-shell" id="dataPribadiPanel"></div>
         </section>
 
-        <!-- ===================== KELOLA USER (DUAL-ROLE SSO, SELARAS CONSOLE + ACCOUNT REQUESTS) ===================== -->
+        <!-- ===================== KELOLA AKUN & PENGAJUAN ===================== -->
         <section class="view" id="view-user" aria-label="Kelola user">
           <div class="context-toolbar">
             <div class="context-toolbar-left">
               <span class="context-tag">HAK AKSES DUAL-PORTAL</span>
-              <p class="context-desc">Kelola akun SSO NID, persetujuan permintaan registrasi, serta hak akses Portal
-                Monitoring Sertifikat dan Manajemen TDC secara terpisah.</p>
+              <p class="context-desc">Kelola akun SSO NID, persetujuan permintaan registrasi, serta hak akses Portal Monitoring Sertifikat dan Manajemen TDC.</p>
             </div>
             <div class="toolbar flush">
               <button type="button" class="btn btn-primary btn-sm" data-action="openCreateUser">
@@ -2149,10 +2145,15 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
 
           <div class="workbench-sheet" style="margin-bottom:16px;" id="userRequestsSheet">
             <div class="workbench-head">
-              <div>
-                <h3>Permintaan Pembuatan Akun <span class="badge-audit-live" id="userRequestsBadge">0 Menunggu</span>
-                </h3>
-                <span class="muted">Tinjau pengajuan akun baru dari pengguna sebelum diaktifkan</span>
+              <div class="user-head-left">
+                <div class="workbench-head-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                  <span>Permintaan Pembuatan Akun Baru</span>
+                </div>
+                <span class="ctrl-status-pill is-pending mono" id="userRequestsBadge">0 Menunggu</span>
               </div>
               <div class="toolbar flush">
                 <select id="userReqStatusFilter" data-change="loadAccountRequests" aria-label="Filter status pengajuan">
@@ -2164,7 +2165,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               </div>
             </div>
             <div class="table-scroll-container flush">
-              <table id="userRequestsTable"></table>
+              <table id="userRequestsTable" class="user-sso-table"></table>
             </div>
           </div>
 
@@ -2182,63 +2183,18 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 </div>
                 <span class="ctrl-status-pill is-info mono" id="userCountPill">0 Terdaftar</span>
               </div>
+              <div class="toolbar flush" style="flex:1;justify-content:flex-end;">
+                <input type="search" id="userSearch" placeholder="Cari nama pengguna atau NID..." data-input="renderUsers" data-debounce="250" aria-label="Cari user" style="max-width:320px;">
+              </div>
             </div>
             <div class="table-scroll-container flush">
-              <table id="kodeMissingTable"></table>
+              <table id="userMgmtTable" class="user-sso-table"></table>
             </div>
+            <div id="userPager"></div>
           </div>
-    </div>
-    </section>
+        </section>
 
-    <!-- ===================== DATA PRIBADI ===================== -->
-    <section class="view" id="view-dataPribadi" aria-label="Data pribadi">
-      <div class="dossier-shell" id="dataPribadiPanel"></div>
-    </section>
-
-    <!-- ===================== KELOLA USER (DUAL-ROLE SSO, SELARAS CONSOLE + ACCOUNT REQUESTS) ===================== -->
-    <section class="view" id="view-user" aria-label="Kelola user">
-      <div class="context-toolbar">
-        <div class="context-toolbar-left">
-          <span class="context-tag">HAK AKSES DUAL-PORTAL</span>
-          <p class="context-desc">Kelola akun SSO NID, persetujuan permintaan registrasi, serta hak akses Portal
-            Monitoring Sertifikat dan Manajemen TDC secara terpisah.</p>
-        </div>
-        <div class="toolbar flush">
-          <button type="button" class="btn btn-primary btn-sm" data-action="openCreateUser">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="8.5" cy="7" r="4"></circle>
-              <line x1="20" y1="8" x2="20" y2="14"></line>
-              <line x1="23" y1="11" x2="17" y2="11"></line>
-            </svg>
-            Tambah Pengguna
-          </button>
-        </div>
-      </div>
-
-      <div class="workbench-sheet" style="margin-bottom:16px;" id="userRequestsSheet">
-        <div class="workbench-head">
-          <div class="user-head-left">
-            <div class="workbench-head-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-              </svg>
-              <span>Permintaan Pembuatan Akun Baru</span>
-            </div>
-            <span class="ctrl-status-pill is-pending mono" id="userRequestsBadge">0 Menunggu</span>
-          </div>
-          <div class="table-scroll-container flush">
-            <table id="userMgmtTable" class="user-sso-table"></table>
-          </div>
-          <div id="userPager"></div>
-        </div>
-        <div class="table-scroll-container flush">
-          <table id="userRequestsTable" class="user-sso-table"></table>
-        </div>
-      </div>
-
-      <!-- ===================== BACKUP DATABASE MONITORING ===================== -->
+        <!-- ===================== BACKUP DATABASE MONITORING ===================== -->
       <section class="view" id="view-backupDb" aria-label="Backup database monitoring">
         <div class="workbench-sheet" id="backupDbZone">
           <div class="workbench-head">

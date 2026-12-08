@@ -3,7 +3,7 @@
  * FUNGSI          : Kartu antrean Perlu Tindakan, tren KPI kepatuhan, grafik
  *                   bar/donut berfilter periode, tabel unit, dan tabel detail.
  * CARI            : [CARI: dashboard monitoring, perlu tindakan, filter tahun dashboard, dashboard manajemen]
- * TITIK UBAH UTAMA: getPeriodFilter, renderActionQueue, renderKpiTrend, renderDashboard, renderManajemen, initDashboard
+ * TITIK UBAH UTAMA: getPeriodFilter, renderActionQueue, renderDashboard, renderManajemen, initDashboard
  * ============================================================================ */
 
 /** Dashboard Admin/Staff ("Perlu Tindakan") & Dashboard Eksekutif Manajemen. */
@@ -165,30 +165,6 @@ function renderActionQueue(prefix = 'mainDash') {
     + card('soon', 'd60', 'Expired 31–60 hari', d60, 'Masa berlaku 31–60 hari');
 }
 
-/** Render ringkasan metrik kepatuhan, sparkline tren bulanan, dan realisasi pelatihan. */
-function renderKpiTrend(prefix = 'mainDash') {
-  const el = byId('kpiTrend');
-  if (!el) return;
-  const d = state.dashboard;
-  const trend = (d && d.tren_bulanan) || [];
-  const comp = trend.map((t) => ({ label: t.bulan, value: t.kepatuhan_pct }));
-  const last = trend[trend.length - 1]; const prev = trend[trend.length - 2];
-  const delta = last && prev && last.kepatuhan_pct !== null && prev.kepatuhan_pct !== null ? (last.kepatuhan_pct - prev.kepatuhan_pct).toFixed(1) : null;
-  const unit = selectedUnit(prefix);
-  const certs = activeCerts(prefix);
-  const c = countStatus(certs);
-  const d90 = certs.filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari >= 0 && s.sisa_hari <= 90).length;
-  const year = new Date().getFullYear();
-  const latYear = state.pelatihan.filter((l) => l.tahun === year && (!unit || (l.unit || 'Tanpa Unit') === unit)).length;
-  const pegCount = unit ? state.pegawai.filter((p) => (p.unit || 'Tanpa Unit') === unit).length : state.pegawai.length;
-  el.innerHTML = `
-    <div class="kpi"><div class="label">Tingkat kepatuhan</div><div class="num">${pct(c.AKTIF, c.AKTIF + c.WARNING + c.EXPIRED)}%</div>
-      <div class="kpi-foot">${sparkline(comp)}${delta !== null ? `<span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} poin vs bulan lalu</span>` : ''}</div></div>
-    <div class="kpi"><div class="label">Sertifikat aktif</div><div class="num">${c.AKTIF}</div><div class="kpi-foot">dari ${certs.length} sertifikat tercatat</div></div>
-    <div class="kpi warn"><div class="label">Akan expired ≤ 90 hari</div><div class="num">${d90}</div><div class="kpi-foot">perlu masuk rencana diklat</div></div>
-    <div class="kpi"><div class="label">Pelatihan tahun ${year}</div><div class="num">${latYear}</div><div class="kpi-foot">${pegCount} pegawai terdaftar</div></div>`;
-}
-
 function renderStatusCharts(prefix) {
   const { certs, label } = getPeriodFilter(prefix);
   const c = countStatus(certs);
@@ -285,7 +261,6 @@ export function renderDashboard() {
   fillUnitControls('mainDash');
   fillYearControls('mainDash');
   renderActionQueue('mainDash');
-  renderKpiTrend('mainDash');
   const certs = renderStatusCharts('mainDash');
   renderUnitTable('unitTableMain', certs, 'mainDash');
   detailTable('mainDetailTable', certs, 'mainTableSearch', 'mainTableStatusFilter', true);
@@ -334,6 +309,9 @@ export function initDashboard() {
       const kind = el.dataset.kind;
       state.sertRange = kind === 'expired' ? { min: -100000, max: -1, label: 'sudah expired' }
         : kind === 'd30' ? { min: 0, max: 30, label: '0–30 hari' } : { min: 31, max: 60, label: '31–60 hari' };
+      const unitVal = selectedUnit('mainDash');
+      const sertUnitEl = byId('sertUnitFilter');
+      if (sertUnitEl) sertUnitEl.value = unitVal || '';
       state.page.sert = 1;
       activateView('sertifikasi');
     },
