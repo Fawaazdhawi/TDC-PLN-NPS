@@ -107,7 +107,7 @@ export function activateView(v, { push = true } = {}) {
   }
 
   $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${v}`));
-  $$('.tab-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  $$('.tab-pill-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   const title = byId('pageTitle');
   if (title) title.textContent = VIEW_TITLES[v] || v;
   document.title = `${VIEW_TITLES[v] || 'Monitoring'} · PLN NPS TDC`;
