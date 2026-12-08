@@ -296,6 +296,7 @@ def get_session_status(
     response: Response,
     current_user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
 ) -> Dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
     allow_dir = bool((not is_strict_env()) or settings.allow_public_account_directory)
     if not current_user:
         return {
@@ -315,7 +316,7 @@ def get_session_status(
             httponly=False,
             samesite="lax",
             secure=_is_https_request(request),
-            path="/",
+            path=_cookie_path(),
         )
     return {
         "status": True,
