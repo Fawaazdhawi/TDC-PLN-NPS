@@ -366,7 +366,27 @@ export function initSession() {
   updateThemeButton(theme);
   try { if (localStorage.getItem('pln_sb_collapsed') === '1') toggleSidebar(); } catch { /* abaikan */ }
   const today = byId('todayDate');
-  if (today) today.textContent = fmtDate(todayWib());
+  if (today) {
+    const clockOpts = {
+      timeZone: 'Asia/Jakarta',
+      weekday: 'long',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    };
+    const tickClock = () => {
+      if (document.hidden) return;
+      today.textContent = new Date().toLocaleString('id-ID', clockOpts) + ' WIB';
+    };
+    tickClock();
+    const clockTimer = setInterval(tickClock, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
+    window.addEventListener('pagehide', () => clearInterval(clockTimer), { once: true });
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       toggleMobileNav(false);

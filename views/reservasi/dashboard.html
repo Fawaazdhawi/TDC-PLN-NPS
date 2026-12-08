@@ -2721,12 +2721,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     <span>{{ isRefreshing ? 'Menyinkronkan...' : syncStatusText }}</span>
                 </div>
 
-                <!-- NOTIFICATION BADGE -->
-                <button type="button" class="ctrl-top-btn" @click="setView('approvals')" title="Persetujuan Reservasi Menunggu" style="position: relative;">
-                    <v-icon small :color="$vuetify.theme.dark ? '#E6EDF3' : '#072440'">mdi-bell-outline</v-icon>
-                    <span v-if="countPending > 0" class="ctrl-mono" style="font-size: 10.5px; font-weight: 700; color: #C81E1E;">{{ countPending }}</span>
-                </button>
-
                 <!-- THEME TOGGLE -->
                 <button type="button" class="ctrl-top-btn" @click="toggleTheme()" :title="$vuetify.theme.dark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'" aria-label="Ganti Tema Gelap atau Terang">
                     <v-icon small :color="$vuetify.theme.dark ? '#FFCC00' : '#475569'">{{ $vuetify.theme.dark ? 'mdi-weather-sunny' : 'mdi-weather-night' }}</v-icon>
@@ -11195,9 +11189,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
         (function initIsolatedControlRoomClock() {
             var clockOpts = {
                 timeZone: 'Asia/Jakarta',
-                weekday: 'short',
+                weekday: 'long',
                 day: '2-digit',
-                month: 'short',
+                month: 'long',
                 year: 'numeric',
                 hour: '2-digit',
                 minute: '2-digit',
