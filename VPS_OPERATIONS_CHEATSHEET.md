@@ -26,7 +26,7 @@ curl -s http://127.0.0.1/readyz     # cek kesehatan app + database
 ```bash
 docker compose logs -f app          # log aplikasi live (Ctrl+C untuk keluar)
 docker compose logs -f nginx        # log akses & error Nginx
-docker compose logs -f db           # log PostgreSQL
+docker compose logs -f db           # log PostgreSanimasi untuk masukQL
 
 docker compose restart app          # restart container app saja
 docker compose up -d --force-recreate app   # terapkan perubahan .env.docker
