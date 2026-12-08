@@ -1,17 +1,18 @@
 # ============================================================================
-# KATEGORI        : BACKEND CONTROLLER - KELOLA AKUN MONITORING
-# FUNGSI          : CRUD akun login Monitoring (admin/staff/manajemen/viewer),
-#                   soft-delete akun, reset password, & cegah privilege drift.
-# CARI            : [CARI: kelola user monitoring, reset password akun, soft-delete user, anti-privilege-drift]
-# TITIK UBAH UTAMA: list_users, create_user, update_user, delete_user_by_nid, reset_password
+# KATEGORI        : BACKEND CONTROLLER - KELOLA AKUN MONITORING & DUAL-ROLE SSO
+# FUNGSI          : CRUD akun login terpadu lintas Monitoring & Manajemen TDC
+#                   (dual-role RBAC, approval permintaan akun, soft-delete, reset password).
+# CARI            : [CARI: kelola user monitoring, dual-role SSO, account requests, reset password akun, soft-delete user]
+# TITIK UBAH UTAMA: list_users, create_user, list_account_requests, approve_account_request, update_user, delete_user_by_nid
 # ============================================================================
 
 """
-Controller Kelola Akun Login & Role (Khusus Admin TDC)
+Controller Kelola Akun Login & Dual-Role SSO (Khusus Admin TDC)
 Sistem Informasi Monitoring Pelatihan & Sertifikasi Pegawai — PT PLN Nusantara Power Services (Divisi TDC)
 
-Menggantikan menu "Kelola User & Role" lama yang hanya mengubah tampilan di browser
-(perubahan role tidak pernah tersimpan). Kini role & akun tersimpan di database.
+Menyelaraskan manajemen akun Monitoring (/monitoring) dengan Control Room Manajemen TDC (/dashboard):
+mendukung dual-role (Role Website Monitoring + Role Manajemen TDC), flag izin reservasi/master,
+catatan peran/skenario, persetujuan permintaan registrasi akun, soft-delete kepatuhan, dan proteksi anti-self-lock.
 """
 
 import secrets
@@ -20,17 +21,19 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from config.database import get_db
+from config.settings import settings
 from config.timeutil import iso_utc, now_utc_naive
-from models import Pegawai, User
+from models import KodeJabatan, Pegawai, User
 from models.tdc_reservasi import PortalUserAccess
 from services.auth_service import hash_password, validate_password_policy
 from services.rbac_middleware import require_admin, invalidate_account_cache
 from services.audit_service import record_audit
+from services.reservasi.realtime import broadcast_event
 
 router = APIRouter(prefix="/api/users", tags=["Kelola Akun & Role (Admin)"])
 
@@ -46,15 +49,44 @@ def _temp_password() -> str:
             return pw
 
 
-def _user_dict(u: User) -> Dict[str, Any]:
+def _count_active_reservasi_admins(db: Session) -> int:
+    effective_role = case(
+        (PortalUserAccess.reservasi_role.in_(list(ROLES)), PortalUserAccess.reservasi_role),
+        else_=User.role,
+    )
+    cnt = (
+        db.query(func.count(User.id_user))
+        .outerjoin(PortalUserAccess, User.id_user == PortalUserAccess.id_user)
+        .filter(
+            User.is_active == 1,
+            User.deleted_at.is_(None),
+            effective_role == "admin",
+        )
+        .scalar()
+        or 0
+    )
+    return int(cnt)
+
+
+def _user_dict(u: User, acc: Optional[PortalUserAccess] = None) -> Dict[str, Any]:
     p = u.pegawai
+    r_role = (acc.reservasi_role if acc and acc.reservasi_role in ROLES else u.role) or "viewer"
     return {
         "id_user": u.id_user,
+        "user_id": u.id_user,
         "id_pegawai": u.id_pegawai,
         "nid": u.username_nid,
+        "username": u.username_nid,
         "nama_lengkap": p.nama_lengkap if p else None,
+        "fullname": p.nama_lengkap if p else u.username_nid,
+        "email": p.email_korporat if p else "",
         "unit_kerja": p.unit_kerja if p else None,
         "role": u.role,
+        "monitoring_role": u.role,
+        "reservasi_role": r_role,
+        "can_approve_reservasi": bool(acc.can_approve_reservasi) if acc else (r_role in ("admin", "staff")),
+        "can_manage_master": bool(acc.can_manage_master) if acc else (r_role == "admin"),
+        "catatan_skenario": (acc.catatan_skenario or "") if acc else "",
         "is_active": bool(u.is_active),
         "last_login": iso_utc(u.last_login),
     }
@@ -70,8 +102,16 @@ def _get_user(db: Session, nid: str) -> User:
 
 
 class CreateUserRequest(BaseModel):
-    nid: str = Field(..., description="NID pegawai yang sudah terdaftar")
+    nid: str = Field(..., description="NID pegawai / username SSO")
     role: str = Field("viewer", description="admin / staff / manajemen / viewer")
+    monitoring_role: Optional[str] = Field(None, description="Role portal Monitoring (opsional, alias role)")
+    reservasi_role: Optional[str] = Field(None, description="Role portal Manajemen TDC (opsional)")
+    fullname: Optional[str] = Field(None, description="Nama lengkap (opsional, untuk buat pegawai otomatis)")
+    email: Optional[str] = Field(None, description="Alamat email korporat (opsional)")
+    unit_kerja: Optional[str] = Field(None, description="Unit kerja / bidang (opsional)")
+    catatan_skenario: Optional[str] = Field(None, description="Catatan peran / skenario (opsional)")
+    can_approve_reservasi: Optional[bool] = Field(None, description="Hak approve reservasi ruangan")
+    can_manage_master: Optional[bool] = Field(None, description="Hak kelola master & sistem TDC")
     password: Optional[str] = Field(None, description="Password kustom awal (opsional, jika kosong di-generate acak)")
 
 
@@ -81,38 +121,116 @@ class ResetPasswordRequest(BaseModel):
 
 class UpdateUserRequest(BaseModel):
     role: Optional[str] = None
+    monitoring_role: Optional[str] = None
+    reservasi_role: Optional[str] = None
     is_active: Optional[bool] = None
+    fullname: Optional[str] = None
+    email: Optional[str] = None
+    unit_kerja: Optional[str] = None
+    password: Optional[str] = None
+    can_approve_reservasi: Optional[bool] = None
+    can_manage_master: Optional[bool] = None
+    catatan_skenario: Optional[str] = None
 
 
-@router.get("", summary="Daftar akun login")
+class ApproveAccountRequestPayload(BaseModel):
+    role: str = "viewer"
+    catatan: Optional[str] = None
+
+
+class RejectAccountRequestPayload(BaseModel):
+    catatan: Optional[str] = None
+
+
+@router.get("", summary="Daftar akun login & peta peran dual-portal")
 def list_users(db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
-    users = (
-        db.query(User)
-        .options(joinedload(User.pegawai))
+    rows = (
+        db.query(User, PortalUserAccess)
+        .outerjoin(Pegawai, User.id_pegawai == Pegawai.id_pegawai)
+        .outerjoin(PortalUserAccess, User.id_user == PortalUserAccess.id_user)
+        .options(contains_eager(User.pegawai))
         .filter(User.deleted_at.is_(None))
-        .order_by(User.role.asc(), User.username_nid.asc())
+        .order_by(User.id_user.asc())
         .all()
     )
-    return {"status": "success", "total": len(users), "data": [_user_dict(u) for u in users]}
+    return {
+        "status": "success",
+        "total": len(rows),
+        "data": [_user_dict(u, acc) for u, acc in rows],
+    }
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, summary="Buat akun login untuk pegawai")
+@router.post("", status_code=status.HTTP_201_CREATED, summary="Buat akun login SSO (dual-role)")
 def create_user(payload: CreateUserRequest, request: Request, db: Session = Depends(get_db), current_user: Dict[str, Any] = Depends(require_admin)):
-    role = payload.role.strip().lower()
+    role = (payload.monitoring_role or payload.role or "viewer").strip().lower()
     if role not in ROLES:
         raise HTTPException(status_code=400, detail=f"Role harus salah satu dari: {', '.join(ROLES)}.")
+
+    r_role = (payload.reservasi_role or role).strip().lower()
+    if r_role not in ROLES:
+        raise HTTPException(status_code=400, detail=f"Role Manajemen TDC harus salah satu dari: {', '.join(ROLES)}.")
+
     nid = payload.nid.strip().upper()
-    peg = db.query(Pegawai).filter(Pegawai.nid == nid, Pegawai.deleted_at.is_(None)).first()
-    if not peg:
-        raise HTTPException(status_code=404, detail=f"Pegawai dengan NID {nid} belum terdaftar.")
-    existing_u = db.query(User).filter(User.id_pegawai == peg.id_pegawai).first()
-    if existing_u and existing_u.deleted_at is None:
-        raise HTTPException(status_code=409, detail="Pegawai ini sudah memiliki akun.")
+    if not nid:
+        raise HTTPException(status_code=400, detail="NID / Username wajib diisi.")
+
     custom_pw = payload.password.strip() if (payload.password and payload.password.strip()) else None
     if custom_pw:
         pwd_err = validate_password_policy(custom_pw)
         if pwd_err:
             raise HTTPException(status_code=400, detail=pwd_err)
+
+    peg = db.query(Pegawai).filter(Pegawai.nid == nid, Pegawai.deleted_at.is_(None)).first()
+    email_clean = (payload.email or "").strip().lower()
+
+    if not peg:
+        if not (payload.fullname and payload.fullname.strip()):
+            raise HTTPException(status_code=404, detail=f"Pegawai dengan NID {nid} belum terdaftar.")
+        if email_clean:
+            dup_email = db.query(Pegawai).filter(
+                Pegawai.email_korporat == email_clean,
+                Pegawai.deleted_at.is_(None),
+            ).first()
+            if dup_email:
+                raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
+        j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
+        if not j_default:
+            j_default = KodeJabatan(
+                kode_jabatan="JBT-TDC-GEN",
+                nama_jabatan="Pegawai / Operator TDC",
+                unit_bidang="Divisi TDC",
+            )
+            db.add(j_default)
+            db.flush()
+        peg = Pegawai(
+            nid=nid,
+            nama_lengkap=payload.fullname.strip(),
+            id_jabatan=j_default.id_jabatan,
+            email_korporat=email_clean or f"{nid.lower()}@{settings.corp_tdc_email_domain}",
+            unit_kerja=(payload.unit_kerja or "Divisi TDC").strip(),
+            status_aktif=1,
+        )
+        db.add(peg)
+        db.flush()
+    else:
+        if email_clean and email_clean != (peg.email_korporat or "").strip().lower():
+            dup_email = db.query(Pegawai).filter(
+                Pegawai.email_korporat == email_clean,
+                Pegawai.id_pegawai != peg.id_pegawai,
+                Pegawai.deleted_at.is_(None),
+            ).first()
+            if dup_email:
+                raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
+            peg.email_korporat = email_clean
+        if payload.fullname and payload.fullname.strip():
+            peg.nama_lengkap = payload.fullname.strip()
+        if payload.unit_kerja and payload.unit_kerja.strip():
+            peg.unit_kerja = payload.unit_kerja.strip()
+
+    existing_u = db.query(User).filter(User.id_pegawai == peg.id_pegawai).first()
+    if existing_u and existing_u.deleted_at is None:
+        raise HTTPException(status_code=409, detail="Pegawai ini sudah memiliki akun.")
+
     temp = custom_pw if custom_pw else _temp_password()
     if existing_u is not None:
         existing_u.username_nid = peg.nid
@@ -124,29 +242,69 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
     else:
         user = User(id_pegawai=peg.id_pegawai, username_nid=peg.nid, password_hash=hash_password(temp), role=role, is_active=1)
         db.add(user)
-    record_audit("BUAT_AKUN", "Akun", peg.nid, f"Membuat akun {role} untuk {peg.nama_lengkap} ({peg.nid})", current_user, request=request, db=db)
+    db.flush()
+
+    wants_portal_access = (
+        payload.reservasi_role is not None
+        or payload.can_approve_reservasi is not None
+        or payload.can_manage_master is not None
+        or (payload.catatan_skenario is not None and bool(payload.catatan_skenario.strip()))
+    )
+    acc = db.query(PortalUserAccess).filter(PortalUserAccess.id_user == user.id_user).first()
+    if wants_portal_access or acc is not None:
+        can_approve = (
+            (1 if payload.can_approve_reservasi else 0)
+            if payload.can_approve_reservasi is not None
+            else (1 if r_role in ("admin", "staff") else 0)
+        )
+        can_master = (
+            (1 if payload.can_manage_master else 0)
+            if payload.can_manage_master is not None
+            else (1 if r_role == "admin" else 0)
+        )
+        if not acc:
+            acc = PortalUserAccess(
+                id_user=user.id_user,
+                username_nid=peg.nid,
+                reservasi_role=r_role,
+                can_approve_reservasi=can_approve,
+                can_manage_master=can_master,
+                catatan_skenario=(payload.catatan_skenario or "").strip(),
+            )
+            db.add(acc)
+        else:
+            acc.username_nid = peg.nid
+            acc.reservasi_role = r_role
+            acc.can_approve_reservasi = can_approve
+            acc.can_manage_master = can_master
+            if payload.catatan_skenario is not None:
+                acc.catatan_skenario = payload.catatan_skenario.strip()
+
+    record_audit(
+        "BUAT_AKUN",
+        "Akun",
+        peg.nid,
+        f"Membuat akun SSO Monitoring={role}, TDC={r_role} untuk {peg.nama_lengkap} ({peg.nid})",
+        current_user,
+        request=request,
+        db=db,
+    )
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail=f"Akun dengan NID {peg.nid} sudah terdaftar.")
     db.refresh(user)
+    if acc:
+        db.refresh(acc)
+    broadcast_event("users_updated", {"user_id": user.id_user})
     return {
         "status": "success",
         "message": "Akun dibuat. Sampaikan password ke pemilik akun.",
-        "data": _user_dict(user),
+        "data": _user_dict(user, acc),
         "password_sementara": temp,
         "is_custom": bool(custom_pw),
     }
-
-
-class ApproveAccountRequestPayload(BaseModel):
-    role: str = "viewer"
-    catatan: Optional[str] = None
-
-
-class RejectAccountRequestPayload(BaseModel):
-    catatan: Optional[str] = None
 
 
 @router.get("/requests", summary="Daftar permintaan pembuatan akun baru (Khusus Admin)")
@@ -183,7 +341,7 @@ def approve_account_request(
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin),
 ):
-    from models import AccountRequest, KodeJabatan
+    from models import AccountRequest
 
     req = db.query(AccountRequest).filter(AccountRequest.id == req_id).first()
     if not req:
@@ -225,14 +383,15 @@ def approve_account_request(
     )
     db.add(user)
     db.flush()
-    db.add(PortalUserAccess(
+    acc = PortalUserAccess(
         id_user=user.id_user,
         username_nid=user.username_nid,
         reservasi_role=target_role,
         can_approve_reservasi=1 if target_role in ("admin", "staff") else 0,
         can_manage_master=1 if target_role == "admin" else 0,
         catatan_skenario="Disetujui Admin dari permintaan registrasi",
-    ))
+    )
+    db.add(acc)
 
     req.status = "approved"
     req.requested_role = target_role
@@ -250,6 +409,7 @@ def approve_account_request(
         db=db,
     )
     db.commit()
+    broadcast_event("users_updated", {"user_id": user.id_user})
     email_sent = False
     try:
         from services.reservasi.email_service import send_account_approved_notification
@@ -261,7 +421,7 @@ def approve_account_request(
         "status": "success",
         "message": f"Akun '{req.nid}' ({target_role}) disetujui dan langsung aktif.",
         "email_sent": email_sent,
-        "data": _user_dict(user),
+        "data": _user_dict(user, acc),
     }
 
 
@@ -299,15 +459,41 @@ def reject_account_request(
     return {"status": "success", "message": f"Permintaan akun '{req.nid}' ditolak."}
 
 
-# Memperbarui role atau status aktif akun sekaligus menyelaraskan PortalUserAccess agar hak akses tidak melampaui role baru
-@router.put("/{nid}", summary="Ubah role / status aktif akun")
+# Memperbarui profil, dual-role RBAC, status aktif, & password dengan proteksi anti-self-lock & anti-privilege-drift
+@router.put("/{nid}", summary="Ubah profil, dual-role, password, atau status aktif akun")
 def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Session = Depends(get_db),
                 current_user: Dict[str, Any] = Depends(require_admin)):
     user = _get_user(db, nid)
+    peg = user.pegawai
     is_self = int(current_user.get("id_user", -1)) == user.id_user
     old_role = user.role
-    if payload.role is not None:
-        role = payload.role.strip().lower()
+
+    if payload.email is not None and peg:
+        email_clean = payload.email.strip().lower()
+        if email_clean:
+            dup = db.query(Pegawai).filter(
+                Pegawai.email_korporat == email_clean,
+                Pegawai.id_pegawai != peg.id_pegawai,
+                Pegawai.deleted_at.is_(None),
+            ).first()
+            if dup:
+                raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
+        peg.email_korporat = email_clean
+    if payload.fullname is not None and peg and payload.fullname.strip():
+        peg.nama_lengkap = payload.fullname.strip()
+    if payload.unit_kerja is not None and peg:
+        peg.unit_kerja = payload.unit_kerja.strip()
+
+    if payload.password is not None and payload.password.strip():
+        pwd = payload.password.strip()
+        pwd_err = validate_password_policy(pwd)
+        if pwd_err:
+            raise HTTPException(status_code=400, detail=pwd_err)
+        user.password_hash = hash_password(pwd)
+
+    raw_m_role = payload.monitoring_role if payload.monitoring_role is not None else payload.role
+    if raw_m_role is not None:
+        role = raw_m_role.strip().lower()
         if role not in ROLES:
             raise HTTPException(status_code=400, detail=f"Role harus salah satu dari: {', '.join(ROLES)}.")
         if is_self and role != "admin":
@@ -317,6 +503,7 @@ def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Sess
             if active_admins <= 1:
                 raise HTTPException(status_code=400, detail="Tidak dapat menurunkan role satu-satunya Admin TDC yang aktif.")
         user.role = role
+
     if payload.is_active is not None:
         if is_self and not payload.is_active:
             raise HTTPException(status_code=400, detail="Anda tidak dapat menonaktifkan akun Anda sendiri.")
@@ -326,24 +513,87 @@ def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Sess
                 raise HTTPException(status_code=400, detail="Tidak dapat menonaktifkan satu-satunya Admin TDC yang aktif.")
         user.is_active = 1 if payload.is_active else 0
 
-    # Sinkronisasi PortalUserAccess saat role diturunkan atau akun dinonaktifkan (anti-privilege-drift)
     acc = db.query(PortalUserAccess).filter(PortalUserAccess.id_user == user.id_user).first()
+    cur_r_role = (acc.reservasi_role if acc and acc.reservasi_role in ROLES else old_role) or "viewer"
+
+    if payload.reservasi_role is not None:
+        new_r_role = payload.reservasi_role.strip().lower()
+        if new_r_role not in ROLES:
+            raise HTTPException(status_code=400, detail=f"Role Manajemen TDC harus salah satu dari: {', '.join(ROLES)}.")
+        if new_r_role != "admin" and cur_r_role == "admin":
+            if is_self:
+                raise HTTPException(status_code=400, detail="Anda tidak dapat menurunkan akses Administrator TDC akun Anda sendiri.")
+            if user.is_active and _count_active_reservasi_admins(db) <= 1:
+                raise HTTPException(status_code=400, detail="Tidak dapat menurunkan satu-satunya Administrator TDC yang aktif.")
+        if not acc:
+            acc = PortalUserAccess(
+                id_user=user.id_user,
+                username_nid=user.username_nid,
+                reservasi_role=new_r_role,
+                can_approve_reservasi=1 if new_r_role in ("admin", "staff") else 0,
+                can_manage_master=1 if new_r_role == "admin" else 0,
+            )
+            db.add(acc)
+        else:
+            acc.reservasi_role = new_r_role
+            acc.can_approve_reservasi = 1 if new_r_role in ("admin", "staff") else 0
+            acc.can_manage_master = 1 if new_r_role == "admin" else 0
+    else:
+        # Sinkronisasi PortalUserAccess saat role diturunkan atau akun dinonaktifkan (anti-privilege-drift)
+        if acc:
+            if not user.is_active:
+                acc.can_approve_reservasi = 0
+                acc.can_manage_master = 0
+            elif raw_m_role is not None and _ROLE_RANK.get(user.role, 0) < _ROLE_RANK.get(old_role, 0):
+                if _ROLE_RANK.get(acc.reservasi_role or "viewer", 0) > _ROLE_RANK.get(user.role, 0):
+                    acc.reservasi_role = user.role
+                    acc.can_approve_reservasi = 1 if user.role in ("admin", "staff") else 0
+                    acc.can_manage_master = 1 if user.role == "admin" else 0
+
+    wants_acc_field = (
+        payload.can_approve_reservasi is not None
+        or payload.can_manage_master is not None
+        or payload.catatan_skenario is not None
+    )
+    if wants_acc_field and not acc:
+        r_init = cur_r_role
+        acc = PortalUserAccess(
+            id_user=user.id_user,
+            username_nid=user.username_nid,
+            reservasi_role=r_init,
+            can_approve_reservasi=1 if r_init in ("admin", "staff") else 0,
+            can_manage_master=1 if r_init == "admin" else 0,
+        )
+        db.add(acc)
+
     if acc:
+        if payload.can_approve_reservasi is not None:
+            acc.can_approve_reservasi = 1 if payload.can_approve_reservasi else 0
+        if payload.can_manage_master is not None:
+            acc.can_manage_master = 1 if payload.can_manage_master else 0
+        if payload.catatan_skenario is not None:
+            acc.catatan_skenario = payload.catatan_skenario.strip()
         if not user.is_active:
             acc.can_approve_reservasi = 0
             acc.can_manage_master = 0
-        elif payload.role is not None and _ROLE_RANK.get(user.role, 0) < _ROLE_RANK.get(old_role, 0):
-            if _ROLE_RANK.get(acc.reservasi_role or "viewer", 0) > _ROLE_RANK.get(user.role, 0):
-                acc.reservasi_role = user.role
-                acc.can_approve_reservasi = 1 if user.role in ("admin", "staff") else 0
-                acc.can_manage_master = 1 if user.role == "admin" else 0
 
-    record_audit("UBAH_AKUN", "Akun", user.username_nid,
-                 f"Role={user.role}, aktif={'ya' if user.is_active else 'tidak'}", current_user, request=request, db=db)
+    effective_r_role = (acc.reservasi_role if acc else user.role) or "viewer"
+    record_audit(
+        "UBAH_AKUN",
+        "Akun",
+        user.username_nid,
+        f"Monitoring={user.role}, TDC={effective_r_role}, aktif={'ya' if user.is_active else 'tidak'}",
+        current_user,
+        request=request,
+        db=db,
+    )
     db.commit()
     db.refresh(user)
+    if acc:
+        db.refresh(acc)
     invalidate_account_cache(user.id_user)
-    return {"status": "success", "message": "Akun diperbarui. Perubahan berlaku dalam beberapa detik.", "data": _user_dict(user)}
+    broadcast_event("users_updated", {"user_id": user.id_user})
+    return {"status": "success", "message": "Akun SSO & dual-role berhasil diperbarui.", "data": _user_dict(user, acc)}
 
 
 @router.delete("/{nid}", summary="Soft-delete akun login (Khusus Admin TDC)")
@@ -366,7 +616,8 @@ def delete_user_by_nid(nid: str, request: Request, db: Session = Depends(get_db)
     record_audit("HAPUS_AKUN", "Akun", user.username_nid, "Soft-delete akun pengguna (jejak audit tetap dipertahankan)", current_user, request=request, db=db)
     db.commit()
     invalidate_account_cache(user.id_user)
-    return {"status": "success", "soft_delete": True, "message": f"Akun '{user.username_nid}' berhasil dinonaktifkan (soft delete)."}
+    broadcast_event("users_updated", {"user_id": user.id_user, "deleted": True})
+    return {"status": "success", "soft_delete": True, "message": f"Pengguna '{user.username_nid}' berhasil dihapus."}
 
 
 @router.post("/{nid}/reset-password", summary="Reset atau atur ulang password akun (kustom atau acak)")
@@ -378,7 +629,7 @@ def reset_password(nid: str, request: Request, payload: Optional[ResetPasswordRe
         if pwd_err:
             raise HTTPException(status_code=400, detail=pwd_err)
         final_pw = custom_pw
-        audit_msg = f"Password diatur kustom oleh Admin (sesi lama dicabut)"
+        audit_msg = "Password diatur kustom oleh Admin (sesi lama dicabut)"
         msg = f"Password akun {user.username_nid} berhasil diatur ulang."
         is_custom = True
     else:

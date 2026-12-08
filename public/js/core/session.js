@@ -46,7 +46,7 @@ export const VIEW_TITLES = {
   import: 'Bulk Import Excel & PDF',
   email: 'Pengingat Email & Audit',
   kode: 'Kelola Kode Jabatan (Khusus Admin)',
-  user: 'Kelola User & Hak Akses',
+  user: 'Manajemen Pengguna SSO & Dual-Role',
   backupDb: 'Backup Database Monitoring (Khusus Admin)',
   zonaUji: 'Zona Uji — Reset Data (Khusus Admin)',
 };

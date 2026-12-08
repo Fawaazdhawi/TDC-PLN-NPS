@@ -120,6 +120,57 @@ class TestKelolaAkun(unittest.TestCase):
         self.assertIsNotNone(u_custom)
         self.assertTrue(u_custom.get("last_login", "").endswith("Z"), f"last_login harus berakhiran 'Z': {u_custom.get('last_login')}")
 
+    def test_06_dual_role_sso_parity_dan_soft_delete(self):
+        # Tambah akun SSO dual-role baru (tanpa harus membuat pegawai terlebih dahulu)
+        c = client.post("/api/users", headers=self.admin, json={
+            "nid": "7788991S",
+            "fullname": "Surya Dual Role",
+            "email": "surya.dual@plnnusantarapower.co.id",
+            "unit_kerja": "Unit Pembangkitan Paiton",
+            "monitoring_role": "viewer",
+            "reservasi_role": "staff",
+            "catatan_skenario": "PIC Ruangan & Monitoring",
+            "password": "SuryaPass#2026",
+        })
+        self.assertEqual(c.status_code, 201, c.text)
+        created = c.json()["data"]
+        self.assertEqual(created["monitoring_role"], "viewer")
+        self.assertEqual(created["reservasi_role"], "staff")
+        self.assertTrue(created["can_approve_reservasi"])
+        self.assertFalse(created["can_manage_master"])
+        self.assertEqual(created["catatan_skenario"], "PIC Ruangan & Monitoring")
+
+        # Edit dual-role, profil, switch izin, dan password baru sekaligus
+        u = client.put("/api/users/7788991S", headers=self.admin, json={
+            "fullname": "Surya Dual Role Updated",
+            "email": "surya.updated@plnnusantarapower.co.id",
+            "unit_kerja": "Divisi TDC Pusat",
+            "monitoring_role": "staff",
+            "reservasi_role": "manajemen",
+            "can_approve_reservasi": False,
+            "can_manage_master": False,
+            "catatan_skenario": "Rotasi Q2",
+            "password": "SuryaNew#2026",
+            "is_active": True,
+        })
+        self.assertEqual(u.status_code, 200, u.text)
+        updated = u.json()["data"]
+        self.assertEqual(updated["fullname"], "Surya Dual Role Updated")
+        self.assertEqual(updated["email"], "surya.updated@plnnusantarapower.co.id")
+        self.assertEqual(updated["monitoring_role"], "staff")
+        self.assertEqual(updated["reservasi_role"], "manajemen")
+        self.assertFalse(updated["can_approve_reservasi"])
+        self.assertEqual(updated["catatan_skenario"], "Rotasi Q2")
+
+        # Login dengan password baru berhasil
+        self.assertEqual(client.post("/api/auth/login", json={"username_nid": "7788991S", "password": "SuryaNew#2026"}).status_code, 200)
+
+        # Soft-delete via DELETE /api/users/{nid}
+        d = client.delete("/api/users/7788991S", headers=self.admin)
+        self.assertEqual(d.status_code, 200, d.text)
+        self.assertTrue(d.json().get("soft_delete"))
+        self.assertEqual(client.post("/api/auth/login", json={"username_nid": "7788991S", "password": "SuryaNew#2026"}).status_code, 401)
+
 
 if __name__ == "__main__":
     result = unittest.main(exit=False, verbosity=2).result

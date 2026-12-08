@@ -2915,3 +2915,233 @@ section.view { min-width: 0; }
   color: var(--text-sub);
 }
 
+/* ---------- Kelola Pengguna Dual-Role SSO (Selaras 1:1 dengan Control Room /dashboard) ---------- */
+.user-head-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workbench-head-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-heading);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.workbench-head-title svg {
+  color: var(--pln-accent);
+  flex-shrink: 0;
+}
+.user-search-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+}
+.user-search-wrap .user-search-ico {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.user-search-wrap input {
+  width: 100%;
+  padding: 7px 12px 7px 34px;
+  border-radius: 6px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--input-text);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+.user-search-wrap input:focus {
+  outline: none;
+  border-color: var(--pln-accent);
+  box-shadow: var(--focus-ring);
+}
+.user-nid-cell {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--pln-accent);
+  white-space: nowrap;
+}
+.user-name-title {
+  font-weight: 700;
+  color: var(--text-heading);
+  font-size: 13px;
+}
+.user-name-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.user-note-line {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--pln-accent);
+  margin-top: 2px;
+}
+.user-actions-cell {
+  text-align: center;
+  white-space: nowrap;
+}
+.user-actions-cell .user-act-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Console-Identical Status & Role Pills */
+.ctrl-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ctrl-status-pill .dot-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.ctrl-status-pill.is-approved {
+  background: var(--badge-aktif-bg);
+  color: var(--badge-aktif-text);
+  border: 1px solid var(--badge-aktif-border);
+}
+.ctrl-status-pill.is-pending {
+  background: var(--badge-warn-bg);
+  color: var(--badge-warn-text);
+  border: 1px solid var(--badge-warn-border);
+}
+.ctrl-status-pill.is-rejected {
+  background: var(--badge-danger-bg);
+  color: var(--badge-danger-text);
+  border: 1px solid var(--badge-danger-border);
+}
+.ctrl-status-pill.is-info {
+  background: var(--badge-info-bg);
+  color: var(--badge-info-text);
+  border: 1px solid var(--badge-info-border);
+}
+.ctrl-status-pill.is-muted {
+  background: var(--badge-history-bg);
+  color: var(--badge-history-text);
+  border: 1px solid var(--badge-history-border);
+}
+
+/* Modal Dual-Role SSO Form Layout & Inset Switches (Selaras Console) */
+.user-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+.user-modal-head svg {
+  color: var(--pln-accent);
+  flex-shrink: 0;
+}
+.user-modal-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+.user-form-grid-top {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 10px 12px;
+  margin-bottom: 10px;
+}
+.user-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.user-switch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 20px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+.user-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  user-select: none;
+}
+.user-switch.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.user-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.user-switch-track {
+  position: relative;
+  width: 34px;
+  height: 19px;
+  border-radius: 999px;
+  background: var(--border-color);
+  transition: background-color 0.16s ease;
+  flex-shrink: 0;
+}
+.user-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.16s ease;
+}
+.user-switch input:checked + .user-switch-track {
+  background: var(--pln-blue);
+}
+.user-switch.tone-warn input:checked + .user-switch-track {
+  background: #B45309;
+}
+.user-switch.tone-ok input:checked + .user-switch-track {
+  background: #0D7A52;
+}
+.user-switch input:checked + .user-switch-track::after {
+  transform: translateX(15px);
+}
+.user-switch input:focus-visible + .user-switch-track {
+  box-shadow: var(--focus-ring);
+}
+@media (max-width: 640px) {
+  .user-form-grid-top {
+    grid-template-columns: 1fr;
+  }
+}
+
+
