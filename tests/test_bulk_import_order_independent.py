@@ -80,6 +80,7 @@ def _small_pdf(tag: str) -> bytes:
 class TestBulkImportOrderIndependent(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls._tag = "".join(chr(65 + (b % 26)) for b in os.urandom(4))
         cls.staff = _login("9210002B")
         cls.viewer = _login("9510004D")
 
@@ -113,7 +114,8 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         }
 
     def test_01_permutasi_urutan_tahun_impor_hasil_akhir_identik(self):
-        judul = "Sertifikasi Turbin Generator Bebas Urutan"
+        t = self._tag
+        judul = f"Sertifikasi Turbin Generator Bebas Urutan {t}"
 
         def cm_row(nid, nama, year, nomor, unit="UP Gresik", jab="Engineer"):
             return [
@@ -122,28 +124,30 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
                 "BAMT", nomor, f"{year}-05-10", f"{year + 3}-05-10", "VALID", "-",
             ]
 
+        n1, n2, n3, n4 = f"8701{t}A", f"8701{t}B", f"8701{t}C", f"8701{t}D"
+
         # 1) Maju: 2018 -> 2021 -> 2025
         for yr, no in [(2018, "NO-2018"), (2021, "NO-2021"), (2025, "NO-2025")]:
-            r = _import_xlsx(self.staff, [cm_row("8701001A", "Pegawai Maju", yr, no)], CERT_MGR_17_HEAD)
+            r = _import_xlsx(self.staff, [cm_row(n1, f"Pegawai Maju {t}", yr, no)], CERT_MGR_17_HEAD)
             self.assertEqual(r.status_code, 200, r.text)
 
         # 2) Mundur: 2025 -> 2021 -> 2018
         for yr, no in [(2025, "NO-2025"), (2021, "NO-2021"), (2018, "NO-2018")]:
-            r = _import_xlsx(self.staff, [cm_row("8701002B", "Pegawai Mundur", yr, no)], CERT_MGR_17_HEAD)
+            r = _import_xlsx(self.staff, [cm_row(n2, f"Pegawai Mundur {t}", yr, no)], CERT_MGR_17_HEAD)
             self.assertEqual(r.status_code, 200, r.text)
 
         # 3) Acak: 2021 -> 2025 -> 2018
         for yr, no in [(2021, "NO-2021"), (2025, "NO-2025"), (2018, "NO-2018")]:
-            r = _import_xlsx(self.staff, [cm_row("8701003C", "Pegawai Acak", yr, no)], CERT_MGR_17_HEAD)
+            r = _import_xlsx(self.staff, [cm_row(n3, f"Pegawai Acak {t}", yr, no)], CERT_MGR_17_HEAD)
             self.assertEqual(r.status_code, 200, r.text)
 
         # 4) Satu berkas Excel multi-tahun tidak berurutan [2025, 2018, 2021] (menguji fast-path flush!)
         r_single = _import_xlsx(
             self.staff,
             [
-                cm_row("8701004D", "Pegawai Multi File", 2025, "NO-2025"),
-                cm_row("8701004D", "Pegawai Multi File", 2018, "NO-2018"),
-                cm_row("8701004D", "Pegawai Multi File", 2021, "NO-2021"),
+                cm_row(n4, f"Pegawai Multi File {t}", 2025, "NO-2025"),
+                cm_row(n4, f"Pegawai Multi File {t}", 2018, "NO-2018"),
+                cm_row(n4, f"Pegawai Multi File {t}", 2021, "NO-2021"),
             ],
             CERT_MGR_17_HEAD,
         )
@@ -164,16 +168,24 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
                 (2021, 1, "NO-2021", "2021-05-10"),
             ],
         }
-        for nid in ("8701001A", "8701002B", "8701003C", "8701004D"):
+        for nid in (n1, n2, n3, n4):
             self.assertEqual(self._snapshot_cert_state(nid, judul), expected, f"Mismatch state untuk {nid}")
 
     def test_02_proteksi_metadata_pegawai_terbaru_dan_sdm_master(self):
+        t = self._tag
+        nid_mod = f"8702{t}A"
+        nid_sdm = f"8702{t}B"
+        nid_ph = f"8702{t}C"
+        em_mod = f"budi.modern.{t.lower()}@contoh.co.id"
+        em_sdm = f"siti.sdm.{t.lower()}@contoh.co.id"
+        em_ph = f"ph.{t.lower()}@contoh.co.id"
+
         # 1) Pegawai sudah punya data tahun 2025 (UP Gresik / JBT-KIT-01) -> impor arsip 2018 (UP Paiton) tidak menimpa
         r_new = _import_xlsx(
             self.staff,
             [[
-                "8702001A", "Budi Modern", "budi.modern@contoh.co.id", "JBT-KIT-01",
-                "SERTIFIKASI", "SKT-KIT-01", "MOD-2025", "Sertifikasi Proteksi Metadata",
+                nid_mod, f"Budi Modern {t}", em_mod, "JBT-KIT-01",
+                "SERTIFIKASI", "SKT-KIT-01", f"MOD-{t}-2025", "Sertifikasi Proteksi Metadata",
                 2025, "2025-02-01", "UP Gresik",
             ]],
             STD_HEAD,
@@ -183,8 +195,8 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         r_old = _import_xlsx(
             self.staff,
             [[
-                "8702001A", "Budi Versi Lawas", "budi.lawas@contoh.co.id", "JBT-TDC-01",
-                "SERTIFIKASI", "SKT-KIT-01", "MOD-2018", "Sertifikasi Proteksi Metadata",
+                nid_mod, f"Budi Versi Lawas {t}", f"budi.lawas.{t.lower()}@contoh.co.id", "JBT-TDC-01",
+                "SERTIFIKASI", "SKT-KIT-01", f"MOD-{t}-2018", "Sertifikasi Proteksi Metadata",
                 2018, "2018-02-01", "UP Paiton",
             ]],
             STD_HEAD,
@@ -192,21 +204,21 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         self.assertEqual(r_old.status_code, 200, r_old.text)
         self.assertEqual(r_old.json()["archived_count"], 1, r_old.json())
 
-        peg = client.get("/api/pegawai?search=8702001A", headers=self.staff).json()["data"][0]
-        self.assertEqual(peg["nama_lengkap"], "Budi Modern")
+        peg = client.get(f"/api/pegawai?search={nid_mod}", headers=self.staff).json()["data"][0]
+        self.assertEqual(peg["nama_lengkap"], f"Budi Modern {t}")
         self.assertEqual(peg["unit_kerja"], "UP Gresik")
         self.assertEqual(peg["kode_jabatan"], "JBT-KIT-01")
-        self.assertEqual(peg["email_korporat"], "budi.modern@contoh.co.id")
+        self.assertEqual(peg["email_korporat"], em_mod)
 
         # 2) Pegawai Master SDM dibuat langsung (0 sertifikat, UP Muara Karang) -> impor Cert Manager 2019 tidak menimpa SDM
         r_sdm = client.post(
             "/api/pegawai",
             headers=self.staff,
             json={
-                "nid": "8702002B",
-                "nama_lengkap": "Siti Master SDM",
+                "nid": nid_sdm,
+                "nama_lengkap": f"Siti Master SDM {t}",
                 "id_jabatan": 1,
-                "email_korporat": "siti.sdm@contoh.co.id",
+                "email_korporat": em_sdm,
                 "unit_kerja": "UP Muara Karang",
             },
         )
@@ -215,23 +227,23 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         r_cm_old = _import_xlsx(
             self.staff,
             [[
-                1, "siti.pdf", "8702002B_Siti.pdf", "8702002B", "Siti Nama Scan Lama", "Jabatan Scan", "UP Lama",
+                1, "siti.pdf", f"{nid_sdm}_Siti.pdf", nid_sdm, "Siti Nama Scan Lama", "Jabatan Scan", "UP Lama",
                 "Sertifikat Standar", "Sertifikasi K3 Master SDM", "-", "-", "N010",
-                "SDM-2019", "2019-03-01", "2024-03-01", "VALID", "-",
+                f"SDM-{t}-2019", "2019-03-01", "2024-03-01", "VALID", "-",
             ]],
             CERT_MGR_17_HEAD,
         )
         self.assertEqual(r_cm_old.status_code, 200, r_cm_old.text)
-        peg_sdm = client.get("/api/pegawai?search=8702002B", headers=self.staff).json()["data"][0]
+        peg_sdm = client.get(f"/api/pegawai?search={nid_sdm}", headers=self.staff).json()["data"][0]
         self.assertEqual(peg_sdm["unit_kerja"], "UP Muara Karang")
-        self.assertEqual(peg_sdm["nama_lengkap"], "Siti Master SDM")
+        self.assertEqual(peg_sdm["nama_lengkap"], f"Siti Master SDM {t}")
 
         # 3) Jika pegawai eksisting masih placeholder ('Belum ditentukan' / 'BELUM-DITENTUKAN'), baris lama tetap boleh melengkapi
         r_ph = _import_xlsx(
             self.staff,
             [[
-                "8702003C", "Pegawai Placeholder", "ph@contoh.co.id", "",
-                "SERTIFIKASI", "SKT-KIT-01", "PH-2025", "Sertifikasi Placeholder Upgrade",
+                nid_ph, f"Pegawai Placeholder {t}", em_ph, "",
+                "SERTIFIKASI", "SKT-KIT-01", f"PH-{t}-2025", "Sertifikasi Placeholder Upgrade",
                 2025, "2025-03-01", "",
             ]],
             STD_HEAD,
@@ -240,24 +252,27 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         r_fill = _import_xlsx(
             self.staff,
             [[
-                "8702003C", "Pegawai Placeholder", "ph@contoh.co.id", "JBT-KIT-01",
-                "SERTIFIKASI", "SKT-KIT-01", "PH-2019", "Sertifikasi Placeholder Upgrade",
+                nid_ph, f"Pegawai Placeholder {t}", em_ph, "JBT-KIT-01",
+                "SERTIFIKASI", "SKT-KIT-01", f"PH-{t}-2019", "Sertifikasi Placeholder Upgrade",
                 2019, "2019-03-01", "UP Tanjung Priok",
             ]],
             STD_HEAD,
         )
         self.assertEqual(r_fill.status_code, 200, r_fill.text)
-        peg_ph = client.get("/api/pegawai?search=8702003C", headers=self.staff).json()["data"][0]
+        peg_ph = client.get(f"/api/pegawai?search={nid_ph}", headers=self.staff).json()["data"][0]
         self.assertEqual(peg_ph["unit_kerja"], "UP Tanjung Priok")
         self.assertEqual(peg_ph["kode_jabatan"], "JBT-KIT-01")
 
     def test_03_eksternal_bebas_urutan_dan_batas_historis_sebelum_2008(self):
+        t = self._tag
+        ext_nama = f"Peserta Eksternal Order {t}"
+        ext_email = f"ext.order.{t.lower()}@mitra.co.id"
         # Eksternal: 2026 lalu 2022 -> tetap 1 baris aktif (2026) tanpa duplikat terbalik
         r_ext_new = _import_xlsx(
             self.staff,
             [[
-                "Peserta Eksternal Order", "PT Mitra Uji", "ext.order@mitra.co.id", "0812345678",
-                "EXT-ORD-2026", "Pelatihan Eksternal Order", "1-3 Mei 2026", "2026-05-03", 3, "Kompeten",
+                ext_nama, "PT Mitra Uji", ext_email, "0812345678",
+                f"EXT-ORD-{t}-2026", "Pelatihan Eksternal Order", "1-3 Mei 2026", "2026-05-03", 3, "Kompeten",
             ]],
             EXT_HEAD,
             mode="external",
@@ -268,8 +283,8 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         r_ext_old = _import_xlsx(
             self.staff,
             [[
-                "Peserta Eksternal Order", "PT Mitra Uji", "ext.order@mitra.co.id", "0812345678",
-                "EXT-ORD-2022", "Pelatihan Eksternal Order", "1-3 Mei 2022", "2022-05-03", 3, "Kompeten",
+                ext_nama, "PT Mitra Uji", ext_email, "0812345678",
+                f"EXT-ORD-{t}-2022", "Pelatihan Eksternal Order", "1-3 Mei 2022", "2022-05-03", 3, "Kompeten",
             ]],
             EXT_HEAD,
             mode="external",
@@ -283,11 +298,11 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         try:
             ext_rows = (
                 db.query(SertifikatEksternal)
-                .filter(SertifikatEksternal.nama_peserta == "Peserta Eksternal Order")
+                .filter(SertifikatEksternal.nama_peserta == ext_nama)
                 .all()
             )
             self.assertEqual(len(ext_rows), 1)
-            self.assertEqual(ext_rows[0].nomor_sertifikat, "EXT-ORD-2026")
+            self.assertEqual(ext_rows[0].nomor_sertifikat, f"EXT-ORD-{t}-2026")
         finally:
             db.close()
 
@@ -295,8 +310,8 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         r_pre2008 = _import_xlsx(
             self.staff,
             [[
-                "8703001A", "Pegawai Lawas 1995", "lawas1995@contoh.co.id", "JBT-KIT-01",
-                "SERTIFIKASI", "SKT-KIT-01", "LAWAS-1995", "Sertifikasi Dasar Pembangkitan 1995",
+                f"8703{t}A", f"Pegawai Lawas 1995 {t}", f"lawas1995.{t.lower()}@contoh.co.id", "JBT-KIT-01",
+                "SERTIFIKASI", "SKT-KIT-01", f"LAWAS-{t}-1995", "Sertifikasi Dasar Pembangkitan 1995",
                 1995, "1995-08-17", "UP Gresik",
             ]],
             STD_HEAD,
@@ -305,15 +320,16 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         self.assertEqual(r_pre2008.json()["inserted_count"], 1, r_pre2008.json())
 
     def test_04_upload_pdf_massal_ke_riwayat_sadar_tahun_dan_anti_timpa(self):
-        nid = "8704001A"
-        nama = "Dewi Arsip PDF"
+        t = self._tag
+        nid = f"8704{t}A"
+        nama = f"Dewi Arsip PDF {t}"
         judul = "Sertifikasi Operator Boiler"
 
         # Import mundur: 2025 dulu (aktif), lalu 2021 dan 2018 (arsip)
-        for yr, no in [(2025, "BLR-2025"), (2021, "BLR-2021"), (2018, "BLR-2018")]:
+        for yr, no in [(2025, f"BLR-{t}-2025"), (2021, f"BLR-{t}-2021"), (2018, f"BLR-{t}-2018")]:
             r = _import_xlsx(
                 self.staff,
-                [[nid, nama, "dewi.arsip@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+                [[nid, nama, f"dewi.arsip.{t.lower()}@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
                   no, judul, yr, f"{yr}-06-01", "UP Paiton"]],
                 STD_HEAD,
             )
@@ -330,7 +346,7 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         riw_by_year = {int(h["tahun_sertifikasi_lama"]): h["id_riwayat"] for h in riw_list}
         self.assertEqual(set(riw_by_year.keys()), {2018, 2021})
 
-        base_pdf_name = "8704001A_Dewi_Arsip_PDF_Sertifikasi_Operator_Boiler.pdf"
+        base_pdf_name = f"{nid}_Dewi_Arsip_PDF_{t}_Sertifikasi_Operator_Boiler.pdf"
 
         # 1) Unggah PDF aktif 2025 tanpa parameter tahun -> masuk sertifikasi aktif 2025
         up_2025 = client.post(
@@ -383,7 +399,7 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         up_2018_suffix = client.post(
             "/api/dokumen/unggah-berdasarkan-nama?timpa=true",
             headers=self.staff,
-            files={"file": ("8704001A_Dewi_Arsip_PDF_Sertifikasi_Operator_Boiler_2018.pdf", _small_pdf("PDF-2018-SUFFIX"), "application/pdf")},
+            files={"file": (f"{nid}_Dewi_Arsip_PDF_{t}_Sertifikasi_Operator_Boiler_2018.pdf", _small_pdf("PDF-2018-SUFFIX"), "application/pdf")},
         )
         self.assertEqual(up_2018_suffix.status_code, 200, up_2018_suffix.text)
         self.assertEqual(up_2018_suffix.json()["jenis"], "riwayat")

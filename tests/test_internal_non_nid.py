@@ -97,6 +97,7 @@ def _valid_pdf(tag: str = "NON_NID") -> bytes:
 class TestInternalNonNid(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls._tag = "".join(chr(65 + (b % 26)) for b in os.urandom(4))
         cls.admin = _login("8810001A")
         cls.staff = _login("9210002B")
         cls.viewer = _login("9510004D")
@@ -140,12 +141,17 @@ class TestInternalNonNid(unittest.TestCase):
         self.assertEqual(bad_official.json()["errors"][0]["kolom"], "Email_Korporat")
 
         # 2. Import internal tanpa NID lintas variasi token ('', '-', 'NON-NID') & lintas urutan tahun
-        syn_agus = make_synthetic_nid("Agus Non Nid")
+        t = self._tag
+        agus_name = f"Agus Non Nid {t}"
+        dewi_name = f"Dewi Non Nid {t}"
+        rina_name = f"Rina Non Nid {t}"
+        agus_email = f"agus.{t.lower()}@plnnusantarapower.co.id"
+        syn_agus = make_synthetic_nid(agus_name)
         r1 = _import_xlsx(
             self.staff,
             [
-                ["", "Agus Non Nid", "", "", "SERTIFIKASI", "SKT-KIT-01", "NN-2025", "K3 Pembangkitan", 2025, "2025-05-10"],
-                ["-", "Dewi Non Nid", "", "", "PELATIHAN", "", "PLT-NN-1", "Pelatihan Boiler Dasar", 2024, "2024-03-15"],
+                ["", agus_name, "", "", "SERTIFIKASI", "SKT-KIT-01", f"NN-{t}-2025", "K3 Pembangkitan", 2025, "2025-05-10"],
+                ["-", dewi_name, "", "", "PELATIHAN", "", f"PLT-NN-{t}", "Pelatihan Boiler Dasar", 2024, "2024-03-15"],
             ],
             STD_10_HEAD,
             mode="auto",
@@ -163,8 +169,8 @@ class TestInternalNonNid(unittest.TestCase):
         r2 = _import_xlsx(
             self.staff,
             [
-                ["NON-NID", "  Agus   Non Nid ", "", "", "SERTIFIKASI", "SKT-KIT-01", "NN-2025", "K3 Pembangkitan", 2025, "2025-05-10"],
-                ["-", "Agus Non Nid", "agus.resmi@plnnusantarapower.co.id", "", "SERTIFIKASI", "SKT-KIT-01", "NN-2022", "K3 Pembangkitan", 2022, "2022-05-10"],
+                ["NON-NID", f"  Agus   Non Nid {t.lower()} ", "", "", "SERTIFIKASI", "SKT-KIT-01", f"NN-{t}-2025", "K3 Pembangkitan", 2025, "2025-05-10"],
+                ["-", agus_name, agus_email, "", "SERTIFIKASI", "SKT-KIT-01", f"NN-{t}-2022", "K3 Pembangkitan", 2022, "2022-05-10"],
             ],
             STD_10_HEAD,
             mode="internal",
@@ -178,7 +184,7 @@ class TestInternalNonNid(unittest.TestCase):
         r3 = _import_xlsx(
             self.staff,
             [[
-                1, "Asal.pdf", "Rina_Non_Nid_Pengoperasian_PLTD.pdf", "NON-NID", "Rina Non Nid",
+                1, "Asal.pdf", f"Rina_Non_Nid_{t}_Pengoperasian_PLTD.pdf", "NON-NID", rina_name,
                 "Operator", "UP Bawean", "SKP Ketenagalistrikan", "Pengoperasian PLTD",
                 "Level 2", "Pelaksana Madya", "B6P5", "", "2024-06-01", "2027-06-01", "VALID", "-",
             ]],
@@ -193,8 +199,8 @@ class TestInternalNonNid(unittest.TestCase):
             peg_agus = db.query(Pegawai).filter(Pegawai.nid == syn_agus, Pegawai.deleted_at.is_(None)).first()
             self.assertIsNotNone(peg_agus)
             # Email nyata dari file ke-2 meng-upgrade placeholder tanpa menimpa balik
-            self.assertEqual(peg_agus.email_korporat, "agus.resmi@plnnusantarapower.co.id")
-            peg_rina = db.query(Pegawai).filter(Pegawai.nid == make_synthetic_nid("Rina Non Nid")).first()
+            self.assertEqual(peg_agus.email_korporat, agus_email)
+            peg_rina = db.query(Pegawai).filter(Pegawai.nid == make_synthetic_nid(rina_name)).first()
             self.assertIsNotNone(peg_rina)
             self.assertTrue(is_placeholder_email(peg_rina.email_korporat))
         finally:
@@ -213,13 +219,17 @@ class TestInternalNonNid(unittest.TestCase):
             "Budi_Tanpa_Nid_AK3-05_2025.pdf",
         )
 
+        t = self._tag
+        budi_name = f"Budi Tanpa Nid {t}"
+        citra_name = f"Citra Cli Non Nid {t}"
+
         # Impor sertifikat 2025 & 2022 + pelatihan untuk pegawai internal tanpa NID
         r_imp = _import_xlsx(
             self.staff,
             [
-                ["-", "Budi Tanpa Nid", "", "", "SERTIFIKASI", "AK3-UMUM-05", "BTN-2025", "Ahli K3 Umum", 2025, "2025-02-01"],
-                ["-", "Budi Tanpa Nid", "", "", "SERTIFIKASI", "AK3-UMUM-05", "BTN-2022", "Ahli K3 Umum", 2022, "2022-02-01"],
-                ["-", "Budi Tanpa Nid", "", "", "PELATIHAN", "", "BTN-PLT-1", "Pelatihan Turbin Gas", 2024, "2024-07-01"],
+                ["-", budi_name, "", "", "SERTIFIKASI", "AK3-UMUM-05", f"BTN-{t}-2025", "Ahli K3 Umum", 2025, "2025-02-01"],
+                ["-", budi_name, "", "", "SERTIFIKASI", "AK3-UMUM-05", f"BTN-{t}-2022", "Ahli K3 Umum", 2022, "2022-02-01"],
+                ["-", budi_name, "", "", "PELATIHAN", "", f"BTN-PLT-{t}", "Pelatihan Turbin Gas", 2024, "2024-07-01"],
             ],
             STD_10_HEAD,
             mode="internal",
@@ -234,18 +244,18 @@ class TestInternalNonNid(unittest.TestCase):
         up1 = client.post(
             "/api/dokumen/unggah-berdasarkan-nama?mode=auto",
             headers=self.staff,
-            files={"file": ("Budi_Tanpa_Nid_Ahli_K3_Umum.pdf", pdf_bytes, "application/pdf")},
+            files={"file": (f"Budi_Tanpa_Nid_{t}_Ahli_K3_Umum.pdf", pdf_bytes, "application/pdf")},
         )
         self.assertEqual(up1.status_code, 200, up1.text)
         self.assertEqual(up1.json()["jenis"], "sertifikasi")
         self.assertEqual(up1.json()["tahun"], 2025)
-        self.assertEqual(up1.json()["file_name"], "Budi_Tanpa_Nid_Ahli_K3_Umum.pdf")
+        self.assertEqual(up1.json()["file_name"], f"Budi_Tanpa_Nid_{t}_Ahli_K3_Umum.pdf")
 
         # 2. Unggah arsip riwayat dengan akhiran tahun ({Nama}_{Judul}_{Tahun}.pdf)
         up2 = client.post(
             "/api/dokumen/unggah-berdasarkan-nama?mode=auto",
             headers=self.staff,
-            files={"file": ("Budi_Tanpa_Nid_Ahli_K3_Umum_2022.pdf", pdf_bytes, "application/pdf")},
+            files={"file": (f"Budi_Tanpa_Nid_{t}_Ahli_K3_Umum_2022.pdf", pdf_bytes, "application/pdf")},
         )
         self.assertEqual(up2.status_code, 200, up2.text)
         self.assertEqual(up2.json()["jenis"], "riwayat")
@@ -255,7 +265,7 @@ class TestInternalNonNid(unittest.TestCase):
         up3 = client.post(
             "/api/dokumen/unggah-berdasarkan-nama?mode=auto",
             headers=self.staff,
-            files={"file": ("NON-NID_Budi_Tanpa_Nid_Pelatihan_Turbin_Gas.pdf", pdf_bytes, "application/pdf")},
+            files={"file": (f"NON-NID_Budi_Tanpa_Nid_{t}_Pelatihan_Turbin_Gas.pdf", pdf_bytes, "application/pdf")},
         )
         self.assertEqual(up3.status_code, 200, up3.text)
         self.assertEqual(up3.json()["jenis"], "pelatihan")
@@ -264,13 +274,13 @@ class TestInternalNonNid(unittest.TestCase):
         sid = up1.json()["id"]
         dl = client.get(f"/api/sertifikasi/{sid}/download-pdf?download=1", headers=self.staff)
         self.assertEqual(dl.status_code, 200)
-        self.assertIn("Budi_Tanpa_Nid_Ahli_K3_Umum.pdf", dl.headers.get("content-disposition", ""))
+        self.assertIn(f"Budi_Tanpa_Nid_{t}_Ahli_K3_Umum.pdf", dl.headers.get("content-disposition", ""))
         self.assertNotIn("NON-NID-", dl.headers.get("content-disposition", ""))
 
         # 5. CLI bulk_ingest_migration.py otomatis mendukung file tanpa NID
         r_cli_imp = _import_xlsx(
             self.staff,
-            [["-", "Citra Cli Non Nid", "", "", "SERTIFIKASI", "AK3-UMUM-05", "CC-2025", "K3 Listrik Dasar", 2025, "2025-04-01"]],
+            [["-", citra_name, "", "", "SERTIFIKASI", "AK3-UMUM-05", f"CC-{t}-2025", "K3 Listrik Dasar", 2025, "2025-04-01"]],
             STD_10_HEAD,
             mode="internal",
         )
@@ -279,7 +289,7 @@ class TestInternalNonNid(unittest.TestCase):
             root = Path(tmpdir)
             in_dir = root / "pdfs"
             in_dir.mkdir()
-            (in_dir / "Citra_Cli_Non_Nid_K3_Listrik_Dasar.pdf").write_bytes(pdf_bytes)
+            (in_dir / f"Citra_Cli_Non_Nid_{t}_K3_Listrik_Dasar.pdf").write_bytes(pdf_bytes)
             summary = run_bulk_ingest(
                 str(in_dir),
                 mode="auto",
@@ -294,14 +304,15 @@ class TestInternalNonNid(unittest.TestCase):
     def test_04_email_reminder_skip_non_nid_dan_placeholder_invalid(self):
         from services.email_service import is_recipient_allowed, scan_reminder_candidates, send_test_email
 
-        syn_mail = make_synthetic_nid("Dodi Tanpa Email")
+        t = self._tag
+        syn_mail = make_synthetic_nid(f"Dodi Tanpa Email {t}")
         exp_35_days = today_wib() + timedelta(days=35)
         terbit_date = exp_35_days.replace(year=exp_35_days.year - 3)
         r_imp = _import_xlsx(
             self.staff,
             [[
-                "-", "Dodi Tanpa Email", "", "", "SERTIFIKASI", "SKT-KIT-01",
-                "DODI-H35", "K3 Reminder Skip", terbit_date.year, terbit_date.isoformat(),
+                "-", f"Dodi Tanpa Email {t}", "", "", "SERTIFIKASI", "SKT-KIT-01",
+                f"DODI-{t}-H35", "K3 Reminder Skip", terbit_date.year, terbit_date.isoformat(),
             ]],
             STD_10_HEAD,
             mode="internal",
@@ -346,9 +357,13 @@ class TestInternalNonNid(unittest.TestCase):
         self.assertEqual(r_save.status_code, 400, r_save.text)
 
     def test_06_promosi_nid_resmi_dan_export_masking(self):
+        t = self._tag
+        fajar_name = f"Fajar Promosi {t}"
+        nid_prom = f"9977{t}Z"
+        fajar_email = f"fajar.{t.lower()}@plnnusantarapower.co.id"
         r_imp = _import_xlsx(
             self.staff,
-            [["-", "Fajar Promosi", "", "", "SERTIFIKASI", "SKT-KIT-01", "FP-1", "Uji Promosi NID", 2025, "2025-01-10"]],
+            [["-", fajar_name, "", "", "SERTIFIKASI", "SKT-KIT-01", f"FP-{t}", "Uji Promosi NID", 2025, "2025-01-10"]],
             STD_10_HEAD,
             mode="internal",
         )
@@ -364,7 +379,7 @@ class TestInternalNonNid(unittest.TestCase):
         self.assertEqual(exp_before.status_code, 200)
         wb = load_workbook(io.BytesIO(exp_before.content))
         ws = wb["Rekap_Sertifikasi"]
-        rows_fajar = [r for r in ws.iter_rows(values_only=True) if r[2] == "Fajar Promosi"]
+        rows_fajar = [r for r in ws.iter_rows(values_only=True) if r[2] == fajar_name]
         self.assertEqual(len(rows_fajar), 1)
         self.assertEqual(str(rows_fajar[0][1]).lstrip("'"), "-")
         self.assertEqual(str(rows_fajar[0][4]).lstrip("'"), "-")
@@ -384,26 +399,30 @@ class TestInternalNonNid(unittest.TestCase):
         r_prom = client.put(
             f"/api/pegawai/{pid}",
             headers=self.staff,
-            json={"nid": "9977001Z", "email_korporat": "fajar.promosi@plnnusantarapower.co.id"},
+            json={"nid": nid_prom, "email_korporat": fajar_email},
         )
         self.assertEqual(r_prom.status_code, 200, r_prom.text)
-        self.assertEqual(r_prom.json()["data"]["nid"], "9977001Z")
+        self.assertEqual(r_prom.json()["data"]["nid"], nid_prom)
 
         db = SessionLocal()
         try:
-            aud = db.query(AuditLog).filter(AuditLog.aksi == "PROMOSI_NID_PEGAWAI", AuditLog.entitas_id == "9977001Z").first()
+            aud = db.query(AuditLog).filter(AuditLog.aksi == "PROMOSI_NID_PEGAWAI", AuditLog.entitas_id == nid_prom).first()
             self.assertIsNotNone(aud)
         finally:
             db.close()
 
     def test_07_merge_pegawai_non_nid_acid(self):
+        t = self._tag
+        nid_tgt = f"9988{t}M"
+        gita_email = f"gita.{t.lower()}@plnnusantarapower.co.id"
+        gita_src_name = f"Gita Tanpa Nid {t}"
         # Buat target resmi + 1 sertifikat aktif (2023) & 1 pelatihan (2024, tanpa PDF)
         r_tgt_imp = _import_xlsx(
             self.staff,
             [
-                ["9988001M", "Gita Target Resmi", "gita.resmi@plnnusantarapower.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01", "GT-2023", "Sertifikat Turbin Merge", 2023, "2023-03-01"],
-                ["9988001M", "Gita Target Resmi", "gita.resmi@plnnusantarapower.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-02", "GT-SAME", "Sertifikat Sama Tahun", 2024, "2024-04-01"],
-                ["9988001M", "Gita Target Resmi", "gita.resmi@plnnusantarapower.co.id", "JBT-KIT-01", "PELATIHAN", "", "GT-PLT", "Pelatihan Sama Merge", 2024, "2024-05-01"],
+                [nid_tgt, f"Gita Target Resmi {t}", gita_email, "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01", f"GT-{t}-2023", "Sertifikat Turbin Merge", 2023, "2023-03-01"],
+                [nid_tgt, f"Gita Target Resmi {t}", gita_email, "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-02", f"GT-{t}-SAME", "Sertifikat Sama Tahun", 2024, "2024-04-01"],
+                [nid_tgt, f"Gita Target Resmi {t}", gita_email, "JBT-KIT-01", "PELATIHAN", "", f"GT-{t}-PLT", "Pelatihan Sama Merge", 2024, "2024-05-01"],
             ],
             STD_10_HEAD,
             mode="internal",
@@ -419,11 +438,11 @@ class TestInternalNonNid(unittest.TestCase):
         r_src_imp = _import_xlsx(
             self.staff,
             [
-                ["-", "Gita Tanpa Nid", "", "", "SERTIFIKASI", "SKT-KIT-01", "GS-2025", "Sertifikat Turbin Merge", 2025, "2025-03-01"],
-                ["-", "Gita Tanpa Nid", "", "", "SERTIFIKASI", "SKT-KIT-02", "GS-SAME", "Sertifikat Sama Tahun", 2024, "2024-04-01"],
-                ["-", "Gita Tanpa Nid", "", "", "SERTIFIKASI", "AK3-UMUM-05", "GS-UNIK", "Sertifikat Eksklusif Non-NID", 2025, "2025-06-01"],
-                ["-", "Gita Tanpa Nid", "", "", "PELATIHAN", "", "GS-PLT1", "Pelatihan Sama Merge", 2024, "2024-05-01"],
-                ["-", "Gita Tanpa Nid", "", "", "PELATIHAN", "", "GS-PLT2", "Pelatihan Baru Non-NID", 2025, "2025-07-01"],
+                ["-", gita_src_name, "", "", "SERTIFIKASI", "SKT-KIT-01", f"GS-{t}-2025", "Sertifikat Turbin Merge", 2025, "2025-03-01"],
+                ["-", gita_src_name, "", "", "SERTIFIKASI", "SKT-KIT-02", f"GS-{t}-SAME", "Sertifikat Sama Tahun", 2024, "2024-04-01"],
+                ["-", gita_src_name, "", "", "SERTIFIKASI", "AK3-UMUM-05", f"GS-{t}-UNIK", "Sertifikat Eksklusif Non-NID", 2025, "2025-06-01"],
+                ["-", gita_src_name, "", "", "PELATIHAN", "", f"GS-{t}-PLT1", "Pelatihan Sama Merge", 2024, "2024-05-01"],
+                ["-", gita_src_name, "", "", "PELATIHAN", "", f"GS-{t}-PLT2", "Pelatihan Baru Non-NID", 2025, "2025-07-01"],
             ],
             STD_10_HEAD,
             mode="internal",
@@ -433,10 +452,10 @@ class TestInternalNonNid(unittest.TestCase):
 
         pdf_bytes = _valid_pdf("MERGE_PDF")
         for fname in (
-            "Gita_Tanpa_Nid_Sertifikat_Turbin_Merge.pdf",
-            "Gita_Tanpa_Nid_Sertifikat_Sama_Tahun.pdf",
-            "Gita_Tanpa_Nid_Sertifikat_Eksklusif_Non-NID.pdf",
-            "Gita_Tanpa_Nid_Pelatihan_Sama_Merge.pdf",
+            f"Gita_Tanpa_Nid_{t}_Sertifikat_Turbin_Merge.pdf",
+            f"Gita_Tanpa_Nid_{t}_Sertifikat_Sama_Tahun.pdf",
+            f"Gita_Tanpa_Nid_{t}_Sertifikat_Eksklusif_Non-NID.pdf",
+            f"Gita_Tanpa_Nid_{t}_Pelatihan_Sama_Merge.pdf",
         ):
             up = client.post(
                 "/api/dokumen/unggah-berdasarkan-nama?mode=internal",
@@ -446,7 +465,7 @@ class TestInternalNonNid(unittest.TestCase):
             self.assertEqual(up.status_code, 200, f"{fname}: {up.text}")
 
         id_src = client.get(f"/api/pegawai?search={syn_src}", headers=self.staff).json()["data"][0]["id_pegawai"]
-        id_tgt = client.get("/api/pegawai?search=9988001M", headers=self.staff).json()["data"][0]["id_pegawai"]
+        id_tgt = client.get(f"/api/pegawai?search={nid_tgt}", headers=self.staff).json()["data"][0]["id_pegawai"]
 
         # Guard: viewer ditolak 403, self-merge ditolak 400, sumber bukan NON-NID ditolak 400
         self.assertEqual(client.post(f"/api/pegawai/{id_src}/merge-to/{id_tgt}", headers=self.viewer).status_code, 403)
@@ -493,7 +512,7 @@ class TestInternalNonNid(unittest.TestCase):
             leftover_docs = db.query(Dokumen).filter(Dokumen.id_pegawai == id_src).count()
             self.assertEqual(leftover_docs, 0)
 
-            aud = db.query(AuditLog).filter(AuditLog.aksi == "MERGE_PEGAWAI", AuditLog.entitas_id == "9988001M").first()
+            aud = db.query(AuditLog).filter(AuditLog.aksi == "MERGE_PEGAWAI", AuditLog.entitas_id == nid_tgt).first()
             self.assertIsNotNone(aud)
         finally:
             db.close()

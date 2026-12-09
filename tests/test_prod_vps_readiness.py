@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import unittest
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -144,10 +145,18 @@ class TestProdVpsReadiness(unittest.TestCase):
                 self.assertTrue(ok_mix)
 
     def test_03_account_request_anti_enumeration_and_soft_delete_reactivation(self):
+        suf = uuid.uuid4().hex[:4].upper()
+        nid_new = f"9977{suf}X"
+        nid_alt = f"9977{suf}Y"
+        nid_sd = f"9977{suf}Z"
+        email_new = f"dina.{suf.lower()}@pln-npservices.com"
+        email_ex = f"ex.{suf.lower()}@pln-npservices.com"
+        email_reaktif = f"reaktif.{suf.lower()}@pln-npservices.com"
+
         payload_new = {
-            "nid": "9977001X",
+            "nid": nid_new,
             "fullname": "Dina Pengaju",
-            "email": "dina.pengaju@pln-npservices.com",
+            "email": email_new,
             "unit_kerja": "Unit Gresik",
             "password": "StrongPass2026!",
         }
@@ -165,7 +174,7 @@ class TestProdVpsReadiness(unittest.TestCase):
         # Duplikat email pending dengan NID berbeda -> pesan & status harus identik
         r_dup_email = self.client.post(
             "/auth/request-account",
-            json={**payload_new, "nid": "9977002Y"},
+            json={**payload_new, "nid": nid_alt},
         )
         self.assertEqual(r_dup_email.status_code, 200)
         self.assertTrue(r_dup_email.json()["status"])
@@ -174,7 +183,7 @@ class TestProdVpsReadiness(unittest.TestCase):
         # NID sudah punya akun aktif -> pesan & status tetap identik
         r_existing_user = self.client.post(
             "/auth/request-account",
-            json={**payload_new, "nid": "8810001A", "email": "other@pln-npservices.com"},
+            json={**payload_new, "nid": "8810001A", "email": f"other.{suf.lower()}@pln-npservices.com"},
         )
         self.assertEqual(r_existing_user.status_code, 200)
         self.assertTrue(r_existing_user.json()["status"])
@@ -183,16 +192,16 @@ class TestProdVpsReadiness(unittest.TestCase):
         # Pastikan tidak ada baris duplikat tercipta di DB
         db = SessionLocal()
         try:
-            cnt = db.query(AccountRequest).filter(AccountRequest.nid == "9977001X").count()
+            cnt = db.query(AccountRequest).filter(AccountRequest.nid == nid_new).count()
             self.assertEqual(cnt, 1)
 
             # Siapkan pegawai & user soft-deleted + PortalUserAccess lama untuk uji reaktivasi saat approve
             jab = db.query(KodeJabatan).first()
             peg_sd = Pegawai(
-                nid="9977009Z",
+                nid=nid_sd,
                 nama_lengkap="Ex Pegawai",
                 id_jabatan=jab.id_jabatan,
-                email_korporat="ex.pegawai@pln-npservices.com",
+                email_korporat=email_ex,
                 unit_kerja="Unit Lama",
                 status_aktif=0,
                 deleted_at=now_utc_naive(),
@@ -201,7 +210,7 @@ class TestProdVpsReadiness(unittest.TestCase):
             db.flush()
             u_sd = User(
                 id_pegawai=peg_sd.id_pegawai,
-                username_nid="9977009Z",
+                username_nid=nid_sd,
                 password_hash=hash_password("OldPass123!"),
                 role="viewer",
                 is_active=0,
@@ -212,7 +221,7 @@ class TestProdVpsReadiness(unittest.TestCase):
             db.add(
                 PortalUserAccess(
                     id_user=u_sd.id_user,
-                    username_nid="9977009Z",
+                    username_nid=nid_sd,
                     reservasi_role="viewer",
                     can_approve_reservasi=0,
                     can_manage_master=0,
@@ -226,9 +235,9 @@ class TestProdVpsReadiness(unittest.TestCase):
         r_sd_req = self.client.post(
             "/auth/request-account",
             json={
-                "nid": "9977009Z",
+                "nid": nid_sd,
                 "fullname": "Pegawai Reaktif",
-                "email": "reaktif.pegawai@pln-npservices.com",
+                "email": email_reaktif,
                 "unit_kerja": "Unit Baru",
                 "password": "NewStrongPass2026!",
             },
@@ -241,7 +250,7 @@ class TestProdVpsReadiness(unittest.TestCase):
             headers={"Authorization": f"Bearer {admin_tok}"},
         )
         self.assertEqual(r_list.status_code, 200)
-        target = next((x for x in r_list.json()["data"] if x["nid"] == "9977009Z"), None)
+        target = next((x for x in r_list.json()["data"] if x["nid"] == nid_sd), None)
         self.assertIsNotNone(target)
 
         r_app = self.client.post(
@@ -254,7 +263,7 @@ class TestProdVpsReadiness(unittest.TestCase):
 
         r_login = self.client.post(
             "/api/auth/login",
-            json={"nid": "9977009Z", "password": "NewStrongPass2026!"},
+            json={"nid": nid_sd, "password": "NewStrongPass2026!"},
         )
         self.assertEqual(r_login.status_code, 200, r_login.text)
 
@@ -279,6 +288,8 @@ class TestProdVpsReadiness(unittest.TestCase):
         from scripts.audit_local_fs_orphans import audit_local_fs_orphans
         from scripts.bulk_ingest_migration import run_bulk_ingest
 
+        suf = uuid.uuid4().hex[:6].upper()
+        judul_cli = f"Sertifikasi CLI Migrasi {suf}"
         db = SessionLocal()
         try:
             peg = db.query(Pegawai).filter(Pegawai.deleted_at.is_(None)).first()
@@ -286,8 +297,8 @@ class TestProdVpsReadiness(unittest.TestCase):
             sert = Sertifikasi(
                 id_pegawai=peg.id_pegawai,
                 id_jenis_sertifikasi=mjs.id_jenis_sertifikasi,
-                nomor_sertifikat="CLI-TEST-001",
-                judul_sertifikasi="Sertifikasi CLI Migrasi",
+                nomor_sertifikat=f"CLI-TEST-{suf}",
+                judul_sertifikasi=judul_cli,
                 tahun_sertifikasi=2025,
                 tgl_terbit=now_utc_naive().date(),
                 tgl_expired=now_utc_naive().date(),
@@ -296,7 +307,7 @@ class TestProdVpsReadiness(unittest.TestCase):
             db.add(sert)
             db.commit()
             db.refresh(sert)
-            pdf_name_small = f"{peg.nid}_{peg.nama_lengkap}_Sertifikasi CLI Migrasi.pdf"
+            pdf_name_small = f"{peg.nid}_{peg.nama_lengkap}_{judul_cli}.pdf"
             sert_id = sert.id_sertifikasi
         finally:
             db.close()
