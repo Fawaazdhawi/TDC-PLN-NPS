@@ -1887,6 +1887,10 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     <code>{Nama}_{Judul}.pdf</code></span>
                 </div>
                 <div class="btn-row">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnExportFailedPdfs"
+                    data-action="exportFailedPdfsCsv" hidden>Ekspor gagal CSV</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btnPausePdfs"
+                    data-action="togglePausePdfs" hidden>Jeda</button>
                   <button type="button" class="btn btn-outline btn-sm" data-action="clearPdfs">Kosongkan</button>
                   <button type="button" class="btn btn-primary btn-sm" id="btnUploadPdfs" data-action="uploadPdfs"
                     disabled>Unggah &amp; cocokkan</button>

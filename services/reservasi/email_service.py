@@ -34,6 +34,7 @@ from config.timeutil import now_utc_naive, now_wib
 from services.email_service import (
     DEFAULT_EMAIL_TIMEOUT_SECONDS,
     get_email_transport_adapter,
+    is_recipient_allowed,
     resolve_unified_smtp_config,
     sanitize_email_header,
 )
@@ -382,6 +383,24 @@ def send_email_message(
         _log_email_record(str(to_email), subject, "FAILED", err_msg, agenda_id=agenda_id, jenis_email=jenis_email)
         return False, err_msg
 
+    allowed_recipients = [r for r in recipients if is_recipient_allowed(r)]
+    blocked_recipients = [r for r in recipients if r not in allowed_recipients]
+    if blocked_recipients:
+        logger.info("EMAIL_RECIPIENT_ALLOWLIST menahan %d penerima reservasi.", len(blocked_recipients))
+    if not allowed_recipients:
+        skip_msg = "Pengiriman ditahan oleh EMAIL_RECIPIENT_ALLOWLIST (mode staging aman)."
+        _log_email_record(
+            sanitize_email_header(", ".join(recipients)),
+            sanitize_email_header(subject),
+            "BLOCKED_ALLOWLIST",
+            skip_msg,
+            agenda_id=agenda_id,
+            jenis_email=jenis_email,
+            transport="allowlist_guard",
+        )
+        return False, skip_msg
+
+    recipients = allowed_recipients
     to_display = sanitize_email_header(", ".join(recipients))
     config = get_smtp_config(custom_config)
     alt_part = MIMEMultipart("alternative")

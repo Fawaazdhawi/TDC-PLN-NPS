@@ -2010,6 +2010,7 @@ def upload_sertifikat_eksternal_pdf(id_sertifikat_eksternal: int, raw: bytes, us
     from models.sertifikat_eksternal import SertifikatEksternal
     from services.audit_service import record_audit
     from services.dokumen_service import (
+        _delete_doc_if_orphan,
         create_dokumen,
         prepare_pdf_for_storage,
         validate_pdf_upload,
@@ -2027,6 +2028,7 @@ def upload_sertifikat_eksternal_pdf(id_sertifikat_eksternal: int, raw: bytes, us
             if not ext:
                 raise HTTPException(status_code=404, detail="Data sertifikat eksternal tidak ditemukan.")
             fname = f"{clean_part(ext.nama_peserta)}_{clean_part(ext.judul_pelatihan)}.pdf"
+            old_id = ext.id_dokumen
             doc, info = create_dokumen(
                 db,
                 "sertifikat_eksternal",
@@ -2039,6 +2041,8 @@ def upload_sertifikat_eksternal_pdf(id_sertifikat_eksternal: int, raw: bytes, us
             )
             ext.id_dokumen = doc.id_dokumen
             ext.file_pdf_path = f"/api/sertifikat-eksternal/{ext.id_sertifikat_eksternal}/download-pdf"
+            db.flush()
+            _delete_doc_if_orphan(db, old_id, "sertifikat_eksternal", ext.id_sertifikat_eksternal)
             meta = {**doc.meta(), **info}
             record_audit(
                 "UNGGAH_PDF_EKSTERNAL",

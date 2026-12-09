@@ -636,8 +636,8 @@ CREATE TABLE IF NOT EXISTS public.dokumen_riwayat (
     uploaded_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS account_requests (
-    id INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS public.account_requests (
+    id SERIAL PRIMARY KEY,
     nid VARCHAR(30) NOT NULL,
     fullname VARCHAR(120) NOT NULL,
     email VARCHAR(150) NOT NULL,
@@ -647,11 +647,10 @@ CREATE TABLE IF NOT EXISTS account_requests (
     status VARCHAR(20) NOT NULL DEFAULT 'pending',
     catatan_admin TEXT,
     reviewed_by VARCHAR(50),
-    reviewed_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id)
+    reviewed_at TIMESTAMP WITHOUT TIME ZONE,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()
 );
-CREATE INDEX ix_account_requests_nid ON account_requests (nid);
-CREATE INDEX ix_account_requests_email ON account_requests (email);
-CREATE INDEX ix_account_requests_status ON account_requests (status);
+CREATE INDEX IF NOT EXISTS ix_account_requests_nid ON public.account_requests (nid);
+CREATE INDEX IF NOT EXISTS ix_account_requests_email ON public.account_requests (email);
+CREATE INDEX IF NOT EXISTS ix_account_requests_status ON public.account_requests (status);

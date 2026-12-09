@@ -503,6 +503,12 @@ class AccountRequestPayload(BaseModel):
     password: str = Field(..., description="Kata sandi minimal 8 karakter")
 
 
+_GENERIC_ACCOUNT_REQUEST_MSG = (
+    "Permintaan akun telah diterima. Jika data valid dan belum terdaftar, "
+    "Admin TDC akan meninjau pengajuan Anda sebelum akun dapat digunakan."
+)
+
+
 @tdc_auth_router.post("/auth/request-account", summary="Ajukan Permintaan Pembuatan Akun Baru (Menunggu Persetujuan Admin)")
 def request_account(payload: AccountRequestPayload, request: Request) -> Dict[str, Any]:
     """Mengajukan permintaan pembuatan akun baru yang masuk ke antrean persetujuan Admin."""
@@ -522,7 +528,7 @@ def request_account(payload: AccountRequestPayload, request: Request) -> Dict[st
 
     from sqlalchemy import func
     from config.database import SessionLocal
-    from models import AccountRequest, Pegawai, User
+    from models import AccountRequest, User
 
     uname = (payload.nid or payload.username or "").strip().upper()
     fullname = (payload.fullname or "").strip()
@@ -544,18 +550,22 @@ def request_account(payload: AccountRequestPayload, request: Request) -> Dict[st
 
     db = SessionLocal()
     try:
-        if db.query(User).filter(func.upper(User.username_nid) == uname, User.deleted_at.is_(None)).first():
-            return {"status": False, "message": f"NID/Username '{uname}' sudah memiliki akun aktif."}
-        if db.query(AccountRequest).filter(
-            func.upper(AccountRequest.nid) == uname,
-            AccountRequest.status == "pending",
-        ).first():
-            return {"status": False, "message": f"Permintaan akun untuk NID '{uname}' sudah dalam antrean persetujuan Admin."}
-        if db.query(AccountRequest).filter(
-            func.lower(AccountRequest.email) == email_clean.lower(),
-            AccountRequest.status == "pending",
-        ).first():
-            return {"status": False, "message": f"Email '{email_clean}' sudah memiliki permintaan akun yang menunggu persetujuan."}
+        already_exists = (
+            db.query(User.id_user)
+            .filter(func.upper(User.username_nid) == uname, User.deleted_at.is_(None))
+            .first()
+            is not None
+            or db.query(AccountRequest.id)
+            .filter(func.upper(AccountRequest.nid) == uname, AccountRequest.status == "pending")
+            .first()
+            is not None
+            or db.query(AccountRequest.id)
+            .filter(func.lower(AccountRequest.email) == email_clean.lower(), AccountRequest.status == "pending")
+            .first()
+            is not None
+        )
+        if already_exists:
+            return {"status": True, "message": _GENERIC_ACCOUNT_REQUEST_MSG}
 
         req_row = AccountRequest(
             nid=uname,
@@ -583,7 +593,7 @@ def request_account(payload: AccountRequestPayload, request: Request) -> Dict[st
 
     return {
         "status": True,
-        "message": "Permintaan akun berhasil dikirim. Silakan tunggu persetujuan Admin TDC sebelum login.",
+        "message": _GENERIC_ACCOUNT_REQUEST_MSG,
     }
 
 

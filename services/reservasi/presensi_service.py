@@ -56,7 +56,7 @@ from services.upload_security import (
 )
 from models.tdc_reservasi import Agenda, PresensiMedia, PresensiPeserta, Room
 from services.sertifikat_eksternal_service import generate_qr_token
-from services.storage_backend import get_storage_backend
+from services.storage_backend import get_storage_backend, get_storage_backend_for_name
 
 MAX_RAW_PHOTO_BYTES = 2 * 1024 * 1024  # Hard cap upload mentah: 2 MB
 MAX_RAW_SIGNATURE_BYTES = 512 * 1024   # Hard cap tanda tangan PNG: 512 KB
@@ -562,17 +562,16 @@ def load_presensi_photo_bytes(media: PresensiMedia) -> Optional[bytes]:
     if media.storage_backend == "database_bytea":
         return bytes(media.isi) if media.isi else None
     try:
-        return get_storage_backend().get_bytes(media.storage_key)
+        return get_storage_backend_for_name(media.storage_backend).get_bytes(media.storage_key)
     except Exception:
         return None
 
 
 def _safe_delete_external_media(media_rows: Sequence[PresensiMedia]) -> None:
-    adapter = get_storage_backend()
     for m in media_rows:
         if m.storage_backend and m.storage_backend != "database_bytea":
             try:
-                adapter.delete(m.storage_key)
+                get_storage_backend_for_name(m.storage_backend).delete(m.storage_key)
             except Exception:
                 pass
 

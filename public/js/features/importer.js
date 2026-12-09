@@ -26,6 +26,8 @@ import { renderResetZone } from './reset.js';
 
 let queue = [];       // [{ file, preview, committed }]
 let pdfQueue = [];    // [{ file, status, pesan }]
+let pdfPaused = false;
+let pdfUploading = false;
 
 const AKSI = {
   BARU: ['aktif', 'Baru'], PERPANJANGAN: ['renew', 'Perpanjangan'], ARSIP: ['history', 'Arsip'],
@@ -111,7 +113,7 @@ async function handleFiles(files) {
   for (const q of queue) {
     try {
       const fd = new FormData(); fd.append('file', q.file, q.file.name);
-      q.preview = await api.upload(`/api/import/excel?dry_run=true&mode=${encodeURIComponent(q.mode || mode)}`, fd);
+      q.preview = await api.upload(`/api/import/excel?dry_run=true&mode=${encodeURIComponent(q.mode || mode)}`, fd, { timeout: 180000 });
     } catch (e) { q.error = e.message; }
     renderQueue();
   }
@@ -131,7 +133,7 @@ async function commitImport(btn) {
     try {
       const fd = new FormData(); fd.append('file', q.file, q.file.name);
       const targetMode = q.preview?.import_mode || q.mode || fallbackMode;
-      q.result = await api.upload(`/api/import/excel?mode=${encodeURIComponent(targetMode)}`, fd, { timeout: 120000 });
+      q.result = await api.upload(`/api/import/excel?mode=${encodeURIComponent(targetMode)}`, fd, { timeout: 180000 });
       q.committed = true; ok += 1;
     } catch (e) { q.error = `Gagal disimpan: ${e.message}`; }
     renderQueue();
@@ -204,22 +206,90 @@ async function downloadExternalTemplate(btn) {
 }
 
 // ------------------------------------------------------------------ PDF massal berdasarkan nama berkas
+function pdfStatusMeta(status) {
+  if (status === 'ok') return ['aktif', 'Tersimpan'];
+  if (status === 'gagal') return ['expired', 'Gagal'];
+  if (status === 'proses') return ['history', 'Mengunggah...'];
+  return ['history', pdfPaused ? 'Dijeda' : 'Menunggu'];
+}
+
+function updatePdfSummary() {
+  const sum = { ok: 0, gagal: 0, tunggu: 0 };
+  pdfQueue.forEach((q) => { if (q.status === 'ok') sum.ok += 1; else if (q.status === 'gagal') sum.gagal += 1; else sum.tunggu += 1; });
+  const sumEl = byId('pdfQueueSummary');
+  if (sumEl) {
+    sumEl.textContent = pdfQueue.length
+      ? `${sum.ok} tersimpan · ${sum.gagal} gagal · ${sum.tunggu} menunggu${pdfPaused ? ' (dijeda)' : ''}`
+      : '';
+  }
+  const btnUp = byId('btnUploadPdfs');
+  if (btnUp) btnUp.disabled = pdfUploading || !pdfQueue.some((q) => q.status === 'tunggu' || q.status === 'gagal');
+  const btnPause = byId('btnPausePdfs');
+  if (btnPause) {
+    btnPause.hidden = !pdfUploading;
+    btnPause.textContent = pdfPaused ? 'Lanjutkan' : 'Jeda';
+  }
+  const btnExp = byId('btnExportFailedPdfs');
+  if (btnExp) btnExp.hidden = sum.gagal === 0;
+}
+
+function updatePdfRow(index) {
+  const tbl = byId('pdfQueueTable');
+  const q = pdfQueue[index];
+  if (!tbl || !q) return;
+  const row = tbl.querySelector(`tbody tr[data-idx="${index}"]`);
+  if (!row) { renderPdfQueue(); return; }
+  const [cls, label] = pdfStatusMeta(q.status);
+  const statusEl = row.querySelector('td:nth-child(3) .status');
+  const msgEl = row.querySelector('td:nth-child(4)');
+  if (statusEl) { statusEl.className = `status ${cls}`; statusEl.textContent = label; }
+  if (msgEl) msgEl.textContent = q.pesan || '';
+  updatePdfSummary();
+}
+
 function renderPdfQueue() {
   const tbl = byId('pdfQueueTable');
   if (!tbl) return;
-  const sum = { ok: 0, gagal: 0, tunggu: 0 };
-  pdfQueue.forEach((q) => { if (q.status === 'ok') sum.ok += 1; else if (q.status === 'gagal') sum.gagal += 1; else sum.tunggu += 1; });
-  byId('pdfQueueSummary').textContent = pdfQueue.length ? `${sum.ok} tersimpan · ${sum.gagal} gagal · ${sum.tunggu} menunggu` : '';
-  tbl.innerHTML = pdfQueue.length ? `<thead><tr><th>Berkas</th><th>Ukuran</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>${pdfQueue.map((q) => `<tr>
-      <td class="wrap-any"><code>${esc(q.file.name)}</code></td><td class="nowrap">${kb(q.file.size)}</td>
-      <td><span class="status ${q.status === 'ok' ? 'aktif' : q.status === 'gagal' ? 'expired' : 'history'}">${q.status === 'ok' ? 'Tersimpan' : q.status === 'gagal' ? 'Gagal' : q.status === 'proses' ? 'Mengunggah...' : 'Menunggu'}</span></td>
-      <td class="wrap-any">${esc(q.pesan || '')}</td></tr>`).join('')}</tbody>` : '';
-  byId('btnUploadPdfs').disabled = !pdfQueue.some((q) => q.status === 'tunggu' || q.status === 'gagal');
+  updatePdfSummary();
+  tbl.innerHTML = pdfQueue.length ? `<thead><tr><th>Berkas</th><th>Ukuran</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>${pdfQueue.map((q, idx) => {
+    const [cls, label] = pdfStatusMeta(q.status);
+    return `<tr data-idx="${idx}"><td class="wrap-any"><code>${esc(q.file.name)}</code></td><td class="nowrap">${kb(q.file.size)}</td>
+      <td><span class="status ${cls}">${label}</span></td>
+      <td class="wrap-any">${esc(q.pesan || '')}</td></tr>`;
+  }).join('')}</tbody>` : '';
 }
 
 function pickPdfs(el) {
+  pdfPaused = false;
   pdfQueue = Array.from(el.files || []).map((file) => ({ file, status: 'tunggu', pesan: '' }));
   renderPdfQueue();
+}
+
+function togglePausePdfs() {
+  if (!pdfUploading) return;
+  pdfPaused = !pdfPaused;
+  updatePdfSummary();
+  if (pdfPaused) toast.info('Antrean PDF dijeda setelah berkas saat ini selesai.', 'Dijeda');
+}
+
+function sanitizeCsvCell(v) {
+  const s = String(v ?? '').replace(/\r?\n/g, ' ');
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function exportFailedPdfsCsv() {
+  const failed = pdfQueue.filter((q) => q.status === 'gagal');
+  if (!failed.length) return toast.info('Tidak ada berkas PDF yang gagal.');
+  const lines = ['Berkas,Ukuran_Byte,Keterangan'];
+  failed.forEach((q) => {
+    lines.push([sanitizeCsvCell(q.file.name), q.file.size, sanitizeCsvCell(q.pesan || 'Gagal')].join(','));
+  });
+  const blob = new Blob([`\ufeff${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'gagal_unggah_pdf_tdc.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 /** Proses dan unggah batch PDF berdasar pola nama berkas ke endpoint pencocokan otomatis. */
@@ -234,14 +304,21 @@ async function uploadPdfs(btn) {
     }
     tahunParam = `&tahun=${encodeURIComponent(yrRaw)}`;
   }
+  pdfPaused = false;
+  pdfUploading = true;
   setBusy(btn, true, 'Mengunggah...');
-  for (const q of pdfQueue) {
+  updatePdfSummary();
+  for (let idx = 0; idx < pdfQueue.length; idx += 1) {
+    while (pdfPaused && pdfUploading) {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    const q = pdfQueue[idx];
     if (q.status === 'ok') continue;
-    q.status = 'proses'; q.pesan = ''; renderPdfQueue();
+    q.status = 'proses'; q.pesan = ''; updatePdfRow(idx);
     try {
       const prepared = await prepareUpload(q.file, q.file.name);
       const fd = new FormData(); fd.append('file', prepared.file, q.file.name);
-      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama?mode=${encodeURIComponent(mode)}${timpa ? '&timpa=true' : ''}${tahunParam}`, fd);
+      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama?mode=${encodeURIComponent(mode)}${timpa ? '&timpa=true' : ''}${tahunParam}`, fd, { timeout: 120000 });
       q.status = 'ok';
       const d = r.dokumen || {};
       const yrTag = r.tahun ? ` (${r.tahun})` : '';
@@ -254,10 +331,12 @@ async function uploadPdfs(btn) {
       const kand = e.body && e.body.detail && e.body.detail.kandidat;
       q.pesan = e.message + (kand && kand.length ? ` Kandidat terdekat: ${kand.slice(0, 3).join(', ')}` : '');
     }
-    renderPdfQueue();
+    updatePdfRow(idx);
   }
+  pdfUploading = false;
+  pdfPaused = false;
   setBusy(btn, false);
-  renderPdfQueue();
+  updatePdfSummary();
   const ok = pdfQueue.filter((q) => q.status === 'ok').length;
   if (ok) { toast.ok(`${ok} PDF tersimpan.`, 'Unggah PDF Massal'); await syncData({ silent: true }); }
 }
@@ -287,6 +366,8 @@ export function initImporter() {
     rerenderImport: () => renderQueue(),
     pickPdfs,
     uploadPdfs,
-    clearPdfs: () => { pdfQueue = []; const i = byId('pdfFiles'); if (i) i.value = ''; renderPdfQueue(); },
+    togglePausePdfs,
+    exportFailedPdfsCsv,
+    clearPdfs: () => { pdfPaused = false; pdfQueue = []; const i = byId('pdfFiles'); if (i) i.value = ''; renderPdfQueue(); },
   });
 }

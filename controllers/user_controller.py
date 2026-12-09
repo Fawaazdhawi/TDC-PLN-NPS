@@ -21,7 +21,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
@@ -356,8 +356,22 @@ def approve_account_request(
     if db.query(User).filter(func.upper(User.username_nid) == req.nid.upper(), User.deleted_at.is_(None)).first():
         raise HTTPException(status_code=409, detail=f"Akun dengan NID '{req.nid}' sudah terdaftar.")
 
-    peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == req.nid.upper(), Pegawai.deleted_at.is_(None)).first()
-    if not peg:
+    peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == req.nid.upper()).first()
+    if peg is not None:
+        if peg.deleted_at is not None:
+            if db.query(Pegawai).filter(
+                func.lower(Pegawai.email_korporat) == req.email.lower(),
+                Pegawai.id_pegawai != peg.id_pegawai,
+                Pegawai.deleted_at.is_(None),
+            ).first():
+                raise HTTPException(status_code=409, detail=f"Email '{req.email}' sudah dipakai pegawai lain.")
+            peg.deleted_at = None
+            peg.status_aktif = 1
+            peg.nama_lengkap = req.fullname
+            peg.email_korporat = req.email
+            peg.unit_kerja = (req.unit_kerja or peg.unit_kerja or "Divisi TDC").strip()
+            db.flush()
+    else:
         if db.query(Pegawai).filter(func.lower(Pegawai.email_korporat) == req.email.lower(), Pegawai.deleted_at.is_(None)).first():
             raise HTTPException(status_code=409, detail=f"Email '{req.email}' sudah dipakai pegawai lain.")
         jab = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
@@ -374,24 +388,48 @@ def approve_account_request(
         db.add(peg)
         db.flush()
 
-    user = User(
-        id_pegawai=peg.id_pegawai,
-        username_nid=peg.nid,
-        password_hash=req.password_hash,
-        role=target_role,
-        is_active=1,
-    )
-    db.add(user)
+    existing_u = db.query(User).filter(
+        or_(User.id_pegawai == peg.id_pegawai, func.upper(User.username_nid) == req.nid.upper())
+    ).first()
+    if existing_u is not None:
+        if existing_u.deleted_at is None:
+            raise HTTPException(status_code=409, detail=f"Akun dengan NID '{req.nid}' sudah terdaftar.")
+        existing_u.id_pegawai = peg.id_pegawai
+        existing_u.username_nid = peg.nid
+        existing_u.password_hash = req.password_hash
+        existing_u.role = target_role
+        existing_u.is_active = 1
+        existing_u.deleted_at = None
+        user = existing_u
+    else:
+        user = User(
+            id_pegawai=peg.id_pegawai,
+            username_nid=peg.nid,
+            password_hash=req.password_hash,
+            role=target_role,
+            is_active=1,
+        )
+        db.add(user)
     db.flush()
-    acc = PortalUserAccess(
-        id_user=user.id_user,
-        username_nid=user.username_nid,
-        reservasi_role=target_role,
-        can_approve_reservasi=1 if target_role in ("admin", "staff") else 0,
-        can_manage_master=1 if target_role == "admin" else 0,
-        catatan_skenario="Disetujui Admin dari permintaan registrasi",
-    )
-    db.add(acc)
+    can_app_res = 1 if target_role in ("admin", "staff") else 0
+    can_mgr = 1 if target_role == "admin" else 0
+    acc = db.query(PortalUserAccess).filter(PortalUserAccess.id_user == user.id_user).first()
+    if acc is not None:
+        acc.username_nid = user.username_nid
+        acc.reservasi_role = target_role
+        acc.can_approve_reservasi = can_app_res
+        acc.can_manage_master = can_mgr
+        acc.catatan_skenario = "Disetujui Admin dari permintaan registrasi"
+    else:
+        acc = PortalUserAccess(
+            id_user=user.id_user,
+            username_nid=user.username_nid,
+            reservasi_role=target_role,
+            can_approve_reservasi=can_app_res,
+            can_manage_master=can_mgr,
+            catatan_skenario="Disetujui Admin dari permintaan registrasi",
+        )
+        db.add(acc)
 
     req.status = "approved"
     req.requested_role = target_role

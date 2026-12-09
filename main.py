@@ -305,8 +305,16 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     path = request.url.path
+    prefix = settings.app_root_path
+    if prefix and (path == prefix or path.startswith(prefix + "/")):
+        path = path[len(prefix):] or "/"
+    if path.startswith("/api/v1/"):
+        path = "/api/" + path[len("/api/v1/"):]
+    if path.startswith("/presensi/"):
+        response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")
+    else:
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if path in ("/dashboard", "/oauth-popup-result"):
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     else:
