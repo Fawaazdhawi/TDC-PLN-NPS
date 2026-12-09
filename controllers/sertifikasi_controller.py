@@ -453,13 +453,14 @@ def get_riwayat_sertifikasi_endpoint(
 
 @router.get("/riwayat", summary="Daftar Seluruh Riwayat / Arsip Sertifikasi (paginated)")
 def get_all_riwayat_endpoint(
+    id_pegawai: Optional[int] = None,
     q: Optional[str] = Query(None, description="Cari nama / NID / judul / nomor sertifikat"),
     page: int = Query(1, ge=1),
     limit: Optional[int] = Query(None, ge=1),
     page_size: int = Query(50, ge=1),
     current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ) -> Dict[str, Any]:
-    id_peg = int(current_user.get("id_pegawai", -1)) if current_user.get("role") == "viewer" else None
+    id_peg = int(current_user.get("id_pegawai", -1)) if current_user.get("role") == "viewer" else id_pegawai
     eff_limit = min(200, max(1, int(limit if limit is not None else page_size)))
     res = svc.query_riwayat(id_pegawai=id_peg, q=q, page=page, limit=eff_limit)
     return {"status": "success", **res}

@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from config.database import SessionLocal  # noqa: E402
 from config.timeutil import now_utc_naive, today_wib  # noqa: E402
 from main import app  # noqa: E402
-from models import KodeJabatan, MasterJenisSertifikasi, Pegawai, Pelatihan, Sertifikasi  # noqa: E402
+from models import KodeJabatan, MasterJenisSertifikasi, Pegawai, Pelatihan, RiwayatSertifikasi, Sertifikasi  # noqa: E402
 
 client = TestClient(app)
 
@@ -40,6 +40,7 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.mgt_headers = _login("8510003C")
+        cls.viewer_headers = _login("9510004D")
         cls.today = today_wib()
         cls.unit_alpha = "UNIT_PAG_ALPHA_TEST"
 
@@ -78,6 +79,8 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
             )
             db.add_all([p1, p2, p_del])
             db.flush()
+            cls.p1_id = p1.id_pegawai
+            cls.p2_id = p2.id_pegawai
             cls.created_pegawai_ids = [p1.id_pegawai, p2.id_pegawai, p_del.id_pegawai]
 
             s_aktif_2026 = Sertifikasi(
@@ -167,6 +170,31 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
             db.add_all([pel1, pel2, pel_del])
             db.flush()
             cls.created_pel_ids = [pel1.id_pelatihan, pel2.id_pelatihan, pel_del.id_pelatihan]
+
+            r1 = RiwayatSertifikasi(
+                id_sertifikasi_asal=s_aktif_2026.id_sertifikasi,
+                id_pegawai=p1.id_pegawai,
+                id_jenis_sertifikasi=cls.id_jenis,
+                nomor_sertifikat_lama="PAG-RIW-P1-2020",
+                judul_sertifikasi_lama="Riwayat Alpha P1 2020",
+                tahun_sertifikasi_lama=2020,
+                tgl_terbit_lama=date(2020, 1, 10),
+                tgl_expired_lama=date(2023, 1, 10),
+                perpanjangan_ke=0,
+            )
+            r2 = RiwayatSertifikasi(
+                id_sertifikasi_asal=s_tanpa_unit.id_sertifikasi,
+                id_pegawai=p2.id_pegawai,
+                id_jenis_sertifikasi=cls.id_jenis,
+                nomor_sertifikat_lama="PAG-RIW-P2-2019",
+                judul_sertifikasi_lama="Riwayat Tanpa Unit P2 2019",
+                tahun_sertifikasi_lama=2019,
+                tgl_terbit_lama=date(2019, 5, 1),
+                tgl_expired_lama=date(2022, 5, 1),
+                perpanjangan_ke=0,
+            )
+            db.add_all([r1, r2])
+            db.flush()
             db.commit()
 
     @classmethod
@@ -269,6 +297,35 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
         self.assertEqual(r_alpha_range.status_code, 200, r_alpha_range.text)
         alpha_titles = {row["judul_sertifikasi"] for row in r_alpha_range.json()["data"]}
         self.assertEqual(alpha_titles, {"Sertifikat Aktif 2026 Alpha", "Sertifikat Warning 2025 Alpha"})
+
+    def test_04_riwayat_filter_by_id_pegawai_and_viewer_isolation(self):
+        r_p1 = client.get(f"/api/riwayat?id_pegawai={self.p1_id}&limit=200", headers=self.mgt_headers)
+        self.assertEqual(r_p1.status_code, 200, r_p1.text)
+        p1_rows = r_p1.json()["data"]
+        p1_nums = {row["nomor_sertifikat_lama"] for row in p1_rows}
+        self.assertIn("PAG-RIW-P1-2020", p1_nums)
+        self.assertNotIn("PAG-RIW-P2-2019", p1_nums)
+        self.assertTrue(all(int(row["id_pegawai"]) == self.p1_id for row in p1_rows))
+
+        r_p2 = client.get(f"/api/riwayat?id_pegawai={self.p2_id}&limit=200", headers=self.mgt_headers)
+        self.assertEqual(r_p2.status_code, 200, r_p2.text)
+        p2_rows = r_p2.json()["data"]
+        p2_nums = {row["nomor_sertifikat_lama"] for row in p2_rows}
+        self.assertIn("PAG-RIW-P2-2019", p2_nums)
+        self.assertNotIn("PAG-RIW-P1-2020", p2_nums)
+        self.assertTrue(all(int(row["id_pegawai"]) == self.p2_id for row in p2_rows))
+
+        r_viewer = client.get(f"/api/riwayat?id_pegawai={self.p1_id}&limit=200", headers=self.viewer_headers)
+        self.assertEqual(r_viewer.status_code, 200, r_viewer.text)
+        viewer_rows = r_viewer.json()["data"]
+        viewer_nums = {row["nomor_sertifikat_lama"] for row in viewer_rows}
+        self.assertNotIn("PAG-RIW-P1-2020", viewer_nums)
+        self.assertNotIn("PAG-RIW-P2-2019", viewer_nums)
+        me = client.get("/api/auth/me", headers=self.viewer_headers)
+        self.assertEqual(me.status_code, 200, me.text)
+        viewer_id_pegawai = me.json().get("id_pegawai")
+        if viewer_id_pegawai is not None:
+            self.assertTrue(all(int(row["id_pegawai"]) == int(viewer_id_pegawai) for row in viewer_rows))
 
 
 if __name__ == "__main__":

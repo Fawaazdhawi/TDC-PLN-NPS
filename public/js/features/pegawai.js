@@ -11,8 +11,8 @@ import { api } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView } from '../core/session.js';
-import { syncData, mapPegawai } from '../core/data.js';
-import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
+import { syncData, mapPegawai, mapSertifikasi, mapRiwayat, mapPelatihan } from '../core/data.js';
+import { openModal, closeModal, isModalOpen, confirmDialog, withBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { paginate, pagerHtml, emptyRow } from '../ui/table.js';
 import { statusPill } from '../ui/charts.js';
@@ -253,19 +253,118 @@ async function restorePegawai(el) {
 }
 
 // ------------------------------------------------------------------ detail personil
+let personilReqSeq = 0;
+
+function normNidKey(nid) {
+  return String(nid || '').trim().toUpperCase();
+}
+
+function mergePegawaiCache(peg) {
+  if (!peg) return;
+  const idx = state.pegawai.findIndex((x) => (
+    (peg.id_pegawai && Number(x.id_pegawai) === Number(peg.id_pegawai))
+    || normNidKey(x.nid) === normNidKey(peg.nid)
+  ));
+  if (idx >= 0) state.pegawai[idx] = peg;
+  else state.pegawai.push(peg);
+}
+
+function upsertById(list, items) {
+  if (!Array.isArray(list) || !Array.isArray(items) || !items.length) return;
+  const indexById = new Map();
+  list.forEach((item, idx) => { indexById.set(item.id, idx); });
+  items.forEach((item) => {
+    const idx = indexById.get(item.id);
+    if (idx !== undefined) list[idx] = item;
+    else {
+      indexById.set(item.id, list.length);
+      list.push(item);
+    }
+  });
+}
+
+function mergeSertCache(items) {
+  upsertById(state.sertifikasi, items);
+}
+
+function mergeRiwayatCache(items) {
+  if (!Array.isArray(state._riwayatCache)) state._riwayatCache = [];
+  upsertById(state._riwayatCache, items);
+}
+
+function mergePelatihanCache(items) {
+  upsertById(state.pelatihan, items);
+}
+
+/** Muat profil & portofolio lengkap pegawai secara on-demand saat paginasi server aktif. */
+export async function loadPersonilBundle(nid) {
+  const targetNid = String(nid || '').trim();
+  if (!targetNid) return null;
+  const targetKey = normNidKey(targetNid);
+  let p = state.pegawai.find((x) => normNidKey(x.nid) === targetKey) || null;
+  let fetchedProfile = false;
+
+  if (!p) {
+    const pegRes = await api.get(`/api/pegawai?search=${encodeURIComponent(targetNid)}&limit=20`);
+    const found = (pegRes?.data || [])
+      .map(mapPegawai)
+      .find((x) => normNidKey(x.nid) === targetKey);
+    if (found) {
+      p = found;
+      mergePegawaiCache(p);
+      fetchedProfile = true;
+    }
+  }
+
+  if (!p && state.currentUser && normNidKey(state.currentUser.nid) === targetKey) {
+    p = state.currentUser;
+  }
+  if (!p) return null;
+
+  const needFetch = Boolean(
+    fetchedProfile
+    || state.pagination?.sertifikasi?.has_more
+    || state.pagination?.riwayat?.has_more
+    || state.pagination?.pelatihan?.has_more
+    || state.pagination?.pegawai?.has_more
+  );
+
+  if (needFetch && p.id_pegawai) {
+    const pegIdQ = encodeURIComponent(p.id_pegawai);
+    const [sertRes, riwRes, latRes] = await Promise.all([
+      api.get(`/api/sertifikasi?id_pegawai=${pegIdQ}&limit=200`),
+      api.get(`/api/riwayat?id_pegawai=${pegIdQ}&limit=200`),
+      api.get(`/api/pelatihan?id_pegawai=${pegIdQ}&limit=200`),
+    ]);
+    const aktif = (sertRes?.data || []).map(mapSertifikasi);
+    const riwayat = (riwRes?.data || []).map(mapRiwayat);
+    const lats = (latRes?.data || []).map(mapPelatihan);
+    const certs = [...aktif, ...riwayat];
+    mergeSertCache(certs);
+    mergeRiwayatCache(riwayat);
+    mergePelatihanCache(lats);
+    return { pegawai: p, certs, lats };
+  }
+
+  const certs = state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey);
+  const lats = state.pelatihan.filter((l) => normNidKey(l.nid) === targetKey);
+  return { pegawai: p, certs, lats };
+}
+
 /** Bangun HTML lengkap dossier personil (sertifikat aktif, riwayat, pelatihan, aksi ekspor). */
-export function personilHtml(p, { withActions = true, mode = 'all' } = {}) {
-  const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
-  const aktif = certs.filter((s) => !s.is_history).sort((a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999));
-  const hist = certs.filter((s) => s.is_history);
-  const lats = state.pelatihan.filter((l) => l.nid === p.nid);
+export function personilHtml(p, { withActions = true, mode = 'all', certs, lats } = {}) {
+  const targetKey = normNidKey(p.nid);
+  const certRows = Array.isArray(certs) ? certs : state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey);
+  const aktif = certRows.filter((s) => !s.is_history).sort((a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999));
+  const hist = certRows.filter((s) => s.is_history);
+  const latRows = Array.isArray(lats) ? lats : state.pelatihan.filter((l) => normNidKey(l.nid) === targetKey);
   const showSert = mode !== 'pelatihan';
   const showLat = mode !== 'sertifikasi';
   const portfolioSummary = mode === 'sertifikasi'
     ? `${aktif.length} Aktif · ${hist.length} Riwayat`
     : mode === 'pelatihan'
-      ? `${lats.length} Pelatihan`
-      : `${aktif.length} Aktif · ${hist.length} Riwayat · ${lats.length} Pelatihan`;
+      ? `${latRows.length} Pelatihan`
+      : `${aktif.length} Aktif · ${hist.length} Riwayat · ${latRows.length} Pelatihan`;
   const initials = String(p.nama || 'PN')
     .split(/\s+/)
     .filter(Boolean)
@@ -281,12 +380,12 @@ export function personilHtml(p, { withActions = true, mode = 'all' } = {}) {
   const sertHistSection = showSert ? `<div class="dossier-section">
       <div class="dossier-sec-head"><h4>Riwayat Sertifikasi (Periode Lama)</h4><span class="muted">${hist.length} arsip</span></div>
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
-        hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
+        hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'riwayat')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
     </div>` : '';
   const latSection = showLat ? `<div class="dossier-section">
-      <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${lats.length} kegiatan</span></div>
+      <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${latRows.length} kegiatan</span></div>
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Pelatihan</th><th>Penyelenggara</th><th>Tanggal</th><th>PDF</th></tr></thead><tbody>${
-        lats.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>
+        latRows.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>
     </div>` : '';
   const bottomBlock = showSert && showLat
     ? `<div class="horiz-pair dossier-split">${sertHistSection}${latSection}</div>`
@@ -319,11 +418,12 @@ export function personilHtml(p, { withActions = true, mode = 'all' } = {}) {
     ${bottomBlock}`;
 }
 
-function openPersonil(el) {
+async function openPersonil(el) {
   const nid = el.dataset.nid;
-  if (isViewer() && state.currentUser && state.currentUser.nid !== nid) return toast.info('Anda hanya dapat melihat data Anda sendiri.');
-  const p = state.pegawai.find((x) => x.nid === nid);
-  if (!p) return toast.info('Data pegawai belum termuat. Coba muat ulang.');
+  if (isViewer() && state.currentUser && normNidKey(state.currentUser.nid) !== normNidKey(nid)) {
+    return toast.info('Anda hanya dapat melihat data Anda sendiri.');
+  }
+  const reqId = ++personilReqSeq;
   const rawMode = el.dataset.mode;
   const viewMode = state.activeView === 'sertifikasi' || state.activeView === 'history'
     ? 'sertifikasi'
@@ -331,32 +431,72 @@ function openPersonil(el) {
       ? 'pelatihan'
       : 'all';
   const mode = rawMode || viewMode;
-  const label = mode === 'sertifikasi' ? `Detail Sertifikasi ${p.nama}` : mode === 'pelatihan' ? `Detail Pelatihan ${p.nama}` : `Detail ${p.nama}`;
-  openModal(personilHtml(p, { mode }), { wide: true, label });
+  openModal(`<div class="dossier-head">
+      <div class="dossier-id">
+        <div class="dossier-avatar" aria-hidden="true">…</div>
+        <div>
+          <div class="dossier-title-row"><h3>Memuat profil pegawai...</h3></div>
+          <div class="muted">${esc(formatNidDisplay(nid, 'Tanpa NID'))}</div>
+        </div>
+      </div>
+    </div>
+    <div class="skeleton-line tall"></div>`, { wide: true, label: 'Memuat Profil Pegawai' });
+
+  try {
+    const bundle = await loadPersonilBundle(nid);
+    if (reqId !== personilReqSeq || !isModalOpen()) return;
+    if (!bundle || !bundle.pegawai) {
+      closeModal();
+      toast.info('Data pegawai tidak ditemukan.');
+      return;
+    }
+    const p = bundle.pegawai;
+    const label = mode === 'sertifikasi' ? `Detail Sertifikasi ${p.nama}` : mode === 'pelatihan' ? `Detail Pelatihan ${p.nama}` : `Detail ${p.nama}`;
+    openModal(personilHtml(p, { mode, certs: bundle.certs, lats: bundle.lats }), { wide: true, label });
+  } catch (e) {
+    if (reqId === personilReqSeq && isModalOpen()) {
+      closeModal();
+      toast.err(e?.message || 'Gagal memuat profil pegawai.');
+    }
+  }
 }
 
 async function exportPegawaiExcel(el) {
-  let X;
-  try {
-    X = await ensureXlsx();
-  } catch (e) {
-    return toast.err(e?.message || 'Pustaka Excel belum termuat.');
+  const nid = el?.dataset?.nid;
+  if (isViewer() && state.currentUser && normNidKey(state.currentUser.nid) !== normNidKey(nid)) {
+    return toast.info('Anda hanya dapat mengekspor data Anda sendiri.');
   }
-  const p = state.pegawai.find((x) => x.nid === el.dataset.nid) || (state.currentUser && state.currentUser.nid === el.dataset.nid ? state.currentUser : null);
-  if (!p) return;
-  const mode = el.dataset.mode || 'all';
-  const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
-  const lats = state.pelatihan.filter((l) => l.nid === p.nid);
-  const wb = X.utils.book_new();
-  X.utils.book_append_sheet(wb, X.utils.json_to_sheet([{ Nama: p.nama, NID: formatNidDisplay(p.nid, '-'), Jabatan: p.jabatan, 'Kode Jabatan': p.kode_jabatan, Unit: p.unit, Email: formatEmailDisplay(p.email, '-') }]), 'Profil');
-  if (mode !== 'pelatihan') {
-    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(certs.map((s) => ({ Judul: s.judul, Kode: s.kode_sertifikasi, Nomor: s.nomor_sertifikat, Lembaga: s.provider,
-      Terbit: toIsoDate(s.tanggal_kegiatan), 'Berlaku Sampai': s.is_permanent ? '-' : toIsoDate(s.tanggal_berlaku), Status: s.is_history ? 'Riwayat' : ({ ALWAYS_ACTIVE: 'Always Active', AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || s.status) }))), 'Sertifikasi');
-  }
-  if (mode !== 'sertifikasi') {
-    X.utils.book_append_sheet(wb, X.utils.json_to_sheet(lats.map((l) => ({ Judul: l.judul, Penyelenggara: l.provider, Mulai: toIsoDate(l.tanggal_mulai), Selesai: toIsoDate(l.tanggal_selesai) }))), 'Pelatihan');
-  }
-  X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${formatNidDisplay(p.nid, 'Tanpa_NID')}.xlsx`);
+  await withBusy(el, 'Menyiapkan...', async () => {
+    let X;
+    try {
+      X = await ensureXlsx();
+    } catch (e) {
+      return toast.err(e?.message || 'Pustaka Excel belum termuat.');
+    }
+    let bundle = null;
+    try {
+      bundle = await loadPersonilBundle(nid);
+    } catch (e) {
+      return toast.err(e?.message || 'Gagal memuat data pegawai untuk ekspor.');
+    }
+    if (!bundle || !bundle.pegawai) {
+      return toast.info('Data pegawai tidak ditemukan.');
+    }
+    const p = bundle.pegawai;
+    const mode = el.dataset.mode || 'all';
+    const certs = bundle.certs;
+    const lats = bundle.lats;
+    const wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.json_to_sheet([{ Nama: p.nama, NID: formatNidDisplay(p.nid, '-'), Jabatan: p.jabatan, 'Kode Jabatan': p.kode_jabatan, Unit: p.unit, Email: formatEmailDisplay(p.email, '-') }]), 'Profil');
+    if (mode !== 'pelatihan') {
+      X.utils.book_append_sheet(wb, X.utils.json_to_sheet(certs.map((s) => ({ Judul: s.judul, Kode: s.kode_sertifikasi, Nomor: s.nomor_sertifikat, Lembaga: s.provider,
+        Terbit: toIsoDate(s.tanggal_kegiatan), 'Berlaku Sampai': s.is_permanent ? '-' : toIsoDate(s.tanggal_berlaku), Status: s.is_history ? 'Riwayat' : ({ ALWAYS_ACTIVE: 'Always Active', AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || s.status) }))), 'Sertifikasi');
+    }
+    if (mode !== 'sertifikasi') {
+      X.utils.book_append_sheet(wb, X.utils.json_to_sheet(lats.map((l) => ({ Judul: l.judul, Penyelenggara: l.provider, Mulai: toIsoDate(l.tanggal_mulai), Selesai: toIsoDate(l.tanggal_selesai) }))), 'Pelatihan');
+    }
+    X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${formatNidDisplay(p.nid, 'Tanpa_NID')}.xlsx`);
+  });
 }
 
 // ------------------------------------------------------------------ Sinkronisasi Mutasi SDM (Ellipse Bulanan & Google Spreadsheet Live)
