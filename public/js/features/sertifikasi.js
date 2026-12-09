@@ -138,12 +138,14 @@ export async function renderSertTable() {
   if (!tbl) return;
   renderKpi();
   const all = active();
+  const dashAvailUnits = state.dashboard?.available_units || [];
   const dashUnits = (state.dashboard?.per_unit || []).map((u) => u.unit_kerja);
   const dashRc = (state.dashboard?.per_resource_code || []).map((r) => r.resource_code);
-  refreshSelect('sertUnitFilter', [...new Set([...all.map((s) => s.unit), ...state.pegawai.map((p) => p.unit), ...dashUnits].filter(Boolean))].sort(), 'Semua unit kerja');
+  const dashYears = state.dashboard?.available_years || [];
+  refreshSelect('sertUnitFilter', [...new Set([...all.map((s) => s.unit), ...state.pegawai.map((p) => p.unit), ...dashAvailUnits, ...dashUnits].filter(Boolean))].sort(), 'Semua unit kerja');
   refreshSelect('sertResourceFilter', [...new Set([...all.map((s) => s.resource_code), ...dashRc].filter(Boolean))].sort(), 'Semua resource code');
   refreshSelect('sertJenisFilter', [...new Set(all.map((s) => s.provider).filter(Boolean))].sort(), 'Semua lembaga');
-  refreshSelect('sertYearFilter', [...new Set(all.map((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear()).filter(Boolean))].sort((a, b) => b - a), 'Semua tahun terbit');
+  refreshSelect('sertYearFilter', [...new Set([...all.map((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear()), ...dashYears].filter(Boolean))].sort((a, b) => b - a), 'Semua tahun terbit');
   refreshSelect('sertJudulFilter', [...new Set(all.map((s) => s.judul))].sort(), 'Semua judul');
   const chip = byId('sertRangeChip');
   if (chip) { chip.hidden = !state.sertRange; chip.textContent = state.sertRange ? `Sisa ${state.sertRange.label} ×` : ''; }
