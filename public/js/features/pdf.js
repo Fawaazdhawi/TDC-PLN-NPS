@@ -21,8 +21,12 @@ import { buildFileName, formatNidDisplay } from '../utils/filename.js';
 import { ICON } from '../ui/icons.js';
 
 export const MAX_UPLOAD = 4 * 1024 * 1024;
-let previewUrl = null;
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 2.5;
+const ZOOM_STEP = 0.25;
 let libsLoaded = null;
+let activeViewer = null;
+let previewSeq = 0;
 
 export function findItem(id, kind) {
   if (kind === 'pelatihan') return state.pelatihan.find((x) => x.id === id);
@@ -54,6 +58,9 @@ function ensureLibs() {
       loadScript('/assets/vendor/jspdf.umd.min.js', 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk'),
     ]).then(() => {
       if (window.pdfjsLib) window.pdfjsLib.GlobalWorkerOptions.workerSrc = apiUrl('/assets/vendor/pdf.worker.min.js');
+    }).catch((err) => {
+      libsLoaded = null;
+      throw err;
     });
   }
   return libsLoaded;
@@ -161,12 +168,151 @@ async function downloadItem(item, kind) {
   } catch (e) { toast.err(e.message, 'Unduh PDF Gagal'); }
 }
 
+function cleanupActiveViewer() {
+  previewSeq += 1;
+  if (!activeViewer) return;
+  const v = activeViewer;
+  activeViewer = null;
+  if (v.renderTask) {
+    try { v.renderTask.cancel(); } catch { /* abaikan */ }
+    v.renderTask = null;
+  }
+  if (typeof v.unbindScroll === 'function') {
+    try { v.unbindScroll(); } catch { /* abaikan */ }
+    v.unbindScroll = null;
+  }
+  if (v.pdfDoc) {
+    try { v.pdfDoc.destroy(); } catch { /* abaikan */ }
+    v.pdfDoc = null;
+  }
+}
+
+function updateViewerToolbar(viewer) {
+  const zoomEl = document.getElementById('pdfViewerZoomVal');
+  if (zoomEl) zoomEl.textContent = `${Math.round(viewer.zoom * 100)}%`;
+  const btnOut = document.querySelector('#modalBody [data-action="pdfZoomOut"]');
+  if (btnOut) btnOut.disabled = viewer.zoom <= ZOOM_MIN + 0.001;
+  const btnIn = document.querySelector('#modalBody [data-action="pdfZoomIn"]');
+  if (btnIn) btnIn.disabled = viewer.zoom >= ZOOM_MAX - 0.001;
+  const pageEl = document.getElementById('pdfViewerPageInfo');
+  if (pageEl) pageEl.textContent = `Hal. ${viewer.currentPage || 1} / ${viewer.numPages}`;
+}
+
+function bindViewerScroll(viewer, pagesEl) {
+  if (!pagesEl) return;
+  const onScroll = () => {
+    if (viewer !== activeViewer) return;
+    const wraps = pagesEl.querySelectorAll('.pdf-viewer-page-wrap');
+    if (!wraps.length) return;
+    const containerTop = pagesEl.getBoundingClientRect().top;
+    let bestPage = 1;
+    let bestDist = Infinity;
+    wraps.forEach((w) => {
+      const rect = w.getBoundingClientRect();
+      const dist = Math.abs(rect.top - containerTop - 16);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPage = Number(w.dataset.page || 1);
+      }
+    });
+    if (bestPage !== viewer.currentPage) {
+      viewer.currentPage = bestPage;
+      const pageEl = document.getElementById('pdfViewerPageInfo');
+      if (pageEl) pageEl.textContent = `Hal. ${viewer.currentPage} / ${viewer.numPages}`;
+    }
+  };
+  pagesEl.addEventListener('scroll', onScroll, { passive: true });
+  viewer.unbindScroll = () => pagesEl.removeEventListener('scroll', onScroll);
+}
+
+async function renderViewerPages(viewer) {
+  if (!viewer || viewer !== activeViewer) return;
+  if (viewer.renderTask) {
+    try { viewer.renderTask.cancel(); } catch { /* abaikan */ }
+    viewer.renderTask = null;
+  }
+  const seq = ++viewer.renderSeq;
+  const pagesEl = document.getElementById('pdfViewerPages');
+  if (!pagesEl || viewer !== activeViewer) return;
+
+  updateViewerToolbar(viewer);
+  const prevScrollRatio = pagesEl.scrollHeight > 0 ? pagesEl.scrollTop / pagesEl.scrollHeight : 0;
+  pagesEl.innerHTML = '';
+
+  for (let pageNum = 1; pageNum <= viewer.numPages; pageNum += 1) {
+    if (viewer !== activeViewer || viewer.renderSeq !== seq) return;
+    const availW = Math.max(260, (pagesEl.clientWidth || 720) - 32);
+    const page = await viewer.pdfDoc.getPage(pageNum);
+    if (viewer !== activeViewer || viewer.renderSeq !== seq) return;
+
+    const baseVp = page.getViewport({ scale: 1 });
+    const fitScale = Math.min(2.2, Math.max(0.4, availW / baseVp.width));
+    const cssScale = fitScale * viewer.zoom;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const vp = page.getViewport({ scale: cssScale });
+    const renderVp = page.getViewport({ scale: cssScale * dpr });
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pdf-viewer-page-wrap';
+    wrap.dataset.page = String(pageNum);
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'pdf-viewer-canvas';
+    canvas.width = Math.max(1, Math.floor(renderVp.width));
+    canvas.height = Math.max(1, Math.floor(renderVp.height));
+    canvas.style.width = `${Math.floor(vp.width)}px`;
+    canvas.style.height = `${Math.floor(vp.height)}px`;
+
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    wrap.appendChild(canvas);
+    pagesEl.appendChild(wrap);
+
+    const task = page.render({ canvasContext: ctx, viewport: renderVp });
+    viewer.renderTask = task;
+    try {
+      await task.promise;
+    } catch (err) {
+      if (err && err.name === 'RenderingCancelledException') return;
+      throw err;
+    } finally {
+      if (viewer.renderTask === task) viewer.renderTask = null;
+    }
+    if (viewer !== activeViewer || viewer.renderSeq !== seq) return;
+  }
+
+  if (prevScrollRatio > 0 && pagesEl.scrollHeight > 0 && viewer === activeViewer && viewer.renderSeq === seq) {
+    pagesEl.scrollTop = Math.round(prevScrollRatio * pagesEl.scrollHeight);
+  }
+}
+
+function pdfZoomOut() {
+  if (!activeViewer) return;
+  activeViewer.zoom = Math.max(ZOOM_MIN, Number((activeViewer.zoom - ZOOM_STEP).toFixed(2)));
+  renderViewerPages(activeViewer);
+}
+
+function pdfZoomFit() {
+  if (!activeViewer) return;
+  activeViewer.zoom = 1.0;
+  renderViewerPages(activeViewer);
+}
+
+function pdfZoomIn() {
+  if (!activeViewer) return;
+  activeViewer.zoom = Math.min(ZOOM_MAX, Number((activeViewer.zoom + ZOOM_STEP).toFixed(2)));
+  renderViewerPages(activeViewer);
+}
+
 /** Buka modal pratinjau PDF atau prompt unggah scan bila berkas belum tersedia. */
 async function previewPdf(el) {
   const kind = el.dataset.kind || 'sertifikasi';
   const item = findItem(el.dataset.id, kind);
   if (!item) return;
-  if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+  cleanupActiveViewer();
+  const openSeq = ++previewSeq;
   const effectiveKind = item.is_history ? 'riwayat' : kind;
   const canEdit = canManage();
   const header = `<div class="preview-head"><div><span class="eyebrow">Pratinjau ${kind === 'pelatihan' ? 'Bukti Pelatihan' : item.is_history ? 'Arsip Sertifikat' : 'Sertifikat'}</span>
@@ -180,15 +326,51 @@ async function previewPdf(el) {
     openModal(`${header}<div class="empty-state big">Scan PDF belum diunggah.${canEdit ? ` Klik <b>${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</b> untuk melampirkan berkas.` : ''}</div>`, { wide: true, label: 'Pratinjau PDF' });
     return;
   }
-  openModal(`${header}<div class="pdf-frame-wrap"><div class="skeleton-line tall"></div></div>`, { wide: true, label: 'Pratinjau PDF', onClose: () => { if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; } } });
+  openModal(`${header}<div class="pdf-frame-wrap"><div class="pdf-viewer-loading"><div class="skeleton-line tall"></div><span>Memuat pratinjau PDF...</span></div></div>`, { wide: true, label: 'Pratinjau PDF', onClose: cleanupActiveViewer });
   try {
-    const blob = await api.blob(item.file_pdf_path);
-    previewUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    const [blob] = await Promise.all([api.blob(item.file_pdf_path), ensureLibs()]);
+    if (openSeq !== previewSeq) return;
+    const data = new Uint8Array(await blob.arrayBuffer());
+    if (openSeq !== previewSeq) return;
+    const pdfDoc = await window.pdfjsLib.getDocument({ data }).promise;
+    if (openSeq !== previewSeq) {
+      try { pdfDoc.destroy(); } catch { /* abaikan */ }
+      return;
+    }
     const wrap = document.querySelector('#modalBody .pdf-frame-wrap');
-    if (wrap) wrap.innerHTML = `<iframe title="Pratinjau ${esc(item.file_name)}" src="${previewUrl}#toolbar=1&navpanes=0"></iframe>`;
+    if (!wrap) {
+      try { pdfDoc.destroy(); } catch { /* abaikan */ }
+      return;
+    }
+    wrap.innerHTML = `<div class="pdf-viewer-shell">
+      <div class="pdf-viewer-bar">
+        <div class="pdf-viewer-title" title="${esc(item.file_name)}">${esc(item.file_name)}</div>
+        <div class="pdf-viewer-controls">
+          <span class="pdf-viewer-page" id="pdfViewerPageInfo">Hal. 1 / ${pdfDoc.numPages}</span>
+          <button type="button" class="pdf-viewer-btn" data-action="pdfZoomOut" aria-label="Perkecil" title="Perkecil">−</button>
+          <span class="pdf-viewer-zoom" id="pdfViewerZoomVal">100%</span>
+          <button type="button" class="pdf-viewer-btn" data-action="pdfZoomIn" aria-label="Perbesar" title="Perbesar">+</button>
+          <button type="button" class="pdf-viewer-btn pdf-viewer-btn-fit" data-action="pdfZoomFit" title="Sesuaikan lebar">Fit</button>
+        </div>
+      </div>
+      <div class="pdf-viewer-pages" id="pdfViewerPages"></div>
+    </div>`;
+    const pagesEl = document.getElementById('pdfViewerPages');
+    activeViewer = {
+      pdfDoc,
+      numPages: pdfDoc.numPages,
+      currentPage: 1,
+      zoom: 1.0,
+      renderSeq: 0,
+      renderTask: null,
+      unbindScroll: null,
+    };
+    bindViewerScroll(activeViewer, pagesEl);
+    await renderViewerPages(activeViewer);
   } catch (e) {
+    if (openSeq !== previewSeq) return;
     const wrap = document.querySelector('#modalBody .pdf-frame-wrap');
-    if (wrap) wrap.innerHTML = `<div class="empty-state big">${esc(e.message)}</div>`;
+    if (wrap) wrap.innerHTML = `<div class="empty-state big">${esc(e?.message || 'Gagal menampilkan pratinjau PDF.')}</div>`;
   }
 }
 
@@ -239,10 +421,13 @@ async function saveEditScan(el) {
   });
 }
 
-/** Daftarkan aksi pratinjau, unduh, staging, dan penggantian scan PDF. */
+/** Daftarkan aksi pratinjau, unduh, zoom viewer, staging, dan penggantian scan PDF. */
 export function initPdf() {
   registerActions({
     previewPdf,
+    pdfZoomOut,
+    pdfZoomFit,
+    pdfZoomIn,
     downloadPdf: (el) => downloadItem(findItem(el.dataset.id, el.dataset.kind || 'sertifikasi'), el.dataset.kind),
     stageFile,
     openEditScan,
