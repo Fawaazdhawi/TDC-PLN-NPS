@@ -282,6 +282,8 @@ def query_sertifikasi(
     status_value: Optional[str] = None,
     q: Optional[str] = None,
     tahun: Optional[int] = None,
+    tahun_mulai: Optional[int] = None,
+    tahun_selesai: Optional[int] = None,
     kode_sertifikasi: Optional[str] = None,
     resource_code: Optional[str] = None,
     unit_kerja: Optional[str] = None,
@@ -317,12 +319,14 @@ def query_sertifikasi(
                 base_q = _status_filter(base_q, Sertifikasi, status_value, today)
             if tahun:
                 base_q = base_q.filter(Sertifikasi.tahun_sertifikasi == int(tahun))
+            elif tahun_mulai is not None and tahun_selesai is not None:
+                base_q = base_q.filter(_tahun_range_filter(Sertifikasi, tahun_mulai, tahun_selesai))
             if kode_sertifikasi:
                 base_q = base_q.filter(MasterJenisSertifikasi.kode_sertifikasi == kode_sertifikasi.strip().upper())
             if resource_code:
                 base_q = base_q.filter(Sertifikasi.resource_code == resource_code.strip().upper())
             if unit_kerja:
-                base_q = base_q.filter(Pegawai.unit_kerja == unit_kerja)
+                base_q = base_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
             if sisa_min is not None:
                 base_q = base_q.filter(
                     Sertifikasi.tgl_expired >= today + timedelta(days=int(sisa_min)),
@@ -1026,8 +1030,34 @@ def _tahun_terbit_atau_expired_filter(Sertifikasi, tahun: int):
     )
 
 
+def _tahun_range_filter(Sertifikasi, tahun_mulai: int, tahun_selesai: int):
+    """Filter rentang tahun sargable (inklusif) untuk tahun terbit atau jatuh tempo."""
+    from sqlalchemy import and_, or_
+    y1, y2 = min(int(tahun_mulai), int(tahun_selesai)), max(int(tahun_mulai), int(tahun_selesai))
+    start_dt = date(y1, 1, 1)
+    end_dt = date(y2 + 1, 1, 1)
+    return or_(
+        and_(Sertifikasi.tahun_sertifikasi >= y1, Sertifikasi.tahun_sertifikasi <= y2),
+        and_(Sertifikasi.tgl_expired >= start_dt, Sertifikasi.tgl_expired < end_dt),
+    )
+
+
+def _unit_kerja_filter(Pegawai, unit_kerja: str):
+    """Filter unit kerja pegawai termasuk sentinel `Tanpa Unit` untuk nilai NULL/kosong."""
+    from sqlalchemy import or_
+    if unit_kerja == "Tanpa Unit":
+        return or_(Pegawai.unit_kerja.is_(None), Pegawai.unit_kerja == "")
+    return Pegawai.unit_kerja == unit_kerja
+
+
 # Menghitung agregasi jumlah sertifikasi per status (AKTIF, WARNING, EXPIRED) di database
-def compute_status_counts(db, tahun: Optional[int] = None) -> Dict[str, Any]:
+def compute_status_counts(
+    db,
+    tahun: Optional[int] = None,
+    tahun_mulai: Optional[int] = None,
+    tahun_selesai: Optional[int] = None,
+    unit_kerja: Optional[str] = None,
+) -> Dict[str, Any]:
     from sqlalchemy import func
     from models import Sertifikasi, Pegawai
     today = today_wib()
@@ -1035,18 +1065,30 @@ def compute_status_counts(db, tahun: Optional[int] = None) -> Dict[str, Any]:
     q = (db.query(st, func.count(Sertifikasi.id_sertifikasi))
          .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
          .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None)))
+    if unit_kerja:
+        q = q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
     if tahun:
         q = q.filter(_tahun_terbit_atau_expired_filter(Sertifikasi, tahun))
+    elif tahun_mulai is not None and tahun_selesai is not None:
+        q = q.filter(_tahun_range_filter(Sertifikasi, tahun_mulai, tahun_selesai))
     counts = {"AKTIF": 0, "WARNING": 0, "EXPIRED": 0}
     for label, n in q.group_by(st).all():
         counts[str(label)] = int(n)
     return counts
 
 
-def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail: bool = True, db: Optional[Any] = None) -> Dict[str, Any]:
+def get_executive_dashboard_summary(
+    tahun: Optional[int] = None,
+    include_detail: bool = True,
+    db: Optional[Any] = None,
+    tahun_mulai: Optional[int] = None,
+    tahun_selesai: Optional[int] = None,
+    unit_kerja: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Jumlah & persentase sertifikat per status (Hijau/Kuning/Merah), per unit kerja,
-    antrian tindakan (1 query CASE WHEN), dan tren bulanan dari kpi_snapshot.
+    antrian tindakan (1 query CASE WHEN), statistik pelatihan global, daftar filter,
+    dan tren bulanan dari kpi_snapshot.
     """
     from sqlalchemy import and_, case, func
     from models import Sertifikasi, Pegawai, Pelatihan, KpiSnapshot
@@ -1055,18 +1097,41 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail:
     try:
         db = db if db is not None else _session()
         try:
-            counts = compute_status_counts(db, tahun)
+            counts = compute_status_counts(
+                db,
+                tahun=tahun,
+                tahun_mulai=tahun_mulai,
+                tahun_selesai=tahun_selesai,
+                unit_kerja=unit_kerja,
+            )
             total = sum(counts.values())
+
+            peg_unit_q = db.query(Pegawai.unit_kerja, func.count(Pegawai.id_pegawai)).filter(Pegawai.deleted_at.is_(None))
+            if unit_kerja:
+                peg_unit_q = peg_unit_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
+            peg_counts: Dict[str, int] = {}
+            for u_name, p_cnt in peg_unit_q.group_by(Pegawai.unit_kerja).all():
+                u_key = (u_name or "").strip() or "Tanpa Unit"
+                peg_counts[u_key] = peg_counts.get(u_key, 0) + int(p_cnt or 0)
+
             st = _status_case(Sertifikasi, today).label("st")
             unit_q = (db.query(Pegawai.unit_kerja, st, func.count(Sertifikasi.id_sertifikasi))
                       .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
                       .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None)))
+            if unit_kerja:
+                unit_q = unit_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
             if tahun:
                 unit_q = unit_q.filter(_tahun_terbit_atau_expired_filter(Sertifikasi, tahun))
-            per_unit: Dict[str, Dict[str, int]] = {}
+            elif tahun_mulai is not None and tahun_selesai is not None:
+                unit_q = unit_q.filter(_tahun_range_filter(Sertifikasi, tahun_mulai, tahun_selesai))
+            per_unit: Dict[str, Dict[str, Any]] = {}
             for unit, label, n in unit_q.group_by(Pegawai.unit_kerja, st).all():
-                u = per_unit.setdefault(unit or "Tanpa Unit", {"unit_kerja": unit or "Tanpa Unit", "AKTIF": 0, "WARNING": 0, "EXPIRED": 0})
-                u[str(label)] = int(n)
+                u_key = (unit or "").strip() or "Tanpa Unit"
+                u = per_unit.setdefault(
+                    u_key,
+                    {"unit_kerja": u_key, "pegawai_count": peg_counts.get(u_key, 0), "AKTIF": 0, "WARNING": 0, "EXPIRED": 0},
+                )
+                u[str(label)] = u.get(str(label), 0) + int(n)
             unit_rows = []
             for u in per_unit.values():
                 t = u["AKTIF"] + u["WARNING"] + u["EXPIRED"]
@@ -1075,7 +1140,7 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail:
                 unit_rows.append(u)
             unit_rows.sort(key=lambda r: (-r["EXPIRED"], r["kepatuhan_pct"] or 0))
 
-            antrian_row = (
+            antrian_q = (
                 db.query(
                     func.coalesce(func.sum(case((Sertifikasi.tgl_expired < today, 1), else_=0)), 0),
                     func.coalesce(func.sum(case((and_(Sertifikasi.tgl_expired >= today, Sertifikasi.tgl_expired <= today + timedelta(days=30)), 1), else_=0)), 0),
@@ -1084,21 +1149,129 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail:
                 )
                 .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
                 .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None))
-                .one()
             )
+            if unit_kerja:
+                antrian_q = antrian_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
+            antrian_row = antrian_q.one()
             antrian = {
                 "expired": int(antrian_row[0] or 0),
                 "d30": int(antrian_row[1] or 0),
                 "d60": int(antrian_row[2] or 0),
                 "d90": int(antrian_row[3] or 0),
             }
-            pelatihan_tahun_ini = (db.query(func.count(Pelatihan.id_pelatihan)).join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
-                                   .filter(Pegawai.deleted_at.is_(None), Pelatihan.deleted_at.is_(None), Pelatihan.tahun_pelaksanaan == (tahun or today.year)).scalar() or 0)
+
+            pel_base = (
+                db.query(
+                    func.count(Pelatihan.id_pelatihan),
+                    func.count(func.distinct(Pelatihan.judul_pelatihan)),
+                    func.count(func.distinct(Pelatihan.id_pegawai)),
+                )
+                .join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+                .filter(Pegawai.deleted_at.is_(None), Pelatihan.deleted_at.is_(None))
+            )
+            if unit_kerja:
+                pel_base = pel_base.filter(_unit_kerja_filter(Pegawai, unit_kerja))
+            pel_total, pel_programs, pel_persons = pel_base.one()
+            pel_years_q = (
+                db.query(Pelatihan.tahun_pelaksanaan)
+                .join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+                .filter(Pegawai.deleted_at.is_(None), Pelatihan.deleted_at.is_(None), Pelatihan.tahun_pelaksanaan.isnot(None))
+            )
+            if unit_kerja:
+                pel_years_q = pel_years_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
+            pel_years = sorted({int(y[0]) for y in pel_years_q.distinct().all() if y[0]}, reverse=True)
+            pel_tahun_q = (
+                db.query(func.count(Pelatihan.id_pelatihan))
+                .join(Pegawai, Pelatihan.id_pegawai == Pegawai.id_pegawai)
+                .filter(Pegawai.deleted_at.is_(None), Pelatihan.deleted_at.is_(None), Pelatihan.tahun_pelaksanaan == (tahun or today.year))
+            )
+            if unit_kerja:
+                pel_tahun_q = pel_tahun_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
+            pelatihan_tahun_ini = int(pel_tahun_q.scalar() or 0)
+            pelatihan_stats = {
+                "total": int(pel_total or 0),
+                "program_berbeda": int(pel_programs or 0),
+                "tahun_ini": pelatihan_tahun_ini,
+                "personil_terlatih": int(pel_persons or 0),
+                "daftar_tahun": pel_years,
+            }
+
+            sert_years = {
+                int(y[0])
+                for y in (
+                    db.query(Sertifikasi.tahun_sertifikasi)
+                    .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                    .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None), Sertifikasi.tahun_sertifikasi.isnot(None))
+                    .distinct()
+                    .all()
+                )
+                if y[0]
+            }
+            exp_bounds = (
+                db.query(func.min(Sertifikasi.tgl_expired), func.max(Sertifikasi.tgl_expired))
+                .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                .filter(
+                    Pegawai.deleted_at.is_(None),
+                    Sertifikasi.deleted_at.is_(None),
+                    Sertifikasi.tgl_expired.isnot(None),
+                    Sertifikasi.tgl_expired < date(9999, 1, 1),
+                )
+                .one()
+            )
+            for dt_val in exp_bounds:
+                if dt_val is not None:
+                    sert_years.add(dt_val.year if hasattr(dt_val, "year") else int(str(dt_val)[:4]))
+            available_years = sorted(sert_years, reverse=True)
+
+            raw_peg_units = db.query(Pegawai.unit_kerja).filter(Pegawai.deleted_at.is_(None)).distinct().all()
+            unit_set = set()
+            has_tanpa_unit = False
+            for (u_val,) in raw_peg_units:
+                clean_u = (u_val or "").strip()
+                if clean_u:
+                    unit_set.add(clean_u)
+                else:
+                    has_tanpa_unit = True
+            available_units = sorted(unit_set)
+            if has_tanpa_unit:
+                available_units.append("Tanpa Unit")
+
+            recent_q = (
+                db.query(
+                    Sertifikasi.id_sertifikasi,
+                    Pegawai.nid,
+                    Pegawai.nama_lengkap,
+                    Pegawai.unit_kerja,
+                    Sertifikasi.judul_sertifikasi,
+                    Sertifikasi.created_at,
+                )
+                .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None))
+            )
+            if unit_kerja:
+                recent_q = recent_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
+            recent_rows = recent_q.order_by(Sertifikasi.created_at.desc(), Sertifikasi.id_sertifikasi.desc()).limit(8).all()
+            recent_sertifikasi = [
+                {
+                    "id_sertifikasi": int(r[0]),
+                    "nid": r[1],
+                    "nama_lengkap": r[2],
+                    "unit_kerja": (r[3] or "").strip() or "Tanpa Unit",
+                    "judul_sertifikasi": r[4],
+                    "created_at": r[5].isoformat() if r[5] else None,
+                }
+                for r in recent_rows
+            ]
+
             rc_q = (db.query(Sertifikasi.resource_code, func.count(Sertifikasi.id_sertifikasi))
                     .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
                     .filter(Pegawai.deleted_at.is_(None), Sertifikasi.deleted_at.is_(None), Sertifikasi.resource_code.isnot(None)))
+            if unit_kerja:
+                rc_q = rc_q.filter(_unit_kerja_filter(Pegawai, unit_kerja))
             if tahun:
                 rc_q = rc_q.filter(_tahun_terbit_atau_expired_filter(Sertifikasi, tahun))
+            elif tahun_mulai is not None and tahun_selesai is not None:
+                rc_q = rc_q.filter(_tahun_range_filter(Sertifikasi, tahun_mulai, tahun_selesai))
             per_rc = [{"resource_code": rc, "total": int(cnt)} for rc, cnt in rc_q.group_by(Sertifikasi.resource_code).all() if rc]
             per_rc.sort(key=lambda x: -x["total"])
             trend = [s.to_dict() for s in db.query(KpiSnapshot).order_by(KpiSnapshot.bulan.desc()).limit(12).all()][::-1]
@@ -1121,6 +1294,10 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail:
         "kepatuhan_pct": percentages.get("AKTIF", 0.0),
         "antrian_tindakan": antrian,
         "pelatihan_tahun_ini": pelatihan_tahun_ini,
+        "pelatihan_stats": pelatihan_stats,
+        "available_years": available_years,
+        "available_units": available_units,
+        "recent_sertifikasi": recent_sertifikasi,
         "per_unit": unit_rows,
         "per_resource_code": per_rc,
         "tren_bulanan": trend,
@@ -1129,8 +1306,20 @@ def get_executive_dashboard_summary(tahun: Optional[int] = None, include_detail:
     }
     if include_detail:
         rows = list_all_sertifikasi()
+        if unit_kerja:
+            if unit_kerja == "Tanpa Unit":
+                rows = [r for r in rows if not (r.get("unit_kerja") or "").strip()]
+            else:
+                rows = [r for r in rows if r.get("unit_kerja") == unit_kerja]
         if tahun:
             rows = [r for r in rows if int(r["tahun_sertifikasi"]) == int(tahun) or str(r["tgl_expired"])[:4] == str(tahun)]
+        elif tahun_mulai is not None and tahun_selesai is not None:
+            y1, y2 = min(int(tahun_mulai), int(tahun_selesai)), max(int(tahun_mulai), int(tahun_selesai))
+            rows = [
+                r for r in rows
+                if (y1 <= int(r["tahun_sertifikasi"]) <= y2)
+                or (r.get("tgl_expired") and y1 <= int(str(r["tgl_expired"])[:4]) <= y2)
+            ]
         result["detail_rows"] = rows
     return result
 

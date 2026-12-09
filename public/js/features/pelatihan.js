@@ -40,11 +40,17 @@ function renderKpi() {
   if (!el) return;
   const rows = state.pelatihan;
   const y = todayWib().getFullYear();
+  const useServer = !isViewer() && Boolean(state.pagination?.pelatihan?.has_more || state.dashboard?.pelatihan_stats);
+  const ps = useServer ? (state.dashboard?.pelatihan_stats || {}) : null;
+  const totalCatatan = ps ? (ps.total ?? state.pagination?.pelatihan?.total ?? rows.length) : rows.length;
+  const totalProgram = ps ? (ps.program_berbeda ?? new Set(rows.map((l) => l.judul)).size) : new Set(rows.map((l) => l.judul)).size;
+  const realisasiTahun = ps ? (ps.tahun_ini ?? state.dashboard?.pelatihan_tahun_ini ?? rows.filter((l) => l.tahun === y).length) : rows.filter((l) => l.tahun === y).length;
+  const personilTerlatih = ps ? (ps.personil_terlatih ?? new Set(rows.map((l) => l.nid)).size) : new Set(rows.map((l) => l.nid)).size;
   el.innerHTML = [
-    ['Total Catatan Pelatihan', rows.length],
-    ['Program Pelatihan Berbeda', new Set(rows.map((l) => l.judul)).size],
-    [`Realisasi Tahun ${y}`, rows.filter((l) => l.tahun === y).length],
-    ['Personil Terlatih', new Set(rows.map((l) => l.nid)).size],
+    ['Total Catatan Pelatihan', totalCatatan],
+    ['Program Pelatihan Berbeda', totalProgram],
+    [`Realisasi Tahun ${y}`, realisasiTahun],
+    ['Personil Terlatih', personilTerlatih],
   ].map(([label, num]) => `<div class="kpi"><div class="label">${label}</div><div class="num">${num}</div></div>`).join('');
 }
 
@@ -91,15 +97,17 @@ export async function renderLatTable() {
   const unitSel = byId('latUnitFilter');
   if (unitSel) {
     const prevU = unitSel.value;
+    const dashAvailUnits = state.dashboard?.available_units || [];
     const dashUnits = (state.dashboard?.per_unit || []).map((u) => u.unit_kerja);
-    const units = [...new Set([...state.pelatihan.map((l) => l.unit), ...state.pegawai.map((p) => p.unit), ...dashUnits].filter(Boolean))].sort();
+    const units = [...new Set([...state.pelatihan.map((l) => l.unit), ...state.pegawai.map((p) => p.unit), ...dashAvailUnits, ...dashUnits].filter(Boolean))].sort();
     unitSel.innerHTML = `<option value="">Semua unit kerja</option>${units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('')}`;
     if (units.includes(prevU)) unitSel.value = prevU;
   }
   const sel = byId('latYearFilter');
   if (sel) {
     const prev = sel.value;
-    const years = [...new Set(state.pelatihan.map((l) => l.tahun).filter(Boolean))].sort((a, b) => b - a);
+    const dashYears = state.dashboard?.pelatihan_stats?.daftar_tahun || [];
+    const years = [...new Set([...state.pelatihan.map((l) => l.tahun), ...dashYears].filter(Boolean))].sort((a, b) => b - a);
     sel.innerHTML = `<option value="">Semua tahun</option>${years.map((y) => `<option value="${y}">${y}</option>`).join('')}`;
     if (years.map(String).includes(prev)) sel.value = prev;
   }

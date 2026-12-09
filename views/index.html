@@ -335,11 +335,11 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 </span>
                 <select id="mainDashYearMode" data-change="onDashYearModeChange" class="dash-filter-mode-select"
                   aria-label="Mode Filter Periode">
-                  <option value="range" selected>Rentang Tahun</option>
+                  <option value="range">Rentang Tahun</option>
                   <option value="single">Per Tahun</option>
-                  <option value="all">Semua Tahun</option>
+                  <option value="all" selected>Semua Tahun</option>
                 </select>
-                <div id="mainDashRangeWrap" class="dash-filter-range-wrap">
+                <div id="mainDashRangeWrap" class="dash-filter-range-wrap" style="display:none;">
                   <select id="mainDashYearFrom" data-change="renderDashboard" class="dash-filter-year-select"
                     aria-label="Dari Tahun"></select>
                   <span class="dash-filter-range-sep">s/d</span>
@@ -549,11 +549,11 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 </span>
                 <select id="manajemenDashYearMode" data-change="onManajemenYearModeChange"
                   class="dash-filter-mode-select" aria-label="Mode Filter Periode">
-                  <option value="range" selected>Rentang Tahun</option>
+                  <option value="range">Rentang Tahun</option>
                   <option value="single">Per Tahun</option>
-                  <option value="all">Semua Tahun</option>
+                  <option value="all" selected>Semua Tahun</option>
                 </select>
-                <div id="manajemenDashRangeWrap" class="dash-filter-range-wrap">
+                <div id="manajemenDashRangeWrap" class="dash-filter-range-wrap" style="display:none;">
                   <select id="manajemenDashYearFrom" data-change="renderManajemen" class="dash-filter-year-select"
                     aria-label="Dari Tahun"></select>
                   <span class="dash-filter-range-sep">s/d</span>

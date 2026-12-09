@@ -137,10 +137,19 @@ async def _read_upload(file: Optional[UploadFile]) -> Optional[bytes]:
 @router.get("/dashboard/summary", summary="Statistik Bar/Oval Chart (Hijau-Kuning-Merah), per unit, antrian tindakan & tren")
 def get_dashboard_summary_endpoint(
     tahun: Optional[int] = None,
+    tahun_mulai: Optional[int] = None,
+    tahun_selesai: Optional[int] = None,
+    unit_kerja: Optional[str] = None,
     include_detail: bool = True,
     current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ) -> Dict[str, Any]:
-    summary = svc.get_executive_dashboard_summary(tahun=tahun, include_detail=include_detail)
+    summary = svc.get_executive_dashboard_summary(
+        tahun=tahun,
+        include_detail=include_detail,
+        tahun_mulai=tahun_mulai,
+        tahun_selesai=tahun_selesai,
+        unit_kerja=unit_kerja,
+    )
     summary["mvc_trace"] = {
         "view_target": "ManajemenDashboardView (ChartComponent + TabelRincianView)",
         "controller": "DashboardController.get_dashboard_summary",
@@ -220,6 +229,8 @@ def get_sertifikasi_list(
     status_masa_berlaku: Optional[str] = Query(None, description="AKTIF / WARNING / EXPIRED"),
     q: Optional[str] = Query(None, description="Cari nama / NID / judul / nomor sertifikat / Resource Code"),
     tahun: Optional[int] = None,
+    tahun_mulai: Optional[int] = None,
+    tahun_selesai: Optional[int] = None,
     kode_sertifikasi: Optional[str] = None,
     resource_code: Optional[str] = None,
     unit_kerja: Optional[str] = None,
@@ -240,6 +251,8 @@ def get_sertifikasi_list(
         status_value=status_masa_berlaku,
         q=nid or q,
         tahun=tahun,
+        tahun_mulai=tahun_mulai,
+        tahun_selesai=tahun_selesai,
         kode_sertifikasi=kode_sertifikasi,
         resource_code=resource_code,
         unit_kerja=unit_kerja,
