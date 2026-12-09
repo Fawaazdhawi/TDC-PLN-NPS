@@ -114,6 +114,15 @@ body.theme--dark #tdc-copilot-root {
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
 }
 
+.tdc-cop-fab-img {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+    user-select: none;
+}
+
 .tdc-cop-fab-dot {
     position: absolute;
     top: 3px;
@@ -259,13 +268,23 @@ body.theme--dark #tdc-copilot-root {
     width: 28px;
     height: 28px;
     border-radius: 6px;
-    background: var(--cop-blue);
+    background: #0B2E52;
     border: 1px solid rgba(255, 255, 255, 0.22);
     color: var(--cop-gold);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    overflow: hidden;
+}
+
+.tdc-cop-logo-img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+    user-select: none;
 }
 
 .tdc-cop-title-wrap {

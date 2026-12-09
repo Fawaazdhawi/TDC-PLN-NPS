@@ -1,9 +1,14 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-09 10:16:00
-- **Current Status:** `VERIFIED` — **Bulk Import Bebas Urutan Tahun, Batas Historis Pra-2008 (`1980+`), & Upload PDF Arsip Riwayat Sadar Tahun selesai di branch `dev` (`40/40` stage `run_all_tests.py`, `284/284` `pytest`, `15/15` `node --test`).**
-- **Current Objective:** Menyelesaikan login akun GitHub kolaborator baru pada `gh`, push branch `dev` ke `Fawaazdhawi/TDC-PLN-NPS`, serta memperbarui & memverifikasi deployment VPS `/dev` (`103.157.97.105/dev`).
+- **Last Updated:** 2026-12-09 10:48:00
+- **Current Status:** `DONE` — **Bulk Import Bebas Urutan Tahun + Pra-2008 (`40/40` stage, `284/284` `pytest`) & Logo Transparan TDC Copilot AI (`tdc_copilot_logo.png`) terpasang dan siap/live di branch `dev`.**
+- **Current Objective:** Menguji fungsionalitas impor & tampilan logo baru TDC Copilot pada `http://103.157.97.105/dev` sebelum merge ke `main`.
+
+## 0.35. Logo Transparan TDC Copilot AI (`2026-12-09`)
+- Menambahkan ikon maskot korporat PLN NPS TDC berlatar transparan (`128×128 px` RGBA PNG, `~9,4 KB`, 0 CDN, 0 gradien CSS) di [`frontend_tdc_public/assets/images/tdc_copilot_logo.png`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/images/tdc_copilot_logo.png) dengan tetap menjaga [`tdc_logo.png`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/images/tdc_logo.png) tetap utuh.
+- Memasang `copilotLogoUrl()` & `createLogoImg()` berbasis `apiPath()` di [`frontend_tdc_public/assets/js/tdc_copilot.js`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/js/tdc_copilot.js) + styling `.tdc-cop-fab-img` / `.tdc-cop-logo-img` di [`frontend_tdc_public/assets/css/tdc_copilot.css`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/css/tdc_copilot.css) agar aman di root `/` maupun subpath `/dev`.
+- Verifikasi: `node --check` (`PASS`), `node --test tests/frontend/*.test.mjs` (**15/15 PASS**), `pytest` Copilot/Security/Subpath/Portal (**26 passed**), Air-gap CDN `rg` (**0**), & Zero-gradient CSS `rg` (**0**).
 
 ## 0.34. Bulk Import Bebas Urutan Tahun, Batas Historis Pra-2008 & Upload PDF Arsip Riwayat (`2026-12-09`)
 - **Sinkronisasi Repo & Branch (`dev` pada `Fawaazdhawi/TDC-PLN-NPS`):**
