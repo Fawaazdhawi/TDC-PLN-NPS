@@ -28,13 +28,23 @@ def _is_safe_local_pg_test_url(url: str) -> bool:
     return "test" in dbname
 
 
+def _normalize_pg_url(url: str) -> str:
+    raw = url.strip()
+    if raw.startswith("postgres://"):
+        return raw.replace("postgres://", "postgresql+psycopg2://", 1)
+    if raw.startswith("postgresql://"):
+        return raw.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return raw
+
+
 def pytest_configure(config):
     """Reset skema PostgreSQL test lokal sebelum sesi pytest (aman di SQLite = no-op)."""
     url = os.getenv("TEST_DATABASE_URL", "").strip()
     if not _is_safe_local_pg_test_url(url):
         return
 
-    eng = create_engine(url, isolation_level="AUTOCOMMIT")
+    sa_url = _normalize_pg_url(url)
+    eng = create_engine(sa_url, isolation_level="AUTOCOMMIT")
     try:
         with eng.connect() as conn:
             conn.execute(text("DROP SCHEMA IF EXISTS reservasi CASCADE"))
@@ -49,7 +59,7 @@ def pytest_configure(config):
     env_keys = ("DATABASE_URL", "APP_ENV", "JWT_SECRET_KEY", "APP_ENCRYPTION_KEY", "CRON_SECRET")
     prev_env = {k: os.environ.get(k) for k in env_keys}
     try:
-        os.environ["DATABASE_URL"] = url
+        os.environ["DATABASE_URL"] = sa_url
         os.environ["APP_ENV"] = "test"
         os.environ.setdefault("JWT_SECRET_KEY", "ci-test-only-jwt-secret-key-0123456789abcdef")
         os.environ.setdefault("APP_ENCRYPTION_KEY", "ci-test-only-encryption-key-0123456789abcdef")
@@ -57,7 +67,7 @@ def pytest_configure(config):
 
         cfg = Config(str(ROOT / "alembic.ini"))
         cfg.set_main_option("script_location", str(ROOT / "migrations"))
-        cfg.set_main_option("sqlalchemy.url", url)
+        cfg.set_main_option("sqlalchemy.url", sa_url)
         command.upgrade(cfg, "head")
     finally:
         for k, v in prev_env.items():
