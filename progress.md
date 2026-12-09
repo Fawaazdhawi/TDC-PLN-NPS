@@ -1,9 +1,29 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-09 12:23:00
-- **Current Status:** `IN_PROGRESS` — **Chat 1B Selesai (`42/42` stage, `297/297` `pytest`, `16/16` frontend `node:test`)**: Dukungan penuh pegawai & sertifikat/pelatihan **INTERNAL Tanpa NID** (Opsi 1: `NON-NID-<12-hex>` + `non-nid.<12-hex>@no-email.invalid`) siap di branch `dev`. Siap untuk eksekusi **Chat 2 → Chat 4** di VPS (`tdc@103.157.97.105`).
-- **Current Objective:** Melanjutkan **Chat 2** (Merge PR `dev → main` + Hardening OS/SSH/Fail2ban + Cleanup Bloat + `local_fs` + Isolasi Network + Redis Main-Only + Deploy `main`/`dev` + Optional HTTPS/TLS).
+- **Last Updated:** 2026-12-09 14:42:00
+- **Current Status:** `IN_PROGRESS` — **Chat 2 Selesai (CI PG16 `13/13` Hijau, `dev → main` Merged `d577455` / `v1.1.0-prod-ready`, Hardening VPS & Deploy `Opsi B + N1` Live)**: Stack `main` (`app` 2w + `redis:7-alpine` + `db` PG16 + `nginx:1.28-alpine`, Alembic `0006_account_requests`) dan `dev` (`app-dev` 1w tanpa Redis + `db-dev`, `SMTP_MOCK=true`, `EMAIL_RECIPIENT_ALLOWLIST=ahmaddafa1017@gmail.com`) berjalan *healthy* & terisolasi penuh (mode HTTP-first `:80`, siap TLS saat domain tersedia).
+- **Current Objective:** Melanjutkan **Chat 3** (Cron backup `pg_dump` atomik `02:00 WIB`, Restore Drill, Sync Off-VPS `/srv/tdc/docs`, SMTP Korporat PLN, & Cron Harian `/api/notifications/email/cron-daily` `09:00 WIB`).
+
+## 0.38. Chat 2 — Merge `dev → main`, Hardening OS/SSH/Fail2ban & Deploy `Opsi B + N1` di VPS (`2026-12-09`)
+- **CI PostgreSQL 16 (`13/13` Hijau) & Merge Rilis `dev → main`:**
+  - Memastikan seluruh gate CI [`ci.yml`](file:///home/dapp/Projects/Program_1/.github/workflows/ci.yml) (`node:test`, Alembic round-trip SQLite & PG16 `0001..0006`, `run_all_tests.py` 42/42 stage di SQLite & PG16, serta `pytest` penuh di SQLite & PG16) lulus **13/13 hijau** pada run `#48246309491` (`6d1f6d2`).
+  - Perbaikan non-locked yang mengantar 13/13 hijau PG16: [`services/reservasi/presensi_service.py`](file:///home/dapp/Projects/Program_1/services/reservasi/presensi_service.py) (`pg_try_advisory_xact_lock` agar lock dilepas atomik saat commit/rollback tanpa mismatch pool), [`services/reset_service.py`](file:///home/dapp/Projects/Program_1/services/reset_service.py) (remap ID `pegawai` yang bentrok saat `restore-baseline`), [`tests/conftest.py`](file:///home/dapp/Projects/Program_1/tests/conftest.py) (reset skema PG16 lokal sebelum sesi `pytest` + sinkronisasi sequence `reservasi.room`), serta paritas PG16 di `tests/test_{presensi_qr,wave2_hardening,wave3_schema_integrity,wave11_t1_dashboard_analytics,bulk_import_order_independent,prod_vps_readiness,internal_non_nid}.py`.
+  - Merge `dev → main` pada commit `d577455` + tag `v1.1.0-prod-ready` di `origin/main`.
+- **Pre-Flight `sudo`, Hardening OS & Storage Host (`tdc@103.157.97.105`):**
+  - Backup konfigurasi pra-Chat 2 ke `~/ops/backups_cfg/*` + `pg_dump` terverifikasi `gzip -t` ke `~/backups/pre_chat2_{main,dev}_20261209_1228.sql.gz`; prune cache Docker (`1,332 GB` dibersihkan).
+  - Menjalankan skrip hardening (`~/ops/chat2_preflight.sh` & `~/ops/chat2_harden_host.sh`): mematikan layanan legacy kosong (`webmin`, `named`, `dovecot`, `postfix`, `proftpd`, `php8.2-fpm`, `fwupd`, `multipathd`, `mariadb` — `/var/lib/mysql` hanya DB sistem & `/var/mail` `8.0K`), memasang `/etc/sysctl.d/99-tdc-tuning.conf` (`vm.swappiness=10`), `/etc/ssh/sshd_config.d/00-tdc-hardening.conf` (`PermitRootLogin no`, `PasswordAuthentication no`, `PubkeyAuthentication yes` + verifikasi `sshd -T` & login SSH key baru), mengaktifkan `fail2ban` (jail `sshd`), UFW aktif (`22/80/443`, default deny incoming), `/etc/docker/daemon.json` (`json-file`, `max-size: 10m`, `max-file: 5`), serta direktori `/srv/tdc/{docs,docs-dev}` (`10001:10001`, `750`), `/srv/tdc/backups/{main,dev}` (`700`), `/srv/tdc/staging` (`750`), `/var/www/certbot`, `/etc/letsencrypt`.
+- **Konfigurasi `.env.docker` & Deploy `Opsi B + N1` (`HTTP-first`):**
+  - `main` (`d577455`): `STORAGE_BACKEND=local_fs`, `STORAGE_NAS_DIR=/mnt/tdc-docs`, `NEON_STORAGE_QUOTA_BYTES=53687091200`, `PDF_TARGET_BYTES=307200`, `FORWARDED_ALLOW_IPS=127.0.0.1,172.28.0.0/24`, `WEB_CONCURRENCY=2`, `DB_POOL_SIZE=4`, `DB_MAX_OVERFLOW=4`, `REDIS_URL=redis://redis:6379/0`.
+  - `dev` (`6d1f6d2`): `STORAGE_BACKEND=local_fs`, `STORAGE_NAS_DIR=/mnt/tdc-docs`, `FORWARDED_ALLOW_IPS=127.0.0.1,172.28.0.0/24`, `WEB_CONCURRENCY=1`, `DB_POOL_SIZE=3`, `DB_MAX_OVERFLOW=3`, `REDIS_URL=` (kosong), `SMTP_MOCK=true`, `EMAIL_RECIPIENT_ALLOWLIST=ahmaddafa1017@gmail.com`.
+  - Migrasi Alembic `0005 → 0006_account_requests (head)` sukses pada `main` & `dev`; seluruh 6 container (`db`, `redis`, `app`, `nginx:1.28-alpine`, `db-dev`, `app-dev`) berstatus `Up (healthy)` dengan `mem_limit`/`memswap_limit`/`cpus` aktif; jaringan legacy `pln-nps-monitoring-tdc_tdc_net` dihapus.
+  - HTTPS/TLS (`nginx.ssl.conf.example`) belum diaktifkan karena domain belum siap (jalan HTTP `:80`, direktori webroot `/var/www/certbot` sudah terpasang).
+- **Verifikasi Live (`http://103.157.97.105`):**
+  - Health probes `200`: `/livez`, `/readyz` (`{"database":true,"redis":true,"storage":true}`), `/dev/livez`, `/dev/readyz` (`{"database":true,"storage":true}`); Redis ping `True` dari `app`.
+  - Isolasi network lulus: dari dalam `app-dev`, koneksi TCP ke `db:5432`, `redis:6379`, `172.19.0.3:5432`, & `172.19.0.2:6379` seluruhnya ditolak/timeout.
+  - Tes 1 PDF `local_fs` lulus di `main` (`get_storage_backend()`) & `dev` (`dokumen_service.create_dokumen`/`read_dokumen`): owner `10001:10001`, `dokumen.isi IS NULL`, SHA-256 identik, & dibersihkan kembali.
+  - Header keamanan terverifikasi: `Server: nginx` (tanpa versi), `script-src 'self'` di `/monitoring` & `/dev/monitoring` (tanpa `'unsafe-eval'`), `Cache-Control: no-store` di `/dev/api/health`, & `Permissions-Policy: camera=(self), microphone=(), geolocation=()` di `/presensi/*`.
+  - Resource host pasca-deploy: RAM terpakai `1,5 GiB / 3,9 GiB` (`available 2,4 GiB`, swap `19 MiB`), Disk `/` terpakai `9,7 GiB / 96 GiB` (`87 GiB` / `89%` kosong).
 
 ## 0.37. Chat 1B — Dukungan Pegawai & Sertifikat/Pelatihan Internal Tanpa NID (`NON-NID-<12-hex>`) (`2026-12-09`)
 - **SSOT & Utilitas Kunci Sintetis ([`services/nid_utils.py`](file:///home/dapp/Projects/Program_1/services/nid_utils.py)):**
@@ -36,7 +56,7 @@
   - [`tests/test_prod_vps_readiness.py`](file:///home/dapp/Projects/Program_1/tests/test_prod_vps_readiness.py) (Stage #41 [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py)): **41/41 stage PASS**, `.venv/bin/python -m pytest -q tests/`: **290 passed, 0 failed**, `node --test tests/frontend/*.test.mjs`: **15/15 PASS**, `py_compile`: **PASS**, Alembic SQLite round-trip (`0001..0006`): **PASS**, Air-gap CDN `rg`: **0**, Zero-gradient CSS/HTML `rg`: **0 kode**, `impeccable detect --no-advisory public/css/`: **0 error**.
 - **Roadmap 4-Chat Eksekusi VPS (`planning.md`):**
   - `[x] Chat 1`: Codebase Hardening, CLI Bulk Ingest, Compose/Nginx (`Opsi B + N1`), Verification Gate.
-  - `[ ] Chat 2`: PR & CI PG16 Merge `dev → main`, Pre-flight `sudo` VPS, OS/SSH (`00-tdc-hardening.conf` + `sshd -T`)/Fail2ban/UFW Hardening, Matikan Bloat (`-361,8 MiB`), `/etc/docker/daemon.json`, `/srv/tdc/*`, Deploy `main` & `dev`, + Optional HTTPS/TLS (`nginx.ssl.conf.example`).
+  - `[x] Chat 2`: PR & CI PG16 Merge `dev → main`, Pre-flight `sudo` VPS, OS/SSH (`00-tdc-hardening.conf` + `sshd -T`)/Fail2ban/UFW Hardening, Matikan Bloat (`-361,8 MiB`), `/etc/docker/daemon.json`, `/srv/tdc/*`, Deploy `main` & `dev` (HTTP-first; HTTPS/TLS siap saat domain tersedia).
   - `[ ] Chat 3`: Cron `pg_dump` atomik (`02:00 WIB`), Restore Drill, Sync Off-VPS `/srv/tdc/docs`, SMTP Korporat PLN, & Cron Harian `/api/notifications/email/cron-daily` (`09:00 WIB`).
   - `[ ] Chat 4`: Uji Sampel 50–100 Data Asli di `/dev` → Migrasi Penuh Data Asli ke `main` (Ellipse → Excel → CLI `bulk_ingest_migration.py` rolling batch 5–10 GB) → 8 Skenario UAT → Audit `/api/notifications/email/plan` → Go-Live.
 - **Hard Invariants & Peringatan Lintas-Chat:**
