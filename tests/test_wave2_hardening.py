@@ -641,23 +641,17 @@ class TestWave2Hardening(unittest.TestCase):
         # 7. Static MAX_IMAGE_PIXELS (F-46)
         self.assertEqual(Image.MAX_IMAGE_PIXELS, presensi_service.MAX_IMAGE_PIXELS_GUARD)
 
-        # 8. Purge lock (ENT-27): jika lock sedang dipegang (advisory lock di PG / local lock di SQLite), skip bersih
+        # 8. Purge lock (ENT-27): jika lock sedang dipegang (advisory xact lock di PG / local lock di SQLite), skip bersih
         if engine.dialect.name == "postgresql":
             with engine.connect() as lock_conn:
                 acquired = lock_conn.execute(
-                    text("SELECT pg_try_advisory_lock(:k)"),
+                    text("SELECT pg_try_advisory_xact_lock(:k)"),
                     {"k": presensi_service._PURGE_ADVISORY_LOCK_KEY},
                 ).scalar()
                 self.assertTrue(acquired)
-                try:
-                    skip_res = presensi_service.run_presensi_photo_retention_purge(retention_days=30)
-                    self.assertTrue(skip_res.get("skipped"))
-                    self.assertEqual(skip_res.get("reason"), "purge_already_running")
-                finally:
-                    lock_conn.execute(
-                        text("SELECT pg_advisory_unlock(:k)"),
-                        {"k": presensi_service._PURGE_ADVISORY_LOCK_KEY},
-                    )
+                skip_res = presensi_service.run_presensi_photo_retention_purge(retention_days=30)
+                self.assertTrue(skip_res.get("skipped"))
+                self.assertEqual(skip_res.get("reason"), "purge_already_running")
         else:
             acquired = presensi_service._PURGE_LOCAL_LOCK.acquire(blocking=False)
             self.assertTrue(acquired)

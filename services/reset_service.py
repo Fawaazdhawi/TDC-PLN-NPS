@@ -150,7 +150,9 @@ def run_restore_baseline(db) -> Dict[str, Any]:
         ("log_notifikasi_email", LogNotifikasiEmail.__table__),
     ]
 
-    existing_by_nid = {r[1]: r[0] for r in db.execute(text("SELECT id_pegawai, nid FROM pegawai")).fetchall()}
+    existing_rows = db.execute(text("SELECT id_pegawai, nid FROM pegawai")).fetchall()
+    existing_by_nid = {r[1]: r[0] for r in existing_rows}
+    existing_ids = {int(r[0]) for r in existing_rows}
     id_pegawai_map = {}
     restored_summary = {}
 
@@ -159,15 +161,29 @@ def run_restore_baseline(db) -> Dict[str, Any]:
         if not raw_rows:
             continue
         col_map = {c.name: str(c.type).lower() for c in tbl.columns}
+        next_peg_id = (
+            max(existing_ids | {int(x.get("id_pegawai") or 0) for x in raw_rows}, default=0) + 1
+            if tbl_name == "pegawai"
+            else 0
+        )
 
         parsed_rows = []
         for r in raw_rows:
+            assigned_peg_id = None
             if tbl_name == "pegawai":
                 nid_val = r.get("nid")
+                orig_id = int(r.get("id_pegawai"))
                 if nid_val in existing_by_nid:
-                    id_pegawai_map[r.get("id_pegawai")] = existing_by_nid[nid_val]
+                    id_pegawai_map[orig_id] = existing_by_nid[nid_val]
                     continue
-                id_pegawai_map[r.get("id_pegawai")] = r.get("id_pegawai")
+                if orig_id in existing_ids:
+                    assigned_peg_id = next_peg_id
+                    next_peg_id += 1
+                    existing_ids.add(assigned_peg_id)
+                    id_pegawai_map[orig_id] = assigned_peg_id
+                else:
+                    existing_ids.add(orig_id)
+                    id_pegawai_map[orig_id] = orig_id
 
             row_dict = {}
             for k, v in r.items():
@@ -183,7 +199,9 @@ def run_restore_baseline(db) -> Dict[str, Any]:
                         v = base64.b64decode(v)
                 row_dict[k] = v
 
-            if (
+            if tbl_name == "pegawai" and assigned_peg_id is not None:
+                row_dict["id_pegawai"] = assigned_peg_id
+            elif (
                 tbl_name in ("sertifikasi", "riwayat_sertifikasi", "pelatihan", "dokumen", "log_notifikasi_email")
                 and row_dict.get("id_pegawai") in id_pegawai_map
             ):

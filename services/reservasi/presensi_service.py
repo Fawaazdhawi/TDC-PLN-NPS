@@ -717,19 +717,17 @@ def run_presensi_photo_retention_purge(retention_days: int = 30) -> Dict[str, An
             redis_lock_token = None
 
     local_acquired = False
-    pg_lock_acquired = False
     db = SessionLocal()
     try:
         is_pg = db.bind is not None and getattr(db.bind.dialect, "name", "") == "postgresql"
         if redis_lock_token is None:
             if is_pg:
                 got = db.execute(
-                    text("SELECT pg_try_advisory_lock(:k)"),
+                    text("SELECT pg_try_advisory_xact_lock(:k)"),
                     {"k": _PURGE_ADVISORY_LOCK_KEY},
                 ).scalar()
                 if not got:
                     return skipped_resp
-                pg_lock_acquired = True
             else:
                 if not _PURGE_LOCAL_LOCK.acquire(blocking=False):
                     return skipped_resp
@@ -746,14 +744,6 @@ def run_presensi_photo_retention_purge(retention_days: int = 30) -> Dict[str, An
         db.rollback()
         raise
     finally:
-        if pg_lock_acquired:
-            try:
-                db.execute(
-                    text("SELECT pg_advisory_unlock(:k)"),
-                    {"k": _PURGE_ADVISORY_LOCK_KEY},
-                )
-            except Exception:
-                pass
         db.close()
         if local_acquired:
             _PURGE_LOCAL_LOCK.release()
