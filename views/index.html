@@ -1847,7 +1847,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 <div>
                   <h3>Tahap 1 · Import Data Excel / CSV</h3>
                   <span class="muted" id="importStep1Sub">10 kolom baku TDC, 4 format Certificate Manager, &amp; format
-                    Sertifikat Eksternal</span>
+                    Sertifikat Eksternal (urutan tahun bebas)</span>
                 </div>
                 <div class="btn-row">
                   <button type="button" class="btn btn-outline btn-sm" data-action="downloadExternalTemplate">Template
@@ -1861,8 +1861,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div class="workbench-body">
                 <label class="upload-box dropzone" id="dropZone" for="fileInput">
                   <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
-                  <small id="importDropSub">Mendukung format .xlsx, .xls, .xlsm, atau .csv (Internal ber-NID maupun
-                    Eksternal tanpa NID).</small>
+                  <small id="importDropSub">Mendukung format .xlsx, .xls, .xlsm, atau .csv (bebas mulai dari tahun berapa saja).</small>
                   <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xls,.xlsm,.csv"
                     data-change="pickImportFiles">
                 </label>
@@ -1884,7 +1883,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div class="workbench-head">
                 <div>
                   <h3>Tahap 2 · Pencocokan Scan PDF Massal</h3>
-                  <span class="muted" id="importStep2Sub">Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> · Eksternal:
+                  <span class="muted" id="importStep2Sub">Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> (opsional akhiran <code>_TAHUN.pdf</code> atau isi Tahun PDF) · Eksternal:
                     <code>{Nama}_{Judul}.pdf</code></span>
                 </div>
                 <div class="btn-row">
@@ -1898,6 +1897,11 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <label class="btn btn-outline btn-sm" for="pdfFiles">+ Pilih berkas PDF<input type="file"
                       id="pdfFiles" class="visually-hidden" multiple accept="application/pdf,.pdf"
                       data-change="pickPdfs"></label>
+                  <label for="pdfTargetYear" class="muted" style="font-weight:600;">Tahun PDF:</label>
+                  <input type="number" id="pdfTargetYear" min="1980" max="2035" placeholder="Otomatis"
+                    aria-label="Tahun target PDF (opsional)"
+                    title="Kosongkan untuk deteksi otomatis; isi 4 digit tahun (mis. 2021) untuk mengarahkan PDF ke periode arsip/sertifikat tahun tersebut."
+                    style="width:108px;">
                   <label class="check"><input type="checkbox" id="pdfTimpa"> Timpa scan lama</label>
                   <span class="muted" id="pdfQueueSummary"></span>
                 </div>

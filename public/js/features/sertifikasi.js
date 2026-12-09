@@ -268,7 +268,7 @@ function openUploadSert(el) {
       </div>
 
       <label class="field"><span>Nomor sertifikat <b class="req">*</b></span><input id="fNoSert" placeholder="Sesuai yang tertera di dokumen"></label>
-      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" min="2008-01-01" max="${maxDate}" data-change="updateSertPreview"></label>
+      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" min="1980-01-01" max="${maxDate}" data-change="updateSertPreview"></label>
       <label class="field full"><span>Judul sertifikat</span><input id="fJudul" data-input="updateSertPreview" placeholder="Kosongkan = otomatis sesuai nama jenis sertifikasi"></label>
       <label class="field"><span>Resource Code (opsional)</span><input id="fResourceCode" placeholder="mis. B6P5, BAMT, N010, KTL222"></label>
       <label class="field"><span>Level SKP (opsional)</span><select id="fLevelSkp">

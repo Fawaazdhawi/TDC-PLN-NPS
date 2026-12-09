@@ -157,8 +157,8 @@ function openPelatihanForm(el) {
       <div class="field"><span>Nama pegawai</span><div class="readonly" id="fLatNama">—</div></div>
       <label class="field full"><span>Judul pelatihan <b class="req">*</b></span><input id="fLatJudul" value="${esc(from ? from.judul : '')}" data-input="updateLatPreview"></label>
       <label class="field full"><span>Penyelenggara</span><input id="fLatProv" value="${esc(from ? from.provider : 'PLN Corporate University')}"></label>
-      <label class="field"><span>Tanggal mulai <b class="req">*</b></span><input type="date" id="fLatMulai" min="2008-01-01" max="${maxDate}"></label>
-      <label class="field"><span>Tanggal selesai</span><input type="date" id="fLatSelesai" min="2008-01-01" max="${maxDate}"></label>
+      <label class="field"><span>Tanggal mulai <b class="req">*</b></span><input type="date" id="fLatMulai" min="1980-01-01" max="${maxDate}"></label>
+      <label class="field"><span>Tanggal selesai</span><input type="date" id="fLatSelesai" min="1980-01-01" max="${maxDate}"></label>
       <label class="upload-box full" for="fLatFile"><span class="upload-ico">${ICON.upload}</span><b>Lampirkan bukti / sertifikat pelatihan</b><small>PDF / JPG / PNG · maks. 4 MB</small>
         <input type="file" id="fLatFile" class="visually-hidden" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fLatInfo" data-submit="btnSaveLat"></label>
       <div class="file-info full" id="fLatInfo" hidden></div>

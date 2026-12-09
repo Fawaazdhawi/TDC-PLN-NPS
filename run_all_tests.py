@@ -163,6 +163,9 @@ def main():
     # 39. Pre-VPS Security Audit: Fuzzing SQL Injection, Path Traversal & Null-Byte
     run_command("PRE-VPS SECURITY AUDIT: SQL Injection, Path Traversal & LocalStorage Guard", f'"{py}" -m unittest tests/test_security_sqli_traversal_pre_vps.py')
 
+    # 40. Bulk Import Order-Independent & Riwayat PDF Matching
+    run_command("BULK IMPORT ORDER-INDEPENDENT: Bebas Urutan Tahun, Pra-2008 & PDF Arsip Riwayat", f'"{py}" -m unittest tests/test_bulk_import_order_independent.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

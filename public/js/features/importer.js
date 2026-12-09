@@ -46,13 +46,13 @@ function updateModeHints() {
     if (s2) s2.innerHTML = 'Pola berkas Eksternal: <code>{Nama_Peserta}_{Judul}.pdf</code> (tanpa NID)';
     if (ds) ds.textContent = 'Unggah Excel/CSV peserta eksternal atau hasil data.xlsx dari Certificate Manager (Mode Eksternal).';
   } else if (mode === 'internal') {
-    if (s1) s1.textContent = '10 kolom baku TDC & 4 format Certificate Manager (Pegawai Internal ber-NID)';
-    if (s2) s2.innerHTML = 'Pola berkas Internal: <code>{NID}_{Nama}_{Judul}.pdf</code>';
-    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv multi-sheet pegawai internal.';
+    if (s1) s1.textContent = '10 kolom baku TDC & 4 format Certificate Manager (urutan tahun bebas)';
+    if (s2) s2.innerHTML = 'Pola Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> (opsional akhiran <code>_TAHUN.pdf</code> atau isi Tahun PDF untuk arsip)';
+    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv pegawai internal (bebas mulai dari tahun mana saja).';
   } else {
-    if (s1) s1.textContent = 'Deteksi otomatis: mendukung sertifikat Internal (ber-NID) maupun Eksternal (tanpa NID)';
-    if (s2) s2.innerHTML = 'Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> · Eksternal: <code>{Nama}_{Judul}.pdf</code>';
-    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv (Internal maupun Eksternal).';
+    if (s1) s1.textContent = 'Deteksi otomatis: mendukung sertifikat Internal & Eksternal (urutan tahun bebas)';
+    if (s2) s2.innerHTML = 'Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> (opsional <code>_TAHUN.pdf</code> / Tahun PDF) · Eksternal: <code>{Nama}_{Judul}.pdf</code>';
+    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv (bebas mulai dari tahun mana saja).';
   }
 }
 
@@ -137,7 +137,31 @@ async function commitImport(btn) {
     renderQueue();
   }
   setBusy(btn, false);
-  if (ok) { toast.ok(`${ok} berkas tersimpan ke database.`, 'Import Selesai'); await syncData({ silent: true }); renderResetZone(); }
+  if (ok) {
+    const committedYears = new Set();
+    for (const q of pending) {
+      if (!q.committed || !q.result) continue;
+      for (const r of (q.result.rows || [])) {
+        if (r.aksi !== 'ERROR' && r.tahun) {
+          const yr = Number(r.tahun);
+          if (Number.isInteger(yr) && yr >= 1980 && yr <= 2100) committedYears.add(yr);
+        }
+      }
+    }
+    const yrEl = byId('pdfTargetYear');
+    if (yrEl) {
+      if (committedYears.size === 1) {
+        const [onlyYr] = committedYears;
+        yrEl.value = String(onlyYr);
+        toast.info(`Tahun PDF otomatis disetel ke ${onlyYr} (kosongkan bila mengunggah PDF tahun lain).`, 'Siap Tahap 2');
+      } else if (committedYears.size > 1) {
+        yrEl.value = '';
+      }
+    }
+    toast.ok(`${ok} berkas tersimpan ke database.`, 'Import Selesai');
+    await syncData({ silent: true });
+    renderResetZone();
+  }
 }
 
 function cancelImport() {
@@ -202,6 +226,14 @@ function pickPdfs(el) {
 async function uploadPdfs(btn) {
   const timpa = byId('pdfTimpa')?.checked;
   const mode = getImportMode();
+  const yrRaw = (byId('pdfTargetYear')?.value || '').trim();
+  let tahunParam = '';
+  if (yrRaw) {
+    if (!/^\d{4}$/.test(yrRaw) || Number(yrRaw) < 1980 || Number(yrRaw) > 2100) {
+      return toast.warn('Tahun PDF harus 4 digit antara 1980 dan 2100 (atau kosongkan untuk otomatis).');
+    }
+    tahunParam = `&tahun=${encodeURIComponent(yrRaw)}`;
+  }
   setBusy(btn, true, 'Mengunggah...');
   for (const q of pdfQueue) {
     if (q.status === 'ok') continue;
@@ -209,10 +241,13 @@ async function uploadPdfs(btn) {
     try {
       const prepared = await prepareUpload(q.file, q.file.name);
       const fd = new FormData(); fd.append('file', prepared.file, q.file.name);
-      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama?mode=${encodeURIComponent(mode)}${timpa ? '&timpa=true' : ''}`, fd);
+      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama?mode=${encodeURIComponent(mode)}${timpa ? '&timpa=true' : ''}${tahunParam}`, fd);
       q.status = 'ok';
       const d = r.dokumen || {};
-      const jenisLabel = r.jenis === 'sertifikat_eksternal' ? 'Eksternal' : (r.jenis === 'pelatihan' ? 'Pelatihan' : 'Sertifikat');
+      const yrTag = r.tahun ? ` (${r.tahun})` : '';
+      const jenisLabel = r.jenis === 'sertifikat_eksternal'
+        ? 'Eksternal'
+        : (r.jenis === 'pelatihan' ? `Pelatihan${yrTag}` : (r.jenis === 'riwayat' ? `Arsip Riwayat${yrTag}` : `Sertifikat${yrTag}`));
       q.pesan = `${jenisLabel} ${r.pegawai} · ${kb(d.ukuran_asli)} → ${kb(d.ukuran)}`;
     } catch (e) {
       q.status = 'gagal';

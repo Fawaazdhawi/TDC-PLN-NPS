@@ -211,7 +211,7 @@ def download_template(
         ["Kode_Sertifikasi", "Ya untuk SERTIFIKASI", "Harus terdaftar di Master Sertifikasi (3/5 tahun, atau SKK-TETAP-00 untuk Selamanya / Always Active)."],
         ["Nomor_Sertifikat", "Ya untuk SERTIFIKASI", "Sesuai yang tertera di dokumen."],
         ["Judul_Sertifikasi_Atau_Pelatihan", "Ya", "Judul sertifikat / pelatihan."],
-        ["Tahun", "Ya", "4 digit (rentang wajar arsip FTP TDC: 2008–2027); untuk SERTIFIKASI harus sama dengan tahun tanggal terbit."],
+        ["Tahun", "Ya", "4 digit (rentang wajar: 1980–2027); untuk SERTIFIKASI harus sama dengan tahun tanggal terbit. Urutan tahun import bebas (tidak harus dari tahun awal)."],
         ["Tanggal_Terbit_Atau_Mulai", "Ya untuk SERTIFIKASI", "Format YYYY-MM-DD (boleh tanggal di tahun berjalan meskipun akhir tahun)."],
         ["Masa_Berlaku_Tahun (opsional)", "Tidak", "Kolom tambahan ke-11: 0 / 'SELAMANYA' / 'ALWAYS ACTIVE' (tanpa masa akhir), 3, atau 5 tahun."],
         ["Unit_Kerja (opsional)", "Tidak", "Kolom tambahan: unit kerja pegawai."],

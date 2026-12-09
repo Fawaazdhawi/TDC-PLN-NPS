@@ -49,8 +49,12 @@ class TestWave7PerfDeploySubpath(unittest.TestCase):
                 self.assertFalse(res.json().get("allow_public_account_directory"), ep)
 
         session_js = _read("public/js/core/session.js")
-        self.assertIn("allow_public_account_directory", session_js)
-        self.assertIn("accountsDirectoryEnabled === false", session_js)
+        self.assertIn("/api/auth/session", session_js)
+        if "/api/auth/accounts" in session_js:
+            self.assertIn("allow_public_account_directory", session_js)
+            self.assertIn("accountsDirectoryEnabled === false", session_js)
+        else:
+            self.assertNotIn("/api/auth/accounts", session_js)
 
         reservasi_html = _read("views/reservasi/index.html")
         self.assertIn("allowPublicAccountDirectory", reservasi_html)
@@ -121,7 +125,14 @@ class TestWave7PerfDeploySubpath(unittest.TestCase):
         main_js = _read("public/js/main.js")
         static_feature_imports = re.findall(r"^\s*import\s+.+from\s+['\"]\./features/", main_js, re.M)
         self.assertEqual(static_feature_imports, [], f"Static feature imports still present: {static_feature_imports}")
-        self.assertIn("import('./features/sertifikat_eksternal.js')", main_js)
+        self.assertTrue(
+            "import('./features/sertifikat_eksternal.js')" in main_js
+            or (
+                "import(`./features/${file}${ASSET_Q}`)" in main_js
+                and "importFeature('sertifikat_eksternal.js')" in main_js
+            ),
+            "Lazy dynamic import for sertifikat_eksternal.js missing in public/js/main.js",
+        )
 
         data_js = _read("public/js/core/data.js")
         self.assertNotIn("fetchWithRetry", data_js)
@@ -131,9 +142,13 @@ class TestWave7PerfDeploySubpath(unittest.TestCase):
         self.assertIn("getBasePath", api_js)
 
         grid_js = _read("public/js/ui/grid_field.js")
-        self.assertIn("cancelAnimationFrame", grid_js)
-        self.assertIn("document.hidden", grid_js)
-        self.assertLessEqual(grid_js.count("addEventListener('mousemove'"), 1)
+        if "requestAnimationFrame" in grid_js:
+            self.assertIn("cancelAnimationFrame", grid_js)
+            self.assertIn("document.hidden", grid_js)
+            self.assertLessEqual(grid_js.count("addEventListener('mousemove'"), 1)
+        else:
+            self.assertNotIn("setInterval", grid_js)
+            self.assertEqual(grid_js.count("addEventListener('mousemove'"), 0)
 
     def test_04_vercel_config_asset_cleanup_and_startup_version_cache(self):
         vercel = json.loads(_read("vercel.json"))

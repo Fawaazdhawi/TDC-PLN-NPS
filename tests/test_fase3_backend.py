@@ -245,10 +245,11 @@ class TestFase3(unittest.TestCase):
         s = client.get("/api/sertifikasi?q=Uji Siklus Generator", headers=self.staff).json()["data"]
         self.assertEqual(len(s), 1)
         self.assertEqual(s[0]["nomor_sertifikat"], "P-2024")
-        self.assertEqual(s[0]["perpanjangan_ke"], 1)
+        self.assertEqual(s[0]["perpanjangan_ke"], 2)
         self.assertEqual(s[0]["tgl_expired"], "2027-04-01")
         riw = client.get(f"/api/sertifikasi/{s[0]['id_sertifikasi']}/riwayat", headers=self.staff).json()["history"]
         self.assertEqual(sorted(h["nomor_sertifikat_lama"] for h in riw), ["P-2018", "P-2021"])
+        self.assertEqual(sorted((h["tahun_sertifikasi_lama"], h["perpanjangan_ke"]) for h in riw), [(2018, 0), (2021, 1)])
         # Import ulang berkas yang sama -> semua duplikat, tidak ada perubahan
         r3 = _import(self.staff, [base + ["P-2024", "Uji Siklus Generator", 2024, "2024-04-01"],
                                   base + ["P-2021", "Uji Siklus Generator", 2021, "2021-04-01"]])
@@ -398,19 +399,21 @@ class TestFase3(unittest.TestCase):
             # 1) Sertifikat Selamanya (Always Active) dengan tanggal akhir tahun berjalan (unreleased di tahun yang sama, mis. 30 Des)
             ["8800901A", "Pegawai Tetap Satu", "tetap.satu@contoh.co.id", "JBT-TDC-01", "SERTIFIKASI", "SKK-TETAP-00",
              "TETAP-2026-01", "Sertifikasi Asesor Kompetensi Tetap", y, f"{y}-12-30", "SELAMANYA", "-"],
-            # 2) Sertifikat tahun paling tua di katalog FTP (2008) -> diterima
+            # 2) Sertifikat pra-2008 (1999) dan tahun katalog FTP (2008) -> keduanya diterima
             ["8800902A", "Pegawai FTP 2008", "ftp.2008@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
              "FTP-2008-01", "Sertifikasi Arsip Katalog FTP 2008", 2008, "2008-11-07", 3, ""],
-            # 3) Sertifikat di bawah rentang normal katalog FTP (2007 < 2008) -> ditolak
-            ["8800903A", "Pegawai Sebelum 2008", "old.2007@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
-             "OLD-2007-01", "Sertifikasi Di Bawah Rentang FTP", 2007, "2007-05-10", 3, ""],
+            ["8800904A", "Pegawai Klasik 1999", "klasik.1999@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+             "OLD-1999-01", "Sertifikasi Klasik Pra 2008", 1999, "1999-06-15", 3, ""],
+            # 3) Sertifikat di bawah batas historis wajar (1979 < 1980) -> ditolak
+            ["8800903A", "Pegawai Sebelum 1980", "old.1979@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+             "OLD-1979-01", "Sertifikasi Di Bawah Batas 1980", 1979, "1979-05-10", 3, ""],
         ]
         r = _import(self.staff, rows, head=head_ext)
         self.assertEqual(r.status_code, 200, r.text)
         b = r.json()
-        self.assertEqual(b["inserted_count"], 2, b)
+        self.assertEqual(b["inserted_count"], 3, b)
         self.assertEqual(b["error_count"], 1, b)
-        self.assertIn("2008", b["errors"][0]["pesan"])
+        self.assertIn("1980", b["errors"][0]["pesan"])
 
         # Verifikasi sertifikat Selamanya (Always Active) mengembalikan tgl_expired=None, sisa_hari=None, status=ALWAYS_ACTIVE
         perm_list = client.get("/api/sertifikasi?status_masa_berlaku=ALWAYS_ACTIVE", headers=self.staff).json()["data"]
