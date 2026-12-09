@@ -348,9 +348,12 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
         from models.tdc_reservasi import PortalUserAccess
 
         with engine.connect() as conn:
-            self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
-            self.assertEqual(str(conn.execute(text("PRAGMA journal_mode")).scalar()).lower(), "wal")
-            self.assertEqual(conn.execute(text("PRAGMA busy_timeout")).scalar(), 5000)
+            if engine.dialect.name == "sqlite":
+                self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
+                self.assertEqual(str(conn.execute(text("PRAGMA journal_mode")).scalar()).lower(), "wal")
+                self.assertEqual(conn.execute(text("PRAGMA busy_timeout")).scalar(), 5000)
+            else:
+                self.assertEqual(str(conn.execute(text("SHOW timezone")).scalar()).upper(), "UTC")
 
         db = SessionLocal()
         try:
