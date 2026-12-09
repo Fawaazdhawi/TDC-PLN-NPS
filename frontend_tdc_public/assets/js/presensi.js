@@ -801,6 +801,8 @@
       if (!resp.ok || !payload || !payload.status) {
         var errMsg = (payload && (payload.detail || payload.message)) || 'Gagal mengirim presensi. Silakan coba lagi.';
         showAlert(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+        var alertEl = document.getElementById('formAlert');
+        if (alertEl) alertEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
 

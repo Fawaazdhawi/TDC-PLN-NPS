@@ -113,6 +113,6 @@ export function sisaBar(sisa) {
   if (sisa === null || sisa === undefined) return '-';
   const st = sisa < 0 ? 'EXPIRED' : sisa <= 60 ? 'WARNING' : 'AKTIF';
   const w = sisa < 0 ? 100 : Math.max(4, Math.min(100, (sisa / 365) * 100));
-  const label = sisa < 0 ? `${Math.abs(sisa)} hr lewat` : `${sisa} hari`;
+  const label = sisa < 0 ? `${Math.abs(sisa)} hari lewat` : `${sisa} hari`;
   return `<div class="sisa"><span class="sisa-num">${label}</span><span class="sisa-track"><span style="width:${w}%;background:${WARNA[st]}"></span></span></div>`;
 }

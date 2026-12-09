@@ -34,8 +34,9 @@ export function describeLastSync() {
   if (!state.lastSync) return 'Belum tersinkron';
   const s = Math.round((Date.now() - state.lastSync) / 1000);
   if (s < 10) return 'Tersimpan di cloud · baru saja';
-  if (s < 60) return `Tersimpan di cloud · ${s} dtk lalu`;
-  return `Tersimpan di cloud · ${Math.round(s / 60)} mnt lalu`;
+  if (s < 60) return `Tersimpan di cloud · ${s} detik lalu`;
+  if (s < 3600) return `Tersimpan di cloud · ${Math.round(s / 60)} menit lalu`;
+  return `Tersimpan di cloud · ${Math.floor(s / 3600)} jam lalu`;
 }
 
 /** Petakan payload sertifikasi aktif dari API menjadi objek tampilan UI dengan sisa hari WIB. */

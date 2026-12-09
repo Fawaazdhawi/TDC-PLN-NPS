@@ -163,6 +163,15 @@ def main():
     # 39. Pre-VPS Security Audit: Fuzzing SQL Injection, Path Traversal & Null-Byte
     run_command("PRE-VPS SECURITY AUDIT: SQL Injection, Path Traversal & LocalStorage Guard", f'"{py}" -m unittest tests/test_security_sqli_traversal_pre_vps.py')
 
+    # 40. Bulk Import Order-Independent & Riwayat PDF Matching
+    run_command("BULK IMPORT ORDER-INDEPENDENT: Bebas Urutan Tahun, Pra-2008 & PDF Arsip Riwayat", f'"{py}" -m unittest tests/test_bulk_import_order_independent.py')
+
+    # 41. Kesiapan Produksi VPS, Isolasi Staging, Subpath CSP/Camera & CLI Bulk Ingest
+    run_command("PROD VPS READINESS: Subpath CSP/Camera, Email Allowlist, Account Request Anti-Enum, Bulk Ingest CLI & Compose/Nginx", f'"{py}" -m unittest tests/test_prod_vps_readiness.py')
+
+    # 42. Pegawai & Sertifikat/Pelatihan Internal Tanpa NID (NON-NID)
+    run_command("INTERNAL NON-NID: Synthetic Key, Bulk Import, PDF Matching, Email/Auth Guard, Promosi & Merge ACID", f'"{py}" -m unittest tests/test_internal_non_nid.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

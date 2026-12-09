@@ -27,6 +27,7 @@ from models.tdc_reservasi import PortalUserAccess
 from services.auth_service import hash_password, validate_password_policy, RESERVASI_ROLE_LABELS
 from services.rbac_middleware import require_reservasi_admin, invalidate_account_cache
 from services.audit_service import record_audit
+from services.nid_utils import is_placeholder_email, is_synthetic_nid
 from services.reservasi.realtime import broadcast_event
 
 router = APIRouter(tags=["Manajemen TDC - User & Dual Role"])
@@ -154,6 +155,8 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
     pwd = (payload.password or "").strip()
     if not uname:
         raise HTTPException(status_code=400, detail="NID wajib diisi")
+    if is_synthetic_nid(uname):
+        raise HTTPException(status_code=400, detail="Pegawai tanpa NID resmi (NON-NID) tidak dapat diberi akun login.")
     pwd_err = validate_password_policy(pwd)
     if pwd_err:
         raise HTTPException(status_code=400, detail=pwd_err)
@@ -163,6 +166,8 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
         raise HTTPException(status_code=400, detail="NID sudah digunakan oleh akun lain")
 
     email_clean = (payload.email or "").strip().lower()
+    if email_clean and is_placeholder_email(email_clean):
+        raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan untuk akun login.")
     if email_clean and not existing_u and db.query(Pegawai).filter(Pegawai.email_korporat == email_clean).first():
         raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain")
 
@@ -174,6 +179,8 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
         m_role = r_role
 
     peg = db.query(Pegawai).filter(Pegawai.nid == uname).first()
+    if peg and not email_clean and is_placeholder_email(peg.email_korporat):
+        raise HTTPException(status_code=400, detail="Pegawai ini belum memiliki email korporat valid (masih placeholder .invalid).")
     if not peg:
         j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
         if not j_default:

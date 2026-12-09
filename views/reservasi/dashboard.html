@@ -675,7 +675,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             }
             .workbench-head .v-input,
             .workbench-head .v-select,
-            .workbench-head .v-text-field {
+            .workbench-head .v-text-field,
+            .workbench-head .ctrl-compact-select,
+            .workbench-head .ctrl-compact-input {
                 width: 100% !important;
                 max-width: 100% !important;
             }
@@ -777,6 +779,54 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             font-size: 11.5px;
             color: var(--text-muted);
             margin-top: 2px;
+        }
+        .ctrl-compact-select {
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-heading);
+            background-color: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 6px;
+            padding: 6px 28px 6px 10px;
+            height: 34px;
+            line-height: 1.3;
+            width: auto;
+            min-width: 170px;
+            cursor: pointer;
+            appearance: auto;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .ctrl-compact-select.is-inline {
+            min-width: 118px;
+            height: 30px;
+            padding: 4px 22px 4px 8px;
+            font-size: 12px;
+        }
+        .ctrl-compact-select:focus,
+        .ctrl-compact-input:focus {
+            outline: none;
+            border-color: var(--pln-blue);
+            box-shadow: 0 0 0 2px rgba(0, 90, 156, 0.16);
+        }
+        .ctrl-compact-input {
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-heading);
+            background-color: var(--input-bg);
+            border: 1px solid var(--input-border);
+            border-radius: 6px;
+            padding: 6px 10px;
+            height: 34px;
+            line-height: 1.3;
+            width: 240px;
+            max-width: 100%;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .ctrl-compact-input::placeholder {
+            color: var(--text-muted);
+            opacity: 0.85;
         }
         .workbench-subbar {
             padding: 11px 16px;
@@ -2628,13 +2678,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                     <div class="ctrl-nav-section" v-if="!toggleMini">03 &middot; SISTEM &amp; ADMIN</div>
 
-                    <v-list-item link @click="setView('users')" class="ctrl-nav-item" :class="currentView === 'users' ? 'v-item--active v-list-item--active' : ''" title="Kelola Pengguna">
+                    <v-list-item link @click="setView('users')" class="ctrl-nav-item" :class="currentView === 'users' ? 'v-item--active v-list-item--active' : ''" title="Hak Akses Console">
                         <v-list-item-icon>
-                            <v-icon>mdi-account-multiple-outline</v-icon>
+                            <v-icon>mdi-account-key-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Kelola Pengguna</v-list-item-title>
+                            <v-list-item-title>Hak Akses Console</v-list-item-title>
                         </v-list-item-content>
+                        <span v-if="!toggleMini && accountRequestsPendingCount > 0" class="ctrl-nav-badge">{{ accountRequestsPendingCount }}</span>
                     </v-list-item>
 
                     <v-list-item link @click="setView('settings')" class="ctrl-nav-item" :class="currentView === 'settings' ? 'v-item--active v-list-item--active' : ''" title="Pengaturan Sistem">
@@ -2707,7 +2758,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                 <!-- LIVE CLOCK (diperbarui independen di luar reaktivitas Vue) -->
                 <div class="ctrl-top-clock d-none d-md-inline-flex align-center">
-                    <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'" class="mr-1">mdi-clock-outline</v-icon>
                     <span id="ctrlLiveClockText">WIB</span>
                 </div>
 
@@ -2721,25 +2771,16 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     <span>{{ isRefreshing ? 'Menyinkronkan...' : syncStatusText }}</span>
                 </div>
 
-                <!-- NOTIFICATION BADGE -->
-                <button type="button" class="ctrl-top-btn" @click="setView('approvals')" title="Persetujuan Reservasi Menunggu" style="position: relative;">
-                    <v-icon small :color="$vuetify.theme.dark ? '#E6EDF3' : '#072440'">mdi-bell-outline</v-icon>
-                    <span v-if="countPending > 0" class="ctrl-mono" style="font-size: 10.5px; font-weight: 700; color: #C81E1E;">{{ countPending }}</span>
-                </button>
-
                 <!-- THEME TOGGLE -->
                 <button type="button" class="ctrl-top-btn" @click="toggleTheme()" :title="$vuetify.theme.dark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'" aria-label="Ganti Tema Gelap atau Terang">
                     <v-icon small :color="$vuetify.theme.dark ? '#FFCC00' : '#475569'">{{ $vuetify.theme.dark ? 'mdi-weather-sunny' : 'mdi-weather-night' }}</v-icon>
-                    <span class="d-none d-xl-inline">{{ $vuetify.theme.dark ? 'Terang' : 'Gelap' }}</span>
                 </button>
 
                 <!-- USER MENU DROPDOWN -->
                 <v-menu offset-y transition="slide-y-transition">
                     <template v-slot:activator="{ on, attrs }">
-                        <v-btn text class="ctrl-badge-role" v-bind="attrs" v-on="on">
-                            <span class="ctrl-mono d-none d-sm-inline mr-1" style="font-size: 10px; opacity: 0.78;">{{ roleBadgeLabel }} &middot;</span>
-                            <span class="text-truncate" style="max-width: 120px;">{{ (currentUser && currentUser.fullname) || 'Operator TDC' }}</span>
-                            <v-icon right x-small>mdi-chevron-down</v-icon>
+                        <v-btn text class="ctrl-badge-role" v-bind="attrs" v-on="on" title="Menu Akun">
+                            <span>{{ roleBadgeLabel }}</span>
                         </v-btn>
                     </template>
                     <v-list dense width="265" class="py-1">
@@ -2766,10 +2807,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <v-list-item-icon class="mr-3"><v-icon small color="#005A9C">mdi-cog-outline</v-icon></v-list-item-icon>
                             <v-list-item-content><v-list-item-title>Pengaturan</v-list-item-title></v-list-item-content>
                         </v-list-item>
-                        <v-list-item link @click="toggleTheme()">
-                            <v-list-item-icon class="mr-3"><v-icon small :color="$vuetify.theme.dark ? '#FFCC00' : '#005A9C'">{{ $vuetify.theme.dark ? 'mdi-weather-sunny' : 'mdi-weather-night' }}</v-icon></v-list-item-icon>
-                            <v-list-item-content><v-list-item-title>{{ $vuetify.theme.dark ? 'Mode Terang' : 'Mode Gelap' }}</v-list-item-title></v-list-item-content>
-                        </v-list-item>
                         <v-divider class="my-1"></v-divider>
                         <v-list-item link @click="doLogout()">
                             <v-list-item-icon class="mr-3"><v-icon small color="#C81E1E">mdi-logout</v-icon></v-list-item-icon>
@@ -2789,7 +2826,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <p class="ctrl-context-desc">{{ currentViewMeta.subtitle }}</p>
                         </div>
                         <div class="ctrl-context-actions">
-                            <span v-if="!canApproveReservasi" class="ctrl-status-pill is-pending ctrl-mono">MODE PANTAU (READ-ONLY)</span>
+                            <span v-if="!canApproveReservasi" class="ctrl-status-pill is-pending ctrl-mono">MODE PANTAU (HANYA BACA)</span>
                             <v-btn v-if="currentView === 'rooms' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openRoomDialog()">
                                 <v-icon left x-small>mdi-plus</v-icon> Tambah Ruangan
                             </v-btn>
@@ -2814,8 +2851,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <v-btn v-if="currentView === 'pages' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openPageDialog()">
                                 <v-icon left x-small>mdi-file-plus-outline</v-icon> Tambah Halaman
                             </v-btn>
-                            <v-btn v-if="currentView === 'users' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openUserDialog()">
-                                <v-icon left x-small>mdi-account-plus</v-icon> Tambah Pengguna
+                            <v-btn v-if="currentView === 'users' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="goToMonitoring('user')">
+                                <v-icon left x-small>mdi-account-cog-outline</v-icon> Kelola Akun SSO &rarr;
                             </v-btn>
                             <v-btn v-if="currentView === 'backup' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="createBackupNow()" :loading="backingUp">
                                 <v-icon left x-small>mdi-database-plus</v-icon> Buat Backup Baru
@@ -2867,13 +2904,13 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     <span class="ctrl-kpi-label">Total Ruangan</span>
                                     <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-office-building-outline</v-icon>
                                 </div>
-                                <div class="ctrl-kpi-num">{{ totalRuangan || 12 }}</div>
+                                <div class="ctrl-kpi-num">{{ totalRuangan || 0 }}</div>
                                 <div class="ctrl-kpi-sub">Fasilitas aktif TDC</div>
                             </div>
 
                             <div class="ctrl-kpi is-clickable accent-warn" @click="setView('approvals')" title="Lihat antrian persetujuan reservasi">
                                 <div class="ctrl-kpi-top">
-                                    <span class="ctrl-kpi-label">Pending Approval</span>
+                                    <span class="ctrl-kpi-label">Menunggu Persetujuan</span>
                                     <v-icon small color="#D97706">mdi-bell-ring-outline</v-icon>
                                 </div>
                                 <div class="ctrl-kpi-num" style="color: var(--warn-amber);">{{ formatNumber(countPending) }}</div>
@@ -2903,7 +2940,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     <span class="ctrl-kpi-label">Hari Tersibuk</span>
                                     <v-icon small color="#6366F1">mdi-calendar-star</v-icon>
                                 </div>
-                                <div class="ctrl-kpi-num is-compact">{{ (analytics.insights && (analytics.insights.busiest_day_all || analytics.insights.busiest_day)) || 'Senin' }}</div>
+                                <div class="ctrl-kpi-num is-compact">{{ (analytics.insights && (analytics.insights.busiest_day_all || analytics.insights.busiest_day)) || '—' }}</div>
                                 <div class="ctrl-kpi-sub">Intensitas tertinggi (7 hari)</div>
                             </div>
 
@@ -2912,7 +2949,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     <span class="ctrl-kpi-label">Jam Puncak</span>
                                     <v-icon small color="#B45309">mdi-clock-outline</v-icon>
                                 </div>
-                                <div class="ctrl-kpi-num is-compact ctrl-mono">{{ (analytics.insights && analytics.insights.peak_hour) || '10:00 - 11:00' }}</div>
+                                <div class="ctrl-kpi-num is-compact ctrl-mono">{{ (analytics.insights && analytics.insights.peak_hour) || '—' }}</div>
                                 <div class="ctrl-kpi-sub">Slot okupansi terpadat</div>
                             </div>
                         </div>
@@ -3244,7 +3281,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 Semua <span class="ctrl-pill-count">{{ approvalCounts.total }}</span>
                                             </button>
                                             <button type="button" class="ctrl-tab-pill" :class="{ active: approvalStatusFilter === 'pending' }" @click="approvalStatusFilter = 'pending'">
-                                                Pending <span class="ctrl-pill-count">{{ approvalCounts.pending }}</span>
+                                                Menunggu <span class="ctrl-pill-count">{{ approvalCounts.pending }}</span>
                                             </button>
                                             <button type="button" class="ctrl-tab-pill" :class="{ active: approvalStatusFilter === 'approved' }" @click="approvalStatusFilter = 'approved'">
                                                 Disetujui <span class="ctrl-pill-count">{{ approvalCounts.approved }}</span>
@@ -3596,28 +3633,28 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         <!-- MODE 1: MASTER VIEW — KATALOG KEGIATAN DISETUJUI -->
                         <template v-if="!presensiActiveAgendaId">
                             <div class="ctrl-kpi-grid cols-4 mb-4">
-                                <div class="ctrl-kpi accent-green">
+                                <div class="ctrl-kpi accent-ok">
                                     <div class="ctrl-kpi-top">
                                         <span class="ctrl-kpi-label">Aktif Hari Ini (WIB)</span>
                                         <v-icon small color="#0D7A52">mdi-qrcode-scan</v-icon>
                                     </div>
-                                    <div class="ctrl-kpi-val">{{ presensiCatalogStats.open }}</div>
+                                    <div class="ctrl-kpi-num">{{ presensiCatalogStats.open }}</div>
                                     <div class="ctrl-kpi-sub">Gerbang presensi terbuka</div>
                                 </div>
-                                <div class="ctrl-kpi accent-amber">
+                                <div class="ctrl-kpi accent-warn">
                                     <div class="ctrl-kpi-top">
                                         <span class="ctrl-kpi-label">Akan Datang</span>
                                         <v-icon small color="#B45309">mdi-calendar-clock</v-icon>
                                     </div>
-                                    <div class="ctrl-kpi-val">{{ presensiCatalogStats.upcoming }}</div>
+                                    <div class="ctrl-kpi-num">{{ presensiCatalogStats.upcoming }}</div>
                                     <div class="ctrl-kpi-sub">QR siap dibagikan sebelum Hari-H</div>
                                 </div>
-                                <div class="ctrl-kpi accent-slate">
+                                <div class="ctrl-kpi">
                                     <div class="ctrl-kpi-top">
                                         <span class="ctrl-kpi-label">Selesai / Arsip</span>
                                         <v-icon small color="#475569">mdi-archive-check-outline</v-icon>
                                     </div>
-                                    <div class="ctrl-kpi-val">{{ presensiCatalogStats.closed }}</div>
+                                    <div class="ctrl-kpi-num">{{ presensiCatalogStats.closed }}</div>
                                     <div class="ctrl-kpi-sub">Siap unduh Excel / ZIP Handoff</div>
                                 </div>
                                 <div class="ctrl-kpi accent-blue">
@@ -3625,7 +3662,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         <span class="ctrl-kpi-label">Total Hadir &amp; Foto</span>
                                         <v-icon small color="#005A9C">mdi-account-check-outline</v-icon>
                                     </div>
-                                    <div class="ctrl-kpi-val">{{ presensiCatalogStats.totalHadir }}</div>
+                                    <div class="ctrl-kpi-num">{{ presensiCatalogStats.totalHadir }}</div>
                                     <div class="ctrl-kpi-sub">{{ presensiCatalogStats.totalFoto }} foto bukti aktif tersimpan</div>
                                 </div>
                             </div>
@@ -3858,10 +3895,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 <!-- Aksi Utama Digital-First -->
                                                 <div class="prs-actions-row">
                                                     <v-btn small height="32" class="ctrl-btn-primary" @click="copyPresensiLink()" :disabled="!presensiAgendaInfo.presensi_url">
-                                                        <v-icon left x-small>mdi-content-copy</v-icon> Salin Link Presensi
+                                                        <v-icon left x-small>mdi-content-copy</v-icon> Salin Tautan Presensi
                                                     </v-btn>
                                                     <v-btn small height="32" color="#0D7A52" dark elevation="0" @click="sharePresensiWhatsApp()" :disabled="!presensiAgendaInfo.presensi_url">
-                                                        <v-icon left x-small>mdi-whatsapp</v-icon> Share WhatsApp
+                                                        <v-icon left x-small>mdi-whatsapp</v-icon> Bagikan ke WhatsApp
                                                     </v-btn>
                                                     <v-btn small height="32" class="ctrl-btn-outline" @click="downloadPresensiQr()" :disabled="!presensiAgendaInfo.presensi_token" :loading="presensiExporting === 'qr'">
                                                         <v-icon left x-small>mdi-download</v-icon> Unduh QR (PNG)
@@ -3873,7 +3910,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <v-icon left x-small>mdi-television-play</v-icon> Tampil Layar Penuh
                                                     </v-btn>
                                                     <v-btn x-small height="28" class="ctrl-btn-outline" @click="printPresensiDoorSign()" :disabled="!presensiAgendaInfo.presensi_token">
-                                                        <v-icon left x-small>mdi-printer-outline</v-icon> Cetak Door Sign (A4)
+                                                        <v-icon left x-small>mdi-printer-outline</v-icon> Cetak Papan Pintu (A4)
                                                     </v-btn>
                                                     <v-btn x-small height="28" text color="#005A9C" :href="presensiAgendaInfo.presensi_url" target="_blank" rel="noopener noreferrer" :disabled="!presensiAgendaInfo.presensi_url">
                                                         <v-icon left x-small>mdi-open-in-new</v-icon> Buka Form Publik
@@ -4475,31 +4512,104 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     </div>
 
                     <!-- ======================================================== -->
-                    <!-- TAB 7: KELOLA PENGGUNA                                   -->
+                    <!-- TAB 7: HAK AKSES CONSOLE & PERMINTAAN AKUN               -->
                     <!-- ======================================================== -->
                     <div v-show="currentView === 'users'">
+                        <div class="workbench-sheet mb-4">
+                            <div class="workbench-head">
+                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                    <div class="workbench-head-title">
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-account-clock-outline</v-icon>
+                                        Permintaan Pembuatan Akun Baru
+                                    </div>
+                                    <span class="ctrl-status-pill is-pending ctrl-mono">{{ accountRequestsPendingCount }} Menunggu</span>
+                                </div>
+                                <div class="d-flex align-center" style="gap: 8px;">
+                                    <select
+                                        v-model="accountReqStatusFilter"
+                                        @change="loadAccountRequests()"
+                                        class="ctrl-compact-select"
+                                        aria-label="Filter status permintaan akun"
+                                    >
+                                        <option value="pending">Menunggu Persetujuan</option>
+                                        <option value="approved">Disetujui</option>
+                                        <option value="rejected">Ditolak</option>
+                                        <option value="all">Semua</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <v-data-table
+                                :headers="[
+                                    { text: 'Pemohon', value: 'nid' },
+                                    { text: 'Email & Unit Kerja', value: 'email' },
+                                    { text: 'Diajukan', value: 'created_at', width: '160px' },
+                                    { text: 'Role', value: 'requested_role', width: '145px' },
+                                    { text: 'Status', value: 'status', width: '130px' },
+                                    { text: 'Aksi', value: 'actions', sortable: false, width: '160px', align: 'center' }
+                                ]"
+                                :items="accountRequests"
+                                :loading="accountRequestsLoading"
+                                class="elevation-0"
+                                no-data-text="Tidak ada permintaan pembuatan akun"
+                            >
+                                <template v-slot:item.nid="{ item }">
+                                    <div class="font-weight-bold" style="color: var(--text-heading);">{{ item.fullname }}</div>
+                                    <span class="ctrl-mono caption" style="color: var(--pln-blue);">{{ item.nid }}</span>
+                                </template>
+                                <template v-slot:item.email="{ item }">
+                                    <div>{{ item.email }}</div>
+                                    <div class="caption" style="color: var(--text-muted);">{{ item.unit_kerja || '-' }}</div>
+                                </template>
+                                <template v-slot:item.created_at="{ item }">
+                                    <span class="caption ctrl-mono">{{ item.created_at ? formatDate(item.created_at) : '-' }}</span>
+                                </template>
+                                <template v-slot:item.requested_role="{ item }">
+                                    <select
+                                        v-if="item.status === 'pending'"
+                                        v-model="item.requested_role"
+                                        class="ctrl-compact-select is-inline"
+                                        aria-label="Pilih role akun"
+                                    >
+                                        <option value="viewer">VIEWER</option>
+                                        <option value="staff">STAFF</option>
+                                        <option value="manajemen">MANAJEMEN</option>
+                                        <option value="admin">ADMIN</option>
+                                    </select>
+                                    <span v-else class="ctrl-status-pill is-info ctrl-mono">{{ (item.requested_role || 'viewer').toUpperCase() }}</span>
+                                </template>
+                                <template v-slot:item.status="{ item }">
+                                    <span class="ctrl-status-pill" :class="item.status === 'approved' ? 'is-approved' : (item.status === 'rejected' ? 'is-rejected' : 'is-pending')">
+                                        {{ item.status === 'approved' ? 'Disetujui' : (item.status === 'rejected' ? 'Ditolak' : 'Menunggu') }}
+                                    </span>
+                                </template>
+                                <template v-slot:item.actions="{ item }">
+                                    <div v-if="item.status === 'pending'" class="d-inline-flex align-center" style="gap: 6px;">
+                                        <v-btn x-small color="primary" depressed @click="approveAccountRequest(item)">Setujui</v-btn>
+                                        <v-btn x-small outlined color="error" @click="rejectAccountRequest(item)">Tolak</v-btn>
+                                    </div>
+                                    <span v-else class="caption" style="color: var(--text-muted);">Selesai</span>
+                                </template>
+                            </v-data-table>
+                        </div>
+
                         <div class="workbench-sheet">
                             <div class="workbench-head">
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
                                     <div class="workbench-head-title">
-                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-account-multiple-outline</v-icon>
-                                        Direktori Akun Pengguna &amp; Hak Akses
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-account-key-outline</v-icon>
+                                        Hak Akses Operator Console (Reservasi &amp; Master)
                                     </div>
                                     <span class="ctrl-status-pill is-info ctrl-mono">{{ filteredUserList.length }} Terdaftar</span>
                                 </div>
-                            </div>
-
-                            <div class="workbench-subbar">
-                                <v-row dense align="center">
-                                    <v-col cols="12" md="6">
-                                        <v-text-field
-                                            v-model="userSearch"
-                                            prepend-inner-icon="mdi-magnify"
-                                            label="Cari pengguna berdasarkan NID, nama lengkap, atau email..."
-                                            outlined dense hide-details clearable
-                                        ></v-text-field>
-                                    </v-col>
-                                </v-row>
+                                <div class="d-flex align-center" style="gap: 8px;">
+                                    <input
+                                        type="search"
+                                        v-model="userSearch"
+                                        class="ctrl-compact-input"
+                                        placeholder="Cari nama pengguna atau NID..."
+                                        aria-label="Cari nama pengguna atau NID"
+                                    >
+                                </div>
                             </div>
 
                             <v-data-table
@@ -4610,7 +4720,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 01 // CONTACT PERSON & PIC RESERVASI -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">CONTACT PERSON &amp; PIC RESERVASI</div>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">NARAHUBUNG &amp; PIC RESERVASI</div>
                                                     <v-text-field v-model="settingsForm.contact_pic_name" label="Nama PIC Sekretariat" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-text-field v-model="settingsForm.contact_pic_role" label="Jabatan / Unit PIC" outlined dense maxlength="160" class="mb-2"></v-text-field>
                                                     <v-row dense>
@@ -4626,7 +4736,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <v-col cols="12" sm="6">
                                                             <v-text-field
                                                                 v-model="settingsForm.contact_whatsapp_number"
-                                                                label="Nomor WA Link (wa.me)"
+                                                                label="Nomor Tautan WA (wa.me)"
                                                                 placeholder="6281234869737"
                                                                 hint="Format digit internasional (otomatis 62...)"
                                                                 persistent-hint outlined dense maxlength="24"
@@ -4650,24 +4760,17 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <!-- 03 // HEAD OFFICE & GEDUNG TDC -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">HEAD OFFICE &amp; GEDUNG TDC</div>
-                                                    <v-textarea v-model="settingsForm.company_address" label="Alamat Head Office / Gedung TDC" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
-                                                    <v-row dense>
-                                                        <v-col cols="12" sm="6">
-                                                            <v-text-field v-model="settingsForm.company_telp" label="Nomor Telepon" placeholder="031-8548391 / 031-8557909" outlined dense maxlength="160" hide-details></v-text-field>
-                                                        </v-col>
-                                                        <v-col cols="12" sm="6">
-                                                            <v-text-field v-model="settingsForm.contact_fax" label="Nomor Fax" placeholder="031-85483060" outlined dense maxlength="160" hide-details></v-text-field>
-                                                        </v-col>
-                                                    </v-row>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">KANTOR PUSAT &amp; GEDUNG TDC</div>
+                                                    <v-text-field v-model="settingsForm.contact_fax" label="Nomor Fax" placeholder="031-85483060" outlined dense maxlength="160" class="mb-2"></v-text-field>
+                                                    <div class="caption" style="color: var(--text-muted);">Alamat &amp; nomor telepon utama mengikuti isian pada kartu <b>Profil &amp; Identitas Instansi</b> di atas.</div>
                                                 </div>
                                             </v-col>
 
                                             <!-- 04 // JAKARTA OFFICE & JAM LAYANAN -->
                                             <v-col cols="12" md="6" class="pa-2">
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle); height: 100%;">
-                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">JAKARTA OFFICE &amp; JAM LAYANAN</div>
-                                                    <v-textarea v-model="settingsForm.contact_jakarta_address" label="Alamat Jakarta Office" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
+                                                    <div class="caption font-weight-bold mb-2" style="color: var(--pln-blue); letter-spacing: 0.03em;">KANTOR JAKARTA &amp; JAM LAYANAN</div>
+                                                    <v-textarea v-model="settingsForm.contact_jakarta_address" label="Alamat Kantor Jakarta" outlined dense rows="2" maxlength="300" class="mb-2"></v-textarea>
                                                     <v-row dense>
                                                         <v-col cols="12" sm="6">
                                                             <v-text-field v-model="settingsForm.operational_hours" label="Jam Layanan" placeholder="Senin – Jumat: 07.30 – 16.30 WIB" outlined dense maxlength="160" hide-details></v-text-field>
@@ -4986,8 +5089,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         </v-row>
 
                                         <div class="d-flex align-center flex-wrap mt-1 mb-4" style="gap: 16px;">
-                                            <v-switch v-model="settingsForm.smtp_use_tls" label="STARTTLS (Port 587)" dense hide-details class="mt-0"></v-switch>
-                                            <v-switch v-model="settingsForm.smtp_use_ssl" label="SSL (Port 465)" dense hide-details class="mt-0"></v-switch>
+                                            <v-switch v-model="settingsForm.smtp_use_tls" @change="if (settingsForm.smtp_use_tls) settingsForm.smtp_use_ssl = false" label="STARTTLS (Port 587)" dense hide-details class="mt-0"></v-switch>
+                                            <v-switch v-model="settingsForm.smtp_use_ssl" @change="if (settingsForm.smtp_use_ssl) settingsForm.smtp_use_tls = false" label="SSL (Port 465)" dense hide-details class="mt-0"></v-switch>
                                         </div>
 
                                         <div class="d-flex align-center flex-wrap" style="gap: 8px;">
@@ -5145,7 +5248,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         <div v-else class="ctrl-log-list">
                                             <div v-for="(log, idx) in emailLogs" :key="idx" class="ctrl-log-row">
                                                 <span class="ctrl-status-pill ctrl-mono" :class="log.includes('[SENT]') ? 'is-approved' : (log.includes('[SIMULATED]') ? 'is-pending' : 'is-rejected')">
-                                                    {{ log.includes('[SENT]') ? 'SENT' : (log.includes('[SIMULATED]') ? 'SIMULATED' : 'ERROR') }}
+                                                    {{ log.includes('[SENT]') ? 'TERKIRIM' : (log.includes('[SIMULATED]') ? 'SIMULASI' : 'GAGAL') }}
                                                 </span>
                                                 <span class="caption ctrl-mono" style="color: var(--text-main); word-break: break-word;">{{ log }}</span>
                                             </div>
@@ -5472,14 +5575,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         <!-- Metric Cards -->
                         <v-row class="mb-4">
                             <v-col cols="12" sm="6" md="3">
-                                <div class="ctrl-kpi accent-cyan">
+                                <div class="ctrl-kpi accent-blue">
                                     <div class="ctrl-kpi-sub">TOTAL LOG RESERVASI</div>
                                     <div class="ctrl-kpi-num">{{ auditResTelemetry.total_aktivitas || auditResTotal }}</div>
                                     <div class="ctrl-kpi-sub mt-1">Aktivitas Tercatat</div>
                                 </div>
                             </v-col>
                             <v-col cols="12" sm="6" md="3">
-                                <div class="ctrl-kpi accent-green">
+                                <div class="ctrl-kpi accent-ok">
                                     <div class="ctrl-kpi-sub">DISETUJUI</div>
                                     <div class="ctrl-kpi-num">{{ auditResTelemetry.total_disetujui || 0 }}</div>
                                     <div class="ctrl-kpi-sub mt-1" style="color: #10B981;">Disetujui Operator</div>
@@ -5623,17 +5726,17 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     title="Ganti Tema Kanvas Signage"
                                 >
                                     <v-icon small :color="tvTheme === 'dark' ? '#FFCC00' : '#072440'">{{ tvTheme === 'dark' ? 'mdi-weather-night' : 'mdi-weather-sunny' }}</v-icon>
-                                    <span>Tema: {{ tvTheme === 'dark' ? 'Dark Lobby' : 'Light Clean' }}</span>
+                                    <span>Tema: {{ tvTheme === 'dark' ? 'Gelap (Lobi)' : 'Terang (Bersih)' }}</span>
                                 </button>
                                 <button
                                     type="button"
                                     class="ctrl-top-btn"
                                     @click="toggleTvDisplayMode()"
                                     :style="tvDisplayMode === 'scroll' ? 'border-color: var(--pln-blue); color: var(--pln-blue);' : ''"
-                                    title="Beralih antara mode Smooth Scroll (semua agenda) dan mode Paginasi (12 kartu/halaman)"
+                                    title="Beralih antara mode Gulir Halus (semua agenda) dan mode Paginasi (12 kartu/halaman)"
                                 >
                                     <v-icon small>{{ tvDisplayMode === 'scroll' ? 'mdi-arrow-down-drop-circle-outline' : 'mdi-book-open-page-variant-outline' }}</v-icon>
-                                    <span>Mode: {{ tvDisplayMode === 'scroll' ? 'Smooth Scroll' : 'Paginasi (12/Hal)' }}</span>
+                                    <span>Mode: {{ tvDisplayMode === 'scroll' ? 'Gulir Halus' : 'Paginasi (12/Halaman)' }}</span>
                                 </button>
                                 <button
                                     v-if="tvDisplayMode === 'scroll'"
@@ -5644,7 +5747,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     title="Aktifkan atau jeda pengguliran otomatis halus (~30 px/detik)"
                                 >
                                     <v-icon small>{{ tvAutoScrollEnabled ? 'mdi-play-circle-outline' : 'mdi-pause-circle-outline' }}</v-icon>
-                                    <span>Auto-Scroll: {{ tvAutoScrollEnabled ? 'Aktif' : 'Jeda' }}</span>
+                                    <span>Gulir Otomatis: {{ tvAutoScrollEnabled ? 'Aktif' : 'Jeda' }}</span>
                                 </button>
                                 <button
                                     v-else
@@ -5655,7 +5758,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     title="Rotasi otomatis halaman setiap 15 detik bila jadwal &gt; 12"
                                 >
                                     <v-icon small>mdi-play-box-multiple-outline</v-icon>
-                                    <span>Auto-Halaman (15d): {{ tvAutoPageEnabled ? 'Aktif' : 'Mati' }}</span>
+                                    <span>Ganti Halaman Otomatis (15 detik): {{ tvAutoPageEnabled ? 'Aktif' : 'Mati' }}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -5708,7 +5811,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         title="Keluar dari Mode Layar Penuh (Esc)"
                                     >
                                         <v-icon x-small color="#FFFFFF">mdi-fullscreen-exit</v-icon>
-                                        <span>Keluar Fullscreen / Esc</span>
+                                        <span>Keluar Layar Penuh / Esc</span>
                                     </button>
                                 </div>
                             </header>
@@ -5736,9 +5839,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <!-- Progress Smooth Scroll / Auto-Halaman -->
                             <div v-if="tvDisplayMode === 'scroll' && tvSortedItems.length > 0" class="tv-progress-wrap">
                                 <span>
-                                    Smooth Scroll &middot; {{ tvSortedItems.length }} kegiatan
-                                    <template v-if="tvScrollPausedManual"> (Jeda Manual 8d)</template>
-                                    <template v-else-if="!tvAutoScrollEnabled"> (Auto-Scroll Dijeda)</template>
+                                    Gulir Halus &middot; {{ tvSortedItems.length }} kegiatan
+                                    <template v-if="tvScrollPausedManual"> (Jeda Manual 8 detik)</template>
+                                    <template v-else-if="!tvAutoScrollEnabled"> (Gulir Otomatis Dijeda)</template>
                                 </span>
                                 <div class="tv-progress-track">
                                     <div class="tv-progress-fill" :style="{ width: tvScrollProgress + '%' }"></div>
@@ -7153,7 +7256,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 sidebarMenu: (typeof window !== 'undefined' ? window.innerWidth >= 1264 : true),
                 toggleMini: false,
                 currentView: 'overview',
-                dashboardTab: 0,
                 loading: false,
                 analyticsLoading: false,
                 analyticsPeriod: 'all',
@@ -7163,9 +7265,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 snackbarColor: '',
                 snackbarIcon: '',
                 timeout: 4000,
-                currentLiveTime: '',
                 currentUser: null,
-                totalRuangan: 12,
+                totalRuangan: 0,
                 countPending: 0,
                 countApproved: 0,
                 countRejected: 0,
@@ -7240,17 +7341,21 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 pageSubmitting: false,
                 pageForm: { page_id: null, page_title: '', page_body: '', slug: '', active: 1 },
 
-                // User Master State (Dual-Role SSO)
+                // User Master State (Dual-Role SSO & Account Requests)
                 userList: [],
                 groupList: [],
                 userLoading: false,
                 userSearch: '',
+                accountRequests: [],
+                accountRequestsPendingCount: 0,
+                accountRequestsLoading: false,
+                accountReqStatusFilter: 'pending',
                 userDialog: false,
                 userSubmitting: false,
                 roleSelectItems: [
-                    { text: 'Administrator (Full Akses)', value: 'admin' },
+                    { text: 'Administrator (Akses Penuh)', value: 'admin' },
                     { text: 'Staff Operator', value: 'staff' },
-                    { text: 'Manajemen (Read-Only)', value: 'manajemen' },
+                    { text: 'Manajemen (Hanya Baca)', value: 'manajemen' },
                     { text: 'Viewer / Pengguna Biasa', value: 'viewer' }
                 ],
                 userForm: {
@@ -8143,8 +8248,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         if (this.tvFullscreen) this.exitTvFullscreen();
                     }
                     this.currentView = viewName;
-                    const viewMap = ['overview', 'approvals', 'agenda', 'presensi', 'tv_signage', 'bridge', 'rooms', 'slideshow', 'pages', 'users', 'settings', 'backup', 'log_reservasi'];
-                    this.dashboardTab = Math.max(0, viewMap.indexOf(viewName));
 
                     if (viewName !== 'overview') {
                         if (viewName === 'presensi' && this.presensiActiveAgendaId) {
@@ -8185,6 +8288,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.loadPages();
                     } else if (viewName === 'users') {
                         this.loadUsers();
+                        this.loadAccountRequests();
                         this.loadGroups();
                     } else if (viewName === 'settings') {
                         this.loadSettings();
@@ -8268,16 +8372,34 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }
                 },
                 getAuditBadgeColor(aksi) {
-                    if (['APPROVE_RESERVASI', 'COPILOT_APPROVE', 'TAMBAH_SERTIFIKASI', 'TAMBAH_PEGAWAI', 'BUAT_AKUN'].includes(aksi)) return '#10B981';
-                    if (['REJECT_RESERVASI', 'COPILOT_REJECT', 'HAPUS_SERTIFIKASI', 'HAPUS_PELATIHAN', 'HAPUS_PEGAWAI', 'RESET_DATA'].includes(aksi)) return '#EF4444';
+                    if (['APPROVE_RESERVASI', 'COPILOT_APPROVE', 'TAMBAH_SERTIFIKASI', 'TAMBAH_PEGAWAI', 'BUAT_AKUN', 'LOGIN_SUKSES', 'APPROVE_AKUN', 'APPROVE_ACCOUNT_REQUEST'].includes(aksi)) return '#10B981';
+                    if (['REJECT_RESERVASI', 'COPILOT_REJECT', 'HAPUS_SERTIFIKASI', 'HAPUS_PELATIHAN', 'HAPUS_PEGAWAI', 'RESET_DATA', 'LOGIN_GAGAL', 'REJECT_AKUN', 'REJECT_ACCOUNT_REQUEST', 'HAPUS_AKUN'].includes(aksi)) return '#EF4444';
                     if (['PERPANJANGAN', 'UPDATE_RESERVASI', 'RESET_PASSWORD'].includes(aksi)) return '#F59E0B';
-                    if (['BUAT_RESERVASI', 'CREATE_RESERVASI', 'UBAH_SERTIFIKASI', 'UBAH_PELATIHAN', 'UBAH_PEGAWAI'].includes(aksi)) return '#0284C7';
+                    if (['BUAT_RESERVASI', 'CREATE_RESERVASI', 'UBAH_SERTIFIKASI', 'UBAH_PELATIHAN', 'UBAH_PEGAWAI', 'REGISTER_AKUN', 'UBAH_AKUN'].includes(aksi)) return '#0284C7';
                     if (['UNGGAH_PDF', 'RESCHEDULE_RESERVASI'].includes(aksi)) return '#8B5CF6';
-                    if (['IMPORT_EXCEL', 'BRIDGE_JADWAL_RUANGAN', 'ALOKASI_RUANG'].includes(aksi)) return '#0D9488';
+                    if (['IMPORT_EXCEL', 'BRIDGE_JADWAL_RUANGAN', 'ALOKASI_RUANG', 'BACKUP_DATA', 'BACKUP_MONITORING', 'BACKUP_RESERVASI', 'RESTORE_MONITORING', 'RESTORE_RESERVASI'].includes(aksi)) return '#0D9488';
                     return '#64748B';
                 },
                 getAuditBadgeLabel(aksi) {
                     const map = {
+                        'LOGIN_SUKSES': 'Login Sukses',
+                        'LOGIN_GAGAL': 'Login Gagal',
+                        'LOGOUT': 'Keluar Sesi',
+                        'REGISTER_AKUN': 'Pengajuan Akun',
+                        'APPROVE_AKUN': 'Setujui Akun',
+                        'REJECT_AKUN': 'Tolak Akun',
+                        'APPROVE_ACCOUNT_REQUEST': 'Setujui Akun',
+                        'REJECT_ACCOUNT_REQUEST': 'Tolak Akun',
+                        'BUAT_AKUN': 'Buat Akun',
+                        'UBAH_AKUN': 'Ubah Akun',
+                        'HAPUS_AKUN': 'Hapus Akun',
+                        'RESET_PASSWORD': 'Reset Kata Sandi',
+                        'GANTI_PASSWORD': 'Ganti Kata Sandi',
+                        'BACKUP_DATA': 'Backup Data',
+                        'BACKUP_MONITORING': 'Backup Monitoring',
+                        'RESTORE_MONITORING': 'Restore Monitoring',
+                        'BACKUP_RESERVASI': 'Backup Reservasi',
+                        'RESTORE_RESERVASI': 'Restore Reservasi',
                         'BUAT_RESERVASI': 'Pengajuan Baru',
                         'CREATE_RESERVASI': 'Pengajuan Baru',
                         'APPROVE_RESERVASI': 'Disetujui',
@@ -8286,7 +8408,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'COPILOT_REJECT': 'Ditolak (Copilot)',
                         'BATAL_RESERVASI': 'Dibatalkan',
                         'UPDATE_RESERVASI': 'Ubah Jadwal',
-                        'RESCHEDULE_RESERVASI': 'Reschedule',
+                        'RESCHEDULE_RESERVASI': 'Jadwalkan Ulang',
                         'BRIDGE_JADWAL_RUANGAN': 'Bridge Ruang TDC',
                         'TAMBAH_SERTIFIKASI': 'Tambah Sertifikasi',
                         'PERPANJANGAN': 'Perpanjangan',
@@ -8294,22 +8416,34 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'HAPUS_SERTIFIKASI': 'Hapus Sertifikasi',
                         'TAMBAH_PELATIHAN': 'Tambah Pelatihan',
                         'UNGGAH_PDF': 'Unggah PDF',
-                        'IMPORT_EXCEL': 'Bulk Import',
+                        'IMPORT_EXCEL': 'Impor Massal',
                         'TAMBAH_PEGAWAI': 'Tambah Pegawai',
                     };
-                    return map[aksi] || aksi || 'Aktivitas';
+                    if (map[aksi]) return map[aksi];
+                    if (!aksi) return 'Aktivitas';
+                    return String(aksi).replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
                 },
                 goToPublicPortal() {
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
-                    window.location.href = (window.__BASE_PATH__ || '') + '/';
+                    const target = (window.__BASE_PATH__ || '') + '/';
+                    if (typeof window.showPreloader === 'function') {
+                        window.showPreloader(() => { setTimeout(() => { window.location.href = target; }, 470); });
+                    } else {
+                        window.location.href = target;
+                    }
                 },
-                goToMonitoring() {
+                goToMonitoring(view) {
                     if (this.ws) {
                         try { this.ws.close(); } catch (_e) {}
                     }
-                    window.location.href = (window.__BASE_PATH__ || '') + '/monitoring';
+                    const target = (window.__BASE_PATH__ || '') + '/monitoring' + (view ? ('?view=' + encodeURIComponent(view)) : '');
+                    if (typeof window.showPreloader === 'function') {
+                        window.showPreloader(() => { setTimeout(() => { window.location.href = target; }, 470); });
+                    } else {
+                        window.location.href = target;
+                    }
                 },
                 doLogout() {
                     const executeLogout = () => {
@@ -8341,14 +8475,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     } else {
                         executeLogout();
                     }
-                },
-                setDashboardTab(idx) {
-                    if (typeof idx === 'string') {
-                        this.setView(idx);
-                        return;
-                    }
-                    const viewMap = ['overview', 'approvals', 'agenda', 'bridge', 'rooms', 'slideshow', 'pages', 'users', 'settings', 'backup'];
-                    this.setView(viewMap[idx] || 'overview');
                 },
                 loadJadwalBridge(silent = false) {
                     if (silent !== true) this.jadwalBridgeLoading = true;
@@ -9026,6 +9152,36 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.userLoading = false;
                         if (res.data.status) this.userList = res.data.data || [];
                     }).catch(() => { this.userLoading = false; });
+                },
+                loadAccountRequests() {
+                    this.accountRequestsLoading = true;
+                    const st = this.accountReqStatusFilter || 'pending';
+                    axios.get('/api/users/requests?status_filter=' + encodeURIComponent(st)).then(res => {
+                        this.accountRequestsLoading = false;
+                        const d = res.data || {};
+                        this.accountRequests = d.data || [];
+                        this.accountRequestsPendingCount = Number(d.pending_count || 0);
+                    }).catch(() => { this.accountRequestsLoading = false; });
+                },
+                approveAccountRequest(item) {
+                    const role = (item && item.requested_role) || 'viewer';
+                    if (!confirm(`Setujui permintaan akun ${item.nid} dengan role ${role}?`)) return;
+                    axios.post(`/api/users/requests/${item.id}/approve`, { role }).then(res => {
+                        this.showNotification((res.data && res.data.message) || 'Akun disetujui.', '#16A34A', 'mdi-check-circle');
+                        this.loadAccountRequests();
+                        this.loadUsers();
+                    }).catch(err => {
+                        this.showNotification('Gagal menyetujui akun: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    });
+                },
+                rejectAccountRequest(item) {
+                    if (!confirm(`Tolak permintaan akun ${item.nid}?`)) return;
+                    axios.post(`/api/users/requests/${item.id}/reject`, {}).then(res => {
+                        this.showNotification((res.data && res.data.message) || 'Permintaan ditolak.', '#D97706', 'mdi-close-circle');
+                        this.loadAccountRequests();
+                    }).catch(err => {
+                        this.showNotification('Gagal menolak akun: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    });
                 },
                 loadGroups() {
                     axios.get('/api/group').then(res => {
@@ -9900,16 +10056,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             this.showNotification('Gagal mengunduh laporan ruangan: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
-                exportExcelReport() {
-                    this.showNotification('Menyiapkan berkas ekspor Excel...', '#005A9C', 'mdi-file-excel');
-                    axios.post('/api/excel/exporttoexcel', {}, { responseType: 'blob' })
-                        .then(res => {
-                            this._triggerBlobDownload(res.data, 'Laporan_Reservasi_TDC.xlsx', res.headers['content-disposition']);
-                        })
-                        .catch(err => {
-                            this.showNotification('Gagal mengekspor laporan excel: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
-                        });
-                },
                 showNotification(msg, color, icon) {
                     this.snackbarMessage = msg;
                     this.snackbarColor = color || '#072440';
@@ -9927,23 +10073,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             this.toggleMini = !this.toggleMini;
                         }
                     }
-                },
-                updateLiveTime() {
-                    if (typeof document !== 'undefined' && document.hidden) return;
-                    const now = new Date();
-                    const options = {
-                        timeZone: 'Asia/Jakarta',
-                        weekday: 'short',
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit',
-                        hour12: false
-                    };
-                    this.currentLiveTime = now.toLocaleString('id-ID', options) + ' WIB';
-                    this.updateSyncStatusText();
                 },
                 updateSyncStatusText() {
                     if (this.isRefreshing) return;
@@ -9981,9 +10110,11 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     else if (v === 'rooms') this.loadRooms();
                     else if (v === 'slideshow') this.loadSlideshows();
                     else if (v === 'pages') this.loadPages();
-                    else if (v === 'users') { this.loadUsers(); this.loadGroups(); }
+                    else if (v === 'users') { this.loadUsers(); this.loadAccountRequests(); this.loadGroups(); }
                     else if (v === 'settings') this.loadSettings();
                     else if (v === 'backup') this.loadBackups();
+                    else if (v === 'tv_signage') this.loadTvSignage(true);
+                    else if (v === 'log_reservasi') this.loadAuditReservasi();
 
                     setTimeout(() => {
                         this.isRefreshing = false;
@@ -10372,8 +10503,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     this.presensiLastCheckin = '';
                     this.presensiQrBust = Date.now();
                     this.currentView = 'presensi';
-                    const viewMap = ['overview', 'approvals', 'agenda', 'presensi', 'bridge', 'rooms', 'slideshow', 'pages', 'users', 'settings', 'backup', 'log_reservasi'];
-                    this.dashboardTab = Math.max(0, viewMap.indexOf('presensi'));
                     if (this.$vuetify && this.$vuetify.breakpoint && this.$vuetify.breakpoint.mdAndDown) {
                         this.sidebarMenu = false;
                     }
@@ -11128,6 +11257,11 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         });
                 },
                 confirmReject(item) {
+                    const isRevoke = item.jenis_agenda === 1;
+                    const promptMsg = isRevoke
+                        ? `Batalkan persetujuan untuk "${item.agenda_nama}" (${item.agenda_kode})? Jadwal akan ditandai Ditolak & email notifikasi dikirim.`
+                        : `Tolak pengajuan reservasi "${item.agenda_nama}" (${item.agenda_kode})?`;
+                    if (!confirm(promptMsg)) return;
                     this.$set(item, 'loadingReject', true);
                     axios.put('/api/agenda/setreject/' + item.agenda_id)
                         .then(res => {
@@ -11155,16 +11289,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             this.snackbarIcon = 'mdi-alert';
                             this.snackbarMessage = msg;
                         });
-                },
-                getApprovalBadgeColor(jenis) {
-                    if (jenis === 1) return '#16A34A';
-                    if (jenis === 2) return '#DC2626';
-                    return '#D97706';
-                },
-                getApprovalBadgeIcon(jenis) {
-                    if (jenis === 1) return 'mdi-check-circle';
-                    if (jenis === 2) return 'mdi-close-circle';
-                    return 'mdi-clock-outline';
                 },
                 getApprovalStatusLabel(jenis) {
                     if (jenis === 1) return 'Disetujui';
@@ -11195,9 +11319,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
         (function initIsolatedControlRoomClock() {
             var clockOpts = {
                 timeZone: 'Asia/Jakarta',
-                weekday: 'short',
+                weekday: 'long',
                 day: '2-digit',
-                month: 'short',
+                month: 'long',
                 year: 'numeric',
                 hour: '2-digit',
                 minute: '2-digit',

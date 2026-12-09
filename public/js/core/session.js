@@ -20,9 +20,9 @@ import { esc, byId, $$ } from '../utils/html.js';
 import { fmtDate, todayWib } from '../utils/date.js';
 
 export const ROLE_LABEL = {
-  admin: 'Admin TDC (Super Admin)',
+  admin: 'Admin TDC (Administrator Utama)',
   staff: 'Staff TDC (Operasional)',
-  manajemen: 'Manajemen (Executive View)',
+  manajemen: 'Manajemen (Tampilan Eksekutif)',
   viewer: 'Viewer (Pegawai)',
 };
 
@@ -35,7 +35,7 @@ const ROLE_SHORT_LABEL = {
 
 export const VIEW_TITLES = {
   dashboard: 'Dashboard Utama',
-  dashboardManajemen: 'Executive Management Dashboard',
+  dashboardManajemen: 'Dashboard Manajemen Eksekutif',
   dataPribadi: 'Data Pribadi Pegawai',
   sertifikasi: 'Data Sertifikasi Pegawai',
   pelatihan: 'Data Pelatihan Pegawai',
@@ -46,7 +46,7 @@ export const VIEW_TITLES = {
   import: 'Bulk Import Excel & PDF',
   email: 'Pengingat Email & Audit',
   kode: 'Kelola Kode Jabatan (Khusus Admin)',
-  user: 'Kelola User & Hak Akses',
+  user: 'Manajemen Pengguna SSO & Peran Ganda',
   backupDb: 'Backup Database Monitoring (Khusus Admin)',
   zonaUji: 'Zona Uji — Reset Data (Khusus Admin)',
 };
@@ -107,7 +107,7 @@ export function activateView(v, { push = true } = {}) {
   }
 
   $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${v}`));
-  $$('.tab-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  $$('.tab-pill-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   const title = byId('pageTitle');
   if (title) title.textContent = VIEW_TITLES[v] || v;
   document.title = `${VIEW_TITLES[v] || 'Monitoring'} · PLN NPS TDC`;
@@ -170,7 +170,6 @@ function userFromServer(u) {
 async function enterApp(user) {
   state.currentUser = userFromServer(user);
   state.role = user.role;
-  byId('loginScreen').style.display = 'none';
   byId('appRoot').style.display = 'flex';
   document.body.classList.add('ready');
   applyRoleToNav();
@@ -222,131 +221,27 @@ window.tdcMonitoringNav = function (action) {
 /** Periksa sesi aktif dari server saat halaman dimuat dan muat direktori akun bila diizinkan. */
 export async function restoreSession() {
   setToken(null);
+  let data = null;
   try {
-    const data = await api.get('/api/auth/session');
-    if (data && data.allow_public_account_directory === false) {
-      accountsDirectoryEnabled = false;
-      accountsLoaded = true;
-    } else if (data && data.allow_public_account_directory === true) {
-      accountsDirectoryEnabled = true;
-    }
-    if (data && data.authenticated && data.user && data.user.role) {
+    data = await api.get('/api/auth/session');
+  } catch (e) {
+    console.error('Session check failed:', e);
+    setToken(null);
+    window.location.replace(apiUrl('/'));
+    return false;
+  }
+  if (data && data.authenticated && data.user && data.user.role) {
+    try {
       await enterApp(data.user);
       return true;
+    } catch (e) {
+      console.error('enterApp failed:', e);
+      document.body.classList.add('ready');
+      return false;
     }
-    if (accountsDirectoryEnabled === true) {
-      loadRegisteredAccounts();
-    }
-  } catch {
-    setToken(null);
-  } finally {
-    document.body.classList.add('ready');
   }
+  window.location.replace(apiUrl('/'));
   return false;
-}
-
-let cachedAccounts = [];
-let accountsLoaded = false;
-let accountsDirectoryEnabled = null;
-
-export async function loadRegisteredAccounts() {
-  if (accountsLoaded || accountsDirectoryEnabled === false) return cachedAccounts;
-  try {
-    const res = await api.get('/api/auth/registered-accounts');
-    if (res && Array.isArray(res.accounts)) {
-      cachedAccounts = res.accounts;
-      accountsLoaded = true;
-      accountsDirectoryEnabled = true;
-    }
-  } catch (e) {
-    if (e && (e.status === 403 || e.status === 401)) {
-      accountsLoaded = true;
-      accountsDirectoryEnabled = false;
-      cachedAccounts = [];
-    } else {
-      console.warn('Gagal memuat daftar akun terdaftar:', e);
-    }
-  }
-  return cachedAccounts;
-}
-
-function renderLoginSuggestions(accounts) {
-  const box = byId('loginSuggestions');
-  if (!box) return;
-  if (!accounts.length) {
-    box.innerHTML = '';
-    box.hidden = true;
-    return;
-  }
-  box.innerHTML = accounts.slice(0, 8).map((acc) => `
-    <div class="login-suggestion-item" data-action="pickLoginAccount" data-nid="${esc(acc.nid)}">
-      <div class="lsi-top">
-        <span class="lsi-nama">${esc(acc.nama)}</span>
-        <span class="lsi-badge role-${esc(acc.role)}">${esc(acc.role_label || acc.role)}</span>
-      </div>
-      <div class="lsi-sub">
-        <span class="lsi-nid">NID: <b>${esc(acc.nid)}</b></span>
-        ${acc.unit ? `<span class="lsi-unit">· ${esc(acc.unit)}</span>` : ''}
-      </div>
-    </div>
-  `).join('');
-  box.hidden = false;
-}
-
-export async function onLoginNidInput(el) {
-  const query = (el.value || '').trim().toLowerCase();
-  const box = byId('loginSuggestions');
-  if (!box) return;
-  if (!query) {
-    box.innerHTML = '';
-    box.hidden = true;
-    return;
-  }
-  const accounts = await loadRegisteredAccounts();
-  const filtered = accounts.filter((acc) => {
-    const nama = (acc.nama || '').toLowerCase();
-    const nid = (acc.nid || '').toLowerCase();
-    return nama.includes(query) || nid.includes(query);
-  });
-  renderLoginSuggestions(filtered);
-}
-
-export function pickLoginAccount(el) {
-  const nid = el.dataset.nid;
-  if (!nid) return;
-  const nidInput = byId('loginNid');
-  if (nidInput) {
-    nidInput.value = nid;
-  }
-  const box = byId('loginSuggestions');
-  if (box) {
-    box.innerHTML = '';
-    box.hidden = true;
-  }
-  const passInput = byId('loginPass');
-  if (passInput) passInput.focus();
-}
-
-async function doLogin(el) {
-  const nid = byId('loginNid').value.trim();
-  const pass = byId('loginPass').value;
-  const err = byId('loginError');
-  const box = byId('loginSuggestions');
-  if (box) { box.innerHTML = ''; box.hidden = true; }
-  if (!nid || !pass) { err.textContent = 'NID dan password wajib diisi.'; return; }
-  err.textContent = '';
-  const btn = byId('btnLogin');
-  setBusy(btn, true, 'Memeriksa...');
-  try {
-    const data = await api.post('/api/auth/login', { username_nid: nid, password: pass, set_cookie: true });
-    setToken(null);
-    byId('loginPass').value = '';
-    await enterApp(data.user);
-  } catch (e) {
-    err.textContent = e.message || 'NID atau password salah.';
-  } finally {
-    setBusy(btn, false);
-  }
 }
 
 /** Keluar sesi secara aman (bersihkan kunci lokal/BYOK, panggil logout POST + CSRF, reset state). */
@@ -378,14 +273,7 @@ export function doLogout(reason) {
   resetData();
   stopIdleTimer();
   closeModal();
-  const box = byId('loginSuggestions');
-  if (box) { box.innerHTML = ''; box.hidden = true; }
-  byId('loginScreen').style.display = 'flex';
-  byId('appRoot').style.display = 'none';
-  byId('loginNid').value = '';
-  byId('loginPass').value = '';
-  byId('loginError').textContent = reason || '';
-  history.replaceState(null, '', location.pathname);
+  window.location.replace(apiUrl('/'));
 }
 
 // ---------------------------------------------------------------- idle timeout
@@ -409,27 +297,27 @@ function stopIdleTimer() { if (idleTimer) clearInterval(idleTimer); idleTimer = 
 // ---------------------------------------------------------------- ganti password
 function openChangePassword() {
   openModal(`
-    <h3>Ganti Password</h3>
+    <h3>Ganti Kata Sandi</h3>
     <p class="note">Minimal 8 karakter. Setelah diganti, sesi di perangkat lain otomatis berakhir.</p>
     <div class="form-grid">
-      <label class="field"><span>Password lama</span><input type="password" id="fPwOld" autocomplete="current-password" required></label>
-      <label class="field"><span>Password baru</span><input type="password" id="fPwNew" autocomplete="new-password" minlength="8" required></label>
-      <label class="field"><span>Ulangi password baru</span><input type="password" id="fPwNew2" autocomplete="new-password" minlength="8" required data-enter="submitChangePassword"></label>
+      <label class="field"><span>Kata sandi lama</span><input type="password" id="fPwOld" autocomplete="current-password" required></label>
+      <label class="field"><span>Kata sandi baru</span><input type="password" id="fPwNew" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>Ulangi kata sandi baru</span><input type="password" id="fPwNew2" autocomplete="new-password" minlength="8" required data-enter="submitChangePassword"></label>
     </div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
-    <button type="button" class="btn btn-primary" id="btnChangePw" data-action="submitChangePassword">Simpan Password</button></div>`, { label: 'Ganti password' });
+    <button type="button" class="btn btn-primary" id="btnChangePw" data-action="submitChangePassword">Simpan Kata Sandi</button></div>`, { label: 'Ganti kata sandi' });
 }
 async function submitChangePassword() {
   const lama = byId('fPwOld').value; const baru = byId('fPwNew').value; const ulang = byId('fPwNew2').value;
-  if (baru.length < 8) return toast.warn('Password baru minimal 8 karakter.');
-  if (baru !== ulang) return toast.warn('Ulangan password baru tidak sama.');
+  if (baru.length < 8) return toast.warn('Kata sandi baru minimal 8 karakter.');
+  if (baru !== ulang) return toast.warn('Ulangan kata sandi baru tidak sama.');
   const btn = byId('btnChangePw');
   setBusy(btn, true, 'Menyimpan...');
   try {
     await api.post('/api/auth/change-password', { password_lama: lama, password_baru: baru });
     closeModal();
-    doLogout('Password berhasil diganti. Silakan masuk dengan password baru.');
-  } catch (e) { toast.err(e.message, 'Ganti Password Gagal'); } finally { setBusy(btn, false); }
+    doLogout('Kata sandi berhasil diganti. Silakan masuk dengan kata sandi baru.');
+  } catch (e) { toast.err(e.message, 'Ganti Kata Sandi Gagal'); } finally { setBusy(btn, false); }
 }
 
 // ---------------------------------------------------------------- tema, sidebar, laci
@@ -466,7 +354,13 @@ function toggleSidebar() {
 }
 
 function toggleSidebarSertifikat() {
+  const sb = document.querySelector('.sidebar');
   const dd = byId('nav-dropdown-sertifikat');
+  if (sb && sb.classList.contains('collapsed')) {
+    toggleSidebar();
+    if (dd) dd.classList.add('open');
+    return;
+  }
   if (dd) dd.classList.toggle('open');
 }
 
@@ -478,19 +372,30 @@ export function initSession() {
   updateThemeButton(theme);
   try { if (localStorage.getItem('pln_sb_collapsed') === '1') toggleSidebar(); } catch { /* abaikan */ }
   const today = byId('todayDate');
-  if (today) today.textContent = fmtDate(todayWib());
+  if (today) {
+    const clockOpts = {
+      timeZone: 'Asia/Jakarta',
+      weekday: 'long',
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    };
+    const tickClock = () => {
+      if (document.hidden) return;
+      today.textContent = new Date().toLocaleString('id-ID', clockOpts) + ' WIB';
+    };
+    tickClock();
+    const clockTimer = setInterval(tickClock, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
+    window.addEventListener('pagehide', () => clearInterval(clockTimer), { once: true });
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       toggleMobileNav(false);
-      const box = byId('loginSuggestions');
-      if (box) box.hidden = true;
-    }
-  });
-  document.addEventListener('click', (e) => {
-    const box = byId('loginSuggestions');
-    if (!box || box.hidden) return;
-    if (!e.target.closest('.login-field-wrap')) {
-      box.hidden = true;
     }
   });
   window.addEventListener('pageshow', (e) => {
@@ -505,7 +410,6 @@ export function initSession() {
   });
   window.addEventListener('hashchange', () => { if (state.currentUser) activateView((location.hash || '').replace('#', ''), { push: false }); });
   registerActions({
-    doLogin,
     doLogout: () => doLogout(''),
     navigate: (el) => activateView(el.dataset.view),
     toggleSidebarSertifikat,
@@ -517,8 +421,6 @@ export function initSession() {
     openChangePassword,
     submitChangePassword,
     syncNow: async () => { try { await syncData(); toast.ok('Data terbaru sudah dimuat dari database cloud.', 'Sinkronisasi'); } catch (e) { toast.err(e.message, 'Sinkronisasi Gagal'); } },
-    onLoginNidInput,
-    pickLoginAccount,
   });
 }
 

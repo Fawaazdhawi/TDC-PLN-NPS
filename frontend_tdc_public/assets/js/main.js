@@ -26,7 +26,7 @@
     function fadeout() {
         var p = document.querySelector(".preloader");
         if (p && !p.classList.contains("preloader-hidden")) {
-            p.style.transition = "opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1)";
+            p.style.transition = "opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1)";
             p.classList.add("preloader-hidden");
             p.style.opacity = "0";
             if (hideTimer) clearTimeout(hideTimer);
@@ -34,11 +34,11 @@
                 if (p.classList.contains("preloader-hidden")) {
                     p.style.display = "none";
                 }
-            }, 260);
+            }, 210);
         }
     }
 
-    // Tampilkan preloader dengan callback aman sebelum halaman berpindah
+    // Tampilkan preloader dengan fade-in halus sebelum halaman berpindah
     function showPreloader(onCoveredCallback, autoHideDelay) {
         var p = document.querySelector(".preloader");
         if (!p || autoHideDelay === false) {
@@ -55,28 +55,32 @@
         }
         p.style.transition = "none";
         p.style.display = "table";
-        p.style.opacity = "1";
+        p.style.opacity = "0";
         p.classList.remove("preloader-hidden");
         void p.offsetWidth;
 
-        requestAnimationFrame(function() {
+        p.style.transition = "opacity 0.18s cubic-bezier(0.4, 0, 0.2, 1)";
+        p.style.opacity = "1";
+
+        setTimeout(function() {
             if (typeof onCoveredCallback === "function") {
                 onCoveredCallback();
             }
-            var delay = typeof autoHideDelay === "number" ? autoHideDelay : 260;
-            setTimeout(fadeout, delay);
-        });
-        safetyTimer = setTimeout(fadeout, 3500);
+            if (typeof autoHideDelay === "number") {
+                setTimeout(fadeout, autoHideDelay);
+            }
+        }, 180);
+        safetyTimer = setTimeout(fadeout, 4000);
     }
 
     window.addEventListener('load', function() {
-        setTimeout(fadeout, 200);
+        setTimeout(fadeout, 450);
     });
     window.addEventListener('pageshow', function(e) {
         if (e && e.persisted) {
             forceHideNow();
         } else {
-            setTimeout(fadeout, 150);
+            setTimeout(fadeout, 450);
         }
     });
     // Fallback if load is delayed or already fired

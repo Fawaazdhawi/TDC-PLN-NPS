@@ -5204,11 +5204,11 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 <v-spacer></v-spacer>
 
                 <!-- Portal SSO Switcher Pills (Authenticated Quick Switch) -->
-                <a v-if="isLoggedIn" href="__BASE_PATH__/monitoring" class="hm-sso-pill mr-2 d-none d-sm-inline-flex"
-                    title="Buka Portal Monitoring Sertifikat & Pelatihan (SSO)">
+                <a v-if="isLoggedIn" href="__BASE_PATH__/monitoring" @click.prevent="goToMonitoring" class="hm-sso-pill mr-2 d-none d-sm-inline-flex"
+                    title="Buka Portal Monitoring Sertifikat &amp; Pelatihan (SSO)">
                     <span class="hm-sso-pill__dot"></span>
                     <v-icon x-small color="primary">mdi-certificate-outline</v-icon>
-                    <span>Monitoring</span>
+                    <span>Sertifikat</span>
                 </a>
                 <a v-if="canAccessDashboard" href="__BASE_PATH__/dashboard" @click.prevent="goToDashboard"
                     class="hm-sso-pill mr-2 d-none d-md-inline-flex" title="Buka Control Room Manajemen TDC">
@@ -5224,7 +5224,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                 <!-- Auth Buttons: Login vs User Profile Menu -->
                 <v-btn text @click="modalAuthOpen" v-if="!isLoggedIn" class="hm-nav-btn font-weight-bold">
-                    <v-icon left small>mdi-login-variant</v-icon> <span class="d-none d-sm-flex">Login</span>
+                    <v-icon left small>mdi-login-variant</v-icon> <span class="d-none d-sm-flex">Masuk</span>
                 </v-btn>
 
                 <v-menu offset-y v-else>
@@ -5280,7 +5280,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         </v-list-item>
 
                         <!-- Portal Monitoring Sertifikat (SSO) -->
-                        <v-list-item link href="__BASE_PATH__/monitoring">
+                        <v-list-item link href="__BASE_PATH__/monitoring" @click.prevent="goToMonitoring()">
                             <v-list-item-icon class="mr-3">
                                 <v-icon color="teal darken-1">mdi-certificate-outline</v-icon>
                             </v-list-item-icon>
@@ -5426,7 +5426,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title class="font-weight-bold">Control Room Console</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" link href="/monitoring"
+                    <v-list-item class="hm-drawer-item" link href="__BASE_PATH__/monitoring"
+                        v-if="isLoggedIn"
                         @click.prevent="drawer = false; goToMonitoring();">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small color="#0F766E">mdi-certificate-outline</v-icon>
@@ -6689,7 +6690,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             <td>
                                                 <span class="hm-timeline-row__state"
                                                     :class="item.jenis_agenda === 0 ? 'hm-state--ongoing' : (item.jenis_agenda === 2 ? 'hm-state--rejected' : 'hm-state--upcoming')">
-                                                    {{ item.jenis_agenda === 0 ? 'Pending' : (item.jenis_agenda === 2 ?
+                                                    {{ item.jenis_agenda === 0 ? 'Menunggu' : (item.jenis_agenda === 2 ?
                                                     'Ditolak' : 'Disetujui') }}
                                                 </span>
                                             </td>
@@ -6871,7 +6872,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                         '08:00').substring(0, 5) }}–{{ (event.waktu_selesai ||
                                                         '17:00').substring(0, 5) }}</span>
                                                     <span v-if="event.jenis_agenda === 0"
-                                                        class="calendar-event-daily__badge">PENDING</span>
+                                                        class="calendar-event-daily__badge">MENUNGGU</span>
                                                     <span v-else-if="event.jenis_agenda === 2"
                                                         class="calendar-event-daily__badge">DITOLAK</span>
                                                 </div>
@@ -6974,7 +6975,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </span>
                                         <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
                                             <span class="swatch-pending" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
-                                            Pending
+                                            Menunggu
                                         </span>
                                         <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
                                             <span class="swatch-drag" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
@@ -7006,7 +7007,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             <div>{{ h }}</div>
                                             <div v-if="isCurrentWibHour(h)"
                                                 style="font-size: 9px; font-weight: 800; letter-spacing: 0.4px;"
-                                                :style="{ color: $vuetify.theme.dark ? '#38BDF8' : '#0284C7' }">WIB NOW
+                                                :style="{ color: $vuetify.theme.dark ? '#38BDF8' : '#0284C7' }">WIB SAAT INI
                                             </div>
                                         </th>
                                     </tr>
@@ -7127,7 +7128,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <!-- PIC WhatsApp -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">CONTACT PERSON &amp; PIC RESERVASI</div>
+                                    <div class="hm-dispatch-row__k">NARAHUBUNG &amp; PIC RESERVASI</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <div class="hm-dispatch-row__v hm-mono-num hm-status-ok-text"
                                             style="font-size: 16px;">
@@ -7172,7 +7173,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <!-- Head Office -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
                                     <div class="d-flex align-center justify-space-between">
-                                        <span class="hm-dispatch-row__k">HEAD OFFICE &amp; GEDUNG TDC</span>
+                                        <span class="hm-dispatch-row__k">KANTOR PUSAT &amp; GEDUNG TDC</span>
                                         <button type="button" class="hm-seg-btn"
                                             style="min-height: 28px; padding: 0 9px; font-size: 11px;"
                                             @click="copyContactValue(contactDir.addressHeadOffice, 'Alamat Gedung TDC')">
@@ -7189,7 +7190,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <!-- Representative & Hours -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">JAKARTA OFFICE &amp; JAM LAYANAN</div>
+                                    <div class="hm-dispatch-row__k">KANTOR JAKARTA &amp; JAM LAYANAN</div>
                                     <div class="hm-dispatch-row__v" style="font-size: 13px;">
                                         {{ contactDir.addressJakarta }}
                                     </div>
@@ -7536,7 +7537,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                     style="color: #072440;">
                                                     Nomor WhatsApp Aktif <span class="red--text">*</span>
                                                 </label>
-                                                <v-text-field v-model="picKontak" v-on:keyup="changeNumber"
+                                                <v-text-field v-model="picKontak"
                                                     placeholder="Contoh: 081234567890"
                                                     :error-messages="agenda_pic_kontakError"
                                                     prepend-inner-icon="mdi-whatsapp"
@@ -7744,10 +7745,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                             <div class="hm-presensi-url-text">{{ res.presensi_url }}</div>
                                                             <div class="d-flex align-center flex-wrap" style="gap: 6px;">
                                                                 <v-btn x-small color="#005A9C" dark elevation="0" @click="copyPresensiUrl(res.presensi_url)">
-                                                                    <v-icon left x-small>mdi-content-copy</v-icon> Salin Link
+                                                                    <v-icon left x-small>mdi-content-copy</v-icon> Salin Tautan
                                                                 </v-btn>
                                                                 <v-btn x-small color="#0D7A52" dark elevation="0" @click="sharePresensiWa(res)">
-                                                                    <v-icon left x-small>mdi-whatsapp</v-icon> Share WA
+                                                                    <v-icon left x-small>mdi-whatsapp</v-icon> Bagikan ke WA
                                                                 </v-btn>
                                                                 <v-btn v-if="res.presensi_token" x-small outlined color="primary" :href="assetUrl('/api/presensi/' + encodeURIComponent(res.presensi_token) + '/qr.png')" :download="'QR_Presensi_' + (res.agenda_kode || res.agenda_id) + '.png'">
                                                                     <v-icon left x-small>mdi-download</v-icon> Unduh QR
@@ -8011,13 +8012,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <v-text-field v-model="registerForm.email" :rules="[rules.required, rules.email]"
                                     label="Alamat Email Aktif *" type="email" placeholder="nama@pln-npservices.com"
                                     prepend-inner-icon="mdi-email" outlined dense class="mb-1"></v-text-field>
+                                <v-text-field v-model="registerForm.unit_kerja"
+                                    label="Unit Kerja / Divisi" placeholder="Contoh: Divisi TDC Pusat"
+                                    prepend-inner-icon="mdi-domain" outlined dense class="mb-1"></v-text-field>
                                 <v-text-field v-model="registerForm.password" :rules="[rules.required, rules.min]"
                                     :append-icon="showRegPwd ? 'mdi-eye' : 'mdi-eye-off'"
                                     :type="showRegPwd ? 'text' : 'password'" @click:append="showRegPwd = !showRegPwd"
                                     label="Kata Sandi Baru (Min. 8 karakter) *" prepend-inner-icon="mdi-lock" outlined
                                     dense class="mb-2"></v-text-field>
+                                <div class="caption mb-2" style="color:#475569;">
+                                    Pengajuan akun akan ditinjau dan disetujui oleh Admin TDC terlebih dahulu.
+                                </div>
                                 <v-btn type="submit" color="primary" large :loading="registerLoading" elevation="2"
-                                    block class="mb-3">Buat Akun Pengguna</v-btn>
+                                    block class="mb-3">Ajukan Pembuatan Akun</v-btn>
                                 <div class="text-center caption">
                                     Sudah memiliki akun? <a class="font-weight-bold" href="javascript:void(0)"
                                         @click="authMode = 'login'; authTabIdx = 0; authErrorMessage = '';"
@@ -8501,7 +8508,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 <span v-if="snackbar">{{ snackbarMessage }}</span>
                 <template v-slot:action="{ attrs }">
                     <v-btn text v-bind="attrs" @click="snackbar = false">
-                        ok
+                        Tutup
                     </v-btn>
                 </template>
             </v-snackbar>
@@ -8911,6 +8918,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             filteredRooms() {
                 let list = _hmFilterRooms(this.dataRoom, this.serviceFloorFilter, this.serviceTypeFilter, this.serviceSearch);
+                if (this.serviceAvailabilityFilter) {
+                    const availIds = new Set((this.finderAvailableRooms || []).map(r => r.room_id));
+                    list = list.filter(r => availIds.has(r.room_id));
+                }
                 if (this.serviceCapacityFilter && this.serviceCapacityFilter !== 'all') {
                     list = list.filter(r => {
                         const cap = Number(r.room_kapasitas || 0);
@@ -9567,6 +9578,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 nid: '',
                 fullname: '',
                 email: '',
+                unit_kerja: '',
                 password: ''
             },
             modalForgotInfo: false,
@@ -9613,7 +9625,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             modalAdd: false,
             bookingStep: 1,
             matrixMenu: false,
-            matrixDate: new Date().toISOString().substring(0, 10),
+            matrixDate: _hmGetLocalToday(),
+            serviceAvailabilityFilter: false,
             matrixLoading: false,
             matrixData: [],
             operatingHours: ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'],
@@ -9735,8 +9748,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     return;
                 }
                 this.activeView = view;
+                if (view === 'services' && !this._keepAvailabilityFilter) {
+                    this.serviceAvailabilityFilter = false;
+                }
+                this._keepAvailabilityFilter = false;
                 if (window.history && window.history.pushState) {
-                    const targetUrl = view === 'home' ? '/' : ('#' + view);
+                    const base = window.__BASE_PATH__ || '';
+                    const targetUrl = view === 'home' ? (base + '/') : ('#' + view);
                     window.history.pushState(null, '', targetUrl);
                 }
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -9751,19 +9769,29 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     });
                 }
             },
-            goToDashboard() {
+            _navigateWithPreloader(path) {
                 if (this.ws) {
                     try { this.ws.close(); } catch (_e) {}
                 }
-                window.location.href = (window.__BASE_PATH__ || '') + '/dashboard';
+                const targetUrl = (window.__BASE_PATH__ || '') + path;
+                const go = () => { window.location.href = targetUrl; };
+                if (typeof window.showPreloader === 'function') {
+                    window.showPreloader(() => { setTimeout(go, 470); });
+                } else {
+                    go();
+                }
+            },
+            goToDashboard() {
+                this._navigateWithPreloader('/dashboard');
             },
             goToMonitoring() {
-                if (this.ws) {
-                    try { this.ws.close(); } catch (_e) {}
-                }
-                window.location.href = (window.__BASE_PATH__ || '') + '/monitoring';
+                this._navigateWithPreloader('/monitoring');
             },
             selectRoomAndBook(room) {
+                if (this.serviceAvailabilityFilter) {
+                    this.openBookingWithSlot(room, this.finderDate, this.finderStart, this.finderEnd);
+                    return;
+                }
                 this.tempatAgenda = room.room_id;
                 this.modalAddOpen();
             },
@@ -10108,12 +10136,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.serviceTypeFilter = 'all';
                 this.serviceCapacityFilter = 'all';
                 this.serviceSearch = '';
+                this.serviceAvailabilityFilter = true;
+                this._keepAvailabilityFilter = true;
                 this.setView('services');
                 const count = (this.finderAvailableRooms || []).length;
                 this.snackbar = true;
                 this.snackbarMessage = count > 0
-                    ? `Menampilkan katalog ruangan (${count} ruangan tersedia pada ${this.finderStart}–${this.finderEnd} WIB).`
-                    : 'Rentang jam penuh atau tidak valid. Pilih ruangan lain di katalog.';
+                    ? `Menampilkan ${count} ruangan tersedia pada ${this.finderStart}–${this.finderEnd} WIB.`
+                    : 'Rentang jam penuh atau tidak valid. Pilih rentang waktu lain di beranda.';
             },
             openBookingStepper(step = 1) {
                 this.bookingStep = step;
@@ -10328,7 +10358,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.loginUsername = "";
                 this.loginPassword = "";
                 this.loginSuggestionsOpen = false;
-                this.registerForm = { nid: '', fullname: '', email: '', password: '' };
+                this.registerForm = { nid: '', fullname: '', email: '', unit_kerja: '', password: '' };
                 if (this.$refs.formLogin) this.$refs.formLogin.resetValidation();
                 if (this.$refs.formRegister) this.$refs.formRegister.resetValidation();
             },
@@ -10457,7 +10487,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             if (this.$refs.formLogin) this.$refs.formLogin.resetValidation();
                             const urlParams = new URLSearchParams(window.location.search);
                             const redir = urlParams.get('redirect');
-                            const targetUrl = (redir === '/dashboard' && this.canAccessDashboard) ? '/dashboard' : '/';
+                            const basePath = window.__BASE_PATH__ || '';
+                            const targetUrl = basePath + ((redir === '/dashboard' && this.canAccessDashboard) ? '/dashboard' : '/');
                             setTimeout(() => {
                                 const navigateAfterLogin = () => {
                                     window.location.href = targetUrl;
@@ -10498,35 +10529,30 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (this.$refs.formRegister && !this.$refs.formRegister.validate()) return;
                 this.authErrorMessage = '';
                 this.registerLoading = true;
-                axios.post('/auth/register', {
+                axios.post('/auth/request-account', {
                     nid: (this.registerForm.nid || '').trim(),
                     fullname: (this.registerForm.fullname || '').trim(),
                     email: (this.registerForm.email || '').trim(),
+                    unit_kerja: (this.registerForm.unit_kerja || '').trim(),
                     password: this.registerForm.password
                 })
                     .then(res => {
                         this.registerLoading = false;
                         const data = res.data || {};
-                        if (data.status && (data.data || data.user)) {
-                            try {
-                                localStorage.removeItem('access_token');
-                                localStorage.removeItem('pln_tdc_token');
-                            } catch (_e) { }
-                            delete axios.defaults.headers.common['Authorization'];
-                            this.isLoggedIn = true;
-                            this.currentUser = data.data || data.user || {};
-                            window.dispatchEvent(new CustomEvent('tdc-auth-changed', { detail: { action: 'login' } }));
-                            this.modalAuth = false;
-                            this.registerForm = { nid: '', fullname: '', email: '', password: '' };
+                        if (data.status) {
+                            this.registerForm = { nid: '', fullname: '', email: '', unit_kerja: '', password: '' };
+                            if (this.$refs.formRegister) this.$refs.formRegister.resetValidation();
+                            this.authMode = 'login';
+                            this.authTabIdx = 0;
                             this.snackbar = true;
-                            this.snackbarMessage = data.message || 'Pendaftaran berhasil! Anda login sebagai Pengguna TDC.';
+                            this.snackbarMessage = data.message || 'Permintaan akun dikirim. Silakan tunggu persetujuan Admin TDC.';
                         } else {
-                            this.authErrorMessage = data.message || 'Gagal mendaftarkan akun.';
+                            this.authErrorMessage = data.message || 'Gagal mengajukan permintaan akun.';
                         }
                     })
                     .catch(err => {
                         this.registerLoading = false;
-                        this.authErrorMessage = this.extractApiError(err, 'Pendaftaran akun gagal.');
+                        this.authErrorMessage = this.extractApiError(err, 'Pengajuan akun gagal.');
                     });
             },
             openMyBookings() {
@@ -11225,12 +11251,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (status === 1) return 'Disetujui';
                 if (status === 2) return 'Ditolak';
                 return 'Menunggu Persetujuan';
-            },
-            cleanPhone(phone) {
-                if (!phone) return '';
-                let p = phone.replace(/[^0-9]/g, '');
-                if (p.startsWith('0')) p = '62' + p.substring(1);
-                return p;
             },
 
             // --- REAL-TIME WEBSOCKET INTEGRATION ---

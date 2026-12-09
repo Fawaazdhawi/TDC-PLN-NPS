@@ -674,6 +674,24 @@ def download_pelatihan_pdf_endpoint(
     return _pdf_response(doc["bytes"], doc["mime_type"], filename or doc["file_name"], bool(download))
 
 
+@router.post("/riwayat/{id_riwayat}/upload-pdf", summary="Unggah / Ganti Scan PDF Arsip Riwayat Sertifikat")
+def upload_riwayat_pdf_endpoint(
+    id_riwayat: int,
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    raw = _read_upload_sync(file)
+    if raw is None:
+        raise HTTPException(status_code=400, detail="Berkas PDF kosong.")
+    res = svc.upload_riwayat_pdf(id_riwayat, raw, current_user)
+    return {
+        "status": "success",
+        "message": f"Berkas PDF arsip tersimpan sebagai {res['file_name']} ({res['dokumen']['ukuran'] // 1024} KB).",
+        "download_url": res["download_url"],
+        "dokumen": res["dokumen"],
+    }
+
+
 @router.get("/riwayat/{id_riwayat}/download-pdf", summary="Unduh Scan PDF Sertifikat Periode Lama (Arsip)")
 @router.get("/riwayat/{id_riwayat}/{filename}", summary="Unduh Scan PDF Arsip dengan Nama File Standar")
 def download_riwayat_pdf_endpoint(
@@ -700,20 +718,23 @@ def upload_pdf_by_filename(
     file: UploadFile = File(...),
     timpa: bool = Query(False, description="true = ganti scan yang sudah ada"),
     mode: str = Query("auto", description="internal | external | auto"),
+    tahun: Optional[int] = Query(None, ge=1980, le=2100, description="Opsional: kunci pencocokan PDF ke tahun tertentu (sertifikat aktif, arsip riwayat, atau pelatihan)"),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ) -> Dict[str, Any]:
     """
     Untuk unggahan massal hasil aplikasi 'sertifikat manager': frontend mengirim berkas satu per satu
     (batas body Vercel 4,5 MB). Mendukung sertifikat Internal ({NID}_{Nama}_{Judul}.pdf) maupun
-    Eksternal ({Nama}_{Judul}.pdf tanpa NID).
+    Eksternal ({Nama}_{Judul}.pdf tanpa NID), serta arsip riwayat lintas tahun.
     """
     raw = _read_upload_sync(file)
     if raw is None:
         raise HTTPException(status_code=400, detail="Berkas PDF kosong.")
-    m = svc.match_pdf_filename(file.filename or "", mode=mode)
+    m = svc.match_pdf_filename(file.filename or "", mode=mode, tahun=tahun, timpa=timpa)
     if not m["cocok"]:
-        raise HTTPException(status_code=404, detail={"status": "error", "error_code": "TIDAK_COCOK", "message": m["pesan"],
-                                                     "kandidat": m.get("kandidat", [])})
+        err_code = m.get("error_code") or "TIDAK_COCOK"
+        http_code = 409 if err_code == "AMBIGU_TAHUN" else 404
+        raise HTTPException(status_code=http_code, detail={"status": "error", "error_code": err_code, "message": m["pesan"],
+                                                           "kandidat": m.get("kandidat", [])})
     if m["sudah_ada_pdf"] and not timpa:
         raise HTTPException(status_code=409, detail={"status": "error", "error_code": "SUDAH_ADA_PDF",
                                                      "message": f"{m['file_name']} sudah memiliki scan. Centang 'Timpa' untuk mengganti."})
@@ -721,10 +742,12 @@ def upload_pdf_by_filename(
         res = svc.upload_sertifikat_eksternal_pdf(m["id"], raw, current_user)
     elif m["jenis"] == "sertifikasi":
         res = svc.upload_sertifikasi_pdf(m["id"], raw, current_user)
+    elif m["jenis"] == "riwayat":
+        res = svc.upload_riwayat_pdf(m["id"], raw, current_user)
     else:
         res = svc.upload_pelatihan_pdf(m["id"], raw, current_user)
     return {"status": "success", "jenis": m["jenis"], "id": m["id"], "pegawai": m["pegawai"],
-            "file_name": res["file_name"], "dokumen": res["dokumen"],
+            "tahun": m.get("tahun"), "file_name": res["file_name"], "dokumen": res["dokumen"],
             "message": f"{res['file_name']} tersimpan ({res['dokumen']['ukuran'] // 1024} KB)."}
 
 

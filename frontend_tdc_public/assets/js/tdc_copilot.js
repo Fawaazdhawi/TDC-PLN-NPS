@@ -79,6 +79,25 @@
         return bp + p;
     }
 
+    function copilotLogoUrl() {
+        const v = (window.__ASSET_VERSION__ && window.__ASSET_VERSION__ !== '__ASSET_VERSION__')
+            ? String(window.__ASSET_VERSION__)
+            : '2';
+        return apiPath('/assets/images/tdc_copilot_logo.png') + '?v=' + encodeURIComponent(v);
+    }
+
+    function createLogoImg(cls, size) {
+        const img = createEl('img', cls);
+        img.src = copilotLogoUrl();
+        img.alt = '';
+        img.width = size;
+        img.height = size;
+        img.decoding = 'async';
+        img.draggable = false;
+        img.setAttribute('aria-hidden', 'true');
+        return img;
+    }
+
     function detectPortal() {
         const bp = getBasePath();
         let p = (window.location.pathname || '/').toLowerCase();
@@ -364,8 +383,7 @@
     fab.setAttribute('aria-expanded', 'false');
     const fabDot = createEl('span', 'tdc-cop-fab-dot');
     const fabAvatar = createEl('span', 'tdc-cop-fab-avatar');
-    // AI Robot/Person Avatar SVG Icon
-    fabAvatar.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><rect x="4" y="8" width="16" height="12" rx="3.5"></rect><circle cx="9" cy="13" r="1.5" fill="currentColor"></circle><circle cx="15" cy="13" r="1.5" fill="currentColor"></circle><path d="M10 17h4"></path><path d="M12 4v4"></path><circle cx="12" cy="3" r="1.2" fill="currentColor"></circle><path d="M2 14h2"></path><path d="M20 14h2"></path></svg>`;
+    fabAvatar.appendChild(createLogoImg('tdc-cop-fab-img', 34));
     fab.appendChild(fabDot);
     fab.appendChild(fabAvatar);
 
@@ -394,7 +412,7 @@
     dragDots.setAttribute('aria-hidden', 'true');
     dragDots.appendChild(svgIcon(['M9 5h.01', 'M9 12h.01', 'M9 19h.01', 'M15 5h.01', 'M15 12h.01', 'M15 19h.01'], 14));
     const logoBox = createEl('div', 'tdc-cop-logo');
-    logoBox.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;"><rect x="4" y="8" width="16" height="12" rx="3"></rect><circle cx="9" cy="13" r="1.5" fill="currentColor"></circle><circle cx="15" cy="13" r="1.5" fill="currentColor"></circle><path d="M10 17h4"></path><path d="M12 4v4"></path><circle cx="12" cy="3" r="1" fill="currentColor"></circle><path d="M2 14h2"></path><path d="M20 14h2"></path></svg>`;
+    logoBox.appendChild(createLogoImg('tdc-cop-logo-img', 22));
     const titleWrap = createEl('div', 'tdc-cop-title-wrap');
     const titleEl = createEl('div', 'tdc-cop-title', 'TDC Copilot AI');
     const tierRow = createEl('div', 'tdc-cop-tier-pill');

@@ -34,6 +34,7 @@ from config.timeutil import now_utc_naive, now_wib
 from services.email_service import (
     DEFAULT_EMAIL_TIMEOUT_SECONDS,
     get_email_transport_adapter,
+    is_recipient_allowed,
     resolve_unified_smtp_config,
     sanitize_email_header,
 )
@@ -382,6 +383,24 @@ def send_email_message(
         _log_email_record(str(to_email), subject, "FAILED", err_msg, agenda_id=agenda_id, jenis_email=jenis_email)
         return False, err_msg
 
+    allowed_recipients = [r for r in recipients if is_recipient_allowed(r)]
+    blocked_recipients = [r for r in recipients if r not in allowed_recipients]
+    if blocked_recipients:
+        logger.info("EMAIL_RECIPIENT_ALLOWLIST menahan %d penerima reservasi.", len(blocked_recipients))
+    if not allowed_recipients:
+        skip_msg = "Pengiriman ditahan oleh EMAIL_RECIPIENT_ALLOWLIST (mode staging aman)."
+        _log_email_record(
+            sanitize_email_header(", ".join(recipients)),
+            sanitize_email_header(subject),
+            "BLOCKED_ALLOWLIST",
+            skip_msg,
+            agenda_id=agenda_id,
+            jenis_email=jenis_email,
+            transport="allowlist_guard",
+        )
+        return False, skip_msg
+
+    recipients = allowed_recipients
     to_display = sanitize_email_header(", ".join(recipients))
     config = get_smtp_config(custom_config)
     alt_part = MIMEMultipart("alternative")
@@ -781,5 +800,39 @@ def send_reservation_admin_new_booking_notification(agenda: Dict[str, Any], room
         reply_to=pic_email or None,
         agenda_id=agenda.get("agenda_id"),
         jenis_email="booking_admin_notify",
+    )
+    return ok
+
+
+def send_account_approved_notification(to_email: str, fullname: str, nid: str, role: str) -> bool:
+    """Mengirim email pemberitahuan ke pendaftar ketika pengajuan akun telah disetujui Admin."""
+    recipient = str(to_email or "").strip()
+    if not recipient:
+        return False
+    from config.settings import settings as _app_settings
+
+    app_url = (_app_settings.public_base_url or "http://127.0.0.1:8000").rstrip("/")
+    safe_name = html.escape(str(fullname or "Pengguna"))
+    safe_nid = html.escape(str(nid or "-"))
+    safe_role = html.escape(str(role or "viewer").upper())
+    safe_url = html.escape(app_url)
+    content = f"""
+    <p>Halo <strong>{safe_name}</strong>,</p>
+    <p>Pengajuan pembuatan akun Portal Terpadu <strong>Training &amp; Development Center (TDC) PT PLN Nusantara Power Services</strong> Anda telah <strong>disetujui oleh Admin</strong> dan kini sudah aktif.</p>
+    <table class="tbl">
+      <tr><td>NID / Username</td><td><strong>{safe_nid}</strong></td></tr>
+      <tr><td>Role Akses</td><td><strong>{safe_role}</strong></td></tr>
+      <tr><td>Status Akun</td><td><strong>AKTIF</strong></td></tr>
+    </table>
+    <p style="margin-top:12px;">Silakan masuk menggunakan NID dan kata sandi yang Anda daftarkan saat pengajuan:</p>
+    <div style="text-align:center;margin-top:18px;">
+      <a href="{safe_url}" style="display:inline-block;background:#005A9C;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;padding:10px 18px;border-radius:6px;">Buka Portal TDC &amp; Masuk</a>
+    </div>"""
+    html_email = _build_email_html_wrapper("Akun TDC Anda Telah Disetujui", "Akun Aktif", "#15803D", content)
+    ok, _ = send_email_message(
+        recipient,
+        f"[TDC PLN NPS] Pengajuan Akun Disetujui - {nid}",
+        html_email,
+        jenis_email="account_approved",
     )
     return ok

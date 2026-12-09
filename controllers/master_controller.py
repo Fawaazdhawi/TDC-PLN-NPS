@@ -21,7 +21,7 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 import re
 from typing import Optional, List
 from typing import Any, Dict
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -29,6 +29,7 @@ from config.database import get_db
 from models import KodeJabatan, Pegawai, MasterJenisSertifikasi
 from services.rbac_middleware import require_admin, require_admin_or_staff, require_any_authenticated, invalidate_account_cache
 from services.audit_service import record_audit
+from services.nid_utils import is_missing_nid_token, is_placeholder_email, is_synthetic_nid
 from services.upload_security import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
 from config.timeutil import now_utc_naive
 
@@ -429,14 +430,19 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
     return {"status": "success", "message": "Data pegawai berhasil disimpan.", "data": new_pegawai.to_dict()}
 
 
-# Pembaruan profil pegawai sekaligus sinkronisasi otomatis perubahan NID ke tabel User & PortalUserAccess
+# Pembaruan profil pegawai (termasuk promosi NON-NID -> NID resmi) & sinkronisasi tabel User
 @router.put("/api/pegawai/{id_pegawai}")
-def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = Depends(get_db),
-                _user: Dict[str, Any] = Depends(require_admin_or_staff)):
+def update_pegawai(
+    id_pegawai: int,
+    payload: PegawaiUpdateSchema,
+    request: Request,
+    db: Session = Depends(get_db),
+    _user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
     from models import User
     from models.tdc_reservasi import PortalUserAccess
 
-    item = db.query(Pegawai).filter(Pegawai.id_pegawai == id_pegawai).first()
+    item = db.query(Pegawai).filter(Pegawai.id_pegawai == id_pegawai, Pegawai.deleted_at.is_(None)).first()
     if not item:
         raise HTTPException(status_code=404, detail=f"Pegawai dengan ID {id_pegawai} tidak ditemukan.")
 
@@ -446,21 +452,35 @@ def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = 
             raise HTTPException(status_code=400, detail=f"ID Jabatan {payload.id_jabatan} tidak ditemukan.")
         item.id_jabatan = payload.id_jabatan
 
-    if payload.email_korporat:
+    if payload.email_korporat is not None and payload.email_korporat.strip():
         clean_email = payload.email_korporat.strip().lower()
-        if not re.match(EMAIL_REGEX, clean_email):
-            raise HTTPException(status_code=400, detail="Format email_korporat tidak valid.")
-        if clean_email != item.email_korporat:
-            if db.query(Pegawai).filter(Pegawai.email_korporat == clean_email).first():
+        if clean_email != (item.email_korporat or "").lower():
+            if is_placeholder_email(clean_email):
+                raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
+            if not re.match(EMAIL_REGEX, clean_email):
+                raise HTTPException(status_code=400, detail="Format email_korporat tidak valid.")
+            if db.query(Pegawai).filter(Pegawai.email_korporat == clean_email, Pegawai.id_pegawai != item.id_pegawai).first():
                 raise HTTPException(status_code=409, detail=f"Email '{clean_email}' sudah dipakai pegawai lain.")
             item.email_korporat = clean_email
 
     synced_user_id = None
-    if payload.nid:
+    promoted_from_nid: Optional[str] = None
+    if payload.nid is not None and payload.nid.strip():
         clean_nid = payload.nid.strip().upper()
         if clean_nid != item.nid:
-            if db.query(Pegawai).filter(Pegawai.nid == clean_nid).first():
-                raise HTTPException(status_code=409, detail=f"NID '{clean_nid}' sudah dipakai pegawai lain.")
+            if is_missing_nid_token(clean_nid) or is_synthetic_nid(clean_nid):
+                raise HTTPException(status_code=400, detail="NID tidak valid: tidak boleh mengubah ke status tanpa NID / NON-NID.")
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]{2,29}", clean_nid):
+                raise HTTPException(status_code=400, detail=f"Format NID '{clean_nid}' tidak valid (huruf/angka, 3-30 karakter).")
+            dup_peg = db.query(Pegawai).filter(Pegawai.nid == clean_nid, Pegawai.id_pegawai != item.id_pegawai).first()
+            if dup_peg:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"NID '{clean_nid}' sudah terdaftar atas nama '{dup_peg.nama_lengkap}' (ID {dup_peg.id_pegawai}). "
+                        f"Gunakan fitur Gabung Pegawai (POST /api/pegawai/{item.id_pegawai}/merge-to/{dup_peg.id_pegawai}) untuk menggabungkan data."
+                    ),
+                )
             acct = db.query(User).filter(User.id_pegawai == item.id_pegawai).first()
             if acct:
                 dup_u = db.query(User).filter(User.username_nid == clean_nid, User.id_user != acct.id_user).first()
@@ -471,6 +491,8 @@ def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = 
                 if pua:
                     pua.username_nid = clean_nid
                 synced_user_id = acct.id_user
+            if is_synthetic_nid(item.nid):
+                promoted_from_nid = item.nid
             item.nid = clean_nid
 
     if payload.nama_lengkap:
@@ -480,7 +502,18 @@ def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = 
     if payload.status_aktif is not None:
         item.status_aktif = payload.status_aktif
 
-    record_audit("UBAH_PEGAWAI", "Pegawai", item.nid, f"Data pegawai {item.nama_lengkap} diperbarui", _user, db=db)
+    if promoted_from_nid:
+        record_audit(
+            "PROMOSI_NID_PEGAWAI",
+            "Pegawai",
+            item.nid,
+            f"Promosi pegawai tanpa NID ({promoted_from_nid}) menjadi NID resmi {item.nid} ({item.nama_lengkap})",
+            _user,
+            request=request,
+            db=db,
+        )
+    else:
+        record_audit("UBAH_PEGAWAI", "Pegawai", item.nid, f"Data pegawai {item.nama_lengkap} diperbarui", _user, request=request, db=db)
     try:
         db.commit()
     except IntegrityError:
@@ -490,6 +523,332 @@ def update_pegawai(id_pegawai: int, payload: PegawaiUpdateSchema, db: Session = 
         invalidate_account_cache(synced_user_id)
     db.refresh(item)
     return {"status": "success", "message": "Data pegawai berhasil diperbarui.", "data": item.to_dict()}
+
+
+@router.post("/api/pegawai/{id_sumber}/merge-to/{id_target}", summary="Gabung Pegawai Tanpa NID ke Pegawai Ber-NID Resmi (ACID)")
+def merge_pegawai_non_nid(
+    id_sumber: int,
+    id_target: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """
+    Menggabungkan seluruh sertifikat, riwayat, pelatihan, dan dokumen milik pegawai
+    tanpa NID (`NON-NID-*`) ke pegawai ber-NID resmi secara ACID, lalu melakukan
+    soft-delete pada pegawai sumber + mencatat audit `MERGE_PEGAWAI`.
+    """
+    from models import Dokumen, LogNotifikasiEmail, Pelatihan, RiwayatSertifikasi, Sertifikasi, User
+    from services.sertifikasi_service import _enrich
+
+    if int(id_sumber) == int(id_target):
+        raise HTTPException(status_code=400, detail="Pegawai sumber dan target tidak boleh sama.")
+
+    lo, hi = min(int(id_sumber), int(id_target)), max(int(id_sumber), int(id_target))
+    q_lock = db.query(Pegawai).filter(Pegawai.id_pegawai.in_([lo, hi])).order_by(Pegawai.id_pegawai.asc())
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        q_lock = q_lock.with_for_update()
+    locked = {p.id_pegawai: p for p in q_lock.all()}
+    sumber = locked.get(int(id_sumber))
+    target = locked.get(int(id_target))
+
+    if not sumber or sumber.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Pegawai sumber tidak ditemukan atau sudah dihapus.")
+    if not target or target.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Pegawai target tidak ditemukan atau sudah dihapus.")
+    if not is_synthetic_nid(sumber.nid):
+        raise HTTPException(status_code=400, detail="Hanya pegawai tanpa NID resmi (NON-NID) yang dapat digabungkan sebagai sumber.")
+    if is_synthetic_nid(target.nid):
+        raise HTTPException(status_code=400, detail="Pegawai target harus memiliki NID resmi.")
+    if db.query(User).filter(User.id_pegawai == sumber.id_pegawai, User.deleted_at.is_(None)).first():
+        raise HTTPException(status_code=400, detail="Pegawai sumber memiliki akun login aktif dan tidak dapat digabungkan.")
+
+    now = now_utc_naive()
+    moved_sert = 0
+    dedup_sert = 0
+    archived_sert = 0
+    moved_riw = 0
+    moved_pel = 0
+    dedup_pel = 0
+
+    def _recompute_target_riwayat_chain(cert_obj: Sertifikasi) -> None:
+        riw_all = (
+            db.query(RiwayatSertifikasi)
+            .filter(RiwayatSertifikasi.id_sertifikasi_asal == cert_obj.id_sertifikasi)
+            .order_by(RiwayatSertifikasi.tgl_terbit_lama.asc(), RiwayatSertifikasi.tahun_sertifikasi_lama.asc(), RiwayatSertifikasi.id_riwayat.asc())
+            .all()
+        )
+        for idx, r_item in enumerate(riw_all):
+            r_item.perpanjangan_ke = idx
+        cert_obj.perpanjangan_ke = len(riw_all)
+
+    def _update_doc_owner(doc_id: Optional[int], new_ref_id: Optional[int] = None) -> None:
+        if not doc_id:
+            return
+        d_obj = db.query(Dokumen).filter(Dokumen.id_dokumen == int(doc_id)).first()
+        if d_obj:
+            d_obj.id_pegawai = target.id_pegawai
+            if new_ref_id is not None:
+                d_obj.ref_id = int(new_ref_id)
+
+    tgt_all_serts = db.query(Sertifikasi).filter(Sertifikasi.id_pegawai == target.id_pegawai).all()
+    tgt_sert_by_key = {(s.judul_sertifikasi.strip().lower(), int(s.tahun_sertifikasi)): s for s in tgt_all_serts}
+    tgt_active_by_title: Dict[str, List[Sertifikasi]] = {}
+    for ts in tgt_all_serts:
+        if ts.deleted_at is None:
+            tgt_active_by_title.setdefault(ts.judul_sertifikasi.strip().lower(), []).append(ts)
+
+    sumber_serts = (
+        db.query(Sertifikasi)
+        .filter(Sertifikasi.id_pegawai == sumber.id_pegawai, Sertifikasi.deleted_at.is_(None))
+        .order_by(Sertifikasi.tgl_terbit.asc(), Sertifikasi.tahun_sertifikasi.asc(), Sertifikasi.id_sertifikasi.asc())
+        .all()
+    )
+
+    for s in sumber_serts:
+        judul_l = s.judul_sertifikasi.strip().lower()
+        yr = int(s.tahun_sertifikasi)
+        child_riws = db.query(RiwayatSertifikasi).filter(RiwayatSertifikasi.id_sertifikasi_asal == s.id_sertifikasi).all()
+        db.query(LogNotifikasiEmail).filter(LogNotifikasiEmail.id_sertifikasi == s.id_sertifikasi).update(
+            {"id_pegawai": target.id_pegawai}, synchronize_session=False
+        )
+
+        slot = tgt_sert_by_key.get((judul_l, yr))
+        active_same_title = tgt_active_by_title.get(judul_l, [])
+
+        if slot is not None and slot.deleted_at is None:
+            # Duplikat aktif di tahun yang sama: perkaya PDF & metadata, lalu soft-delete sumber
+            if not slot.id_dokumen and s.id_dokumen:
+                slot.id_dokumen = s.id_dokumen
+                slot.file_pdf_path = f"/api/sertifikasi/{slot.id_sertifikasi}/download-pdf"
+                _update_doc_owner(s.id_dokumen, new_ref_id=slot.id_sertifikasi)
+            for field in ("resource_code", "level_skp", "peran_skp", "institute_code", "subfolder_ftp"):
+                if getattr(s, field, None) and not getattr(slot, field, None):
+                    setattr(slot, field, getattr(s, field))
+            for cr in child_riws:
+                cr.id_sertifikasi_asal = slot.id_sertifikasi
+                cr.id_pegawai = target.id_pegawai
+                _update_doc_owner(cr.id_dokumen)
+                moved_riw += 1
+            s.deleted_at = now
+            s.id_dokumen = None
+            s.file_pdf_path = None
+            db.flush()
+            _recompute_target_riwayat_chain(slot)
+            dedup_sert += 1
+            continue
+
+        if active_same_title:
+            tgt_cur = max(active_same_title, key=lambda x: (x.tgl_terbit, int(x.tahun_sertifikasi)))
+            if (s.tgl_terbit, yr) > (tgt_cur.tgl_terbit, int(tgt_cur.tahun_sertifikasi)):
+                # Sertifikat sumber lebih baru -> arsipkan periode lama target, promosikan periode baru ke tgt_cur
+                archived_old = RiwayatSertifikasi(
+                    id_sertifikasi_asal=tgt_cur.id_sertifikasi,
+                    id_pegawai=target.id_pegawai,
+                    id_jenis_sertifikasi=tgt_cur.id_jenis_sertifikasi,
+                    nomor_sertifikat_lama=tgt_cur.nomor_sertifikat,
+                    judul_sertifikasi_lama=tgt_cur.judul_sertifikasi,
+                    tahun_sertifikasi_lama=tgt_cur.tahun_sertifikasi,
+                    tgl_terbit_lama=tgt_cur.tgl_terbit,
+                    tgl_expired_lama=tgt_cur.tgl_expired,
+                    file_pdf_lama_path=tgt_cur.file_pdf_path,
+                    id_dokumen=tgt_cur.id_dokumen,
+                    perpanjangan_ke=int(tgt_cur.perpanjangan_ke or 0),
+                    resource_code=tgt_cur.resource_code,
+                    level_skp=tgt_cur.level_skp,
+                    peran_skp=tgt_cur.peran_skp,
+                    institute_code=tgt_cur.institute_code,
+                    subfolder_ftp=tgt_cur.subfolder_ftp,
+                    archived_by_user=current_user.get("id_user"),
+                )
+                db.add(archived_old)
+                db.flush()
+                if archived_old.id_dokumen:
+                    archived_old.file_pdf_lama_path = f"/api/riwayat/{archived_old.id_riwayat}/download-pdf"
+
+                tgt_sert_by_key.pop((tgt_cur.judul_sertifikasi.strip().lower(), int(tgt_cur.tahun_sertifikasi)), None)
+                if slot is not None and slot.deleted_at is not None:
+                    slot.judul_sertifikasi = f"{slot.judul_sertifikasi[:165]} [ARSIP-MERGE-{slot.id_sertifikasi}]"
+                    db.flush()
+
+                tgt_cur.id_jenis_sertifikasi = s.id_jenis_sertifikasi
+                tgt_cur.nomor_sertifikat = s.nomor_sertifikat
+                tgt_cur.judul_sertifikasi = s.judul_sertifikasi
+                tgt_cur.tahun_sertifikasi = s.tahun_sertifikasi
+                tgt_cur.tgl_terbit = s.tgl_terbit
+                tgt_cur.tgl_expired = s.tgl_expired
+                tgt_cur.status_masa_berlaku = s.status_masa_berlaku
+                tgt_cur.id_dokumen = s.id_dokumen
+                tgt_cur.file_pdf_path = f"/api/sertifikasi/{tgt_cur.id_sertifikasi}/download-pdf" if s.id_dokumen else None
+                for field in ("resource_code", "level_skp", "peran_skp", "institute_code", "subfolder_ftp"):
+                    if getattr(s, field, None):
+                        setattr(tgt_cur, field, getattr(s, field))
+                _update_doc_owner(s.id_dokumen, new_ref_id=tgt_cur.id_sertifikasi)
+                tgt_sert_by_key[(judul_l, yr)] = tgt_cur
+            else:
+                # Sertifikat sumber lebih lama -> arsipkan ke riwayat milik tgt_cur
+                archived_src = RiwayatSertifikasi(
+                    id_sertifikasi_asal=tgt_cur.id_sertifikasi,
+                    id_pegawai=target.id_pegawai,
+                    id_jenis_sertifikasi=s.id_jenis_sertifikasi,
+                    nomor_sertifikat_lama=s.nomor_sertifikat,
+                    judul_sertifikasi_lama=s.judul_sertifikasi,
+                    tahun_sertifikasi_lama=s.tahun_sertifikasi,
+                    tgl_terbit_lama=s.tgl_terbit,
+                    tgl_expired_lama=s.tgl_expired,
+                    file_pdf_lama_path=None,
+                    id_dokumen=s.id_dokumen,
+                    perpanjangan_ke=0,
+                    resource_code=s.resource_code,
+                    level_skp=s.level_skp,
+                    peran_skp=s.peran_skp,
+                    institute_code=s.institute_code,
+                    subfolder_ftp=s.subfolder_ftp,
+                    archived_by_user=current_user.get("id_user"),
+                )
+                db.add(archived_src)
+                db.flush()
+                if archived_src.id_dokumen:
+                    archived_src.file_pdf_lama_path = f"/api/riwayat/{archived_src.id_riwayat}/download-pdf"
+                _update_doc_owner(s.id_dokumen)
+
+            for cr in child_riws:
+                cr.id_sertifikasi_asal = tgt_cur.id_sertifikasi
+                cr.id_pegawai = target.id_pegawai
+                _update_doc_owner(cr.id_dokumen)
+                moved_riw += 1
+            s.deleted_at = now
+            s.id_dokumen = None
+            s.file_pdf_path = None
+            db.flush()
+            _recompute_target_riwayat_chain(tgt_cur)
+            archived_sert += 1
+            continue
+
+        # Tidak ada sertifikat aktif dengan judul yang sama di target
+        if slot is not None and slot.deleted_at is not None:
+            slot.deleted_at = None
+            slot.id_jenis_sertifikasi = s.id_jenis_sertifikasi
+            slot.nomor_sertifikat = s.nomor_sertifikat
+            slot.judul_sertifikasi = s.judul_sertifikasi
+            slot.tgl_terbit = s.tgl_terbit
+            slot.tgl_expired = s.tgl_expired
+            slot.status_masa_berlaku = s.status_masa_berlaku
+            slot.id_dokumen = s.id_dokumen
+            slot.file_pdf_path = f"/api/sertifikasi/{slot.id_sertifikasi}/download-pdf" if s.id_dokumen else None
+            slot.resource_code = s.resource_code
+            slot.level_skp = s.level_skp
+            slot.peran_skp = s.peran_skp
+            slot.institute_code = s.institute_code
+            slot.subfolder_ftp = s.subfolder_ftp
+            _update_doc_owner(s.id_dokumen, new_ref_id=slot.id_sertifikasi)
+            for cr in child_riws:
+                cr.id_sertifikasi_asal = slot.id_sertifikasi
+                cr.id_pegawai = target.id_pegawai
+                _update_doc_owner(cr.id_dokumen)
+                moved_riw += 1
+            s.deleted_at = now
+            s.id_dokumen = None
+            s.file_pdf_path = None
+            db.flush()
+            _recompute_target_riwayat_chain(slot)
+            tgt_active_by_title.setdefault(judul_l, []).append(slot)
+        else:
+            s.id_pegawai = target.id_pegawai
+            _update_doc_owner(s.id_dokumen)
+            for cr in child_riws:
+                cr.id_pegawai = target.id_pegawai
+                _update_doc_owner(cr.id_dokumen)
+                moved_riw += 1
+            tgt_sert_by_key[(judul_l, yr)] = s
+            tgt_active_by_title.setdefault(judul_l, []).append(s)
+        moved_sert += 1
+
+    tgt_all_pel = db.query(Pelatihan).filter(Pelatihan.id_pegawai == target.id_pegawai).all()
+    tgt_pel_by_key = {(p.judul_pelatihan.strip().lower(), int(p.tahun_pelaksanaan)): p for p in tgt_all_pel}
+    sumber_pel = (
+        db.query(Pelatihan)
+        .filter(Pelatihan.id_pegawai == sumber.id_pegawai, Pelatihan.deleted_at.is_(None))
+        .all()
+    )
+    for p in sumber_pel:
+        p_key = (p.judul_pelatihan.strip().lower(), int(p.tahun_pelaksanaan))
+        tgt_p = tgt_pel_by_key.get(p_key)
+        if tgt_p is not None and tgt_p.deleted_at is None:
+            if not tgt_p.id_dokumen and p.id_dokumen:
+                tgt_p.id_dokumen = p.id_dokumen
+                tgt_p.file_sertifikat_path = f"/api/pelatihan/{tgt_p.id_pelatihan}/download-pdf"
+                _update_doc_owner(p.id_dokumen, new_ref_id=tgt_p.id_pelatihan)
+            p.deleted_at = now
+            p.id_dokumen = None
+            p.file_sertifikat_path = None
+            dedup_pel += 1
+        elif tgt_p is not None and tgt_p.deleted_at is not None:
+            tgt_p.deleted_at = None
+            tgt_p.penyelenggara = p.penyelenggara
+            tgt_p.tgl_mulai = p.tgl_mulai
+            tgt_p.tgl_selesai = p.tgl_selesai
+            tgt_p.id_dokumen = p.id_dokumen
+            tgt_p.file_sertifikat_path = f"/api/pelatihan/{tgt_p.id_pelatihan}/download-pdf" if p.id_dokumen else None
+            _update_doc_owner(p.id_dokumen, new_ref_id=tgt_p.id_pelatihan)
+            p.deleted_at = now
+            p.id_dokumen = None
+            p.file_sertifikat_path = None
+            moved_pel += 1
+        else:
+            p.id_pegawai = target.id_pegawai
+            _update_doc_owner(p.id_dokumen)
+            tgt_pel_by_key[p_key] = p
+            moved_pel += 1
+
+    # Pastikan tidak ada Dokumen milik record yang berpindah masih menunjuk id_pegawai sumber
+    db.query(Dokumen).filter(Dokumen.id_pegawai == sumber.id_pegawai).update(
+        {"id_pegawai": target.id_pegawai}, synchronize_session=False
+    )
+
+    # Soft-delete pegawai sumber (NON-HARD-DELETE sesuai aturan kepatuhan)
+    sumber.deleted_at = now
+    sumber.status_aktif = 0
+
+    record_audit(
+        "MERGE_PEGAWAI",
+        "Pegawai",
+        target.nid,
+        (
+            f"Gabung {sumber.nama_lengkap} ({sumber.nid}, ID {sumber.id_pegawai}) -> "
+            f"{target.nama_lengkap} ({target.nid}, ID {target.id_pegawai}): "
+            f"{moved_sert} sertifikat dipindah, {archived_sert} masuk riwayat, {dedup_sert} duplikat, "
+            f"{moved_riw} riwayat anak, {moved_pel} pelatihan dipindah ({dedup_pel} duplikat)"
+        ),
+        current_user,
+        request=request,
+        db=db,
+    )
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"Gagal menggabungkan pegawai karena bentrok data unik: {type(exc).__name__}.")
+    db.refresh(target)
+    return {
+        "status": "success",
+        "message": (
+            f"Data '{sumber.nama_lengkap}' (Tanpa NID) berhasil digabungkan ke '{target.nama_lengkap}' ({target.nid})."
+        ),
+        "data": target.to_dict(),
+        "summary": {
+            "id_sumber": int(id_sumber),
+            "id_target": int(id_target),
+            "target_nid": target.nid,
+            "moved_sertifikasi": moved_sert,
+            "archived_sertifikasi": archived_sert,
+            "dedup_sertifikasi": dedup_sert,
+            "moved_riwayat": moved_riw,
+            "moved_pelatihan": moved_pel,
+            "dedup_pelatihan": dedup_pel,
+            "sumber_soft_deleted": True,
+        },
+    }
 
 
 def _assert_can_delete_pegawai_target(db: Session, item: Pegawai, actor: Dict[str, Any]) -> None:

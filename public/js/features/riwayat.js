@@ -8,7 +8,7 @@
 
 /** Riwayat & Arsip Sertifikasi (periode lama hasil perpanjangan) — data dari server. */
 import { api } from '../core/api.js';
-import { state, isViewer } from '../core/store.js';
+import { state, isViewer, canManage } from '../core/store.js';
 import { mapRiwayat } from '../core/data.js';
 import { registerActions } from '../core/actions.js';
 import { registerView } from '../core/session.js';
@@ -16,13 +16,14 @@ import { paginate, pagerHtml, emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, fmtDateTime } from '../utils/date.js';
+import { nidDisplayHtml } from '../utils/filename.js';
 
 let riwReqSeq = 0;
 
 function paintHistoryRows(tbl, pg) {
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Nomor lama</th><th>Periode</th><th>Diarsipkan</th><th>Scan lama</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${nidDisplayHtml(s.nid, esc)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
           <span><b>${esc(s.judul)}</b></span>
@@ -33,7 +34,11 @@ function paintHistoryRows(tbl, pg) {
       </td>
       <td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td>
       <td class="nowrap">${fmtDateTime(s.created_at)}</td>
-      <td>${s.has_pdf ? `<button class="icon-btn pdf" title="Pratinjau arsip" aria-label="Pratinjau arsip" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button>` : '<span class="no-scan">Tidak ada</span>'}</td>
+      <td>${s.has_pdf
+        ? `<button class="icon-btn pdf" title="Pratinjau arsip" aria-label="Pratinjau arsip" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="riwayat">${ICON.pdf}</button>`
+        : (canManage()
+          ? `<button type="button" class="btn btn-outline btn-xs" title="Unggah scan arsip lama" data-action="openEditScan" data-id="${esc(s.id)}" data-kind="riwayat">Unggah scan</button>`
+          : '<span class="no-scan">Tidak ada</span>')}</td>
     </tr>`).join('') : emptyRow(6, 'Belum ada arsip. Arsip terbentuk otomatis saat sertifikat diperpanjang.')}</tbody>`;
   byId('histPager').innerHTML = pagerHtml('riw', pg);
 }
@@ -54,6 +59,7 @@ export async function renderHistory() {
       const res = await api.get(`/api/riwayat?${params.toString()}`);
       if (reqId !== riwReqSeq) return;
       const items = (res.data || []).map(mapRiwayat);
+      state._riwayatCache = items;
       const total = Number(res.total || 0);
       const limit = Number(res.limit || 50);
       const page = Number(res.page || curPage);

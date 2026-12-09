@@ -3,7 +3,7 @@
  * FUNGSI          : Kartu antrean Perlu Tindakan, tren KPI kepatuhan, grafik
  *                   bar/donut berfilter periode, tabel unit, dan tabel detail.
  * CARI            : [CARI: dashboard monitoring, perlu tindakan, filter tahun dashboard, dashboard manajemen]
- * TITIK UBAH UTAMA: getPeriodFilter, renderActionQueue, renderKpiTrend, renderDashboard, renderManajemen, initDashboard
+ * TITIK UBAH UTAMA: getPeriodFilter, renderActionQueue, renderDashboard, renderManajemen, initDashboard
  * ============================================================================ */
 
 /** Dashboard Admin/Staff ("Perlu Tindakan") & Dashboard Eksekutif Manajemen. */
@@ -12,6 +12,7 @@ import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
 import { byId, esc } from '../utils/html.js';
 import { fmtDate, fmtDateTime } from '../utils/date.js';
+import { nidDisplayHtml } from '../utils/filename.js';
 import { kpiCards, barChart, donutChart, sparkline, statusPill, sisaBar, pct } from '../ui/charts.js';
 import { emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
@@ -115,8 +116,9 @@ function fillYearControls(prefix) {
   }
 
   // Range from & to selects
-  const fromSel = byId(`${prefix}YearFrom`);
-  const toSel = byId(`${prefix}YearTo`);
+  const yearPrefix = prefix === 'manajemen' ? 'manajemenDash' : prefix;
+  const fromSel = byId(`${yearPrefix}YearFrom`);
+  const toSel = byId(`${yearPrefix}YearTo`);
   if (fromSel && (!fromSel.options.length || fromSel.options.length <= 1)) {
     const prevFrom = fromSel.value || String(now - 1);
     fromSel.innerHTML = listAsc.map((y) => `<option value="${y}">${y}</option>`).join('');
@@ -160,33 +162,9 @@ function renderActionQueue(prefix = 'mainDash') {
   const card = (cls, kind, label, num, hint) => `<button type="button" class="action-card ${cls}" data-action="openActionQueue" data-kind="${kind}">
       <span class="ac-top"><span class="ac-label">${label}</span><span class="ac-go">Lihat daftar →</span></span>
       <span class="ac-body-row"><span class="ac-num">${num}</span><span class="ac-hint">${hint}</span></span></button>`;
-  el.innerHTML = card('bad', 'expired', 'Sudah Expired', exp, 'Perlu perpanjangan segera')
-    + card('warn', 'd30', 'Expired ≤ 30 hari', d30, 'Masa berlaku ≤ 30 hari')
-    + card('soon', 'd60', 'Expired 31–60 hari', d60, 'Masa berlaku 31–60 hari');
-}
-
-/** Render ringkasan metrik kepatuhan, sparkline tren bulanan, dan realisasi pelatihan. */
-function renderKpiTrend(prefix = 'mainDash') {
-  const el = byId('kpiTrend');
-  if (!el) return;
-  const d = state.dashboard;
-  const trend = (d && d.tren_bulanan) || [];
-  const comp = trend.map((t) => ({ label: t.bulan, value: t.kepatuhan_pct }));
-  const last = trend[trend.length - 1]; const prev = trend[trend.length - 2];
-  const delta = last && prev && last.kepatuhan_pct !== null && prev.kepatuhan_pct !== null ? (last.kepatuhan_pct - prev.kepatuhan_pct).toFixed(1) : null;
-  const unit = selectedUnit(prefix);
-  const certs = activeCerts(prefix);
-  const c = countStatus(certs);
-  const d90 = certs.filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari >= 0 && s.sisa_hari <= 90).length;
-  const year = new Date().getFullYear();
-  const latYear = state.pelatihan.filter((l) => l.tahun === year && (!unit || (l.unit || 'Tanpa Unit') === unit)).length;
-  const pegCount = unit ? state.pegawai.filter((p) => (p.unit || 'Tanpa Unit') === unit).length : state.pegawai.length;
-  el.innerHTML = `
-    <div class="kpi"><div class="label">Tingkat kepatuhan</div><div class="num">${pct(c.AKTIF, c.AKTIF + c.WARNING + c.EXPIRED)}%</div>
-      <div class="kpi-foot">${sparkline(comp)}${delta !== null ? `<span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)} poin vs bulan lalu</span>` : ''}</div></div>
-    <div class="kpi"><div class="label">Sertifikat aktif</div><div class="num">${c.AKTIF}</div><div class="kpi-foot">dari ${certs.length} sertifikat tercatat</div></div>
-    <div class="kpi warn"><div class="label">Akan expired ≤ 90 hari</div><div class="num">${d90}</div><div class="kpi-foot">perlu masuk rencana diklat</div></div>
-    <div class="kpi"><div class="label">Pelatihan tahun ${year}</div><div class="num">${latYear}</div><div class="kpi-foot">${pegCount} pegawai terdaftar</div></div>`;
+  el.innerHTML = card('bad', 'expired', 'Sudah Kedaluwarsa', exp, 'Perlu perpanjangan segera')
+    + card('warn', 'd30', 'Kedaluwarsa ≤ 30 hari', d30, 'Masa berlaku ≤ 30 hari')
+    + card('soon', 'd60', 'Kedaluwarsa 31–60 hari', d60, 'Masa berlaku 31–60 hari');
 }
 
 function renderStatusCharts(prefix) {
@@ -210,7 +188,7 @@ function detailTable(tableId, certs, searchId, statusId, withActions) {
   const shown = rows.slice(0, 300);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th>${withActions ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${
     shown.length ? shown.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${nidDisplayHtml(s.nid, esc)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
           <span><b>${esc(s.judul)}</b></span>
@@ -245,7 +223,7 @@ function renderUnitTable(tableId, certs, prefix = '') {
   });
   const rows = Object.values(units).map((u) => ({ ...u, total: u.AKTIF + u.WARNING + u.EXPIRED }))
     .filter((u) => u.total > 0).sort((a, b) => b.EXPIRED - a.EXPIRED || pct(a.AKTIF, a.total) - pct(b.AKTIF, b.total));
-  tbl.innerHTML = `<thead><tr><th>Unit kerja</th><th class="num-col">Pegawai</th><th class="num-col">Aktif</th><th class="num-col">Akan expired</th><th class="num-col">Expired</th><th>Kepatuhan</th></tr></thead><tbody>${
+  tbl.innerHTML = `<thead><tr><th>Unit kerja</th><th class="num-col">Pegawai</th><th class="num-col">Aktif</th><th class="num-col">Segera Berakhir</th><th class="num-col">Kedaluwarsa</th><th>Kepatuhan</th></tr></thead><tbody>${
     rows.length ? rows.map((u) => {
       const k = pct(u.AKTIF, u.total);
       return `<tr><td><b>${esc(u.unit)}</b></td><td class="num-col">${u.peg}</td><td class="num-col">${u.AKTIF}</td><td class="num-col">${u.WARNING}</td><td class="num-col">${u.EXPIRED}</td>
@@ -260,7 +238,7 @@ function renderReminderTable() {
   const rows = activeCerts('mainDash').filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari <= months * 30).sort((a, b) => a.sisa_hari - b.sisa_hari).slice(0, 200);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th></tr></thead><tbody>${
     rows.length ? rows.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${nidDisplayHtml(s.nid, esc)}</small></button></td>
       <td>${esc(s.judul)}</td><td>${fmtDate(s.tanggal_berlaku)}</td><td>${sisaBar(s.sisa_hari)}</td><td>${statusPill(s.status)}</td></tr>`).join('')
       : emptyRow(5, `Tidak ada sertifikat yang berakhir dalam ${months} bulan ke depan.`)}</tbody>`;
 }
@@ -285,7 +263,6 @@ export function renderDashboard() {
   fillUnitControls('mainDash');
   fillYearControls('mainDash');
   renderActionQueue('mainDash');
-  renderKpiTrend('mainDash');
   const certs = renderStatusCharts('mainDash');
   renderUnitTable('unitTableMain', certs, 'mainDash');
   detailTable('mainDetailTable', certs, 'mainTableSearch', 'mainTableStatusFilter', true);
@@ -332,8 +309,11 @@ export function initDashboard() {
   registerActions({
     openActionQueue: (el) => {
       const kind = el.dataset.kind;
-      state.sertRange = kind === 'expired' ? { min: -100000, max: -1, label: 'sudah expired' }
+      state.sertRange = kind === 'expired' ? { min: -100000, max: -1, label: 'sudah kedaluwarsa' }
         : kind === 'd30' ? { min: 0, max: 30, label: '0–30 hari' } : { min: 31, max: 60, label: '31–60 hari' };
+      const unitVal = selectedUnit('mainDash');
+      const sertUnitEl = byId('sertUnitFilter');
+      if (sertUnitEl) sertUnitEl.value = unitVal || '';
       state.page.sert = 1;
       activateView('sertifikasi');
     },

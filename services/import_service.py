@@ -32,6 +32,15 @@ from fastapi import HTTPException
 from sqlalchemy.orm import joinedload
 
 from config.timeutil import today_wib
+from services.nid_utils import (
+    format_nid_display,
+    is_missing_nid_token,
+    is_placeholder_email,
+    is_synthetic_nid,
+    make_synthetic_email,
+    make_synthetic_nid,
+    normalize_person_name,
+)
 from services.upload_security import (
     raise_http_for_upload_error,
     validate_spreadsheet_bytes,
@@ -289,6 +298,7 @@ _PERMANENT_TOKENS = {
 }
 
 MIN_FTP_CATALOG_YEAR = 2008  # Di-pin ke folder tahun tertua pada katalog FTP Synology TDC (2008)
+MIN_IMPORT_YEAR = 1980  # Batas tahun historis sertifikat lama sebelum katalog FTP 2008
 
 
 def _is_permanent_token(v: Any) -> bool:
@@ -427,6 +437,8 @@ def read_rows(content: bytes, filename: str, mode: str = "auto") -> List[Dict[st
             if is_cert_manager_sheet
             else ["NID", "Nama_Pegawai", "Kategori_Data", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun"]
         )
+        if mode_norm == "internal":
+            required = [h for h in required if h != "NID"]
         missing = [h for h in required if h not in header_set and not (h == "Tahun" and has_date)]
         if missing:
             raise HTTPException(status_code=400, detail=(
@@ -469,13 +481,30 @@ def read_rows(content: bytes, filename: str, mode: str = "auto") -> List[Dict[st
     return rows
 
 
+def _resolve_row_nid(raw_nid: Any, raw_nama: Any) -> Tuple[str, bool]:
+    """Menentukan NID efektif baris internal serta flag apakah pegawai berstatus tanpa NID resmi."""
+    raw_nid_u = _cell_str(raw_nid).upper()
+    nama_clean = re.sub(r"\s+", " ", _cell_str(raw_nama))
+    if is_missing_nid_token(raw_nid_u):
+        if nama_clean and normalize_person_name(nama_clean):
+            return make_synthetic_nid(nama_clean), True
+        return "", False
+    if is_synthetic_nid(raw_nid_u):
+        return raw_nid_u, True
+    return raw_nid_u, False
+
+
 class _Ctx:
     """Peta data yang dimuat sekali di awal & diperbarui seiring baris diproses."""
 
     def __init__(self, db, rows):
         from models import Pegawai, KodeJabatan, MasterJenisSertifikasi, Sertifikasi, Pelatihan, RiwayatSertifikasi
         self.db = db
-        nids = {(_cell_str(r.get("NID"))).upper() for r in rows if _cell_str(r.get("NID"))}
+        nids = set()
+        for r in rows:
+            eff_nid, _ = _resolve_row_nid(r.get("NID"), r.get("Nama_Pegawai"))
+            if eff_nid:
+                nids.add(eff_nid)
         emails = {(_cell_str(r.get("Email_Korporat"))).lower() for r in rows if _cell_str(r.get("Email_Korporat"))}
         self.pegawai = {
             p.nid.upper(): p
@@ -491,15 +520,34 @@ class _Ctx:
         ids = [p.id_pegawai for p in self.pegawai.values()]
         self.sert: Dict[Tuple[int, str], List[Any]] = {}
         self.riw_keys = set()
+        self.riw_by_sert: Dict[int, List[Any]] = {}
+        self.riw_by_key: Dict[Tuple[int, str, int], Any] = {}
         self.pel_keys = set()
+        self.pegawai_max_year: Dict[int, int] = {}
         if ids:
             for s in db.query(Sertifikasi).filter(Sertifikasi.id_pegawai.in_(ids), Sertifikasi.deleted_at.is_(None)).all():
                 self.sert.setdefault((s.id_pegawai, s.judul_sertifikasi.strip().lower()), []).append(s)
+                if s.tahun_sertifikasi:
+                    self.pegawai_max_year[s.id_pegawai] = max(
+                        self.pegawai_max_year.get(s.id_pegawai, 0), int(s.tahun_sertifikasi)
+                    )
             for r in db.query(RiwayatSertifikasi).filter(RiwayatSertifikasi.id_pegawai.in_(ids)).all():
-                self.riw_keys.add((r.id_pegawai, r.judul_sertifikasi_lama.strip().lower(), int(r.tahun_sertifikasi_lama)))
+                r_key = (r.id_pegawai, r.judul_sertifikasi_lama.strip().lower(), int(r.tahun_sertifikasi_lama))
+                self.riw_keys.add(r_key)
+                self.riw_by_key[r_key] = r
+                self.riw_by_sert.setdefault(r.id_sertifikasi_asal, []).append(r)
+                if r.tahun_sertifikasi_lama:
+                    self.pegawai_max_year[r.id_pegawai] = max(
+                        self.pegawai_max_year.get(r.id_pegawai, 0), int(r.tahun_sertifikasi_lama)
+                    )
             for p in db.query(Pelatihan.id_pegawai, Pelatihan.judul_pelatihan, Pelatihan.tahun_pelaksanaan) \
                     .filter(Pelatihan.id_pegawai.in_(ids), Pelatihan.deleted_at.is_(None)).all():
                 self.pel_keys.add((p[0], p[1].strip().lower(), int(p[2])))
+                if p[2]:
+                    self.pegawai_max_year[p[0]] = max(self.pegawai_max_year.get(p[0], 0), int(p[2]))
+        self.preexisting_sdm_only_ids = {
+            p.id_pegawai for p in self.pegawai.values() if p.id_pegawai not in self.pegawai_max_year
+        }
         self.batch_keys = set()
         self.new_nids = set()
 
@@ -529,9 +577,11 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     def err(kolom, pesan):
         errs.append({"kolom": kolom, "pesan": pesan})
 
-    nid = _cell_str(row.get("NID")).upper()
+    nid, is_non_nid = _resolve_row_nid(row.get("NID"), row.get("Nama_Pegawai"))
     nama = re.sub(r"\s+", " ", _cell_str(row.get("Nama_Pegawai")))
     email = _cell_str(row.get("Email_Korporat")).lower()
+    if email in ("-", "--", "none", "null", "n/a", "na", "tidak ada"):
+        email = ""
     kode_jab = _cell_str(row.get("Kode_Jabatan")).upper()
     if kode_jab in ("-", "NONE", "NULL"):
         kode_jab = ""
@@ -654,8 +704,8 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         err("Tahun", "Tahun wajib diisi")
     this_year = today_wib().year
     max_year = max(this_year + 1, 2027)
-    if tahun is not None and not (MIN_FTP_CATALOG_YEAR <= tahun <= max_year):
-        err("Tahun", f"Tahun {tahun} di luar rentang wajar ({MIN_FTP_CATALOG_YEAR}–{max_year})")
+    if tahun is not None and not (MIN_IMPORT_YEAR <= tahun <= max_year):
+        err("Tahun", f"Tahun {tahun} di luar rentang wajar ({MIN_IMPORT_YEAR}–{max_year})")
     if tgl and tgl.year > this_year:
         err("Tanggal_Terbit_Atau_Mulai", f"Tanggal {tgl.isoformat()} masih di masa depan (melewati tahun berjalan {this_year})")
 
@@ -672,7 +722,10 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
             else:
                 err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
     if peg is None and not email and nid:
-        if is_cert_manager:
+        if is_non_nid:
+            email = make_synthetic_email(nid)
+            ctx.email_owner[email] = nid
+        elif is_cert_manager:
             clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
             cand_email = f"{clean_n}@plnnusantarapower.co.id"
             owner_of_cand = ctx.email_owner.get(cand_email)
@@ -826,7 +879,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     if errs:
         return None, errs
     return {
-        "row": row["_row"], "nid": nid, "nama": nama, "email": email, "kode_jab": kode_jab, "kategori": kategori,
+        "row": row["_row"], "nid": nid, "is_non_nid": is_non_nid, "nama": nama, "email": email, "kode_jab": kode_jab, "kategori": kategori,
         "kode_sert": kode_sert, "nomor": nomor, "judul": judul, "tahun": tahun, "tgl": tgl, "tgl_selesai": tgl_selesai,
         "masa": masa, "master": master, "unit": unit, "penyelenggara": penyelenggara, "nama_file_pdf": nama_file_pdf,
         "resource_code": resource_code, "level_skp": level_skp or None, "peran_skp": peran_skp or None,
@@ -898,6 +951,24 @@ def _ensure_placeholder_jabatan(db, ctx: _Ctx):
     return j
 
 
+def _recompute_renewal_chain(current, ctx: _Ctx) -> None:
+    """Menyelaraskan `perpanjangan_ke` seluruh arsip & sertifikat aktif secara kronologis (0, 1, 2, ...)."""
+    if current is None or current.id_sertifikasi is None:
+        return
+    riw_list = ctx.riw_by_sert.get(current.id_sertifikasi, [])
+    riw_list.sort(key=lambda r: (r.tgl_terbit_lama or date.min, int(r.tahun_sertifikasi_lama or 0), r.id_riwayat or 0))
+    for idx, r in enumerate(riw_list):
+        r.perpanjangan_ke = idx
+    current.perpanjangan_ke = len(riw_list)
+
+
+def _enrich_cert_metadata(target, v: Dict[str, Any]) -> None:
+    """Mengisi metadata SKP/FTP yang masih kosong tanpa menimpa nilai yang sudah ada."""
+    for field in ("resource_code", "level_skp", "peran_skp", "institute_code", "subfolder_ftp"):
+        if v.get(field) and not getattr(target, field, None):
+            setattr(target, field, v[field])
+
+
 def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Menerapkan satu baris valid. Mengembalikan {aksi, pesan}."""
     from models import Pegawai, Sertifikasi, Pelatihan, RiwayatSertifikasi
@@ -906,6 +977,7 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     created_peg = v["nid"] in ctx.new_nids
     ctx.new_nids.discard(v["nid"])
     peg = ctx.pegawai.get(v["nid"])
+    row_yr = int(v["tahun"]) if v.get("tahun") else 0
     if peg is None:
         jab = ctx.jabatan[v["kode_jab"]] if v["kode_jab"] else _ensure_placeholder_jabatan(db, ctx)
         peg = Pegawai(nid=v["nid"], nama_lengkap=v["nama"], id_jabatan=jab.id_jabatan, email_korporat=v["email"],
@@ -914,18 +986,37 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         db.flush()
         ctx.pegawai[v["nid"]] = peg
         ctx.email_owner[v["email"]] = v["nid"]
+        ctx.pegawai_max_year[peg.id_pegawai] = row_yr
         created_peg = True
     else:
+        latest_yr = ctx.pegawai_max_year.get(peg.id_pegawai)
+        if peg.id_pegawai in ctx.preexisting_sdm_only_ids and v.get("is_cert_manager") and row_yr < today_wib().year:
+            allow_overwrite = False
+        else:
+            allow_overwrite = (latest_yr is None) or (row_yr >= latest_yr)
+
+        is_placeholder_nama = (not peg.nama_lengkap) or peg.nama_lengkap.startswith("Pegawai ")
+        is_placeholder_unit = (not peg.unit_kerja) or (peg.unit_kerja.strip().lower() in ("belum ditentukan", "-", "n/a"))
+        is_placeholder_jab = (not peg.jabatan) or (peg.jabatan.kode_jabatan.upper() == PLACEHOLDER_JABATAN)
+
         if v["nama"] and peg.nama_lengkap != v["nama"] and not v["nama"].startswith("Pegawai "):
-            peg.nama_lengkap = v["nama"]
-        if v["email"] and peg.email_korporat.lower() != v["email"]:
-            ctx.email_owner.pop(peg.email_korporat.lower(), None)
-            peg.email_korporat = v["email"]
-            ctx.email_owner[v["email"]] = v["nid"]
+            if is_placeholder_nama or allow_overwrite:
+                peg.nama_lengkap = v["nama"]
+        is_placeholder_email_cur = (not peg.email_korporat) or is_placeholder_email(peg.email_korporat)
+        if v["email"] and (not peg.email_korporat or peg.email_korporat.lower() != v["email"]):
+            if (not is_placeholder_email(v["email"])) and (is_placeholder_email_cur or allow_overwrite):
+                if peg.email_korporat:
+                    ctx.email_owner.pop(peg.email_korporat.lower(), None)
+                peg.email_korporat = v["email"]
+                ctx.email_owner[v["email"]] = v["nid"]
         if v["kode_jab"] and (not peg.jabatan or peg.jabatan.kode_jabatan.upper() != v["kode_jab"]):
-            peg.id_jabatan = ctx.jabatan[v["kode_jab"]].id_jabatan
+            if is_placeholder_jab or allow_overwrite:
+                peg.id_jabatan = ctx.jabatan[v["kode_jab"]].id_jabatan
         if v["unit"] and peg.unit_kerja != v["unit"]:
-            peg.unit_kerja = v["unit"]
+            if is_placeholder_unit or allow_overwrite:
+                peg.unit_kerja = v["unit"]
+        if row_yr:
+            ctx.pegawai_max_year[peg.id_pegawai] = max(latest_yr or 0, row_yr)
 
     judul_l = v["judul"].lower()
     dedup_key = (v["nid"], judul_l, v["tahun"], v["kategori"])
@@ -972,21 +1063,18 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     if same_year is not None or (peg.id_pegawai, judul_l, v["tahun"]) in ctx.riw_keys:
         # Jika baris sama tahun sudah ada tapi belum punya resource_code/level_skp, perkaya metadata tanpa duplikasi
         if same_year is not None:
-            if v.get("resource_code") and not same_year.resource_code:
-                same_year.resource_code = v["resource_code"]
-            if v.get("level_skp") and not same_year.level_skp:
-                same_year.level_skp = v["level_skp"]
-            if v.get("peran_skp") and not same_year.peran_skp:
-                same_year.peran_skp = v["peran_skp"]
-            if v.get("institute_code") and not same_year.institute_code:
-                same_year.institute_code = v["institute_code"]
-            if v.get("subfolder_ftp") and not same_year.subfolder_ftp:
-                same_year.subfolder_ftp = v["subfolder_ftp"]
+            _enrich_cert_metadata(same_year, v)
+        else:
+            existing_riw = ctx.riw_by_key.get((peg.id_pegawai, judul_l, v["tahun"]))
+            if existing_riw is not None:
+                _enrich_cert_metadata(existing_riw, v)
         return {"aksi": "DUPLIKAT", "pesan": "Duplikat [Nama + NID + Judul + Tahun] — data sudah ada", "pegawai_baru": created_peg}
     current = max(existing, key=lambda s: s.tgl_terbit) if existing else None
 
     if current is not None and v["tgl"] > current.tgl_terbit:
         # PERPANJANGAN: arsipkan periode aktif lama (beserta pointer PDF & Resource Code-nya), perbarui ke periode baru
+        if current.id_sertifikasi is None:
+            db.flush()
         riw = RiwayatSertifikasi(
             id_sertifikasi_asal=current.id_sertifikasi, id_pegawai=current.id_pegawai,
             id_jenis_sertifikasi=current.id_jenis_sertifikasi, nomor_sertifikat_lama=current.nomor_sertifikat,
@@ -1002,7 +1090,10 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         db.flush()
         if riw.id_dokumen:
             riw.file_pdf_lama_path = f"/api/riwayat/{riw.id_riwayat}/download-pdf"
-        ctx.riw_keys.add((current.id_pegawai, judul_l, int(current.tahun_sertifikasi)))
+        old_tahun_int = int(current.tahun_sertifikasi)
+        ctx.riw_keys.add((current.id_pegawai, judul_l, old_tahun_int))
+        ctx.riw_by_key[(current.id_pegawai, judul_l, old_tahun_int)] = riw
+        ctx.riw_by_sert.setdefault(current.id_sertifikasi, []).append(riw)
         old_nomor = current.nomor_sertifikat
         current.nomor_sertifikat = v["nomor"]
         current.id_jenis_sertifikasi = v["master"].id_jenis_sertifikasi
@@ -1010,7 +1101,6 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         current.tgl_terbit = v["tgl"]
         current.tgl_expired = tgl_exp
         current.status_masa_berlaku = status_now
-        current.perpanjangan_ke = int(current.perpanjangan_ke or 0) + 1
         current.id_dokumen = None
         current.file_pdf_path = None
         if v.get("resource_code"):
@@ -1023,13 +1113,16 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
             current.institute_code = v["institute_code"]
         if v.get("subfolder_ftp"):
             current.subfolder_ftp = v["subfolder_ftp"]
+        _recompute_renewal_chain(current, ctx)
         ctx.batch_keys.add(dedup_key)
         return {"aksi": "PERPANJANGAN", "pesan": f"Perpanjangan ke-{current.perpanjangan_ke} ({old_nomor} → {v['nomor']}); periode lama diarsipkan",
                 "pegawai_baru": created_peg}
 
     if current is not None and v["tgl"] < current.tgl_terbit:
-        # Data periode LAMA: simpan sebagai arsip riwayat dari sertifikat aktif
-        db.add(RiwayatSertifikasi(
+        # Data periode LAMA: simpan sebagai arsip riwayat dari sertifikat aktif (bebas urutan tahun impor)
+        if current.id_sertifikasi is None:
+            db.flush()
+        riw = RiwayatSertifikasi(
             id_sertifikasi_asal=current.id_sertifikasi, id_pegawai=peg.id_pegawai,
             id_jenis_sertifikasi=v["master"].id_jenis_sertifikasi, nomor_sertifikat_lama=v["nomor"],
             judul_sertifikasi_lama=v["judul"], tahun_sertifikasi_lama=v["tahun"], tgl_terbit_lama=v["tgl"],
@@ -1037,10 +1130,15 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
             resource_code=v.get("resource_code"), level_skp=v.get("level_skp"),
             peran_skp=v.get("peran_skp"), institute_code=v.get("institute_code"),
             subfolder_ftp=v.get("subfolder_ftp"),
-            archived_by_user=(user or {}).get("id_user")))
+            archived_by_user=(user or {}).get("id_user"))
+        db.add(riw)
         ctx.riw_keys.add((peg.id_pegawai, judul_l, v["tahun"]))
+        ctx.riw_by_key[(peg.id_pegawai, judul_l, v["tahun"])] = riw
+        ctx.riw_by_sert.setdefault(current.id_sertifikasi, []).append(riw)
+        _recompute_renewal_chain(current, ctx)
         ctx.batch_keys.add(dedup_key)
-        return {"aksi": "ARSIP", "pesan": "Periode lebih lama dari data aktif — disimpan sebagai arsip riwayat", "pegawai_baru": created_peg}
+        return {"aksi": "ARSIP", "pesan": "Periode lebih lama dari data aktif — disimpan sebagai arsip riwayat (urutan perpanjangan disinkronkan)",
+                "pegawai_baru": created_peg}
 
     pdf_path = None
     s = Sertifikasi(id_pegawai=peg.id_pegawai, id_jenis_sertifikasi=v["master"].id_jenis_sertifikasi,
@@ -1163,7 +1261,7 @@ def run_external_import(
                 tahun = today.year
 
             if tgl is None and tahun:
-                tgl = date(min(max(tahun, MIN_FTP_CATALOG_YEAR), today.year), 1, 1)
+                tgl = date(min(max(tahun, MIN_IMPORT_YEAR), today.year), 1, 1)
 
             masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
             masa = 0
@@ -1210,6 +1308,9 @@ def run_external_import(
                     "nama_file_pdf": nama_file_pdf,
                 })
 
+        # Urutkan baris valid secara kronologis agar hasil akhir bebas urutan input (tetap dilaporkan sesuai nomor baris asal)
+        validated.sort(key=lambda item: (item["tgl"] or date.min, item["tahun"] or 0, item["row"]))
+
         for v in validated:
             nama_l = v["nama"].lower()
             judul_l = v["judul"].lower()
@@ -1255,28 +1356,42 @@ def run_external_import(
                 status_mb = "EXPIRED" if tgl_exp < today else "AKTIF"
 
             latest_existing = max(existing_list, key=lambda x: x.tgl_terbit or date.min) if existing_list else None
-            if latest_existing is not None and latest_existing.tgl_terbit and v["tgl"] > latest_existing.tgl_terbit:
-                old_no = latest_existing.nomor_sertifikat
-                latest_existing.nomor_sertifikat = nomor_val
-                latest_existing.instansi = v["instansi"]
-                latest_existing.tgl_terbit = v["tgl"]
-                latest_existing.masa_berlaku_tahun = v["masa"]
-                latest_existing.tgl_expired = tgl_exp
-                latest_existing.status_masa_berlaku = status_mb
-                if v["email"]:
-                    latest_existing.email = v["email"]
-                if v["no_telepon"]:
-                    latest_existing.no_telepon = v["no_telepon"]
-                by_nomor[nomor_val.upper()] = latest_existing
-                batch_keys.add(dedup_key)
-                counts["PERPANJANGAN"] += 1
-                details.append({
-                    "baris": v["row"], "nid": v["nid"] or "-", "instansi": v["instansi"],
-                    "nama": v["nama"], "nomor_sertifikat": nomor_val, "judul": v["judul"],
-                    "tahun": v["tahun"], "kategori": "EKSTERNAL", "aksi": "PERPANJANGAN",
-                    "pesan": f"Perpanjangan sertifikat eksternal ({old_no} -> {nomor_val}) · Instansi: {v['instansi']}",
-                })
-                continue
+            if latest_existing is not None and latest_existing.tgl_terbit:
+                if v["tgl"] > latest_existing.tgl_terbit:
+                    old_no = latest_existing.nomor_sertifikat
+                    latest_existing.nomor_sertifikat = nomor_val
+                    latest_existing.instansi = v["instansi"]
+                    latest_existing.tgl_terbit = v["tgl"]
+                    latest_existing.masa_berlaku_tahun = v["masa"]
+                    latest_existing.tgl_expired = tgl_exp
+                    latest_existing.status_masa_berlaku = status_mb
+                    if v["email"]:
+                        latest_existing.email = v["email"]
+                    if v["no_telepon"]:
+                        latest_existing.no_telepon = v["no_telepon"]
+                    by_nomor[nomor_val.upper()] = latest_existing
+                    batch_keys.add(dedup_key)
+                    counts["PERPANJANGAN"] += 1
+                    details.append({
+                        "baris": v["row"], "nid": v["nid"] or "-", "instansi": v["instansi"],
+                        "nama": v["nama"], "nomor_sertifikat": nomor_val, "judul": v["judul"],
+                        "tahun": v["tahun"], "kategori": "EKSTERNAL", "aksi": "PERPANJANGAN",
+                        "pesan": f"Perpanjangan sertifikat eksternal ({old_no} -> {nomor_val}) · Instansi: {v['instansi']}",
+                    })
+                    continue
+                if v["tgl"] < latest_existing.tgl_terbit:
+                    batch_keys.add(dedup_key)
+                    counts["DUPLIKAT"] += 1
+                    details.append({
+                        "baris": v["row"], "nid": v["nid"] or "-", "instansi": v["instansi"],
+                        "nama": v["nama"], "nomor_sertifikat": latest_existing.nomor_sertifikat, "judul": v["judul"],
+                        "tahun": v["tahun"], "kategori": "EKSTERNAL", "aksi": "DUPLIKAT",
+                        "pesan": (
+                            f"Periode lebih lama ({v['tahun']}) dari sertifikat eksternal aktif "
+                            f"({latest_existing.tgl_terbit.year}); data terbaru tetap dipertahankan"
+                        ),
+                    })
+                    continue
 
             qr_tok = secrets.token_urlsafe(24)
             pdf_path = None
@@ -1406,8 +1521,11 @@ def run_import(
             else:
                 validated.append((row, v))
 
+        # Urutkan baris valid secara kronologis agar hasil akhir bebas urutan (pratinjau/hasil tetap urut nomor baris Excel)
+        validated.sort(key=lambda item: (item[1]["tgl"] or date.min, item[1]["tahun"] or 0, item[1]["row"]))
+
         def apply_all(safe: bool):
-            nonlocal pegawai_baru
+            nonlocal pegawai_baru, ctx
             out = []
             if not safe:
                 _precreate_pegawai(db, validated, ctx)
@@ -1420,6 +1538,9 @@ def run_import(
                         sp.commit()
                     except Exception as exc:
                         sp.rollback()
+                        prev_batch = set(ctx.batch_keys)
+                        ctx = _Ctx(db, rows)
+                        ctx.batch_keys = prev_batch
                         res = {"aksi": "ERROR", "pesan": f"Gagal disimpan: {type(exc).__name__}", "pegawai_baru": False}
                         errors.append({"baris": v["row"], "nid": v["nid"], "judul": v["judul"], "kolom": "-",
                                        "pesan": res["pesan"]})
@@ -1443,7 +1564,8 @@ def run_import(
             if res.get("pegawai_baru"):
                 pegawai_baru += 1
             details.append({
-                "baris": v["row"], "nid": v["nid"], "nama": v["nama"], "judul": v["judul"],
+                "baris": v["row"], "nid": v["nid"], "nid_display": format_nid_display(v["nid"]),
+                "is_non_nid": bool(v.get("is_non_nid")), "nama": v["nama"], "judul": v["judul"],
                 "tahun": v["tahun"], "kategori": v["kategori"], "resource_code": v.get("resource_code"),
                 "level_skp": v.get("level_skp"), "aksi": res["aksi"], "pesan": res["pesan"],
             })

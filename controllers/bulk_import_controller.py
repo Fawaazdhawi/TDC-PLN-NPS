@@ -38,6 +38,7 @@ from services.export_security import (
     make_write_only_cell,
     sanitize_spreadsheet_row,
 )
+from services.nid_utils import format_email_display, format_nid_display
 from services.rbac_middleware import require_admin_or_staff, require_report_access
 from services.task_queue_backend import get_task_queue_backend
 from services.upload_security import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
@@ -203,15 +204,15 @@ def download_template(
     ws2.column_dimensions["C"].width = 100
     petunjuk = [
         ["Kolom", "Wajib?", "Keterangan"],
-        ["NID", "Ya", "Nomor Induk Pegawai (huruf/angka). Pegawai baru otomatis didaftarkan."],
+        ["NID", "Ya (atau kosong/'-' untuk Tanpa NID)", "Nomor Induk Pegawai (huruf/angka). Untuk pegawai internal tanpa NID, kosongkan atau isi '-' / 'NON-NID' (otomatis dibuatkan kunci sintetis internal)."],
         ["Nama_Pegawai", "Ya", "Nama lengkap pegawai."],
-        ["Email_Korporat", "Ya untuk pegawai baru", "Tujuan email pengingat masa berlaku. Tidak boleh dipakai pegawai lain."],
+        ["Email_Korporat", "Ya untuk pegawai ber-NID baru", "Tujuan email pengingat masa berlaku. Boleh kosong untuk pegawai internal tanpa NID (tidak dikirimi pengingat email)."],
         ["Kode_Jabatan", "Tidak", "Harus terdaftar di Master Kode Jabatan. Kosong = 'BELUM-DITENTUKAN'."],
         ["Kategori_Data", "Ya", "SERTIFIKASI atau PELATIHAN. Pelatihan tidak memiliki masa kedaluwarsa."],
         ["Kode_Sertifikasi", "Ya untuk SERTIFIKASI", "Harus terdaftar di Master Sertifikasi (3/5 tahun, atau SKK-TETAP-00 untuk Selamanya / Always Active)."],
         ["Nomor_Sertifikat", "Ya untuk SERTIFIKASI", "Sesuai yang tertera di dokumen."],
         ["Judul_Sertifikasi_Atau_Pelatihan", "Ya", "Judul sertifikat / pelatihan."],
-        ["Tahun", "Ya", "4 digit (rentang wajar arsip FTP TDC: 2008–2027); untuk SERTIFIKASI harus sama dengan tahun tanggal terbit."],
+        ["Tahun", "Ya", "4 digit (rentang wajar: 1980–2027); untuk SERTIFIKASI harus sama dengan tahun tanggal terbit. Urutan tahun import bebas (tidak harus dari tahun awal)."],
         ["Tanggal_Terbit_Atau_Mulai", "Ya untuk SERTIFIKASI", "Format YYYY-MM-DD (boleh tanggal di tahun berjalan meskipun akhir tahun)."],
         ["Masa_Berlaku_Tahun (opsional)", "Tidak", "Kolom tambahan ke-11: 0 / 'SELAMANYA' / 'ALWAYS ACTIVE' (tanpa masa akhir), 3, atau 5 tahun."],
         ["Unit_Kerja (opsional)", "Tidak", "Kolom tambahan: unit kerja pegawai."],
@@ -346,10 +347,10 @@ def export_excel(
             perm = s.is_permanent() if hasattr(s, "is_permanent") else (s.tgl_expired and s.tgl_expired.year >= 9999)
             ws_sert.append(sanitize_spreadsheet_row([
                 s.id_sertifikasi,
-                s.pegawai.nid if s.pegawai else "",
+                format_nid_display(s.pegawai.nid, "-") if s.pegawai else "-",
                 s.pegawai.nama_lengkap if s.pegawai else "",
                 s.pegawai.unit_kerja if s.pegawai else "",
-                s.pegawai.email_korporat if s.pegawai else "",
+                format_email_display(s.pegawai.email_korporat, "-") if s.pegawai else "-",
                 s.master_jenis.kode_sertifikasi if s.master_jenis else "",
                 s.resource_code or "-",
                 s.level_skp or "-",
@@ -388,7 +389,7 @@ def export_excel(
         for p in query_pel.order_by(Pelatihan.tahun_pelaksanaan.desc()).limit(MAX_EXPORT_ROWS).all():
             ws_pel.append(sanitize_spreadsheet_row([
                 p.id_pelatihan,
-                p.pegawai.nid if p.pegawai else "",
+                format_nid_display(p.pegawai.nid, "-") if p.pegawai else "-",
                 p.pegawai.nama_lengkap if p.pegawai else "",
                 p.judul_pelatihan,
                 p.penyelenggara or "",

@@ -26,7 +26,7 @@ curl -s http://127.0.0.1/readyz     # cek kesehatan app + database
 ```bash
 docker compose logs -f app          # log aplikasi live (Ctrl+C untuk keluar)
 docker compose logs -f nginx        # log akses & error Nginx
-docker compose logs -f db           # log PostgreSQL
+docker compose logs -f db           # log PostgreSanimasi untuk masukQL
 
 docker compose restart app          # restart container app saja
 docker compose up -d --force-recreate app   # terapkan perubahan .env.docker
@@ -36,13 +36,40 @@ docker compose up -d                # nyalakan ulang semua container
 
 ---
 
-## 3. Update Aplikasi Setelah Perubahan Kode
+## 3. Alur Pembaruan & Merge (`dev` → `/dev` → `main`)
 
-Setelah `git push` dari laptop, jalankan di VPS:
+### A. Push Perubahan dari Laptop ke Branch `dev`
+```bash
+git checkout dev
+git add -A
+git commit -m "deskripsi perubahan"
+git push origin dev
+```
 
+### B. Terapkan di VPS `/dev` (`http://103.157.97.105/dev`)
+```bash
+cd ~/pln-nps-monitoring-tdc-dev
+git pull origin dev
+docker compose -f docker-compose.dev.yml build app-dev
+docker compose -f docker-compose.dev.yml run --rm app-dev alembic upgrade head
+docker compose -f docker-compose.dev.yml up -d
+```
+
+### C. Setelah Lolos Tes di `/dev` — Merge ke `main` (Laptop)
+```bash
+git checkout main
+git pull origin main
+git merge dev
+git push origin main
+
+# Kembali ke branch dev agar kerjaan selanjutnya tidak langsung ke main:
+git checkout dev
+```
+
+### D. Terapkan di VPS `main` (`http://103.157.97.105`)
 ```bash
 cd ~/pln-nps-monitoring-tdc
-git pull
+git pull origin main
 docker compose build app
 docker compose run --rm app alembic upgrade head
 docker compose up -d
@@ -97,19 +124,15 @@ docker builder prune -f             # hapus cache build lama
 
 ---
 
-## 7. Environment `/dev` (`http://103.157.97.105/dev`)
+## 7. Kontrol & Log Environment `/dev` (`http://103.157.97.105/dev`)
 
 Folder di VPS: `~/pln-nps-monitoring-tdc-dev` (branch `dev`, memakai `docker-compose.dev.yml` + database terpisah `pg_data_dev`).
 
 ```bash
-# Update & rebuild stack /dev:
 cd ~/pln-nps-monitoring-tdc-dev
-git pull origin dev
-docker compose -f docker-compose.dev.yml build app-dev
-docker compose -f docker-compose.dev.yml run --rm app-dev alembic upgrade head
-docker compose -f docker-compose.dev.yml up -d
-
-# Cek log /dev:
-docker compose -f docker-compose.dev.yml logs -f app-dev
+docker compose -f docker-compose.dev.yml ps               # status db-dev & app-dev
+docker compose -f docker-compose.dev.yml logs -f app-dev  # pantau log live /dev
+docker compose -f docker-compose.dev.yml restart app-dev  # restart app-dev
 ```
+
 

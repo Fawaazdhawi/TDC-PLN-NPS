@@ -570,7 +570,7 @@ class TestWave4AdaptersAndStreaming(unittest.TestCase):
                     "nomor_sertifikat": "W4-CRON-001",
                     "judul_sertifikasi": "Sertifikasi Uji Wave 4 Cron",
                     "tahun_sertifikasi": today_wib().year - 3,
-                    "tgl_terbit": (today_wib() + timedelta(days=25)).replace(year=today_wib().year - 3).isoformat(),
+                    "tgl_terbit": (lambda d: d.replace(year=d.year - 3))(today_wib() + timedelta(days=25)).isoformat(),
                 },
             )
             self.assertEqual(r_cert.status_code, 200, r_cert.text)

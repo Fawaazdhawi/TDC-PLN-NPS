@@ -25,15 +25,65 @@ export function cleanFileNamePart(value) {
     .replace(/^_+|_+$/g, '');
 }
 
-/** Susun nama berkas unduhan baku "{NID}_{Nama}_{Judul}.pdf". */
+export const SYNTHETIC_NID_PREFIX = 'NON-NID-';
+
+const MISSING_NID_TOKENS = new Set([
+  '', '-', '--', 'NONE', 'NULL', 'N/A', 'NA', 'TIDAK ADA',
+  'NON-NID', 'NON_NID', 'NONNID', 'TANPA NID', 'TANPA-NID', 'TANPA_NID',
+  'NO NID', 'NO-NID', 'NO_NID',
+]);
+
+/** True bila NID merupakan synthetic key NON-NID-* atau penanda tanpa NID. */
+export function isSyntheticNid(nid) {
+  const s = String(nid ?? '').trim().toUpperCase();
+  return Boolean(s && (s.startsWith(SYNTHETIC_NID_PREFIX) || s === 'NON-NID' || s === 'NON_NID' || s === 'NONNID'));
+}
+
+/** True bila email merupakan placeholder domain .invalid / @no-email.invalid. */
+export function isPlaceholderEmail(email) {
+  const s = String(email ?? '').trim().toLowerCase();
+  return Boolean(s && (s.endsWith('@no-email.invalid') || s.endsWith('.invalid')));
+}
+
+/** Tampilkan '-' (atau fallback) untuk synthetic/missing NID, dan NID uppercase bila resmi. */
+export function formatNidDisplay(nid, fallback = '-') {
+  const s = String(nid ?? '').trim().toUpperCase();
+  if (!s || MISSING_NID_TOKENS.has(s) || isSyntheticNid(s)) return fallback;
+  return s;
+}
+
+/** Tampilkan '-' (atau fallback) untuk email placeholder .invalid atau kosong. */
+export function formatEmailDisplay(email, fallback = '-') {
+  const raw = String(email ?? '').trim();
+  if (!raw || MISSING_NID_TOKENS.has(raw.toUpperCase()) || isPlaceholderEmail(raw)) return fallback;
+  return raw.toLowerCase();
+}
+
+/** Format HTML aman untuk tampilan NID di tabel/kartu (menampilkan badge Tanpa NID untuk synthetic key). */
+export function nidDisplayHtml(nid, escFn) {
+  const e = escFn || ((v) => String(v ?? ''));
+  const s = String(nid ?? '').trim().toUpperCase();
+  if (!s || MISSING_NID_TOKENS.has(s) || isSyntheticNid(s)) {
+    return '- <span class="badge-non-nid" title="Pegawai internal tanpa NID resmi">Tanpa NID</span>';
+  }
+  return e(s);
+}
+
+/** Susun nama berkas unduhan baku "{NID}_{Nama}_{Judul}.pdf" (atau "{Nama}_{Judul}.pdf" bila Tanpa NID). */
 export function buildFileName(nid, nama, judul) {
   const cleanJudul = cleanFileNamePart(String(judul ?? '').replace(/\.pdf$/i, ''));
-  const parts = [cleanFileNamePart(nid).toUpperCase(), cleanFileNamePart(nama), cleanJudul].filter(Boolean);
+  const rawNid = String(nid ?? '').trim().toUpperCase();
+  const cleanNid = (!rawNid || MISSING_NID_TOKENS.has(rawNid) || isSyntheticNid(rawNid))
+    ? ''
+    : cleanFileNamePart(nid).toUpperCase();
+  const parts = [cleanNid, cleanFileNamePart(nama), cleanJudul].filter(Boolean);
   return parts.length ? `${parts.join('_')}.pdf` : 'sertifikat.pdf';
 }
 
-/** Membaca NID dari nama berkas baku (bagian sebelum garis bawah pertama). */
+/** Membaca NID dari nama berkas baku (mengembalikan null bila tanpa NID / NON-NID). */
 export function nidFromFileName(fileName) {
   const m = /^([A-Za-z0-9.-]+)_.+\.pdf$/i.exec(String(fileName ?? '').trim());
-  return m ? m[1].toUpperCase() : null;
+  if (!m) return null;
+  const head = m[1].toUpperCase();
+  return isSyntheticNid(head) ? null : head;
 }

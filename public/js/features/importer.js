@@ -21,11 +21,14 @@ import { syncData } from '../core/data.js';
 import { confirmDialog, setBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
+import { isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { prepareUpload } from './pdf.js';
 import { renderResetZone } from './reset.js';
 
 let queue = [];       // [{ file, preview, committed }]
 let pdfQueue = [];    // [{ file, status, pesan }]
+let pdfPaused = false;
+let pdfUploading = false;
 
 const AKSI = {
   BARU: ['aktif', 'Baru'], PERPANJANGAN: ['renew', 'Perpanjangan'], ARSIP: ['history', 'Arsip'],
@@ -46,13 +49,13 @@ function updateModeHints() {
     if (s2) s2.innerHTML = 'Pola berkas Eksternal: <code>{Nama_Peserta}_{Judul}.pdf</code> (tanpa NID)';
     if (ds) ds.textContent = 'Unggah Excel/CSV peserta eksternal atau hasil data.xlsx dari Certificate Manager (Mode Eksternal).';
   } else if (mode === 'internal') {
-    if (s1) s1.textContent = '10 kolom baku TDC & 4 format Certificate Manager (Pegawai Internal ber-NID)';
-    if (s2) s2.innerHTML = 'Pola berkas Internal: <code>{NID}_{Nama}_{Judul}.pdf</code>';
-    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv multi-sheet pegawai internal.';
+    if (s1) s1.textContent = '10 kolom baku TDC & 4 format Certificate Manager (urutan tahun bebas; dukung Tanpa NID)';
+    if (s2) s2.innerHTML = 'Pola Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> atau Tanpa NID <code>{Nama}_{Judul}.pdf</code> (opsional <code>_TAHUN.pdf</code>)';
+    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv pegawai internal (ber-NID maupun Tanpa NID, bebas urutan tahun).';
   } else {
-    if (s1) s1.textContent = 'Deteksi otomatis: mendukung sertifikat Internal (ber-NID) maupun Eksternal (tanpa NID)';
-    if (s2) s2.innerHTML = 'Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> · Eksternal: <code>{Nama}_{Judul}.pdf</code>';
-    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv (Internal maupun Eksternal).';
+    if (s1) s1.textContent = 'Deteksi otomatis: mendukung sertifikat Internal (ber-NID / Tanpa NID) & Eksternal';
+    if (s2) s2.innerHTML = 'Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> · Tanpa NID / Eksternal: <code>{Nama}_{Judul}.pdf</code> (opsional <code>_TAHUN.pdf</code>)';
+    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv (bebas mulai dari tahun mana saja).';
   }
 }
 
@@ -72,8 +75,9 @@ function rowsTable(r) {
     shown.map((x) => {
       const [cls, label] = AKSI[x.aksi] || ['history', x.aksi];
       const idVal = isExt ? (x.instansi || (x.nid && x.nid !== '-' ? x.nid : 'Umum / Eksternal')) : (x.nid || '-');
+      const idCellHtml = (!isExt && isSyntheticNid(x.nid)) ? nidDisplayHtml(x.nid, esc) : `<code>${esc(idVal)}</code>`;
       return `<tr class="aksi-${esc(x.aksi.toLowerCase())}"><td class="num-col">${x.baris}</td><td><span class="status ${cls}">${label}</span></td>
-      <td><code>${esc(idVal)}</code></td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`;
+      <td>${idCellHtml}</td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`;
     }).join('')
     || '<tr><td colspan="7"><div class="empty-state">Tidak ada baris untuk filter ini.</div></td></tr>'}</tbody></table></div>
     ${rows.length > 500 ? `<p class="table-note">Menampilkan 500 dari ${rows.length} baris.</p>` : ''}`;
@@ -111,7 +115,7 @@ async function handleFiles(files) {
   for (const q of queue) {
     try {
       const fd = new FormData(); fd.append('file', q.file, q.file.name);
-      q.preview = await api.upload(`/api/import/excel?dry_run=true&mode=${encodeURIComponent(q.mode || mode)}`, fd);
+      q.preview = await api.upload(`/api/import/excel?dry_run=true&mode=${encodeURIComponent(q.mode || mode)}`, fd, { timeout: 180000 });
     } catch (e) { q.error = e.message; }
     renderQueue();
   }
@@ -131,13 +135,37 @@ async function commitImport(btn) {
     try {
       const fd = new FormData(); fd.append('file', q.file, q.file.name);
       const targetMode = q.preview?.import_mode || q.mode || fallbackMode;
-      q.result = await api.upload(`/api/import/excel?mode=${encodeURIComponent(targetMode)}`, fd, { timeout: 120000 });
+      q.result = await api.upload(`/api/import/excel?mode=${encodeURIComponent(targetMode)}`, fd, { timeout: 180000 });
       q.committed = true; ok += 1;
     } catch (e) { q.error = `Gagal disimpan: ${e.message}`; }
     renderQueue();
   }
   setBusy(btn, false);
-  if (ok) { toast.ok(`${ok} berkas tersimpan ke database.`, 'Import Selesai'); await syncData({ silent: true }); renderResetZone(); }
+  if (ok) {
+    const committedYears = new Set();
+    for (const q of pending) {
+      if (!q.committed || !q.result) continue;
+      for (const r of (q.result.rows || [])) {
+        if (r.aksi !== 'ERROR' && r.tahun) {
+          const yr = Number(r.tahun);
+          if (Number.isInteger(yr) && yr >= 1980 && yr <= 2100) committedYears.add(yr);
+        }
+      }
+    }
+    const yrEl = byId('pdfTargetYear');
+    if (yrEl) {
+      if (committedYears.size === 1) {
+        const [onlyYr] = committedYears;
+        yrEl.value = String(onlyYr);
+        toast.info(`Tahun PDF otomatis disetel ke ${onlyYr} (kosongkan bila mengunggah PDF tahun lain).`, 'Siap Tahap 2');
+      } else if (committedYears.size > 1) {
+        yrEl.value = '';
+      }
+    }
+    toast.ok(`${ok} berkas tersimpan ke database.`, 'Import Selesai');
+    await syncData({ silent: true });
+    renderResetZone();
+  }
 }
 
 function cancelImport() {
@@ -180,49 +208,137 @@ async function downloadExternalTemplate(btn) {
 }
 
 // ------------------------------------------------------------------ PDF massal berdasarkan nama berkas
+function pdfStatusMeta(status) {
+  if (status === 'ok') return ['aktif', 'Tersimpan'];
+  if (status === 'gagal') return ['expired', 'Gagal'];
+  if (status === 'proses') return ['history', 'Mengunggah...'];
+  return ['history', pdfPaused ? 'Dijeda' : 'Menunggu'];
+}
+
+function updatePdfSummary() {
+  const sum = { ok: 0, gagal: 0, tunggu: 0 };
+  pdfQueue.forEach((q) => { if (q.status === 'ok') sum.ok += 1; else if (q.status === 'gagal') sum.gagal += 1; else sum.tunggu += 1; });
+  const sumEl = byId('pdfQueueSummary');
+  if (sumEl) {
+    sumEl.textContent = pdfQueue.length
+      ? `${sum.ok} tersimpan · ${sum.gagal} gagal · ${sum.tunggu} menunggu${pdfPaused ? ' (dijeda)' : ''}`
+      : '';
+  }
+  const btnUp = byId('btnUploadPdfs');
+  if (btnUp) btnUp.disabled = pdfUploading || !pdfQueue.some((q) => q.status === 'tunggu' || q.status === 'gagal');
+  const btnPause = byId('btnPausePdfs');
+  if (btnPause) {
+    btnPause.hidden = !pdfUploading;
+    btnPause.textContent = pdfPaused ? 'Lanjutkan' : 'Jeda';
+  }
+  const btnExp = byId('btnExportFailedPdfs');
+  if (btnExp) btnExp.hidden = sum.gagal === 0;
+}
+
+function updatePdfRow(index) {
+  const tbl = byId('pdfQueueTable');
+  const q = pdfQueue[index];
+  if (!tbl || !q) return;
+  const row = tbl.querySelector(`tbody tr[data-idx="${index}"]`);
+  if (!row) { renderPdfQueue(); return; }
+  const [cls, label] = pdfStatusMeta(q.status);
+  const statusEl = row.querySelector('td:nth-child(3) .status');
+  const msgEl = row.querySelector('td:nth-child(4)');
+  if (statusEl) { statusEl.className = `status ${cls}`; statusEl.textContent = label; }
+  if (msgEl) msgEl.textContent = q.pesan || '';
+  updatePdfSummary();
+}
+
 function renderPdfQueue() {
   const tbl = byId('pdfQueueTable');
   if (!tbl) return;
-  const sum = { ok: 0, gagal: 0, tunggu: 0 };
-  pdfQueue.forEach((q) => { if (q.status === 'ok') sum.ok += 1; else if (q.status === 'gagal') sum.gagal += 1; else sum.tunggu += 1; });
-  byId('pdfQueueSummary').textContent = pdfQueue.length ? `${sum.ok} tersimpan · ${sum.gagal} gagal · ${sum.tunggu} menunggu` : '';
-  tbl.innerHTML = pdfQueue.length ? `<thead><tr><th>Berkas</th><th>Ukuran</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>${pdfQueue.map((q) => `<tr>
-      <td class="wrap-any"><code>${esc(q.file.name)}</code></td><td class="nowrap">${kb(q.file.size)}</td>
-      <td><span class="status ${q.status === 'ok' ? 'aktif' : q.status === 'gagal' ? 'expired' : 'history'}">${q.status === 'ok' ? 'Tersimpan' : q.status === 'gagal' ? 'Gagal' : q.status === 'proses' ? 'Mengunggah...' : 'Menunggu'}</span></td>
-      <td class="wrap-any">${esc(q.pesan || '')}</td></tr>`).join('')}</tbody>` : '';
-  byId('btnUploadPdfs').disabled = !pdfQueue.some((q) => q.status === 'tunggu' || q.status === 'gagal');
+  updatePdfSummary();
+  tbl.innerHTML = pdfQueue.length ? `<thead><tr><th>Berkas</th><th>Ukuran</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>${pdfQueue.map((q, idx) => {
+    const [cls, label] = pdfStatusMeta(q.status);
+    return `<tr data-idx="${idx}"><td class="wrap-any"><code>${esc(q.file.name)}</code></td><td class="nowrap">${kb(q.file.size)}</td>
+      <td><span class="status ${cls}">${label}</span></td>
+      <td class="wrap-any">${esc(q.pesan || '')}</td></tr>`;
+  }).join('')}</tbody>` : '';
 }
 
 function pickPdfs(el) {
+  pdfPaused = false;
   pdfQueue = Array.from(el.files || []).map((file) => ({ file, status: 'tunggu', pesan: '' }));
   renderPdfQueue();
+}
+
+function togglePausePdfs() {
+  if (!pdfUploading) return;
+  pdfPaused = !pdfPaused;
+  updatePdfSummary();
+  if (pdfPaused) toast.info('Antrean PDF dijeda setelah berkas saat ini selesai.', 'Dijeda');
+}
+
+function sanitizeCsvCell(v) {
+  const s = String(v ?? '').replace(/\r?\n/g, ' ');
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function exportFailedPdfsCsv() {
+  const failed = pdfQueue.filter((q) => q.status === 'gagal');
+  if (!failed.length) return toast.info('Tidak ada berkas PDF yang gagal.');
+  const lines = ['Berkas,Ukuran_Byte,Keterangan'];
+  failed.forEach((q) => {
+    lines.push([sanitizeCsvCell(q.file.name), q.file.size, sanitizeCsvCell(q.pesan || 'Gagal')].join(','));
+  });
+  const blob = new Blob([`\ufeff${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'gagal_unggah_pdf_tdc.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 /** Proses dan unggah batch PDF berdasar pola nama berkas ke endpoint pencocokan otomatis. */
 async function uploadPdfs(btn) {
   const timpa = byId('pdfTimpa')?.checked;
   const mode = getImportMode();
+  const yrRaw = (byId('pdfTargetYear')?.value || '').trim();
+  let tahunParam = '';
+  if (yrRaw) {
+    if (!/^\d{4}$/.test(yrRaw) || Number(yrRaw) < 1980 || Number(yrRaw) > 2100) {
+      return toast.warn('Tahun PDF harus 4 digit antara 1980 dan 2100 (atau kosongkan untuk otomatis).');
+    }
+    tahunParam = `&tahun=${encodeURIComponent(yrRaw)}`;
+  }
+  pdfPaused = false;
+  pdfUploading = true;
   setBusy(btn, true, 'Mengunggah...');
-  for (const q of pdfQueue) {
+  updatePdfSummary();
+  for (let idx = 0; idx < pdfQueue.length; idx += 1) {
+    while (pdfPaused && pdfUploading) {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    const q = pdfQueue[idx];
     if (q.status === 'ok') continue;
-    q.status = 'proses'; q.pesan = ''; renderPdfQueue();
+    q.status = 'proses'; q.pesan = ''; updatePdfRow(idx);
     try {
       const prepared = await prepareUpload(q.file, q.file.name);
       const fd = new FormData(); fd.append('file', prepared.file, q.file.name);
-      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama?mode=${encodeURIComponent(mode)}${timpa ? '&timpa=true' : ''}`, fd);
+      const r = await api.upload(`/api/dokumen/unggah-berdasarkan-nama?mode=${encodeURIComponent(mode)}${timpa ? '&timpa=true' : ''}${tahunParam}`, fd, { timeout: 120000 });
       q.status = 'ok';
       const d = r.dokumen || {};
-      const jenisLabel = r.jenis === 'sertifikat_eksternal' ? 'Eksternal' : (r.jenis === 'pelatihan' ? 'Pelatihan' : 'Sertifikat');
+      const yrTag = r.tahun ? ` (${r.tahun})` : '';
+      const jenisLabel = r.jenis === 'sertifikat_eksternal'
+        ? 'Eksternal'
+        : (r.jenis === 'pelatihan' ? `Pelatihan${yrTag}` : (r.jenis === 'riwayat' ? `Arsip Riwayat${yrTag}` : `Sertifikat${yrTag}`));
       q.pesan = `${jenisLabel} ${r.pegawai} · ${kb(d.ukuran_asli)} → ${kb(d.ukuran)}`;
     } catch (e) {
       q.status = 'gagal';
       const kand = e.body && e.body.detail && e.body.detail.kandidat;
       q.pesan = e.message + (kand && kand.length ? ` Kandidat terdekat: ${kand.slice(0, 3).join(', ')}` : '');
     }
-    renderPdfQueue();
+    updatePdfRow(idx);
   }
+  pdfUploading = false;
+  pdfPaused = false;
   setBusy(btn, false);
-  renderPdfQueue();
+  updatePdfSummary();
   const ok = pdfQueue.filter((q) => q.status === 'ok').length;
   if (ok) { toast.ok(`${ok} PDF tersimpan.`, 'Unggah PDF Massal'); await syncData({ silent: true }); }
 }
@@ -252,6 +368,8 @@ export function initImporter() {
     rerenderImport: () => renderQueue(),
     pickPdfs,
     uploadPdfs,
-    clearPdfs: () => { pdfQueue = []; const i = byId('pdfFiles'); if (i) i.value = ''; renderPdfQueue(); },
+    togglePausePdfs,
+    exportFailedPdfsCsv,
+    clearPdfs: () => { pdfPaused = false; pdfQueue = []; const i = byId('pdfFiles'); if (i) i.value = ''; renderPdfQueue(); },
   });
 }

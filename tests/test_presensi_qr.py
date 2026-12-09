@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tests._isolated_env  # noqa: F401,E402
 
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
 from config.database import SessionLocal  # noqa: E402
 from config.timeutil import today_wib  # noqa: E402
 from main import app  # noqa: E402
@@ -134,6 +135,20 @@ def _create_approved_agenda(
 class TestPresensiQR(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        db = SessionLocal()
+        try:
+            if db.bind is not None and getattr(db.bind.dialect, "name", "") == "postgresql":
+                db.execute(
+                    text(
+                        "SELECT setval("
+                        "pg_get_serial_sequence('reservasi.room', 'room_id'), "
+                        "COALESCE((SELECT MAX(room_id) FROM reservasi.room), 1), true)"
+                    )
+                )
+                db.commit()
+        finally:
+            db.close()
+
         cls.admin_hdr = _login("8810001A")
         cls.staff_hdr = _login("9210002B")
         cls.manajemen_hdr = _login("8510003C")

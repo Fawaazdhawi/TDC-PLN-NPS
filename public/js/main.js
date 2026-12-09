@@ -19,6 +19,14 @@ import { installAutoSync } from './core/data.js';
 import { byId } from './utils/html.js';
 
 const loadedFeatures = new Map();
+const ASSET_Q = (() => {
+  try {
+    return new URL(import.meta.url).search || '';
+  } catch {
+    return '';
+  }
+})();
+const importFeature = (file) => import(`./features/${file}${ASSET_Q}`);
 
 /** Memuat dan menginisialisasi modul fitur sekali saja per kunci (memoized). */
 function loadOnce(key, loader) {
@@ -33,37 +41,37 @@ function loadOnce(key, loader) {
 
 const VIEW_LOADERS = {
   dashboard: () => Promise.all([
-    loadOnce('dashboard', async () => (await import('./features/dashboard.js')).initDashboard()),
-    loadOnce('audit', async () => (await import('./features/audit.js')).initAudit()),
+    loadOnce('dashboard', async () => (await importFeature('dashboard.js')).initDashboard()),
+    loadOnce('audit', async () => (await importFeature('audit.js')).initAudit()),
   ]),
-  dashboardManajemen: () => loadOnce('dashboard', async () => (await import('./features/dashboard.js')).initDashboard()),
+  dashboardManajemen: () => loadOnce('dashboard', async () => (await importFeature('dashboard.js')).initDashboard()),
   sertifikasi: () => Promise.all([
-    loadOnce('sertifikasi', async () => (await import('./features/sertifikasi.js')).initSertifikasi()),
-    loadOnce('pdf', async () => (await import('./features/pdf.js')).initPdf()),
+    loadOnce('sertifikasi', async () => (await importFeature('sertifikasi.js')).initSertifikasi()),
+    loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
   ]),
   pelatihan: () => Promise.all([
-    loadOnce('pelatihan', async () => (await import('./features/pelatihan.js')).initPelatihan()),
-    loadOnce('pdf', async () => (await import('./features/pdf.js')).initPdf()),
+    loadOnce('pelatihan', async () => (await importFeature('pelatihan.js')).initPelatihan()),
+    loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
   ]),
   history: () => Promise.all([
-    loadOnce('riwayat', async () => (await import('./features/riwayat.js')).initRiwayat()),
-    loadOnce('pdf', async () => (await import('./features/pdf.js')).initPdf()),
+    loadOnce('riwayat', async () => (await importFeature('riwayat.js')).initRiwayat()),
+    loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
   ]),
   pegawai: () => Promise.all([
-    loadOnce('pegawai', async () => (await import('./features/pegawai.js')).initPegawai()),
-    loadOnce('pdf', async () => (await import('./features/pdf.js')).initPdf()),
+    loadOnce('pegawai', async () => (await importFeature('pegawai.js')).initPegawai()),
+    loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
   ]),
-  import: () => loadOnce('importer', async () => (await import('./features/importer.js')).initImporter()),
-  email: () => loadOnce('email', async () => (await import('./features/email.js')).initEmail()),
-  auditLogSertifikasi: () => loadOnce('audit', async () => (await import('./features/audit.js')).initAudit()),
-  auditLog: () => loadOnce('audit', async () => (await import('./features/audit.js')).initAudit()),
-  kode: () => loadOnce('jabatan', async () => (await import('./features/jabatan.js')).initJabatan()),
-  user: () => loadOnce('users', async () => (await import('./features/users.js')).initUsers()),
-  dataPribadi: () => loadOnce('pribadi', async () => (await import('./features/pribadi.js')).initPribadi()),
-  backupDb: () => loadOnce('backup', async () => (await import('./features/backup.js')).initBackup()),
-  zonaUji: () => loadOnce('reset', async () => (await import('./features/reset.js')).initReset()),
-  sertifikatEksternal: () => loadOnce('sertifikat_eksternal', async () => (await import('./features/sertifikat_eksternal.js')).initSertifikatEksternal()),
-  generateSertifikat: () => loadOnce('sertifikat_eksternal', async () => (await import('./features/sertifikat_eksternal.js')).initSertifikatEksternal()),
+  import: () => loadOnce('importer', async () => (await importFeature('importer.js')).initImporter()),
+  email: () => loadOnce('email', async () => (await importFeature('email.js')).initEmail()),
+  auditLogSertifikasi: () => loadOnce('audit', async () => (await importFeature('audit.js')).initAudit()),
+  auditLog: () => loadOnce('audit', async () => (await importFeature('audit.js')).initAudit()),
+  kode: () => loadOnce('jabatan', async () => (await importFeature('jabatan.js')).initJabatan()),
+  user: () => loadOnce('users', async () => (await importFeature('users.js')).initUsers()),
+  dataPribadi: () => loadOnce('pribadi', async () => (await importFeature('pribadi.js')).initPribadi()),
+  backupDb: () => loadOnce('backup', async () => (await importFeature('backup.js')).initBackup()),
+  zonaUji: () => loadOnce('reset', async () => (await importFeature('reset.js')).initReset()),
+  sertifikatEksternal: () => loadOnce('sertifikat_eksternal', async () => (await importFeature('sertifikat_eksternal.js')).initSertifikatEksternal()),
+  generateSertifikat: () => loadOnce('sertifikat_eksternal', async () => (await importFeature('sertifikat_eksternal.js')).initSertifikatEksternal()),
 };
 
 /** Memastikan seluruh modul yang dibutuhkan sebuah view telah dimuat. */
@@ -110,22 +118,22 @@ async function handleGotoPage(el) {
   const page = Number(el.dataset.page) || 1;
   if (key === 'audit') {
     await ensureViewModule('email');
-    const m = await import('./features/email.js');
+    const m = await importFeature('email.js');
     m.gotoAuditPage(page);
     return;
   }
   if (key === 'fullAudit' || key === 'sertAudit') {
     await ensureViewModule('auditLogSertifikasi');
-    const m = await import('./features/audit.js');
+    const m = await importFeature('audit.js');
     m.gotoSertAuditPage(page);
     return;
   }
   const modMap = {
-    sert: { view: 'sertifikasi', load: async () => (await import('./features/sertifikasi.js')).renderSertTable },
-    lat: { view: 'pelatihan', load: async () => (await import('./features/pelatihan.js')).renderLatTable },
-    peg: { view: 'pegawai', load: async () => (await import('./features/pegawai.js')).renderPegTable },
-    riw: { view: 'history', load: async () => (await import('./features/riwayat.js')).renderHistory },
-    user: { view: 'user', load: async () => (await import('./features/users.js')).renderUsers },
+    sert: { view: 'sertifikasi', load: async () => (await importFeature('sertifikasi.js')).renderSertTable },
+    lat: { view: 'pelatihan', load: async () => (await importFeature('pelatihan.js')).renderLatTable },
+    peg: { view: 'pegawai', load: async () => (await importFeature('pegawai.js')).renderPegTable },
+    riw: { view: 'history', load: async () => (await importFeature('riwayat.js')).renderHistory },
+    user: { view: 'user', load: async () => (await importFeature('users.js')).renderUsers },
   };
   const entry = modMap[key];
   if (!entry) return;
@@ -149,9 +157,21 @@ function boot() {
   });
   onDataChanged(renderCurrent);
   installAutoSync();
+  document.querySelectorAll('.sb-act-btn[href]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (typeof window.showPreloader === 'function') {
+        e.preventDefault();
+        const targetHref = link.href;
+        window.showPreloader(() => { setTimeout(() => { window.location.href = targetHref; }, 470); });
+      }
+    });
+  });
   restoreSession().finally(() => {
     document.body.classList.add('ready');
-    if (!state.currentUser) byId('loginNid')?.focus();
+    requestAnimationFrame(() => {
+      if (typeof window.hidePreloader === 'function') window.hidePreloader();
+    });
   });
 }
 

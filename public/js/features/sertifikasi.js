@@ -19,7 +19,7 @@ import { statusPill, sisaBar } from '../ui/charts.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate, addYears, todayWib, parseDateOnly } from '../utils/date.js';
-import { buildFileName } from '../utils/filename.js';
+import { buildFileName, formatEmailDisplay, formatNidDisplay, isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { stagedFile, clearStaged, downloadItem } from './pdf.js';
 
@@ -109,7 +109,7 @@ function paintSertRows(tbl, pg, canEdit, admin, hasAnyData) {
       <th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Terbit</th><th>Berlaku s/d</th><th>Sisa</th><th class="num-col">Perp.</th><th>Status</th><th>Aksi</th>
     </tr></thead><tbody>${pg.items.length ? pg.items.map((s) => `<tr>
       <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(s.judul)}" data-change="toggleSelectSert" data-id="${esc(s.id)}" ${state.selected.has(s.id) ? 'checked' : ''}></td>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${nidDisplayHtml(s.nid, esc)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
           <span><b>${esc(s.judul)}</b></span>
@@ -268,7 +268,7 @@ function openUploadSert(el) {
       </div>
 
       <label class="field"><span>Nomor sertifikat <b class="req">*</b></span><input id="fNoSert" placeholder="Sesuai yang tertera di dokumen"></label>
-      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" min="2008-01-01" max="${maxDate}" data-change="updateSertPreview"></label>
+      <label class="field"><span>Tanggal terbit <b class="req">*</b></span><input type="date" id="fTgl" min="1980-01-01" max="${maxDate}" data-change="updateSertPreview"></label>
       <label class="field full"><span>Judul sertifikat</span><input id="fJudul" data-input="updateSertPreview" placeholder="Kosongkan = otomatis sesuai nama jenis sertifikasi"></label>
       <label class="field"><span>Resource Code (opsional)</span><input id="fResourceCode" placeholder="mis. B6P5, BAMT, N010, KTL222"></label>
       <label class="field"><span>Level SKP (opsional)</span><select id="fLevelSkp">
@@ -295,7 +295,7 @@ function openUploadSert(el) {
       <div class="file-info full" id="fPdfInfo" hidden></div>
       <div class="note full">Nama berkas baku: <code id="fNamePreview">—</code></div>
     </div>
-    <datalist id="nidList">${state.pegawai.map((p) => `<option value="${esc(p.nid)}">${esc(p.nama)}</option>`).join('')}</datalist>
+    <datalist id="nidList">${state.pegawai.map((p) => `<option value="${esc(p.nid)}">${esc(p.nama)}${isSyntheticNid(p.nid) ? ' (Tanpa NID)' : ''}</option>`).join('')}</datalist>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
       <button type="button" class="btn btn-primary" id="btnSaveSert" data-action="saveSertifikasi">Simpan sertifikat</button></div>`, { label: 'Sertifikat baru', onClose: clearStaged });
   updateSertPreview();
@@ -520,7 +520,7 @@ function openRenew(el) {
   const name = buildFileName(s.nid, s.nama, s.judul);
   const maxDate = `${todayWib().getFullYear()}-12-31`;
   openModal(`<h3>Perpanjang sertifikasi</h3>
-    <div class="callout"><b>${esc(s.judul)}</b> milik <b>${esc(s.nama)}</b> (${esc(s.nid)}) — periode saat ini ${fmtDate(s.tanggal_kegiatan)} s/d ${fmtDate(s.tanggal_berlaku)}.
+    <div class="callout"><b>${esc(s.judul)}</b> milik <b>${esc(s.nama)}</b> (${esc(formatNidDisplay(s.nid, 'Tanpa NID'))}) — periode saat ini ${fmtDate(s.tanggal_kegiatan)} s/d ${fmtDate(s.tanggal_berlaku)}.
       Data & scan periode lama otomatis diarsipkan ke Riwayat dan tidak akan tertimpa.</div>
     <div class="form-grid two">
       ${!s.has_pdf ? `
@@ -593,7 +593,7 @@ async function cariArsipFtp(el) {
   const s = state.sertifikasi.find((x) => x.id === el.dataset.id);
   if (!s) return;
   openModal(`<h3>Pencarian Arsip di Katalog FTP Synology</h3>
-    <p class="note">Mencari berkas fisik sertifikat <b>${esc(s.judul)}</b> milik <b>${esc(s.nama)}</b> (${esc(s.nid)}) di indeks 82.989 berkas NAS/FTP...</p>
+    <p class="note">Mencari berkas fisik sertifikat <b>${esc(s.judul)}</b> milik <b>${esc(s.nama)}</b> (${esc(formatNidDisplay(s.nid, 'Tanpa NID'))}) di indeks 82.989 berkas NAS/FTP...</p>
     <div id="ftpSearchModalBody"><div class="skeleton-line"></div></div>`, { wide: true, label: 'Katalog FTP Synology' });
   try {
     let res = await api.get(`/api/ftp-catalog/search?nid=${encodeURIComponent(s.nid)}&q=${encodeURIComponent(s.judul || '')}&limit=25`);
@@ -622,7 +622,7 @@ async function cariArsipFtp(el) {
 async function hapusSertifikasi(el) {
   const s = state.sertifikasi.find((x) => x.id === el.dataset.id);
   if (!s || !isAdmin()) return;
-  if (!(await confirmDialog(`Hapus sertifikat "${s.judul}" milik ${s.nama} (${s.nid}) beserta riwayat & seluruh scan PDF-nya secara permanen?`))) return;
+  if (!(await confirmDialog(`Hapus sertifikat "${s.judul}" milik ${s.nama} (${formatNidDisplay(s.nid, 'Tanpa NID')}) beserta riwayat & seluruh scan PDF-nya secara permanen?`))) return;
   try {
     await api.del(`/api/sertifikasi/${s.id_sertifikasi}`);
     state.selected.delete(s.id);
@@ -675,10 +675,11 @@ async function exportExcel() {
   const detail = rows.map((s) => {
     const peg = state.pegawai.find((p) => p.nid === s.nid) || {};
     const yr = s.tanggal_kegiatan ? s.tanggal_kegiatan.getFullYear() : todayWib().getFullYear();
+    const cleanEmail = formatEmailDisplay(peg.email, '');
     return {
-      NID: s.nid,
+      NID: formatNidDisplay(s.nid, '-'),
       Nama_Pegawai: s.nama,
-      Email_Korporat: peg.email || `${(s.nid || 'user').toLowerCase()}@plnnps.co.id`,
+      Email_Korporat: cleanEmail || (isSyntheticNid(s.nid) ? '-' : `${(s.nid || 'user').toLowerCase()}@plnnps.co.id`),
       Kode_Jabatan: peg.kode_jabatan || 'PLN-STF-01',
       Unit_Kerja: s.unit || peg.unit || 'Divisi TDC',
       Kategori_Data: 'SERTIFIKASI',
@@ -709,7 +710,7 @@ async function exportExcel() {
       No: idx + 1,
       'File Asal': fname,
       'Nama File Baru': fname,
-      NID: s.nid,
+      NID: formatNidDisplay(s.nid, '-'),
       'Nama Pegawai': s.nama,
       Jabatan: peg.jabatan || 'Pelaksana Teknik',
       'Unit Kerja': s.unit || peg.unit || 'Divisi TDC',

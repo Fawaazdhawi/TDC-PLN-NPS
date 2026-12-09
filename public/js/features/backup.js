@@ -12,7 +12,7 @@
  * - Mengunduh arsip secara aman dengan otorisasi cookie + CSRF
  * - Memulihkan snapshot (.json.gz) via alur 2-langkah: Dry-Run Preview -> Step-Up Execute
  */
-import { api } from '../core/api.js';
+import { api, apiUrl } from '../core/api.js';
 import { syncData } from '../core/data.js';
 import { isAdmin } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
@@ -46,7 +46,7 @@ function renderOverviewBody(data) {
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" data-action="reloadMonitoringBackups">Perbarui Statistik</button>
-      <a class="btn btn-outline" style="text-decoration:none" href="/dashboard#backup" title="Buka halaman backup schema Reservasi di Control Room TDC">Backup Schema Reservasi TDC &rarr;</a>
+      <a class="btn btn-outline" style="text-decoration:none" href="${esc(apiUrl('/dashboard#backup'))}" title="Buka halaman backup schema Reservasi di Control Room TDC">Backup Schema Reservasi TDC &rarr;</a>
       <button type="button" class="btn btn-outline" data-action="createMonitoringFullBackup" title="Sertakan biner PDF dalam arsip snapshot (ukuran lebih besar)">Buat Snapshot Penuh (+PDF)</button>
       <button type="button" class="btn btn-primary" data-action="createMonitoringBackup" title="Buat snapshot cepat seluruh tabel Monitoring (.json.gz)">+ Buat Backup Sekarang (.json.gz)</button>
     </div>`;

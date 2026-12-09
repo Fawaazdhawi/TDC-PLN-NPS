@@ -17,7 +17,7 @@ import { registerActions } from '../core/actions.js';
 import { openModal, closeModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
-import { buildFileName } from '../utils/filename.js';
+import { buildFileName, formatNidDisplay } from '../utils/filename.js';
 import { ICON } from '../ui/icons.js';
 
 export const MAX_UPLOAD = 4 * 1024 * 1024;
@@ -25,7 +25,12 @@ let previewUrl = null;
 let libsLoaded = null;
 
 export function findItem(id, kind) {
-  return kind === 'pelatihan' ? state.pelatihan.find((x) => x.id === id) : state.sertifikasi.find((x) => x.id === id);
+  if (kind === 'pelatihan') return state.pelatihan.find((x) => x.id === id);
+  if (kind === 'riwayat' && Array.isArray(state._riwayatCache)) {
+    const hit = state._riwayatCache.find((x) => x.id === id);
+    if (hit) return hit;
+  }
+  return state.sertifikasi.find((x) => x.id === id);
 }
 
 function loadScript(src, integrity) {
@@ -162,16 +167,17 @@ async function previewPdf(el) {
   const item = findItem(el.dataset.id, kind);
   if (!item) return;
   if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-  const canEdit = canManage() && !item.is_history;
+  const effectiveKind = item.is_history ? 'riwayat' : kind;
+  const canEdit = canManage();
   const header = `<div class="preview-head"><div><span class="eyebrow">Pratinjau ${kind === 'pelatihan' ? 'Bukti Pelatihan' : item.is_history ? 'Arsip Sertifikat' : 'Sertifikat'}</span>
       <h3>${esc(item.judul)}</h3></div><div class="modal-actions-inline">
-      ${canEdit ? `<button type="button" class="btn btn-outline" data-action="openEditScan" data-id="${esc(item.id)}" data-kind="${kind}">Ganti scan</button>` : ''}
-      ${item.has_pdf ? `<button type="button" class="btn btn-primary" data-action="downloadPdf" data-id="${esc(item.id)}" data-kind="${kind}">Unduh PDF</button>` : ''}</div></div>
-    <div class="detail-grid detail-3"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(item.nid)})</div>
+      ${canEdit ? `<button type="button" class="btn btn-outline" data-action="openEditScan" data-id="${esc(item.id)}" data-kind="${effectiveKind}">${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</button>` : ''}
+      ${item.has_pdf ? `<button type="button" class="btn btn-primary" data-action="downloadPdf" data-id="${esc(item.id)}" data-kind="${effectiveKind}">Unduh PDF</button>` : ''}</div></div>
+    <div class="detail-grid detail-3"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))})</div>
       <div><span>Lembaga / penyelenggara</span>${esc(item.provider || '-')}</div>
       <div><span>Nama berkas baku</span><code class="wrap">${esc(item.file_name)}</code></div></div>`;
   if (!item.has_pdf) {
-    openModal(`${header}<div class="empty-state big">Scan PDF belum diunggah.${canEdit ? ' Klik <b>Ganti scan</b> untuk melampirkan berkas.' : ''}</div>`, { wide: true, label: 'Pratinjau PDF' });
+    openModal(`${header}<div class="empty-state big">Scan PDF belum diunggah.${canEdit ? ` Klik <b>${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</b> untuk melampirkan berkas.` : ''}</div>`, { wide: true, label: 'Pratinjau PDF' });
     return;
   }
   openModal(`${header}<div class="pdf-frame-wrap"><div class="skeleton-line tall"></div></div>`, { wide: true, label: 'Pratinjau PDF', onClose: () => { if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; } } });
@@ -190,28 +196,40 @@ function openEditScan(el) {
   const kind = el.dataset.kind || 'sertifikasi';
   const item = findItem(el.dataset.id, kind);
   if (!item || !canManage()) return;
+  const effectiveKind = item.is_history ? 'riwayat' : kind;
   const name = buildFileName(item.nid, item.nama, item.judul);
-  openModal(`<h3>${item.has_pdf ? 'Ganti' : 'Unggah'} scan ${kind === 'pelatihan' ? 'bukti pelatihan' : 'sertifikat'}</h3>
-    <p class="note">Untuk memperbaiki salah unggah pada periode yang sama. Untuk periode baru gunakan <b>Perpanjang</b> — scan lama otomatis diarsipkan.</p>
-    <div class="detail-grid detail-2"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(item.nid)})</div><div><span>Disimpan sebagai</span><code class="wrap">${esc(name)}</code></div></div>
+  const labelJenis = effectiveKind === 'pelatihan'
+    ? 'bukti pelatihan'
+    : (effectiveKind === 'riwayat' ? `arsip sertifikat (${item.tahun || 'periode lama'})` : 'sertifikat');
+  const noteHtml = effectiveKind === 'riwayat'
+    ? 'Melampirkan atau memperbarui scan PDF untuk entri arsip periode lama tanpa mengubah sertifikat aktif.'
+    : 'Untuk memperbaiki salah unggah pada periode yang sama. Untuk periode baru gunakan <b>Perpanjang</b> — scan lama otomatis diarsipkan.';
+  openModal(`<h3>${item.has_pdf ? 'Ganti' : 'Unggah'} scan ${labelJenis}</h3>
+    <p class="note">${noteHtml}</p>
+    <div class="detail-grid detail-2"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))})</div><div><span>Disimpan sebagai</span><code class="wrap">${esc(name)}</code></div></div>
     <label class="upload-box full" for="fEditScan"><span class="upload-ico">${ICON.upload}</span><b>Pilih PDF / foto scan</b><small>PDF, JPG, PNG · maks. 4 MB · dioptimalkan otomatis di server (adaptif per halaman)</small>
       <input type="file" id="fEditScan" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fEditScanInfo" data-submit="btnSaveScan" data-filename="${esc(name)}" class="visually-hidden"></label>
     <div class="file-info" id="fEditScanInfo" hidden></div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
-      <button type="button" class="btn btn-primary" id="btnSaveScan" data-action="saveEditScan" data-id="${esc(item.id)}" data-kind="${kind}">Simpan berkas</button></div>`,
+      <button type="button" class="btn btn-primary" id="btnSaveScan" data-action="saveEditScan" data-id="${esc(item.id)}" data-kind="${effectiveKind}">Simpan berkas</button></div>`,
   { label: 'Unggah scan', onClose: clearStaged });
 }
 
 async function saveEditScan(el) {
   const kind = el.dataset.kind;
   const item = findItem(el.dataset.id, kind);
+  if (!item) return;
   const file = stagedFile('fEditScan');
   if (!file) { toast.warn('Pilih berkas scan terlebih dahulu.'); return; }
   const { withBusy } = await import('../ui/modal.js');
   await withBusy(el, 'Mengunggah...', async () => {
     try {
       const fd = new FormData(); fd.append('file', file, file.name);
-      const url = kind === 'pelatihan' ? `/api/pelatihan/${item.id_pelatihan}/upload-pdf` : `/api/sertifikasi/${item.id_sertifikasi}/upload-pdf`;
+      const url = kind === 'pelatihan'
+        ? `/api/pelatihan/${item.id_pelatihan}/upload-pdf`
+        : (kind === 'riwayat' || item.is_history
+          ? `/api/riwayat/${item.id_riwayat}/upload-pdf`
+          : `/api/sertifikasi/${item.id_sertifikasi}/upload-pdf`);
       const res = await api.upload(url, fd);
       closeModal();
       toast.ok(res.message || 'Scan tersimpan.', 'Scan Tersimpan');

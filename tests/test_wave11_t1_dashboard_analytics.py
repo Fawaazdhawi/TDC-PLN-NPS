@@ -359,7 +359,7 @@ class TestWave11T1DashboardAnalytics(unittest.TestCase):
 
         try:
             # list_agenda <= 3 domain SQL queries + mengembalikan kategori_pemohon & agenda_pic_instansi
-            r_list, stmts = self._count_queries(lambda: client.get("/api/agenda?page=1&limit=20", headers=self.admin_hdr))
+            r_list, stmts = self._count_queries(lambda: client.get(f"/api/agenda?page=1&limit=20&room_id={rm_id}", headers=self.admin_hdr))
             self.assertEqual(r_list.status_code, 200)
             domain_stmts = [s for s in stmts if "sys_security_state" not in s]
             self.assertLessEqual(len(domain_stmts), 3, f"list_agenda SQL overflow: {domain_stmts}")

@@ -17,6 +17,7 @@ import { toast } from '../ui/toast.js';
 import { emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
+import { nidDisplayHtml } from '../utils/filename.js';
 
 const PLACEHOLDER = 'BELUM-DITENTUKAN';
 
@@ -41,7 +42,7 @@ function renderKode() {
   const opts = state.jabatan.filter((j) => j.kode_jabatan !== PLACEHOLDER).map((j) => `<option value="${j.id_jabatan}">${esc(j.kode_jabatan)} — ${esc(j.nama_jabatan)}</option>`).join('');
   byId('kodeMissingCount').textContent = kosong.length;
   miss.innerHTML = `<thead><tr><th>Pegawai</th><th>Unit</th><th>Tetapkan jabatan</th></tr></thead><tbody>${
-    kosong.length ? kosong.map((p) => `<tr><td><b>${esc(p.nama)}</b><small class="muted-block">${esc(p.nid)}</small></td><td>${esc(p.unit || '-')}</td>
+    kosong.length ? kosong.map((p) => `<tr><td><b>${esc(p.nama)}</b><small class="muted-block">${nidDisplayHtml(p.nid, esc)}</small></td><td>${esc(p.unit || '-')}</td>
       <td><div class="inline-assign"><select id="assign-${p.id_pegawai}" aria-label="Jabatan untuk ${esc(p.nama)}"><option value="">— Pilih —</option>${opts}</select>
         <button class="btn btn-outline btn-sm" data-action="assignJabatan" data-id="${p.id_pegawai}">Simpan</button></div></td></tr>`).join('')
       : emptyRow(3, 'Semua pegawai sudah memiliki kode jabatan.')}</tbody>`;

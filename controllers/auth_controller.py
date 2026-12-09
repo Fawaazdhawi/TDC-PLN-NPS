@@ -48,6 +48,7 @@ from services.rbac_middleware import (
     _extract_auth_source,
 )
 from services.audit_service import record_audit, _client_ip
+from services.nid_utils import is_placeholder_email, is_synthetic_nid
 from services.state_backend import get_state_backend
 
 router = APIRouter(prefix="/api/auth", tags=["1. Auth & RBAC 4 Aktor (Dafa - Day 1)"])
@@ -72,6 +73,10 @@ def _is_https_request(request: Optional[Request]) -> bool:
     return str(request.url.scheme).lower() == "https"
 
 
+def _cookie_path() -> str:
+    return settings.app_root_path or "/"
+
+
 def _set_auth_cookies(
     request: Optional[Request],
     response: Response,
@@ -81,6 +86,7 @@ def _set_auth_cookies(
     effective_max_age = int(max_age) if max_age is not None else (settings.jwt_expire_hours * 3600)
     secure_flag = _is_https_request(request)
     csrf_tok = secrets.token_urlsafe(32)
+    c_path = _cookie_path()
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -88,7 +94,7 @@ def _set_auth_cookies(
         httponly=True,
         samesite="lax",
         secure=secure_flag,
-        path="/",
+        path=c_path,
     )
     response.set_cookie(
         key="pln_csrf_token",
@@ -97,7 +103,7 @@ def _set_auth_cookies(
         httponly=False,
         samesite="lax",
         secure=secure_flag,
-        path="/",
+        path=c_path,
     )
     return csrf_tok
 
@@ -153,7 +159,31 @@ def _authenticate_core(
 
     client_ip = _client_ip(request)
     check_login_rate_limit(nid_clean, client_ip)
+    if is_synthetic_nid(nid_clean):
+        verify_dummy_password(pwd_clean)
+        record_login_attempt(nid_clean, client_ip, False)
+        record_audit(
+            "LOGIN_DITOLAK_NON_NID",
+            "Auth",
+            nid_clean[:40],
+            "Login ditolak: pegawai tanpa NID resmi tidak dapat memiliki akun login",
+            {"nid": nid_clean[:30]},
+            request=request,
+        )
+        return _fail(
+            status.HTTP_403_FORBIDDEN,
+            "NON_NID_LOGIN_BLOCKED",
+            "Pegawai tanpa NID resmi (NON-NID) tidak dapat login. Daftarkan NID resmi terlebih dahulu melalui Admin TDC.",
+        )
     user_record = fetch_user_by_nid(nid_clean)
+    if user_record and is_synthetic_nid(user_record.get("username_nid")):
+        verify_dummy_password(pwd_clean)
+        record_login_attempt(nid_clean, client_ip, False)
+        return _fail(
+            status.HTTP_403_FORBIDDEN,
+            "NON_NID_LOGIN_BLOCKED",
+            "Pegawai tanpa NID resmi (NON-NID) tidak dapat login. Daftarkan NID resmi terlebih dahulu melalui Admin TDC.",
+        )
 
     if not user_record:
         verify_dummy_password(pwd_clean)
@@ -277,8 +307,9 @@ def tdc_logout_api(request: Request, response: Response) -> Dict[str, Any]:
             revoked_payload,
             request=request,
         )
-    response.delete_cookie(key="access_token", path="/")
-    response.delete_cookie(key="pln_csrf_token", path="/")
+    c_path = _cookie_path()
+    response.delete_cookie(key="access_token", path=c_path)
+    response.delete_cookie(key="pln_csrf_token", path=c_path)
     return {"status": True, "message": "Berhasil logout SSO"}
 
 
@@ -290,6 +321,7 @@ def get_session_status(
     response: Response,
     current_user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
 ) -> Dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
     allow_dir = bool((not is_strict_env()) or settings.allow_public_account_directory)
     if not current_user:
         return {
@@ -309,7 +341,7 @@ def get_session_status(
             httponly=False,
             samesite="lax",
             secure=_is_https_request(request),
-            path="/",
+            path=_cookie_path(),
         )
     return {
         "status": True,
@@ -383,10 +415,14 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
         return {"status": False, "message": "NID/Username minimal 4 karakter alfanumerik tanpa spasi."}
     if uname == "ADMIN":
         return {"status": False, "message": "Username 'ADMIN' tidak dapat didaftarkan."}
+    if is_synthetic_nid(uname):
+        return {"status": False, "message": "Akun dengan NID sintetis (NON-NID) tidak dapat didaftarkan."}
     if not fullname:
         return {"status": False, "message": "Nama lengkap wajib diisi."}
     if not email_clean or "@" not in email_clean or "." not in email_clean:
         return {"status": False, "message": "Format alamat email tidak valid."}
+    if is_placeholder_email(email_clean):
+        return {"status": False, "message": "Email placeholder (.invalid) tidak dapat digunakan untuk pendaftaran akun."}
     pwd_err = validate_password_policy(pwd)
     if pwd_err:
         return {"status": False, "message": pwd_err}
@@ -487,6 +523,127 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
     }
 
 
+class AccountRequestPayload(BaseModel):
+    nid: Optional[str] = ""
+    username: Optional[str] = ""
+    fullname: str = Field(..., description="Nama lengkap pegawai")
+    email: str = Field(..., description="Alamat email pegawai")
+    unit_kerja: Optional[str] = Field(default="", description="Unit kerja pegawai")
+    password: str = Field(..., description="Kata sandi minimal 8 karakter")
+
+
+_GENERIC_ACCOUNT_REQUEST_MSG = (
+    "Permintaan akun telah diterima. Jika data valid dan belum terdaftar, "
+    "Admin TDC akan meninjau pengajuan Anda sebelum akun dapat digunakan."
+)
+
+
+@tdc_auth_router.post("/auth/request-account", summary="Ajukan Permintaan Pembuatan Akun Baru (Menunggu Persetujuan Admin)")
+def request_account(payload: AccountRequestPayload, request: Request) -> Dict[str, Any]:
+    """Mengajukan permintaan pembuatan akun baru yang masuk ke antrean persetujuan Admin."""
+    ip = _client_ip(request) or "127.0.0.1"
+    ok, _, _ = get_state_backend().check_and_increment_rate_limit(
+        f"rl:req_acct:{ip}", limit=10, window_seconds=300
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "status": False,
+                "error_code": "TOO_MANY_ATTEMPTS",
+                "message": "Terlalu banyak pengajuan akun dari alamat IP ini. Coba lagi nanti.",
+            },
+        )
+
+    from sqlalchemy import func
+    from config.database import SessionLocal
+    from models import AccountRequest, User
+
+    uname = (payload.nid or payload.username or "").strip().upper()
+    fullname = (payload.fullname or "").strip()
+    email_clean = (payload.email or "").strip()
+    unit_clean = (payload.unit_kerja or "").strip()
+    pwd = (payload.password or "").strip()
+
+    if not uname or len(uname) < 4 or len(uname) > 30 or not uname.replace("_", "").replace("-", "").isalnum():
+        return {"status": False, "message": "NID/Username harus 4–30 karakter alfanumerik tanpa spasi."}
+    if uname == "ADMIN":
+        return {"status": False, "message": "Username 'ADMIN' tidak dapat diajukan."}
+    if is_synthetic_nid(uname):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": False,
+                "error_code": "NON_NID_ACCOUNT_BLOCKED",
+                "message": "Pegawai tanpa NID resmi (NON-NID) tidak dapat mengajukan pembuatan akun login.",
+            },
+        )
+    if not fullname:
+        return {"status": False, "message": "Nama lengkap wajib diisi."}
+    if not email_clean or "@" not in email_clean or "." not in email_clean:
+        return {"status": False, "message": "Format alamat email tidak valid."}
+    if is_placeholder_email(email_clean):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": False,
+                "error_code": "INVALID_PLACEHOLDER_EMAIL",
+                "message": "Email placeholder (.invalid) tidak dapat digunakan untuk pengajuan akun.",
+            },
+        )
+    pwd_err = validate_password_policy(pwd)
+    if pwd_err:
+        return {"status": False, "message": pwd_err}
+
+    db = SessionLocal()
+    try:
+        already_exists = (
+            db.query(User.id_user)
+            .filter(func.upper(User.username_nid) == uname, User.deleted_at.is_(None))
+            .first()
+            is not None
+            or db.query(AccountRequest.id)
+            .filter(func.upper(AccountRequest.nid) == uname, AccountRequest.status == "pending")
+            .first()
+            is not None
+            or db.query(AccountRequest.id)
+            .filter(func.lower(AccountRequest.email) == email_clean.lower(), AccountRequest.status == "pending")
+            .first()
+            is not None
+        )
+        if already_exists:
+            return {"status": True, "message": _GENERIC_ACCOUNT_REQUEST_MSG}
+
+        req_row = AccountRequest(
+            nid=uname,
+            fullname=fullname,
+            email=email_clean,
+            unit_kerja=unit_clean or None,
+            password_hash=hash_password(pwd),
+            requested_role="viewer",
+            status="pending",
+        )
+        db.add(req_row)
+        db.flush()
+        record_audit(
+            "REQUEST_AKUN",
+            "AccountRequest",
+            uname,
+            f"Pengajuan akun baru oleh '{fullname}' ({email_clean}) menunggu persetujuan Admin",
+            {"request_id": req_row.id, "nid": uname, "email": email_clean},
+            request=request,
+            db=db,
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    return {
+        "status": True,
+        "message": _GENERIC_ACCOUNT_REQUEST_MSG,
+    }
+
+
 class ChangePasswordRequest(BaseModel):
     password_lama: Optional[str] = Field(default=None, description="Password saat ini (Monitoring)")
     password_baru: Optional[str] = Field(default=None, description="Password baru min 8/6 char (Monitoring)")
@@ -536,8 +693,9 @@ def change_my_password(
         db.close()
     revoke_token_jti(current_user.get("jti"), current_user.get("exp"))
     _revoke_request_token(request)
-    response.delete_cookie(key="access_token", path="/")
-    response.delete_cookie(key="pln_csrf_token", path="/")
+    c_path = _cookie_path()
+    response.delete_cookie(key="access_token", path=c_path)
+    response.delete_cookie(key="pln_csrf_token", path=c_path)
     return {"status": "success", "message": "Password berhasil diganti. Silakan login kembali dengan password baru."}
 
 

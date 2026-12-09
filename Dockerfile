@@ -18,9 +18,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-COPY requirements.txt .
+ARG INSTALL_ENTERPRISE=1
+
+COPY requirements.txt requirements-enterprise.txt ./
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements.txt && \
+    if [ "$INSTALL_ENTERPRISE" = "1" ]; then pip install --no-cache-dir -r requirements-enterprise.txt; fi
 
 # ==============================================================================
 # Stage 2: Runtime — non-root, tanpa build tools, HEALTHCHECK -> /livez
@@ -45,7 +48,7 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY . .
 
-RUN mkdir -p /app/storage && chown appuser:appgroup /app/storage
+RUN mkdir -p /app/storage /mnt/tdc-docs && chown -R appuser:appgroup /app/storage /mnt/tdc-docs
 
 USER appuser
 

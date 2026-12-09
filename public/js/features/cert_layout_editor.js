@@ -468,8 +468,8 @@ export async function openCertLayoutStudio({ id, nama = 'Template', getGeminiKey
     bar.innerHTML = `
       <div class="ce-tb-left">${leftHtml}</div>
       <div class="ce-tb-right">
-        <button type="button" class="ce-tb-btn" data-ce-act="undo" ${history.canUndo() ? '' : 'disabled'} title="Undo (Ctrl+Z)">Undo</button>
-        <button type="button" class="ce-tb-btn" data-ce-act="redo" ${history.canRedo() ? '' : 'disabled'} title="Redo (Ctrl+Y)">Redo</button>
+        <button type="button" class="ce-tb-btn" data-ce-act="undo" ${history.canUndo() ? '' : 'disabled'} title="Urungkan (Ctrl+Z)">Urungkan</button>
+        <button type="button" class="ce-tb-btn" data-ce-act="redo" ${history.canRedo() ? '' : 'disabled'} title="Ulangi (Ctrl+Y)">Ulangi</button>
         <button type="button" class="ce-tb-btn ${st.sampleMode === 'long' ? 'is-active' : ''}" data-ce-act="toggleSample" title="Uji ketahanan teks pendek vs panjang">Sampel: ${st.sampleMode === 'long' ? 'Panjang' : 'Normal'}</button>
         <button type="button" class="ce-tb-btn ${st.showGuides ? 'is-active' : ''}" data-ce-act="toggleGuides">Garis Bantu</button>
         <select class="ce-tb-select" data-ce-prop="zoom" aria-label="Zoom kanvas">

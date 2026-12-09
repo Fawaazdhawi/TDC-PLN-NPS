@@ -19,6 +19,7 @@ import { statusPill } from '../ui/charts.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate } from '../utils/date.js';
+import { formatEmailDisplay, formatNidDisplay, isPlaceholderEmail, isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
 
 let deletedList = null; // pegawai terhapus (khusus Admin, dimuat saat diminta)
@@ -41,10 +42,10 @@ function paintPegRows(tbl, pg, can, hasAnyData) {
     <th>Pegawai</th><th>Unit kerja</th><th>Jabatan</th><th>Email korporat</th><th class="num-col">Sertifikat</th><th>Aksi</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((p) => `<tr>
       ${can ? `<td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(p.nama)}" data-change="toggleSelectPeg" data-nid="${esc(p.nid)}" ${state.selectedPeg.has(p.nid) ? 'checked' : ''}></td>` : ''}
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(p.nid)}"><b>${esc(p.nama)}</b><small>${esc(p.nid)}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(p.nid)}"><b>${esc(p.nama)}</b><small>${nidDisplayHtml(p.nid, esc)}</small></button></td>
       <td>${esc(p.unit || '-')}</td>
       <td>${p.kode_jabatan && p.kode_jabatan !== 'BELUM-DITENTUKAN' ? `${esc(p.jabatan)}<small class="muted-block">${esc(p.kode_jabatan)}</small>` : '<span class="kode-missing">Belum ditentukan</span>'}</td>
-      <td class="wrap-any">${esc(p.email)}</td><td class="num-col">${certCount[p.nid] || 0}</td>
+      <td class="wrap-any">${esc(formatEmailDisplay(p.email, '-'))}</td><td class="num-col">${certCount[p.nid] || 0}</td>
       <td class="nowrap row-actions">
         <button class="btn btn-outline btn-sm" data-action="openPersonil" data-nid="${esc(p.nid)}">Detail</button>
         <button class="icon-btn" title="Ubah data pegawai" aria-label="Ubah" data-action="openPegawaiForm" data-nid="${esc(p.nid)}" ${can ? '' : 'hidden'}>${ICON.edit}</button>
@@ -113,7 +114,7 @@ function renderDeleted() {
   if (!tbl) return;
   if (!deletedList) { tbl.innerHTML = ''; return; }
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Unit</th><th>Aksi</th></tr></thead><tbody>${
-    deletedList.length ? deletedList.map((p) => `<tr><td><b>${esc(p.nama)}</b> <small>${esc(p.nid)}</small></td><td>${esc(p.unit)}</td>
+    deletedList.length ? deletedList.map((p) => `<tr><td><b>${esc(p.nama)}</b> <small>${nidDisplayHtml(p.nid, esc)}</small></td><td>${esc(p.unit)}</td>
       <td><button class="btn btn-outline btn-sm" data-action="restorePegawai" data-id="${p.id_pegawai}">${ICON.restore} Pulihkan</button></td></tr>`).join('')
       : emptyRow(3, 'Tidak ada pegawai yang dihapus.')}</tbody>`;
 }
@@ -131,44 +132,110 @@ async function loadDeleted(btn) {
 async function openPegawaiForm(el) {
   if (!canManage()) return;
   const p = el && el.dataset.nid ? state.pegawai.find((x) => x.nid === el.dataset.nid) : null;
+  const isSyn = Boolean(p && isSyntheticNid(p.nid));
+  const nidInputVal = p ? (isSyn ? '' : p.nid) : '';
+  const emailInputVal = p ? formatEmailDisplay(p.email, '') : '';
   let jab = state.jabatan;
   if (!jab.length) { try { jab = (await api.get('/api/jabatan')).data || []; state.jabatan = jab; } catch { jab = []; } }
   openModal(`<h3>${p ? 'Ubah data pegawai' : 'Tambah pegawai'}</h3>
+    ${isSyn ? `<div class="callout warn"><b>Pegawai Tanpa NID:</b> Isi <b>NID Resmi</b> di bawah untuk mempromosikan pegawai ini, atau gunakan tombol <b>Gabung ke Pegawai Ber-NID</b> bila datanya sudah terdaftar pada NID resmi.</div>` : ''}
     <div class="form-grid two">
-      <label class="field"><span>NID <b class="req">*</b></span><input id="fPegNid" value="${esc(p ? p.nid : '')}" ${p ? 'readonly' : ''} autocomplete="off"></label>
+      <label class="field"><span>NID ${isSyn ? '(isi NID resmi untuk promosi)' : '<b class="req">*</b>'}</span><input id="fPegNid" value="${esc(nidInputVal)}" ${p && !isSyn ? 'readonly' : ''} placeholder="${isSyn ? 'Kosongkan jika belum ada NID resmi' : ''}" autocomplete="off"></label>
       <label class="field"><span>Nama lengkap <b class="req">*</b></span><input id="fPegNama" value="${esc(p ? p.nama : '')}"></label>
-      <label class="field full"><span>Email korporat <b class="req">*</b> (tujuan pengingat masa berlaku)</span><input id="fPegEmail" type="email" value="${esc(p ? p.email : '')}" placeholder="nama@plnnusantarapower.co.id"></label>
+      <label class="field full"><span>Email korporat ${isSyn ? '(opsional untuk Tanpa NID)' : '<b class="req">*</b>'} (tujuan pengingat masa berlaku)</span><input id="fPegEmail" type="email" value="${esc(emailInputVal)}" placeholder="nama@plnnusantarapower.co.id"></label>
       <label class="field"><span>Kode jabatan <b class="req">*</b></span><select id="fPegJabatan">${jab.map((j) => `<option value="${j.id_jabatan}" ${p && p.id_jabatan === j.id_jabatan ? 'selected' : ''}>${esc(j.kode_jabatan)} — ${esc(j.nama_jabatan)}</option>`).join('') || '<option value="">(Master jabatan kosong)</option>'}</select></label>
       <label class="field"><span>Unit kerja</span><input id="fPegUnit" value="${esc(p ? p.unit : '')}" placeholder="mis. UP Gresik"></label>
     </div>
-    <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+    <div class="modal-actions">
+      ${isSyn ? `<button type="button" class="btn btn-outline" data-action="openMergePegawai" data-id="${p.id_pegawai}">Gabung ke Pegawai Ber-NID</button>` : ''}
+      <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
       <button type="button" class="btn btn-primary" id="btnSavePegawai" data-action="savePegawai" data-id="${p ? p.id_pegawai : ''}">Simpan</button></div>`, { label: 'Data pegawai' });
 }
 
 async function savePegawai(btn) {
   const id = btn.dataset.id;
+  const origPeg = id ? state.pegawai.find((x) => String(x.id_pegawai) === String(id)) : null;
+  const isOrigSyn = Boolean(origPeg && isSyntheticNid(origPeg.nid));
+  const rawNid = byId('fPegNid').value.trim().toUpperCase();
+  const rawEmail = byId('fPegEmail').value.trim().toLowerCase();
+  const nama = byId('fPegNama').value.trim();
+  const idJab = Number(byId('fPegJabatan').value);
+  const unit = byId('fPegUnit').value.trim() || 'Belum ditentukan';
+
+  if (!nama) return toast.warn('Nama lengkap wajib diisi.', 'Data Belum Lengkap');
+  if (!idJab) return toast.warn('Pilih kode jabatan.', 'Data Belum Lengkap');
+  if (rawEmail && (isPlaceholderEmail(rawEmail) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail))) {
+    return toast.warn('Format email korporat tidak valid.', 'Data Belum Lengkap');
+  }
+  if (!isOrigSyn) {
+    if (!rawNid || !rawEmail) return toast.warn('NID, nama, dan email korporat wajib diisi.', 'Data Belum Lengkap');
+  } else if (rawNid && isSyntheticNid(rawNid)) {
+    return toast.warn('Masukkan NID resmi (bukan NON-NID) atau kosongkan.', 'NID Tidak Valid');
+  }
+
   const body = {
-    nid: byId('fPegNid').value.trim().toUpperCase(), nama_lengkap: byId('fPegNama').value.trim(),
-    email_korporat: byId('fPegEmail').value.trim().toLowerCase(), id_jabatan: Number(byId('fPegJabatan').value),
-    unit_kerja: byId('fPegUnit').value.trim() || 'Belum ditentukan',
+    nid: rawNid || (isOrigSyn ? origPeg.nid : ''),
+    nama_lengkap: nama,
+    id_jabatan: idJab,
+    unit_kerja: unit,
   };
-  if (!body.nid || !body.nama_lengkap || !body.email_korporat) return toast.warn('NID, nama, dan email korporat wajib diisi.', 'Data Belum Lengkap');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email_korporat)) return toast.warn('Format email korporat tidak valid.', 'Data Belum Lengkap');
-  if (!body.id_jabatan) return toast.warn('Pilih kode jabatan.', 'Data Belum Lengkap');
+  if (rawEmail) body.email_korporat = rawEmail;
+
   await withBusy(btn, 'Menyimpan...', async () => {
     try {
       if (id) await api.put(`/api/pegawai/${id}`, body); else await api.post('/api/pegawai', { ...body, status_aktif: 1 });
       closeModal();
-      toast.ok(`Data ${body.nama_lengkap} (${body.nid}) tersimpan.`);
+      toast.ok(`Data ${body.nama_lengkap} (${formatNidDisplay(body.nid, 'Tanpa NID')}) tersimpan.`);
       await syncData({ silent: true });
     } catch (e) { toast.err(e.message, 'Gagal Menyimpan'); }
+  });
+}
+
+function openMergePegawai(el) {
+  if (!canManage()) return;
+  const srcId = Number(el?.dataset?.id || 0);
+  const src = state.pegawai.find((x) => Number(x.id_pegawai) === srcId);
+  if (!src || !isSyntheticNid(src.nid)) return toast.warn('Hanya pegawai Tanpa NID yang dapat digabungkan.');
+  const targets = state.pegawai
+    .filter((x) => !isSyntheticNid(x.nid) && Number(x.id_pegawai) !== srcId)
+    .sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  if (!targets.length) return toast.warn('Belum ada pegawai ber-NID resmi sebagai target penggabungan.');
+  const normSrc = src.nama.trim().toLowerCase();
+  const suggested = targets.find((t) => t.nama.trim().toLowerCase() === normSrc);
+  openModal(`<h3>Gabung Pegawai Tanpa NID ke Pegawai Ber-NID</h3>
+    <div class="callout warn">Seluruh sertifikat, riwayat, pelatihan, dan scan PDF milik <b>${esc(src.nama)}</b> <span class="badge-non-nid">Tanpa NID</span> akan dipindahkan secara atomik ke pegawai ber-NID resmi yang dipilih, lalu entri Tanpa NID ini di-soft-delete.</div>
+    <div class="form-grid">
+      <label class="field"><span>Pilih pegawai target ber-NID resmi <b class="req">*</b></span>
+        <select id="fMergeTargetId">
+          <option value="">— Pilih pegawai ber-NID resmi —</option>
+          ${targets.map((t) => `<option value="${t.id_pegawai}" ${suggested && suggested.id_pegawai === t.id_pegawai ? 'selected' : ''}>${esc(t.nid)} — ${esc(t.nama)}${t.unit ? ` (${esc(t.unit)})` : ''}</option>`).join('')}
+        </select>
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+      <button type="button" class="btn btn-primary" id="btnExecMergePegawai" data-action="submitMergePegawai" data-id="${src.id_pegawai}">Gabungkan Sekarang</button>
+    </div>`, { label: 'Gabung pegawai' });
+}
+
+async function submitMergePegawai(btn) {
+  const srcId = Number(btn?.dataset?.id || 0);
+  const tgtId = Number(byId('fMergeTargetId')?.value || 0);
+  if (!srcId || !tgtId) return toast.warn('Pilih pegawai target ber-NID resmi terlebih dahulu.');
+  await withBusy(btn, 'Menggabungkan...', async () => {
+    try {
+      const r = await api.post(`/api/pegawai/${srcId}/merge-to/${tgtId}`, {});
+      closeModal();
+      toast.ok(r.message || 'Data pegawai berhasil digabungkan.', 'Penggabungan Selesai');
+      await syncData({ silent: true });
+    } catch (e) { toast.err(e.message, 'Gagal Menggabungkan'); }
   });
 }
 
 async function hapusPegawai(el) {
   const p = state.pegawai.find((x) => x.nid === el.dataset.nid);
   if (!p) return;
-  if (!(await confirmDialog(`Hapus ${p.nama} (${p.nid}) dari daftar pegawai?\nData sertifikat, riwayat & scan tetap diarsipkan, akun loginnya dinonaktifkan, dan pengingat email berhenti. Admin dapat memulihkannya.`, { title: 'Hapus Pegawai', confirmText: 'Ya, Hapus' }))) return;
+  if (!(await confirmDialog(`Hapus ${p.nama} (${formatNidDisplay(p.nid, 'Tanpa NID')}) dari daftar pegawai?\nData sertifikat, riwayat & scan tetap diarsipkan, akun loginnya dinonaktifkan, dan pengingat email berhenti. Admin dapat memulihkannya.`, { title: 'Hapus Pegawai', confirmText: 'Ya, Hapus' }))) return;
   try { const r = await api.del(`/api/pegawai/${p.id_pegawai}`); state.selectedPeg.delete(p.nid); toast.ok(r.message); deletedList = null; await syncData({ silent: true }); }
   catch (e) { toast.err(e.message, 'Gagal Menghapus'); }
 }
@@ -230,22 +297,22 @@ export function personilHtml(p, { withActions = true, mode = 'all' } = {}) {
         <div>
           <div class="dossier-title-row">
             <h3>${esc(p.nama)}</h3>
-            <span class="badge-rc">${esc(p.nid)}</span>
+            ${isSyntheticNid(p.nid) ? '<span class="badge-non-nid">Tanpa NID</span>' : `<span class="badge-rc">${esc(p.nid)}</span>`}
           </div>
           <div class="muted">${esc(p.jabatan || 'Jabatan belum ditentukan')} · ${esc(p.unit || 'Unit belum ditentukan')}</div>
         </div>
       </div>
       <div class="modal-actions-inline">
-        ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti password</button>` : ''}
+        ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti kata sandi</button>` : ''}
         ${withActions && canManage() && showSert ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
         ${withActions && canManage() && !showSert && showLat ? `<button class="btn btn-outline" data-action="openPelatihanForm" data-nid="${esc(p.nid)}">+ Pelatihan</button>` : ''}
-        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Export Excel</button>
+        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Ekspor Excel</button>
       </div>
     </div>
     <div class="dossier-meta-grid">
       <div class="dm-cell"><span>Unit Kerja</span><b>${esc(p.unit || '-')}</b></div>
       <div class="dm-cell"><span>Jabatan &amp; Kode</span><b>${esc(p.jabatan || '-')}</b> ${p.kode_jabatan ? `<code>${esc(p.kode_jabatan)}</code>` : ''}</div>
-      <div class="dm-cell"><span>Email Korporat</span><b class="wrap-any">${esc(p.email || '-')}</b></div>
+      <div class="dm-cell"><span>Email Korporat</span><b class="wrap-any">${esc(formatEmailDisplay(p.email, '-'))}</b></div>
       <div class="dm-cell"><span>Ringkasan Portofolio</span><b>${portfolioSummary}</b></div>
     </div>
     ${sertAktifSection}
@@ -281,7 +348,7 @@ async function exportPegawaiExcel(el) {
   const certs = state.sertifikasi.filter((s) => s.nid === p.nid);
   const lats = state.pelatihan.filter((l) => l.nid === p.nid);
   const wb = X.utils.book_new();
-  X.utils.book_append_sheet(wb, X.utils.json_to_sheet([{ Nama: p.nama, NID: p.nid, Jabatan: p.jabatan, 'Kode Jabatan': p.kode_jabatan, Unit: p.unit, Email: p.email }]), 'Profil');
+  X.utils.book_append_sheet(wb, X.utils.json_to_sheet([{ Nama: p.nama, NID: formatNidDisplay(p.nid, '-'), Jabatan: p.jabatan, 'Kode Jabatan': p.kode_jabatan, Unit: p.unit, Email: formatEmailDisplay(p.email, '-') }]), 'Profil');
   if (mode !== 'pelatihan') {
     X.utils.book_append_sheet(wb, X.utils.json_to_sheet(certs.map((s) => ({ Judul: s.judul, Kode: s.kode_sertifikasi, Nomor: s.nomor_sertifikat, Lembaga: s.provider,
       Terbit: toIsoDate(s.tanggal_kegiatan), 'Berlaku Sampai': s.is_permanent ? '-' : toIsoDate(s.tanggal_berlaku), Status: s.is_history ? 'Riwayat' : ({ ALWAYS_ACTIVE: 'Always Active', AKTIF: 'Aktif', WARNING: 'Akan Expired', EXPIRED: 'Expired' }[s.status] || s.status) }))), 'Sertifikasi');
@@ -289,7 +356,7 @@ async function exportPegawaiExcel(el) {
   if (mode !== 'sertifikasi') {
     X.utils.book_append_sheet(wb, X.utils.json_to_sheet(lats.map((l) => ({ Judul: l.judul, Penyelenggara: l.provider, Mulai: toIsoDate(l.tanggal_mulai), Selesai: toIsoDate(l.tanggal_selesai) }))), 'Pelatihan');
   }
-  X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${p.nid}.xlsx`);
+  X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${formatNidDisplay(p.nid, 'Tanpa_NID')}.xlsx`);
 }
 
 // ------------------------------------------------------------------ Sinkronisasi Mutasi SDM (Ellipse Bulanan & Google Spreadsheet Live)
@@ -385,6 +452,8 @@ export function initPegawai() {
     clearSelectionPeg: () => { state.selectedPeg.clear(); renderPegTable(); },
     openPegawaiForm,
     savePegawai,
+    openMergePegawai,
+    submitMergePegawai,
     hapusPegawai,
     hapusPegawaiTerpilih: hapusTerpilih,
     loadDeletedPegawai: loadDeleted,

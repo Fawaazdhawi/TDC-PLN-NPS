@@ -93,14 +93,14 @@ body.dark-mode .preloader {
   left: 50%;
   margin-top: -50%;
   margin-left: -50%;
-  animation: spinner-linspin 1568.2353ms linear infinite;
+  animation: spinner-linspin 650ms linear infinite;
 }
 
 .preloader .loader .spinner .spinner-container .spinner-rotator {
   position: absolute;
   width: 100%;
   height: 100%;
-  animation: spinner-easespin 5332ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+  animation: none;
 }
 
 .preloader .loader .spinner .spinner-container .spinner-rotator .spinner-left {
@@ -143,7 +143,7 @@ body.dark-mode .preloader .loader .spinner-circle {
   left: 0;
   right: -100%;
   border-right-color: #E2E8F0;
-  animation: spinner-left-spin 1333ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+  animation: spinner-left-spin 650ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
 }
 
 .theme-dark-initial .preloader .loader .spinner-left .spinner-circle,
@@ -156,7 +156,7 @@ body.dark-mode .preloader .loader .spinner-left .spinner-circle {
   left: -100%;
   right: 0;
   border-left-color: #E2E8F0;
-  animation: right-spin 1333ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+  animation: right-spin 650ms cubic-bezier(0.4, 0, 0.2, 1) infinite both;
 }
 
 .theme-dark-initial .preloader .loader .spinner-right .spinner-circle,
