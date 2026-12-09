@@ -18,7 +18,7 @@ import { paginate, pagerHtml, emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate, todayWib, parseDateOnly } from '../utils/date.js';
-import { buildFileName } from '../utils/filename.js';
+import { buildFileName, formatEmailDisplay, formatNidDisplay, isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { stagedFile, clearStaged, downloadItem } from './pdf.js';
 
@@ -63,7 +63,7 @@ function paintLatRows(tbl, pg, canEdit, admin, hasAnyData) {
     <th>Pegawai</th><th>Judul pelatihan</th><th>Penyelenggara</th><th>Mulai</th><th>Selesai</th><th>Masa berlaku</th><th>Aksi</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((l) => `<tr>
       <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(l.judul)}" data-change="toggleSelectLat" data-id="${esc(l.id)}" ${state.selectedLat.has(l.id) ? 'checked' : ''}></td>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(l.nid)}" data-mode="pelatihan"><b>${esc(l.nama)}</b><small>${esc(l.nid)}${l.unit ? ' · ' + esc(l.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(l.nid)}" data-mode="pelatihan"><b>${esc(l.nama)}</b><small>${nidDisplayHtml(l.nid, esc)}${l.unit ? ' · ' + esc(l.unit) : ''}</small></button></td>
       <td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td class="nowrap">${fmtDate(l.tanggal_selesai)}</td>
       <td><span class="status history">Tidak kedaluwarsa</span></td>
       <td class="nowrap row-actions">
@@ -164,7 +164,7 @@ function openPelatihanForm(el) {
       <div class="file-info full" id="fLatInfo" hidden></div>
       <div class="note full">Nama berkas baku: <code id="fLatName">—</code></div>
     </div>
-    <datalist id="nidListLat">${state.pegawai.map((p) => `<option value="${esc(p.nid)}">${esc(p.nama)}</option>`).join('')}</datalist>
+    <datalist id="nidListLat">${state.pegawai.map((p) => `<option value="${esc(p.nid)}">${esc(p.nama)}${isSyntheticNid(p.nid) ? ' (Tanpa NID)' : ''}</option>`).join('')}</datalist>
     <div class="modal-actions"><button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
       <button type="button" class="btn btn-primary" id="btnSaveLat" data-action="savePelatihan">Simpan pelatihan</button></div>`, { label: 'Data pelatihan', onClose: clearStaged });
   updateLatPreview();
@@ -208,7 +208,7 @@ async function savePelatihan(btn) {
 async function hapusPelatihan(el) {
   const l = state.pelatihan.find((x) => x.id === el.dataset.id);
   if (!l || !isAdmin()) return;
-  if (!(await confirmDialog(`Hapus data pelatihan "${l.judul}" milik ${l.nama} (${l.nid}) beserta scan PDF-nya secara permanen?`))) return;
+  if (!(await confirmDialog(`Hapus data pelatihan "${l.judul}" milik ${l.nama} (${formatNidDisplay(l.nid, 'Tanpa NID')}) beserta scan PDF-nya secara permanen?`))) return;
   try { await api.del(`/api/pelatihan/${l.id_pelatihan}`); state.selectedLat.delete(l.id); toast.ok('Data pelatihan dihapus.'); await syncData({ silent: true }); }
   catch (e) { toast.err(e.message, 'Gagal Menghapus'); }
 }
@@ -233,10 +233,11 @@ async function exportExcel() {
 
   const detail = rows.map((l) => {
     const peg = state.pegawai.find((p) => p.nid === l.nid) || {};
+    const cleanEmail = formatEmailDisplay(peg.email, '');
     return {
-      NID: l.nid,
+      NID: formatNidDisplay(l.nid, '-'),
       Nama_Pegawai: l.nama,
-      Email_Korporat: peg.email || `${(l.nid || 'user').toLowerCase()}@plnnps.co.id`,
+      Email_Korporat: cleanEmail || (isSyntheticNid(l.nid) ? '-' : `${(l.nid || 'user').toLowerCase()}@plnnps.co.id`),
       Kode_Jabatan: peg.kode_jabatan || 'PLN-STF-01',
       Unit_Kerja: l.unit || peg.unit || 'Divisi TDC',
       Kategori_Data: 'PELATIHAN',
@@ -504,7 +505,7 @@ async function openGeneratePelatihanCert(el) {
 
   openModal(`
     <h3>Generate Sertifikat Pelatihan + QR Resmi</h3>
-    <p class="note">Menerbitkan berkas PDF sertifikat (&le; 250 KB) lengkap dengan QR Verifikasi Digital langsung ke profil <b>${esc(item.nama)}</b> (${esc(item.nid)}).</p>
+    <p class="note">Menerbitkan berkas PDF sertifikat (&le; 250 KB) lengkap dengan QR Verifikasi Digital langsung ke profil <b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))}).</p>
     <div style="background:var(--bg-subtle,#f8fafc);border:1px solid var(--border-color,#cbd5e1);border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:0.85rem;">
       <div><b>Program Pelatihan:</b> ${esc(item.judul)}</div>
       <div class="muted">Penyelenggara: ${esc(item.provider)} · Tahun ${esc(item.tahun)} (Non-Expired)</div>

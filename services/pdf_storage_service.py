@@ -20,6 +20,8 @@ Penyimpanan sekunder lama (Supabase / GitHub "pdf-vault" / folder lokal) dan tab
 import re
 import unicodedata
 
+from services.nid_utils import is_missing_nid_token, is_synthetic_nid
+
 
 def _clean_filename_part(value: str) -> str:
     """Huruf/angka/tanda hubung dipertahankan; selain itu (spasi, &, titik, kurung, dll.) menjadi '_'."""
@@ -40,16 +42,19 @@ def build_download_filename(nid: str, nama: str, judul: str) -> str:
     dan dipakai juga oleh aplikasi "sertifikat manager" (pemecah PDF) agar nama file selalu cocok.
     """
     judul = re.sub(r"\.pdf$", "", str(judul or ""), flags=re.IGNORECASE)
-    parts = [_clean_filename_part(nid).upper(), _clean_filename_part(nama), _clean_filename_part(judul)]
+    nid_part = "" if (is_synthetic_nid(nid) or is_missing_nid_token(nid)) else _clean_filename_part(nid).upper()
+    parts = [nid_part, _clean_filename_part(nama), _clean_filename_part(judul)]
     base = "_".join(p for p in parts if p)
     return f"{base or 'sertifikat'}.pdf"
 
 
 def build_standardized_pdf_filename(nid: str, nama: str, kode_atau_judul: str, tahun: int) -> str:
-    """Format lama (dipertahankan untuk kompatibilitas): <NID>_<Nama>_<Kode/Judul>_<Tahun>.pdf"""
-    clean_nid = re.sub(r"[^A-Za-z0-9_-]", "", str(nid).strip())
+    """Format lama (dipertahankan untuk kompatibilitas): <NID>_<Nama>_<Kode/Judul>_<Tahun>.pdf (tanpa NID bila NON-NID)."""
     clean_nama = re.sub(r"[^A-Za-z0-9]+", "_", str(nama).strip()).strip("_")
     clean_kode = re.sub(r"[^A-Za-z0-9_-]+", "_", str(kode_atau_judul).strip()).strip("_")
+    if is_synthetic_nid(nid) or is_missing_nid_token(nid):
+        return f"{clean_nama}_{clean_kode}_{int(tahun)}.pdf"
+    clean_nid = re.sub(r"[^A-Za-z0-9_-]", "", str(nid).strip())
     return f"{clean_nid}_{clean_nama}_{clean_kode}_{int(tahun)}.pdf"
 
 

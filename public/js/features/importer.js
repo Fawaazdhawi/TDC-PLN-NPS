@@ -21,6 +21,7 @@ import { syncData } from '../core/data.js';
 import { confirmDialog, setBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
+import { isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { prepareUpload } from './pdf.js';
 import { renderResetZone } from './reset.js';
 
@@ -48,12 +49,12 @@ function updateModeHints() {
     if (s2) s2.innerHTML = 'Pola berkas Eksternal: <code>{Nama_Peserta}_{Judul}.pdf</code> (tanpa NID)';
     if (ds) ds.textContent = 'Unggah Excel/CSV peserta eksternal atau hasil data.xlsx dari Certificate Manager (Mode Eksternal).';
   } else if (mode === 'internal') {
-    if (s1) s1.textContent = '10 kolom baku TDC & 4 format Certificate Manager (urutan tahun bebas)';
-    if (s2) s2.innerHTML = 'Pola Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> (opsional akhiran <code>_TAHUN.pdf</code> atau isi Tahun PDF untuk arsip)';
-    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv pegawai internal (bebas mulai dari tahun mana saja).';
+    if (s1) s1.textContent = '10 kolom baku TDC & 4 format Certificate Manager (urutan tahun bebas; dukung Tanpa NID)';
+    if (s2) s2.innerHTML = 'Pola Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> atau Tanpa NID <code>{Nama}_{Judul}.pdf</code> (opsional <code>_TAHUN.pdf</code>)';
+    if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv pegawai internal (ber-NID maupun Tanpa NID, bebas urutan tahun).';
   } else {
-    if (s1) s1.textContent = 'Deteksi otomatis: mendukung sertifikat Internal & Eksternal (urutan tahun bebas)';
-    if (s2) s2.innerHTML = 'Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> (opsional <code>_TAHUN.pdf</code> / Tahun PDF) · Eksternal: <code>{Nama}_{Judul}.pdf</code>';
+    if (s1) s1.textContent = 'Deteksi otomatis: mendukung sertifikat Internal (ber-NID / Tanpa NID) & Eksternal';
+    if (s2) s2.innerHTML = 'Internal: <code>{NID}_{Nama}_{Judul}.pdf</code> · Tanpa NID / Eksternal: <code>{Nama}_{Judul}.pdf</code> (opsional <code>_TAHUN.pdf</code>)';
     if (ds) ds.textContent = 'Mendukung format .xlsx, .xls, .xlsm, atau .csv (bebas mulai dari tahun mana saja).';
   }
 }
@@ -74,8 +75,9 @@ function rowsTable(r) {
     shown.map((x) => {
       const [cls, label] = AKSI[x.aksi] || ['history', x.aksi];
       const idVal = isExt ? (x.instansi || (x.nid && x.nid !== '-' ? x.nid : 'Umum / Eksternal')) : (x.nid || '-');
+      const idCellHtml = (!isExt && isSyntheticNid(x.nid)) ? nidDisplayHtml(x.nid, esc) : `<code>${esc(idVal)}</code>`;
       return `<tr class="aksi-${esc(x.aksi.toLowerCase())}"><td class="num-col">${x.baris}</td><td><span class="status ${cls}">${label}</span></td>
-      <td><code>${esc(idVal)}</code></td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`;
+      <td>${idCellHtml}</td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`;
     }).join('')
     || '<tr><td colspan="7"><div class="empty-state">Tidak ada baris untuk filter ini.</div></td></tr>'}</tbody></table></div>
     ${rows.length > 500 ? `<p class="table-note">Menampilkan 500 dari ${rows.length} baris.</p>` : ''}`;

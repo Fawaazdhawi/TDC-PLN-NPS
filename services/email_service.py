@@ -48,6 +48,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from config.timeutil import iso_utc, now_utc_naive, now_wib, today_wib
 
 from config.settings import settings
+from services.nid_utils import SYNTHETIC_NID_PREFIX, is_placeholder_email, is_synthetic_nid
 
 DEFAULT_EMAIL_TIMEOUT_SECONDS = 15.0
 _BATCH_SMTP_CFG_VAR: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar(
@@ -423,6 +424,8 @@ def allowlist_masked() -> List[str]:
 
 # Memeriksa apakah alamat penerima diizinkan oleh EMAIL_RECIPIENT_ALLOWLIST
 def is_recipient_allowed(email: str) -> bool:
+    if is_placeholder_email(email):
+        return False
     allow = _allowlist()
     if not allow:
         return True
@@ -818,6 +821,7 @@ def _query_due_sertifikasi_candidates(
     Dorong filter `tgl_expired <= cutoff` langsung ke SQL (F-13, ENT-13)
     sehingga batch email tidak pernah memuat seluruh tabel sertifikasi ke memori.
     """
+    from sqlalchemy import func
     from sqlalchemy.orm import joinedload
     from models import MasterJenisSertifikasi, Pegawai, Sertifikasi
     from services.sertifikasi_service import _enrich
@@ -836,6 +840,8 @@ def _query_due_sertifikasi_candidates(
         .filter(
             Pegawai.deleted_at.is_(None),
             Sertifikasi.deleted_at.is_(None),
+            ~func.upper(Pegawai.nid).like(f"{SYNTHETIC_NID_PREFIX}%"),
+            ~func.lower(Pegawai.email_korporat).like("%.invalid"),
             Sertifikasi.tgl_expired < date(9999, 1, 1),
             Sertifikasi.tgl_expired <= cutoff_upper,
         )
@@ -966,6 +972,8 @@ def plan_reminders(
     mode = (schedule_mode or "DEFAULT").strip().upper()
     plan = []
     for c in certs:
+        if is_synthetic_nid(c.get("nid")) or is_placeholder_email(c.get("email_korporat")):
+            continue
         if c.get("is_permanent") or c.get("sisa_hari") is None or not c.get("tgl_expired"):
             continue
         sisa = int(c["sisa_hari"])
@@ -1199,6 +1207,14 @@ def send_test_email(to_email: str, tipe: str = "H-30") -> Dict[str, Any]:
             "nomor_sertifikat": "No. UJI/TDC/" + str(exp.year), "masa_berlaku_tahun": 3,
             "tgl_terbit": terbit.isoformat(), "tgl_expired": exp.isoformat(), "sisa_hari": sisa}
     clean_to = sanitize_email_header(to_email)
+    if is_placeholder_email(clean_to):
+        return {
+            "terkirim": False,
+            "mode": "INVALID_EMAIL",
+            "ke": clean_to,
+            "tipe": tipe,
+            "pesan": "Alamat email placeholder (.invalid) tidak dapat dikirimi email.",
+        }
     msg, _ = build_message(cert, tipe, clean_to, None)
     msg.replace_header("Subject", sanitize_email_header("[UJI COBA] " + str(msg["Subject"])))
     if google_oauth_enabled():

@@ -169,6 +169,9 @@ def main():
     # 41. Kesiapan Produksi VPS, Isolasi Staging, Subpath CSP/Camera & CLI Bulk Ingest
     run_command("PROD VPS READINESS: Subpath CSP/Camera, Email Allowlist, Account Request Anti-Enum, Bulk Ingest CLI & Compose/Nginx", f'"{py}" -m unittest tests/test_prod_vps_readiness.py')
 
+    # 42. Pegawai & Sertifikat/Pelatihan Internal Tanpa NID (NON-NID)
+    run_command("INTERNAL NON-NID: Synthetic Key, Bulk Import, PDF Matching, Email/Auth Guard, Promosi & Merge ACID", f'"{py}" -m unittest tests/test_internal_non_nid.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

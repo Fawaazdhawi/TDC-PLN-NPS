@@ -1754,9 +1754,10 @@ def match_pdf_filename(
     tahun: Optional[int] = None,
     timpa: bool = False,
 ) -> Dict[str, Any]:
-    """Mencari sertifikat aktif / arsip riwayat / pelatihan / sertifikat eksternal yang cocok (sadar tahun)."""
+    """Mencari sertifikat aktif / arsip riwayat / pelatihan / sertifikat eksternal yang cocok (sadar tahun & NON-NID internal)."""
     from models import Pegawai, Sertifikasi, RiwayatSertifikasi, Pelatihan
     from models.sertifikat_eksternal import SertifikatEksternal
+    from services.nid_utils import SYNTHETIC_NID_PREFIX
     from services.pdf_storage_service import build_download_filename, parse_download_filename, clean_part
 
     mode_norm = (mode or "auto").strip().lower()
@@ -1764,20 +1765,42 @@ def match_pdf_filename(
     target = raw_name.lower()
     target_stem = re.sub(r"(?i)\.pdf$", "", raw_name).strip()
     target_stem = re.sub(r"(?i)^\[(?:review|ext|eksternal)\]_", "", target_stem).strip()
-    target_norm = re.sub(r"[^a-z0-9]", "", target_stem.lower())
+
+    explicit_synthetic_nid: Optional[str] = None
+    has_non_nid_prefix = False
+    stripped_stem = target_stem
+    m_syn = re.match(r"(?i)^(NON[-_]?NID[-_]([0-9A-F]{12}))_(.+)$", target_stem)
+    if m_syn:
+        explicit_synthetic_nid = f"{SYNTHETIC_NID_PREFIX}{m_syn.group(2).upper()}"
+        stripped_stem = m_syn.group(3).strip()
+        has_non_nid_prefix = True
+    else:
+        m_pref = re.match(r"(?i)^(?:NON[-_]?NID|NONNID)_(.+)$", target_stem)
+        if m_pref:
+            stripped_stem = m_pref.group(1).strip()
+            has_non_nid_prefix = True
 
     this_year = today_wib().year
     max_year = max(this_year + 1, 2027)
-    file_year: Optional[int] = None
-    target_no_year_norm = target_norm
-    m_yr = re.search(r"(?:[_\-\s]+|\()((?:19|20)\d{2})\)?$", target_stem)
-    if m_yr:
-        cand_yr = int(m_yr.group(1))
-        if 1980 <= cand_yr <= max_year:
-            file_year = cand_yr
-            stem_no_yr = target_stem[: m_yr.start()].strip()
-            if stem_no_yr:
-                target_no_year_norm = re.sub(r"[^a-z0-9]", "", stem_no_yr.lower())
+
+    def _extract_year_and_norm(stem: str) -> Tuple[Optional[int], str, str]:
+        full_norm = re.sub(r"[^a-z0-9]", "", stem.lower())
+        f_yr: Optional[int] = None
+        no_yr_norm = full_norm
+        m_yr = re.search(r"(?:[_\-\s]+|\()((?:19|20)\d{2})\)?$", stem)
+        if m_yr:
+            cand_yr = int(m_yr.group(1))
+            if 1980 <= cand_yr <= max_year:
+                f_yr = cand_yr
+                stem_no_yr = stem[: m_yr.start()].strip()
+                if stem_no_yr:
+                    no_yr_norm = re.sub(r"[^a-z0-9]", "", stem_no_yr.lower())
+        return f_yr, full_norm, no_yr_norm
+
+    file_year, target_norm, target_no_year_norm = _extract_year_and_norm(target_stem)
+    stripped_file_year, stripped_norm, stripped_no_year_norm = _extract_year_and_norm(stripped_stem)
+    if file_year is None and stripped_file_year is not None:
+        file_year = stripped_file_year
 
     explicit_year = int(tahun) if tahun is not None else None
     effective_year = explicit_year if explicit_year is not None else file_year
@@ -1833,174 +1856,270 @@ def match_pdf_filename(
                 }
             return None
 
-        if mode_norm in ("external", "eksternal"):
-            res_ext = _match_external()
-            if res_ext:
-                return res_ext
+        def _match_pegawai_records(
+            peg,
+            eff_target: str,
+            eff_norm: str,
+            eff_no_year_norm: str,
+        ) -> Dict[str, Any]:
+            def _matches_judul(judul_raw: Optional[str], legacy_path: Optional[str]) -> Tuple[bool, str]:
+                nama = build_download_filename(peg.nid, peg.nama_lengkap, judul_raw or "Sertifikasi")
+                nama_stem_norm = re.sub(r"[^a-z0-9]", "", nama[:-4].lower())
+                judul_no_lvl = re.sub(r"\s*\(level\s*\d+\)\s*$", "", judul_raw or "", flags=re.IGNORECASE)
+                nama_no_lvl = build_download_filename(peg.nid, peg.nama_lengkap, judul_no_lvl)
+                nama_no_lvl_norm = re.sub(r"[^a-z0-9]", "", nama_no_lvl[:-4].lower())
+                path_norm = "" if (legacy_path or "").startswith("/api/") else re.sub(r"[^a-z0-9]", "", re.sub(r"(?i)\.pdf$", "", legacy_path or "").lower())
+                ok = (
+                    nama.lower() == eff_target
+                    or nama_no_lvl.lower() == eff_target
+                    or eff_norm == nama_stem_norm
+                    or eff_norm == nama_no_lvl_norm
+                    or (file_year is not None and (eff_no_year_norm == nama_stem_norm or eff_no_year_norm == nama_no_lvl_norm))
+                    or (path_norm and eff_norm and (eff_norm in path_norm or path_norm in eff_norm))
+                )
+                return ok, nama
 
-        parsed = parse_download_filename(f"{target_stem}.pdf" if target_stem else "")
-        if not parsed:
-            res_ext = _match_external()
-            if res_ext:
-                return res_ext
-            return {"cocok": False, "pesan": "Nama berkas harus berformat {NID}_{Nama}_{Judul}.pdf (Internal) atau {Nama}_{Judul}.pdf (Eksternal)"}
+            kandidat: List[str] = []
+            matched_sert: List[Tuple[Any, str]] = []
+            matched_riw: List[Tuple[Any, str]] = []
+            matched_pel: List[Tuple[Any, str]] = []
 
-        peg = db.query(Pegawai).filter(Pegawai.nid == parsed["nid"].strip().upper(), Pegawai.deleted_at.is_(None)).first()
-        if not peg:
-            res_ext = _match_external()
-            if res_ext and res_ext.get("cocok"):
-                return res_ext
-            return {"cocok": False, "pesan": f"NID {parsed['nid']} tidak ditemukan di data pegawai."}
+            for s in (
+                db.query(Sertifikasi)
+                .filter(Sertifikasi.id_pegawai == peg.id_pegawai, Sertifikasi.deleted_at.is_(None))
+                .order_by(Sertifikasi.tahun_sertifikasi.desc(), Sertifikasi.id_sertifikasi.desc())
+                .all()
+            ):
+                ok, nama = _matches_judul(s.judul_sertifikasi, s.file_pdf_path)
+                kandidat.append(nama)
+                if ok:
+                    matched_sert.append((s, nama))
 
-        def _matches_judul(judul_raw: Optional[str], legacy_path: Optional[str]) -> Tuple[bool, str]:
-            nama = build_download_filename(peg.nid, peg.nama_lengkap, judul_raw or "Sertifikasi")
-            nama_stem_norm = re.sub(r"[^a-z0-9]", "", nama[:-4].lower())
-            judul_no_lvl = re.sub(r"\s*\(level\s*\d+\)\s*$", "", judul_raw or "", flags=re.IGNORECASE)
-            nama_no_lvl = build_download_filename(peg.nid, peg.nama_lengkap, judul_no_lvl)
-            nama_no_lvl_norm = re.sub(r"[^a-z0-9]", "", nama_no_lvl[:-4].lower())
-            path_norm = "" if (legacy_path or "").startswith("/api/") else re.sub(r"[^a-z0-9]", "", re.sub(r"(?i)\.pdf$", "", legacy_path or "").lower())
-            ok = (
-                nama.lower() == target
-                or nama_no_lvl.lower() == target
-                or target_norm == nama_stem_norm
-                or target_norm == nama_no_lvl_norm
-                or (file_year is not None and (target_no_year_norm == nama_stem_norm or target_no_year_norm == nama_no_lvl_norm))
-                or (path_norm and target_norm and (target_norm in path_norm or path_norm in target_norm))
-            )
-            return ok, nama
+            for r in (
+                db.query(RiwayatSertifikasi)
+                .join(Sertifikasi, RiwayatSertifikasi.id_sertifikasi_asal == Sertifikasi.id_sertifikasi)
+                .filter(RiwayatSertifikasi.id_pegawai == peg.id_pegawai, Sertifikasi.deleted_at.is_(None))
+                .order_by(RiwayatSertifikasi.tahun_sertifikasi_lama.desc(), RiwayatSertifikasi.id_riwayat.desc())
+                .all()
+            ):
+                ok, nama = _matches_judul(r.judul_sertifikasi_lama, r.file_pdf_lama_path)
+                kandidat.append(nama)
+                if ok:
+                    matched_riw.append((r, nama))
 
-        kandidat: List[str] = []
-        matched_sert: List[Tuple[Any, str]] = []
-        matched_riw: List[Tuple[Any, str]] = []
-        matched_pel: List[Tuple[Any, str]] = []
+            for p in (
+                db.query(Pelatihan)
+                .filter(Pelatihan.id_pegawai == peg.id_pegawai, Pelatihan.deleted_at.is_(None))
+                .order_by(Pelatihan.tahun_pelaksanaan.desc(), Pelatihan.id_pelatihan.desc())
+                .all()
+            ):
+                ok, nama = _matches_judul(p.judul_pelatihan, p.file_sertifikat_path)
+                kandidat.append(nama)
+                if ok:
+                    matched_pel.append((p, nama))
 
-        for s in (
-            db.query(Sertifikasi)
-            .filter(Sertifikasi.id_pegawai == peg.id_pegawai, Sertifikasi.deleted_at.is_(None))
-            .order_by(Sertifikasi.tahun_sertifikasi.desc(), Sertifikasi.id_sertifikasi.desc())
-            .all()
-        ):
-            ok, nama = _matches_judul(s.judul_sertifikasi, s.file_pdf_path)
-            kandidat.append(nama)
-            if ok:
-                matched_sert.append((s, nama))
+            uniq_kandidat = list(dict.fromkeys(kandidat))[:10]
+            if not matched_sert and not matched_riw and not matched_pel:
+                return {"cocok": False, "pesan": "Tidak ada sertifikat/pelatihan dengan judul yang cocok untuk pegawai ini.",
+                        "kandidat": uniq_kandidat}
 
-        for r in (
-            db.query(RiwayatSertifikasi)
-            .join(Sertifikasi, RiwayatSertifikasi.id_sertifikasi_asal == Sertifikasi.id_sertifikasi)
-            .filter(RiwayatSertifikasi.id_pegawai == peg.id_pegawai, Sertifikasi.deleted_at.is_(None))
-            .order_by(RiwayatSertifikasi.tahun_sertifikasi_lama.desc(), RiwayatSertifikasi.id_riwayat.desc())
-            .all()
-        ):
-            ok, nama = _matches_judul(r.judul_sertifikasi_lama, r.file_pdf_lama_path)
-            kandidat.append(nama)
-            if ok:
-                matched_riw.append((r, nama))
+            def _pick(items):
+                if not items:
+                    return None
+                if not timpa:
+                    unfilled = [x for x in items if not x[0].id_dokumen]
+                    if unfilled:
+                        return unfilled[0]
+                return items[0]
 
-        for p in (
-            db.query(Pelatihan)
-            .filter(Pelatihan.id_pegawai == peg.id_pegawai, Pelatihan.deleted_at.is_(None))
-            .order_by(Pelatihan.tahun_pelaksanaan.desc(), Pelatihan.id_pelatihan.desc())
-            .all()
-        ):
-            ok, nama = _matches_judul(p.judul_pelatihan, p.file_sertifikat_path)
-            kandidat.append(nama)
-            if ok:
-                matched_pel.append((p, nama))
+            if effective_year is not None:
+                sert_yr = [(s, n) for s, n in matched_sert if int(s.tahun_sertifikasi) == effective_year]
+                if sert_yr:
+                    s_cand, s_nama = _pick(sert_yr)
+                    return {
+                        "cocok": True, "jenis": "sertifikasi", "id": s_cand.id_sertifikasi,
+                        "file_name": s_nama, "sudah_ada_pdf": bool(s_cand.id_dokumen),
+                        "pegawai": peg.nama_lengkap, "tahun": int(s_cand.tahun_sertifikasi),
+                    }
+                riw_yr = [(r, n) for r, n in matched_riw if int(r.tahun_sertifikasi_lama) == effective_year]
+                if riw_yr:
+                    r_cand, r_nama = _pick(riw_yr)
+                    return {
+                        "cocok": True, "jenis": "riwayat", "id": r_cand.id_riwayat,
+                        "file_name": r_nama, "sudah_ada_pdf": bool(r_cand.id_dokumen),
+                        "pegawai": peg.nama_lengkap, "tahun": int(r_cand.tahun_sertifikasi_lama),
+                    }
+                pel_yr = [(p, n) for p, n in matched_pel if int(p.tahun_pelaksanaan) == effective_year]
+                if pel_yr:
+                    p_cand, p_nama = _pick(pel_yr)
+                    return {
+                        "cocok": True, "jenis": "pelatihan", "id": p_cand.id_pelatihan,
+                        "file_name": p_nama, "sudah_ada_pdf": bool(p_cand.id_dokumen),
+                        "pegawai": peg.nama_lengkap, "tahun": int(p_cand.tahun_pelaksanaan),
+                    }
+                if explicit_year is not None:
+                    avail_years = sorted(
+                        {int(s.tahun_sertifikasi) for s, _ in matched_sert}
+                        | {int(r.tahun_sertifikasi_lama) for r, _ in matched_riw}
+                        | {int(p.tahun_pelaksanaan) for p, _ in matched_pel}
+                    )
+                    return {
+                        "cocok": False,
+                        "pesan": f"Tidak ditemukan data tahun {explicit_year} untuk judul yang cocok (tahun tersedia: {', '.join(map(str, avail_years))}).",
+                        "kandidat": uniq_kandidat,
+                    }
 
-        uniq_kandidat = list(dict.fromkeys(kandidat))[:10]
-        if not matched_sert and not matched_riw and not matched_pel:
-            return {"cocok": False, "pesan": "Tidak ada sertifikat/pelatihan dengan judul yang cocok untuk pegawai ini.",
-                    "kandidat": uniq_kandidat}
-
-        def _pick(items):
-            if not items:
-                return None
-            if not timpa:
-                unfilled = [x for x in items if not x[0].id_dokumen]
-                if unfilled:
-                    return unfilled[0]
-            return items[0]
-
-        if effective_year is not None:
-            sert_yr = [(s, n) for s, n in matched_sert if int(s.tahun_sertifikasi) == effective_year]
-            if sert_yr:
-                s_cand, s_nama = _pick(sert_yr)
+            if matched_sert:
+                s_cand, s_nama = _pick(matched_sert)
+                if s_cand.id_dokumen and not timpa:
+                    unfilled_riw = [(r, n) for r, n in matched_riw if not r.id_dokumen]
+                    if len(unfilled_riw) == 1:
+                        r_cand, r_nama = unfilled_riw[0]
+                        return {
+                            "cocok": True, "jenis": "riwayat", "id": r_cand.id_riwayat,
+                            "file_name": r_nama, "sudah_ada_pdf": False,
+                            "pegawai": peg.nama_lengkap, "tahun": int(r_cand.tahun_sertifikasi_lama),
+                        }
+                    if len(unfilled_riw) > 1:
+                        yrs = sorted({int(r.tahun_sertifikasi_lama) for r, _ in unfilled_riw})
+                        return {
+                            "cocok": False,
+                            "error_code": "AMBIGU_TAHUN",
+                            "pesan": (
+                                f"Sertifikat aktif ({s_cand.tahun_sertifikasi}) sudah memiliki PDF, dan terdapat {len(yrs)} arsip "
+                                f"tanpa PDF (tahun: {', '.join(map(str, yrs))}). Isi 'Tahun PDF' atau tambahkan _TAHUN pada nama file."
+                            ),
+                            "kandidat": uniq_kandidat,
+                        }
                 return {
                     "cocok": True, "jenis": "sertifikasi", "id": s_cand.id_sertifikasi,
                     "file_name": s_nama, "sudah_ada_pdf": bool(s_cand.id_dokumen),
                     "pegawai": peg.nama_lengkap, "tahun": int(s_cand.tahun_sertifikasi),
                 }
-            riw_yr = [(r, n) for r, n in matched_riw if int(r.tahun_sertifikasi_lama) == effective_year]
-            if riw_yr:
-                r_cand, r_nama = _pick(riw_yr)
+
+            if matched_riw:
+                r_cand, r_nama = _pick(matched_riw)
                 return {
                     "cocok": True, "jenis": "riwayat", "id": r_cand.id_riwayat,
                     "file_name": r_nama, "sudah_ada_pdf": bool(r_cand.id_dokumen),
                     "pegawai": peg.nama_lengkap, "tahun": int(r_cand.tahun_sertifikasi_lama),
                 }
-            pel_yr = [(p, n) for p, n in matched_pel if int(p.tahun_pelaksanaan) == effective_year]
-            if pel_yr:
-                p_cand, p_nama = _pick(pel_yr)
-                return {
-                    "cocok": True, "jenis": "pelatihan", "id": p_cand.id_pelatihan,
-                    "file_name": p_nama, "sudah_ada_pdf": bool(p_cand.id_dokumen),
-                    "pegawai": peg.nama_lengkap, "tahun": int(p_cand.tahun_pelaksanaan),
-                }
-            if explicit_year is not None:
-                avail_years = sorted(
-                    {int(s.tahun_sertifikasi) for s, _ in matched_sert}
-                    | {int(r.tahun_sertifikasi_lama) for r, _ in matched_riw}
-                    | {int(p.tahun_pelaksanaan) for p, _ in matched_pel}
-                )
-                return {
-                    "cocok": False,
-                    "pesan": f"Tidak ditemukan data tahun {explicit_year} untuk judul yang cocok (tahun tersedia: {', '.join(map(str, avail_years))}).",
-                    "kandidat": uniq_kandidat,
-                }
 
-        if matched_sert:
-            s_cand, s_nama = _pick(matched_sert)
-            if s_cand.id_dokumen and not timpa:
-                unfilled_riw = [(r, n) for r, n in matched_riw if not r.id_dokumen]
-                if len(unfilled_riw) == 1:
-                    r_cand, r_nama = unfilled_riw[0]
-                    return {
-                        "cocok": True, "jenis": "riwayat", "id": r_cand.id_riwayat,
-                        "file_name": r_nama, "sudah_ada_pdf": False,
-                        "pegawai": peg.nama_lengkap, "tahun": int(r_cand.tahun_sertifikasi_lama),
-                    }
-                if len(unfilled_riw) > 1:
-                    yrs = sorted({int(r.tahun_sertifikasi_lama) for r, _ in unfilled_riw})
+            p_cand, p_nama = _pick(matched_pel)
+            return {
+                "cocok": True, "jenis": "pelatihan", "id": p_cand.id_pelatihan,
+                "file_name": p_nama, "sudah_ada_pdf": bool(p_cand.id_dokumen),
+                "pegawai": peg.nama_lengkap, "tahun": int(p_cand.tahun_pelaksanaan),
+            }
+
+        def _match_internal_non_nid() -> Tuple[Optional[Dict[str, Any]], List[str]]:
+            non_nid_pegs = (
+                db.query(Pegawai)
+                .filter(Pegawai.nid.like(f"{SYNTHETIC_NID_PREFIX}%"), Pegawai.deleted_at.is_(None))
+                .all()
+            )
+            if not non_nid_pegs:
+                return None, []
+            eff_target = f"{stripped_stem}.pdf".lower()
+            if explicit_synthetic_nid:
+                exact_peg = next((p for p in non_nid_pegs if p.nid.upper() == explicit_synthetic_nid), None)
+                if not exact_peg:
                     return {
                         "cocok": False,
-                        "error_code": "AMBIGU_TAHUN",
-                        "pesan": (
-                            f"Sertifikat aktif ({s_cand.tahun_sertifikasi}) sudah memiliki PDF, dan terdapat {len(yrs)} arsip "
-                            f"tanpa PDF (tahun: {', '.join(map(str, yrs))}). Isi 'Tahun PDF' atau tambahkan _TAHUN pada nama file."
-                        ),
-                        "kandidat": uniq_kandidat,
-                    }
+                        "pesan": f"Pegawai internal tanpa NID ({explicit_synthetic_nid}) tidak ditemukan.",
+                    }, []
+                return _match_pegawai_records(exact_peg, eff_target, stripped_norm, stripped_no_year_norm), []
+
+            cand_pegs: List[Tuple[int, Any]] = []
+            for p_item in non_nid_pegs:
+                nama_norm = re.sub(r"[^a-z0-9]", "", clean_part(p_item.nama_lengkap).lower())
+                if not nama_norm:
+                    continue
+                if stripped_norm.startswith(nama_norm) or stripped_no_year_norm.startswith(nama_norm):
+                    cand_pegs.append((len(nama_norm), p_item))
+            cand_pegs.sort(key=lambda item: item[0], reverse=True)
+
+            hits: List[Dict[str, Any]] = []
+            ambigu_err: Optional[Dict[str, Any]] = None
+            all_kands: List[str] = []
+            for _nlen, p_cand in cand_pegs:
+                res_p = _match_pegawai_records(p_cand, eff_target, stripped_norm, stripped_no_year_norm)
+                all_kands.extend(res_p.get("kandidat") or [])
+                if res_p.get("cocok"):
+                    hits.append(res_p)
+                elif res_p.get("error_code") == "AMBIGU_TAHUN" and ambigu_err is None:
+                    ambigu_err = res_p
+                elif explicit_year is not None and "Tidak ditemukan data tahun" in (res_p.get("pesan") or "") and ambigu_err is None:
+                    ambigu_err = res_p
+
+            uniq_k = list(dict.fromkeys(all_kands))[:10]
+            if len(hits) == 1:
+                return hits[0], uniq_k
+            if len(hits) > 1:
+                return {
+                    "cocok": False,
+                    "error_code": "AMBIGU_PEGAWAI",
+                    "pesan": (
+                        f"Ditemukan {len(hits)} pegawai internal tanpa NID dengan nama/judul cocok untuk '{raw_name}'. "
+                        "Tambahkan awalan NON-NID-<12HEX>_ pada nama file untuk membedakan."
+                    ),
+                    "kandidat": [h.get("file_name") for h in hits if h.get("file_name")][:10],
+                }, uniq_k
+            if ambigu_err is not None:
+                return ambigu_err, uniq_k
+            return None, uniq_k
+
+        if mode_norm in ("external", "eksternal"):
+            res_ext = _match_external()
+            if res_ext:
+                return res_ext
+
+        if has_non_nid_prefix:
+            res_non_nid, non_nid_kands = _match_internal_non_nid()
+            if res_non_nid is not None:
+                return res_non_nid
             return {
-                "cocok": True, "jenis": "sertifikasi", "id": s_cand.id_sertifikasi,
-                "file_name": s_nama, "sudah_ada_pdf": bool(s_cand.id_dokumen),
-                "pegawai": peg.nama_lengkap, "tahun": int(s_cand.tahun_sertifikasi),
+                "cocok": False,
+                "pesan": "Tidak ada sertifikat/pelatihan internal tanpa NID yang cocok dengan nama berkas tersebut.",
+                "kandidat": non_nid_kands,
             }
 
-        if matched_riw:
-            r_cand, r_nama = _pick(matched_riw)
-            return {
-                "cocok": True, "jenis": "riwayat", "id": r_cand.id_riwayat,
-                "file_name": r_nama, "sudah_ada_pdf": bool(r_cand.id_dokumen),
-                "pegawai": peg.nama_lengkap, "tahun": int(r_cand.tahun_sertifikasi_lama),
-            }
+        parsed = parse_download_filename(f"{target_stem}.pdf" if target_stem else "")
+        if not parsed:
+            res_non_nid, non_nid_kands = _match_internal_non_nid()
+            if res_non_nid is not None:
+                return res_non_nid
+            res_ext = _match_external()
+            if res_ext:
+                return res_ext
+            return {"cocok": False, "pesan": "Nama berkas harus berformat {NID}_{Nama}_{Judul}.pdf (Internal) atau {Nama}_{Judul}.pdf (Internal Tanpa NID / Eksternal)"}
 
-        p_cand, p_nama = _pick(matched_pel)
-        return {
-            "cocok": True, "jenis": "pelatihan", "id": p_cand.id_pelatihan,
-            "file_name": p_nama, "sudah_ada_pdf": bool(p_cand.id_dokumen),
-            "pegawai": peg.nama_lengkap, "tahun": int(p_cand.tahun_pelaksanaan),
-        }
+        peg = db.query(Pegawai).filter(Pegawai.nid == parsed["nid"].strip().upper(), Pegawai.deleted_at.is_(None)).first()
+        if peg:
+            return _match_pegawai_records(peg, target, target_norm, target_no_year_norm)
+
+        res_non_nid, non_nid_kands = _match_internal_non_nid()
+        if res_non_nid is not None:
+            return res_non_nid
+        if mode_norm == "internal":
+            if non_nid_kands:
+                return {
+                    "cocok": False,
+                    "pesan": "Tidak ada sertifikat/pelatihan internal yang cocok dengan nama berkas tersebut.",
+                    "kandidat": non_nid_kands,
+                }
+            return {"cocok": False, "pesan": f"NID {parsed['nid']} tidak ditemukan di data pegawai."}
+
+        res_ext = _match_external()
+        if res_ext and res_ext.get("cocok"):
+            return res_ext
+        if non_nid_kands:
+            return {
+                "cocok": False,
+                "pesan": "Tidak ada sertifikat/pelatihan internal tanpa NID maupun eksternal yang cocok.",
+                "kandidat": non_nid_kands,
+            }
+        return {"cocok": False, "pesan": f"NID {parsed['nid']} tidak ditemukan di data pegawai."}
     finally:
         db.close()
 
@@ -2109,6 +2228,7 @@ def build_sertifikasi_bulk_zip(
         MAX_BULK_ZIP_ITEMS,
         sanitize_spreadsheet_row,
     )
+    from services.nid_utils import format_email_display, format_nid_display, is_synthetic_nid
     from services.pdf_storage_service import build_download_filename, _clean_filename_part
     from services.import_service import CERT_MANAGER_17_HEADERS, TEMPLATE_HEADERS, OPTIONAL_HEADERS
 
@@ -2168,9 +2288,13 @@ def build_sertifikasi_bulk_zip(
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for idx, s in enumerate(items, start=1):
                 peg = s.pegawai
-                nid = peg.nid if peg else "NONID"
+                raw_nid = peg.nid if peg else "NONID"
+                nid_disp = format_nid_display(raw_nid, "-")
                 nama = peg.nama_lengkap if peg else "Pegawai"
-                email = peg.email_korporat if (peg and peg.email_korporat) else f"{nid.lower()}@plnnps.co.id"
+                raw_email = peg.email_korporat if (peg and peg.email_korporat) else ""
+                email_disp = format_email_display(raw_email, "-") if raw_email else (
+                    "-" if (is_synthetic_nid(raw_nid) or not peg) else f"{raw_nid.lower()}@plnnps.co.id"
+                )
                 kode_jab = (peg.jabatan.kode_jabatan if (peg and peg.jabatan) else "PLN-STF-01")
                 jab = (peg.jabatan.nama_jabatan if (peg and peg.jabatan) else "-")
                 unit = peg.unit_kerja if peg else "-"
@@ -2178,7 +2302,7 @@ def build_sertifikasi_bulk_zip(
                 perm_s = s.is_permanent() if hasattr(s, "is_permanent") else (s.tgl_expired and s.tgl_expired.year >= 9999)
                 masa_thn = 0 if perm_s else (s.master_jenis.masa_berlaku_tahun if s.master_jenis else 3)
                 penyelenggara = s.master_jenis.lembaga_penerbit if (s.master_jenis and s.master_jenis.lembaga_penerbit) else "DJK ESDM / Kemnaker"
-                base_fname = build_download_filename(nid, nama, s.judul_sertifikasi or "Sertifikasi")
+                base_fname = build_download_filename(raw_nid, nama, s.judul_sertifikasi or "Sertifikasi")
 
                 if (folder_mode or "flat").lower() == "ftp_synology":
                     cat_folder = _ftp_category_for_sertifikasi(s)
@@ -2212,7 +2336,7 @@ def build_sertifikasi_bulk_zip(
                     idx,
                     s.file_pdf_path or base_fname,
                     base_fname,
-                    nid,
+                    nid_disp,
                     nama,
                     jab,
                     unit,
@@ -2228,9 +2352,9 @@ def build_sertifikasi_bulk_zip(
                     f"Path ZIP: {arc_path}" if has_doc else "Scan PDF belum diunggah",
                 ])
                 tpl_row = sanitize_spreadsheet_row([
-                    nid,
+                    nid_disp,
                     nama,
-                    email,
+                    email_disp,
                     kode_jab,
                     "SERTIFIKASI",
                     kode_sert,
@@ -2315,6 +2439,7 @@ def build_pelatihan_bulk_zip(
         MAX_BULK_ZIP_ITEMS,
         sanitize_spreadsheet_row,
     )
+    from services.nid_utils import format_email_display, format_nid_display, is_synthetic_nid
     from services.pdf_storage_service import build_download_filename, _clean_filename_part
     from services.import_service import CERT_MANAGER_17_HEADERS, TEMPLATE_HEADERS, OPTIONAL_HEADERS
 
@@ -2371,13 +2496,18 @@ def build_pelatihan_bulk_zip(
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for idx, p in enumerate(items, start=1):
                 peg = p.pegawai
-                nid = peg.nid if peg else "NONID"
+                raw_nid = peg.nid if peg else "NONID"
+                nid_disp = format_nid_display(raw_nid, "-")
                 nama = peg.nama_lengkap if peg else "Pegawai"
-                email = peg.email_korporat if (peg and peg.email_korporat) else f"{nid.lower()}@plnnps.co.id"
+                raw_email = peg.email_korporat if (peg and peg.email_korporat) else ""
+                email_disp = format_email_display(raw_email, "-") if raw_email else (
+                    "-" if (is_synthetic_nid(raw_nid) or not peg) else f"{raw_nid.lower()}@plnnps.co.id"
+                )
                 kode_jab = (peg.jabatan.kode_jabatan if (peg and peg.jabatan) else "PLN-STF-01")
                 jab = (peg.jabatan.nama_jabatan if (peg and peg.jabatan) else "-")
                 unit = peg.unit_kerja if peg else "-"
-                base_fname = build_download_filename(nid, nama, p.judul_pelatihan or "Pelatihan")
+                base_fname = build_download_filename(raw_nid, nama, p.judul_pelatihan or "Pelatihan")
+                plt_no = f"PLT-NONNID-{p.tahun_pelaksanaan}" if is_synthetic_nid(raw_nid) else f"PLT-{raw_nid}-{p.tahun_pelaksanaan}"
 
                 if (folder_mode or "flat").lower() == "ftp_synology":
                     yr_folder = str(p.tahun_pelaksanaan or today_wib().year)
@@ -2409,7 +2539,7 @@ def build_pelatihan_bulk_zip(
                     idx,
                     p.file_sertifikat_path or base_fname,
                     base_fname,
-                    nid,
+                    nid_disp,
                     nama,
                     jab,
                     unit,
@@ -2418,20 +2548,20 @@ def build_pelatihan_bulk_zip(
                     "-",
                     "-",
                     "-",
-                    f"PLT-{nid}-{p.tahun_pelaksanaan}",
+                    plt_no,
                     p.tgl_mulai.isoformat() if p.tgl_mulai else "",
                     "NON-EXPIRED",
                     "VALID" if has_doc else "BELUM_ADA_SCAN",
                     p.penyelenggara or "Divisi TDC PT PLN NPS",
                 ])
                 tpl_row = sanitize_spreadsheet_row([
-                    nid,
+                    nid_disp,
                     nama,
-                    email,
+                    email_disp,
                     kode_jab,
                     "PELATIHAN",
                     "",
-                    f"PLT-{nid}-{p.tahun_pelaksanaan}",
+                    plt_no,
                     p.judul_pelatihan,
                     p.tahun_pelaksanaan,
                     p.tgl_mulai.isoformat() if p.tgl_mulai else "",

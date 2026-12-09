@@ -17,7 +17,7 @@ import { registerActions } from '../core/actions.js';
 import { openModal, closeModal } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
-import { buildFileName } from '../utils/filename.js';
+import { buildFileName, formatNidDisplay } from '../utils/filename.js';
 import { ICON } from '../ui/icons.js';
 
 export const MAX_UPLOAD = 4 * 1024 * 1024;
@@ -173,7 +173,7 @@ async function previewPdf(el) {
       <h3>${esc(item.judul)}</h3></div><div class="modal-actions-inline">
       ${canEdit ? `<button type="button" class="btn btn-outline" data-action="openEditScan" data-id="${esc(item.id)}" data-kind="${effectiveKind}">${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</button>` : ''}
       ${item.has_pdf ? `<button type="button" class="btn btn-primary" data-action="downloadPdf" data-id="${esc(item.id)}" data-kind="${effectiveKind}">Unduh PDF</button>` : ''}</div></div>
-    <div class="detail-grid detail-3"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(item.nid)})</div>
+    <div class="detail-grid detail-3"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))})</div>
       <div><span>Lembaga / penyelenggara</span>${esc(item.provider || '-')}</div>
       <div><span>Nama berkas baku</span><code class="wrap">${esc(item.file_name)}</code></div></div>`;
   if (!item.has_pdf) {
@@ -206,7 +206,7 @@ function openEditScan(el) {
     : 'Untuk memperbaiki salah unggah pada periode yang sama. Untuk periode baru gunakan <b>Perpanjang</b> — scan lama otomatis diarsipkan.';
   openModal(`<h3>${item.has_pdf ? 'Ganti' : 'Unggah'} scan ${labelJenis}</h3>
     <p class="note">${noteHtml}</p>
-    <div class="detail-grid detail-2"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(item.nid)})</div><div><span>Disimpan sebagai</span><code class="wrap">${esc(name)}</code></div></div>
+    <div class="detail-grid detail-2"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))})</div><div><span>Disimpan sebagai</span><code class="wrap">${esc(name)}</code></div></div>
     <label class="upload-box full" for="fEditScan"><span class="upload-ico">${ICON.upload}</span><b>Pilih PDF / foto scan</b><small>PDF, JPG, PNG · maks. 4 MB · dioptimalkan otomatis di server (adaptif per halaman)</small>
       <input type="file" id="fEditScan" accept="application/pdf,image/jpeg,image/png" data-change="stageFile" data-info="fEditScanInfo" data-submit="btnSaveScan" data-filename="${esc(name)}" class="visually-hidden"></label>
     <div class="file-info" id="fEditScanInfo" hidden></div>

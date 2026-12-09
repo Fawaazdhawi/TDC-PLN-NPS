@@ -32,6 +32,15 @@ from fastapi import HTTPException
 from sqlalchemy.orm import joinedload
 
 from config.timeutil import today_wib
+from services.nid_utils import (
+    format_nid_display,
+    is_missing_nid_token,
+    is_placeholder_email,
+    is_synthetic_nid,
+    make_synthetic_email,
+    make_synthetic_nid,
+    normalize_person_name,
+)
 from services.upload_security import (
     raise_http_for_upload_error,
     validate_spreadsheet_bytes,
@@ -428,6 +437,8 @@ def read_rows(content: bytes, filename: str, mode: str = "auto") -> List[Dict[st
             if is_cert_manager_sheet
             else ["NID", "Nama_Pegawai", "Kategori_Data", "Judul_Sertifikasi_Atau_Pelatihan", "Tahun"]
         )
+        if mode_norm == "internal":
+            required = [h for h in required if h != "NID"]
         missing = [h for h in required if h not in header_set and not (h == "Tahun" and has_date)]
         if missing:
             raise HTTPException(status_code=400, detail=(
@@ -470,13 +481,30 @@ def read_rows(content: bytes, filename: str, mode: str = "auto") -> List[Dict[st
     return rows
 
 
+def _resolve_row_nid(raw_nid: Any, raw_nama: Any) -> Tuple[str, bool]:
+    """Menentukan NID efektif baris internal serta flag apakah pegawai berstatus tanpa NID resmi."""
+    raw_nid_u = _cell_str(raw_nid).upper()
+    nama_clean = re.sub(r"\s+", " ", _cell_str(raw_nama))
+    if is_missing_nid_token(raw_nid_u):
+        if nama_clean and normalize_person_name(nama_clean):
+            return make_synthetic_nid(nama_clean), True
+        return "", False
+    if is_synthetic_nid(raw_nid_u):
+        return raw_nid_u, True
+    return raw_nid_u, False
+
+
 class _Ctx:
     """Peta data yang dimuat sekali di awal & diperbarui seiring baris diproses."""
 
     def __init__(self, db, rows):
         from models import Pegawai, KodeJabatan, MasterJenisSertifikasi, Sertifikasi, Pelatihan, RiwayatSertifikasi
         self.db = db
-        nids = {(_cell_str(r.get("NID"))).upper() for r in rows if _cell_str(r.get("NID"))}
+        nids = set()
+        for r in rows:
+            eff_nid, _ = _resolve_row_nid(r.get("NID"), r.get("Nama_Pegawai"))
+            if eff_nid:
+                nids.add(eff_nid)
         emails = {(_cell_str(r.get("Email_Korporat"))).lower() for r in rows if _cell_str(r.get("Email_Korporat"))}
         self.pegawai = {
             p.nid.upper(): p
@@ -549,9 +577,11 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     def err(kolom, pesan):
         errs.append({"kolom": kolom, "pesan": pesan})
 
-    nid = _cell_str(row.get("NID")).upper()
+    nid, is_non_nid = _resolve_row_nid(row.get("NID"), row.get("Nama_Pegawai"))
     nama = re.sub(r"\s+", " ", _cell_str(row.get("Nama_Pegawai")))
     email = _cell_str(row.get("Email_Korporat")).lower()
+    if email in ("-", "--", "none", "null", "n/a", "na", "tidak ada"):
+        email = ""
     kode_jab = _cell_str(row.get("Kode_Jabatan")).upper()
     if kode_jab in ("-", "NONE", "NULL"):
         kode_jab = ""
@@ -692,7 +722,10 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
             else:
                 err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
     if peg is None and not email and nid:
-        if is_cert_manager:
+        if is_non_nid:
+            email = make_synthetic_email(nid)
+            ctx.email_owner[email] = nid
+        elif is_cert_manager:
             clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
             cand_email = f"{clean_n}@plnnusantarapower.co.id"
             owner_of_cand = ctx.email_owner.get(cand_email)
@@ -846,7 +879,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     if errs:
         return None, errs
     return {
-        "row": row["_row"], "nid": nid, "nama": nama, "email": email, "kode_jab": kode_jab, "kategori": kategori,
+        "row": row["_row"], "nid": nid, "is_non_nid": is_non_nid, "nama": nama, "email": email, "kode_jab": kode_jab, "kategori": kategori,
         "kode_sert": kode_sert, "nomor": nomor, "judul": judul, "tahun": tahun, "tgl": tgl, "tgl_selesai": tgl_selesai,
         "masa": masa, "master": master, "unit": unit, "penyelenggara": penyelenggara, "nama_file_pdf": nama_file_pdf,
         "resource_code": resource_code, "level_skp": level_skp or None, "peran_skp": peran_skp or None,
@@ -969,8 +1002,9 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         if v["nama"] and peg.nama_lengkap != v["nama"] and not v["nama"].startswith("Pegawai "):
             if is_placeholder_nama or allow_overwrite:
                 peg.nama_lengkap = v["nama"]
+        is_placeholder_email_cur = (not peg.email_korporat) or is_placeholder_email(peg.email_korporat)
         if v["email"] and (not peg.email_korporat or peg.email_korporat.lower() != v["email"]):
-            if (not peg.email_korporat) or allow_overwrite:
+            if (not is_placeholder_email(v["email"])) and (is_placeholder_email_cur or allow_overwrite):
                 if peg.email_korporat:
                     ctx.email_owner.pop(peg.email_korporat.lower(), None)
                 peg.email_korporat = v["email"]
@@ -1530,7 +1564,8 @@ def run_import(
             if res.get("pegawai_baru"):
                 pegawai_baru += 1
             details.append({
-                "baris": v["row"], "nid": v["nid"], "nama": v["nama"], "judul": v["judul"],
+                "baris": v["row"], "nid": v["nid"], "nid_display": format_nid_display(v["nid"]),
+                "is_non_nid": bool(v.get("is_non_nid")), "nama": v["nama"], "judul": v["judul"],
                 "tahun": v["tahun"], "kategori": v["kategori"], "resource_code": v.get("resource_code"),
                 "level_skp": v.get("level_skp"), "aksi": res["aksi"], "pesan": res["pesan"],
             })

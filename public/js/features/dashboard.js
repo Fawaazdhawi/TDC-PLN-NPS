@@ -12,6 +12,7 @@ import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
 import { byId, esc } from '../utils/html.js';
 import { fmtDate, fmtDateTime } from '../utils/date.js';
+import { nidDisplayHtml } from '../utils/filename.js';
 import { kpiCards, barChart, donutChart, sparkline, statusPill, sisaBar, pct } from '../ui/charts.js';
 import { emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
@@ -187,7 +188,7 @@ function detailTable(tableId, certs, searchId, statusId, withActions) {
   const shown = rows.slice(0, 300);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th>${withActions ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${
     shown.length ? shown.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${nidDisplayHtml(s.nid, esc)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
           <span><b>${esc(s.judul)}</b></span>
@@ -237,7 +238,7 @@ function renderReminderTable() {
   const rows = activeCerts('mainDash').filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari <= months * 30).sort((a, b) => a.sisa_hari - b.sisa_hari).slice(0, 200);
   tbl.innerHTML = `<thead><tr><th>Pegawai</th><th>Sertifikasi</th><th>Berlaku s/d</th><th>Sisa</th><th>Status</th></tr></thead><tbody>${
     rows.length ? rows.map((s) => `<tr>
-      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${esc(s.nid)}</small></button></td>
+      <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${nidDisplayHtml(s.nid, esc)}</small></button></td>
       <td>${esc(s.judul)}</td><td>${fmtDate(s.tanggal_berlaku)}</td><td>${sisaBar(s.sisa_hari)}</td><td>${statusPill(s.status)}</td></tr>`).join('')
       : emptyRow(5, `Tidak ada sertifikat yang berakhir dalam ${months} bulan ke depan.`)}</tbody>`;
 }

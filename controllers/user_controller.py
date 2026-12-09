@@ -33,6 +33,7 @@ from models.tdc_reservasi import PortalUserAccess
 from services.auth_service import hash_password, validate_password_policy
 from services.rbac_middleware import require_admin, invalidate_account_cache
 from services.audit_service import record_audit
+from services.nid_utils import is_placeholder_email, is_synthetic_nid
 from services.reservasi.realtime import broadcast_event
 
 router = APIRouter(prefix="/api/users", tags=["Kelola Akun & Role (Admin)"])
@@ -173,6 +174,11 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
     nid = payload.nid.strip().upper()
     if not nid:
         raise HTTPException(status_code=400, detail="NID / Username wajib diisi.")
+    if is_synthetic_nid(nid):
+        raise HTTPException(
+            status_code=400,
+            detail="Pegawai tanpa NID resmi (NON-NID) tidak dapat diberi akun login. Promosikan ke NID resmi terlebih dahulu.",
+        )
 
     custom_pw = payload.password.strip() if (payload.password and payload.password.strip()) else None
     if custom_pw:
@@ -182,6 +188,10 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
 
     peg = db.query(Pegawai).filter(Pegawai.nid == nid, Pegawai.deleted_at.is_(None)).first()
     email_clean = (payload.email or "").strip().lower()
+    if email_clean and is_placeholder_email(email_clean):
+        raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan untuk akun login.")
+    if peg and not email_clean and is_placeholder_email(peg.email_korporat):
+        raise HTTPException(status_code=400, detail="Pegawai ini belum memiliki email korporat valid (masih placeholder .invalid).")
 
     if not peg:
         if not (payload.fullname and payload.fullname.strip()):
@@ -348,6 +358,10 @@ def approve_account_request(
         raise HTTPException(status_code=404, detail="Permintaan akun tidak ditemukan.")
     if req.status != "pending":
         raise HTTPException(status_code=400, detail=f"Permintaan akun sudah diproses ({req.status}).")
+    if is_synthetic_nid(req.nid):
+        raise HTTPException(status_code=400, detail="Permintaan akun dengan NID sintetis (NON-NID) tidak dapat disetujui.")
+    if is_placeholder_email(req.email):
+        raise HTTPException(status_code=400, detail="Permintaan akun dengan email placeholder (.invalid) tidak dapat disetujui.")
 
     target_role = (payload.role if payload and payload.role else req.requested_role or "viewer").strip().lower()
     if target_role not in ROLES:
@@ -478,6 +492,10 @@ def reject_account_request(
         raise HTTPException(status_code=404, detail="Permintaan akun tidak ditemukan.")
     if req.status != "pending":
         raise HTTPException(status_code=400, detail=f"Permintaan akun sudah diproses ({req.status}).")
+    if is_synthetic_nid(req.nid):
+        raise HTTPException(status_code=400, detail="Permintaan akun dengan NID sintetis (NON-NID) tidak dapat disetujui.")
+    if is_placeholder_email(req.email):
+        raise HTTPException(status_code=400, detail="Permintaan akun dengan email placeholder (.invalid) tidak dapat disetujui.")
 
     req.status = "rejected"
     req.catatan_admin = (payload.catatan or "").strip() if payload and payload.catatan else None

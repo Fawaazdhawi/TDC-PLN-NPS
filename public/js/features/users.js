@@ -17,6 +17,7 @@ import { toast } from '../ui/toast.js';
 import { emptyRow, paginate, pagerHtml } from '../ui/table.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDateTime } from '../utils/date.js';
+import { isPlaceholderEmail, isSyntheticNid } from '../utils/filename.js';
 
 let users = [];
 let accountRequests = [];
@@ -234,7 +235,7 @@ function openUserDialog(item = null) {
   const disableActiveSwitch = isEdit && isProtectedUser(item, me);
 
   const existingNids = new Set(users.map((u) => String(u.nid || u.username || '').toUpperCase()));
-  const kandidat = isEdit ? [] : (state.pegawai || []).filter((p) => !existingNids.has(String(p.nid || '').toUpperCase()));
+  const kandidat = isEdit ? [] : (state.pegawai || []).filter((p) => !isSyntheticNid(p.nid) && !existingNids.has(String(p.nid || '').toUpperCase()));
 
   const roleOpts = (selected) => ROLE_SELECT_ITEMS.map(
     (opt) => `<option value="${esc(opt.value)}" ${opt.value === selected ? 'selected' : ''}>${esc(opt.text)}</option>`,
@@ -367,6 +368,12 @@ async function saveUserForm(btn) {
 
   if (!nid || !fullname || !email) {
     return toast.warn('Harap lengkapi semua data wajib pengguna (NID, Nama Lengkap, dan Email).');
+  }
+  if (isSyntheticNid(nid)) {
+    return toast.warn('Pegawai tanpa NID resmi (NON-NID) tidak dapat diberi akun login. Promosikan ke NID resmi terlebih dahulu.');
+  }
+  if (isPlaceholderEmail(email)) {
+    return toast.warn('Email placeholder (.invalid) tidak dapat digunakan untuk akun login.');
   }
   if (!isEdit && (!password || password.length < 8)) {
     return toast.warn('Kata sandi akun baru minimal 8 karakter.');

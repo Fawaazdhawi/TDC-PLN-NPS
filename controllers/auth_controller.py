@@ -48,6 +48,7 @@ from services.rbac_middleware import (
     _extract_auth_source,
 )
 from services.audit_service import record_audit, _client_ip
+from services.nid_utils import is_placeholder_email, is_synthetic_nid
 from services.state_backend import get_state_backend
 
 router = APIRouter(prefix="/api/auth", tags=["1. Auth & RBAC 4 Aktor (Dafa - Day 1)"])
@@ -158,7 +159,31 @@ def _authenticate_core(
 
     client_ip = _client_ip(request)
     check_login_rate_limit(nid_clean, client_ip)
+    if is_synthetic_nid(nid_clean):
+        verify_dummy_password(pwd_clean)
+        record_login_attempt(nid_clean, client_ip, False)
+        record_audit(
+            "LOGIN_DITOLAK_NON_NID",
+            "Auth",
+            nid_clean[:40],
+            "Login ditolak: pegawai tanpa NID resmi tidak dapat memiliki akun login",
+            {"nid": nid_clean[:30]},
+            request=request,
+        )
+        return _fail(
+            status.HTTP_403_FORBIDDEN,
+            "NON_NID_LOGIN_BLOCKED",
+            "Pegawai tanpa NID resmi (NON-NID) tidak dapat login. Daftarkan NID resmi terlebih dahulu melalui Admin TDC.",
+        )
     user_record = fetch_user_by_nid(nid_clean)
+    if user_record and is_synthetic_nid(user_record.get("username_nid")):
+        verify_dummy_password(pwd_clean)
+        record_login_attempt(nid_clean, client_ip, False)
+        return _fail(
+            status.HTTP_403_FORBIDDEN,
+            "NON_NID_LOGIN_BLOCKED",
+            "Pegawai tanpa NID resmi (NON-NID) tidak dapat login. Daftarkan NID resmi terlebih dahulu melalui Admin TDC.",
+        )
 
     if not user_record:
         verify_dummy_password(pwd_clean)
@@ -390,10 +415,14 @@ def register_account(payload: RegisterRequest, request: Request, response: Respo
         return {"status": False, "message": "NID/Username minimal 4 karakter alfanumerik tanpa spasi."}
     if uname == "ADMIN":
         return {"status": False, "message": "Username 'ADMIN' tidak dapat didaftarkan."}
+    if is_synthetic_nid(uname):
+        return {"status": False, "message": "Akun dengan NID sintetis (NON-NID) tidak dapat didaftarkan."}
     if not fullname:
         return {"status": False, "message": "Nama lengkap wajib diisi."}
     if not email_clean or "@" not in email_clean or "." not in email_clean:
         return {"status": False, "message": "Format alamat email tidak valid."}
+    if is_placeholder_email(email_clean):
+        return {"status": False, "message": "Email placeholder (.invalid) tidak dapat digunakan untuk pendaftaran akun."}
     pwd_err = validate_password_policy(pwd)
     if pwd_err:
         return {"status": False, "message": pwd_err}
@@ -540,10 +569,28 @@ def request_account(payload: AccountRequestPayload, request: Request) -> Dict[st
         return {"status": False, "message": "NID/Username harus 4–30 karakter alfanumerik tanpa spasi."}
     if uname == "ADMIN":
         return {"status": False, "message": "Username 'ADMIN' tidak dapat diajukan."}
+    if is_synthetic_nid(uname):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": False,
+                "error_code": "NON_NID_ACCOUNT_BLOCKED",
+                "message": "Pegawai tanpa NID resmi (NON-NID) tidak dapat mengajukan pembuatan akun login.",
+            },
+        )
     if not fullname:
         return {"status": False, "message": "Nama lengkap wajib diisi."}
     if not email_clean or "@" not in email_clean or "." not in email_clean:
         return {"status": False, "message": "Format alamat email tidak valid."}
+    if is_placeholder_email(email_clean):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": False,
+                "error_code": "INVALID_PLACEHOLDER_EMAIL",
+                "message": "Email placeholder (.invalid) tidak dapat digunakan untuk pengajuan akun.",
+            },
+        )
     pwd_err = validate_password_policy(pwd)
     if pwd_err:
         return {"status": False, "message": pwd_err}
