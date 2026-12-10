@@ -301,6 +301,104 @@ MIN_FTP_CATALOG_YEAR = 2008  # Di-pin ke folder tahun tertua pada katalog FTP Sy
 MIN_IMPORT_YEAR = 1980  # Batas tahun historis sertifikat lama sebelum katalog FTP 2008
 DEFAULT_INTERNAL_UNIT_FALLBACK = "PT PLN Nusantara Power Services"
 
+_KEMNAKER_NUMBER_DATE_RE = re.compile(r"^\s*5/\d{4}(\d{2})(\d{2})(\d{2})/.*/(20\d{2})\s*$")
+_FTP_FOLDER_YEAR_RE = re.compile(r"(?:^|[/\\])(20\d{2})(?:[/\\]|$)")
+
+
+def sanitize_birth_date_issue_date(
+    tgl: Optional[date],
+    tgl_selesai: Optional[date],
+    tahun: Optional[int],
+    nomor: str = "",
+    judul: str = "",
+    masa_raw: str = "",
+    institute_code: Optional[str] = None,
+    subfolder_ftp: str = "",
+    is_cert_manager: bool = False,
+) -> Tuple[Optional[date], Optional[int], Optional[Tuple[str, str]]]:
+    """
+    Mendeteksi & memperbaiki pola OCR 'Tanggal Lahir masuk sebagai Tanggal Terbit'
+    pada sertifikat Kemnaker (span > 10 tahun) serta memblokir fragmen sisi
+    belakang kartu LSP Migas (`nomor='ister'` atau `tgl.year < 2005` yang jauh
+    terpaut dari tahun folder FTP).
+    """
+    if tgl is not None and tgl_selesai is not None and tgl_selesai.year < 9000:
+        if (tgl_selesai - tgl).days > 3680:
+            m_kemnaker = _KEMNAKER_NUMBER_DATE_RE.match(nomor or "")
+            if m_kemnaker:
+                dd_s, mm_s, yy_s, yyyy_s = m_kemnaker.groups()
+                if yy_s == yyyy_s[-2:]:
+                    try:
+                        derived = date(int(yyyy_s), int(mm_s), int(dd_s))
+                        if 1 <= (tgl_selesai.year - derived.year) <= 5:
+                            return derived, derived.year, None
+                    except ValueError:
+                        pass
+
+            span_years: Optional[int] = None
+            if masa_raw:
+                try:
+                    mv = int(float(masa_raw))
+                    if 1 <= mv <= 5:
+                        span_years = mv
+                except ValueError:
+                    pass
+            if span_years is None:
+                if institute_code == "D001" or "lisensi" in (judul or "").lower():
+                    span_years = 5
+                else:
+                    span_years = 3
+
+            cand_year = tgl_selesai.year - span_years
+            cand_day = 28 if (tgl_selesai.month == 2 and tgl_selesai.day == 29) else tgl_selesai.day
+            try:
+                cand_date = date(cand_year, tgl_selesai.month, cand_day)
+            except ValueError:
+                cand_date = None
+
+            if cand_date is not None:
+                hint_years = set(re.findall(r"(20\d{2})", nomor or "")) | set(
+                    re.findall(r"(20\d{2})", subfolder_ftp or "")
+                )
+                if str(cand_date.year) in hint_years:
+                    return cand_date, cand_date.year, None
+
+            return (
+                tgl,
+                tahun,
+                (
+                    "Tanggal_Terbit_Atau_Mulai",
+                    f"Selisih tanggal terbit ({tgl.isoformat()}) dan expired ({tgl_selesai.isoformat()}) "
+                    "melebihi 10 tahun (terindikasi tanggal lahir pada kartu)",
+                ),
+            )
+
+    if is_cert_manager and tgl is not None and tgl.year < 2005:
+        if (nomor or "").strip().lower() == "ister":
+            return (
+                tgl,
+                tahun,
+                (
+                    "Nomor_Sertifikat",
+                    "Nomor sertifikat 'ister' terindikasi fragmen OCR sisi belakang kartu; gunakan halaman depan sertifikat",
+                ),
+            )
+        m_folder = _FTP_FOLDER_YEAR_RE.search(subfolder_ftp or "")
+        if m_folder:
+            folder_year = int(m_folder.group(1))
+            if folder_year - tgl.year >= 15:
+                return (
+                    tgl,
+                    tahun,
+                    (
+                        "Tanggal_Terbit_Atau_Mulai",
+                        f"Tanggal terbit {tgl.isoformat()} terpaut {folder_year - tgl.year} tahun dari folder FTP {folder_year} "
+                        "(terindikasi tanggal lahir pada sisi belakang kartu)",
+                    ),
+                )
+
+    return tgl, tahun, None
+
 _UNIT_PLACEHOLDERS = {
     "-", "--", "none", "null", "n/a", "na", "tidak ada", "belum ditentukan",
 }
@@ -817,6 +915,23 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         tahun = tgl.year
     else:
         err("Tahun", "Tahun wajib diisi")
+
+    masa_raw = _cell_str(row.get("Masa_Berlaku_Tahun"))
+    if kategori == "SERTIFIKASI" and not tgl_err and not tgl_s_err:
+        tgl, tahun, dob_err = sanitize_birth_date_issue_date(
+            tgl=tgl,
+            tgl_selesai=tgl_selesai,
+            tahun=tahun,
+            nomor=nomor,
+            judul=judul,
+            masa_raw=masa_raw,
+            institute_code=institute_code,
+            subfolder_ftp=subfolder_ftp,
+            is_cert_manager=is_cert_manager,
+        )
+        if dob_err:
+            err(dob_err[0], dob_err[1])
+
     this_year = today_wib().year
     max_year = max(this_year + 1, 2027)
     if tahun is not None and not (MIN_IMPORT_YEAR <= tahun <= max_year):
