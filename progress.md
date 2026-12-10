@@ -1,9 +1,48 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-09 21:30:00
-- **Current Status:** `DONE` — **Chat 4 Selesai + Perbaikan 2 Bug Pasca-Migrasi `/monitoring` (PDF Canvas Viewer `pdf.js` & Fetch On-Demand Dossier Pegawai)**: Seluruh data Master SDM Ellipse Oktober + 18 Excel `2009–2026` (`Hasil_Paket_1_Dafa`, mengecualikan `LAMPIRAN/`) dan `16.666` PDF (`4,8 GB` di `/mnt/tdc-docs`, `isi IS NULL`, `uid 10001:10001`, `0` orphan, `25/25` SHA-256 identik) telah dimigrasikan ke `main` (`pegawai=6.362`, `sertifikasi=10.917`, `riwayat=370`, `pelatihan=5.435`, `dokumen=16.666`), serta pratinjau PDF `pdf.js` lokal & fetch on-demand portofolio pegawai telah diperbaiki dan diverifikasi penuh.
-- **Current Objective:** **LIVE PRODUCTION (`http://103.157.97.105`)** — tinggal melengkapi detail SMTP korporat PLN (`SMTP_HOST` + `SMTP_ALLOWED_RELAY_HOSTS`) saat diserahkan Tim IT PLN serta mengunggah arsip `LAMPIRAN/` bila sudah selesai direvisi.
+- **Last Updated:** 2026-12-10 09:17:15
+- **Current Status:** `DONE` — **Sanitasi `unit_kerja` Impor + Pembersihan DB Produksi `main`**: Menutup celah masuknya nama orang, angka, nomor sertifikat, typo OCR (`PJB ACADEMY` dkk.), dan duplikat alias/kapitalisasi ke `pegawai.unit_kerja` (`139 -> 87` nilai unik di DB `main`, `16` duplikat `Plan` `NON-NID` di-merge ACID ke NID resmi, `144` pegawai non-Ellipse dinormalisasi, `0` pegawai Ellipse diubah, `0` orphan PDF).
+- **Current Objective:** **LIVE PRODUCTION (`http://103.157.97.105`)** — tinggal melengkapi detail SMTP korporat PLN (`SMTP_HOST` + `SMTP_ALLOWED_RELAY_HOSTS`) saat diserahkan Tim IT PLN, menindaklanjuti item `PERLU_REVIEW`/`LAMPIRAN` (bila diperlukan), serta migrasi Paket 2–3 bila sudah siap.
+
+## 0.44. Sanitasi & Normalisasi `unit_kerja` (Kode Impor + Pembersihan DB Produksi `main`) (`2026-12-10`)
+- **Pencegahan Permanen di Impor ([`services/import_service.py`](file:///home/dapp/Projects/Program_1/services/import_service.py)):**
+  - Menambahkan `normalize_unit_kerja()`, `DEFAULT_INTERNAL_UNIT_FALLBACK` (`"PT PLN Nusantara Power Services"`), `_Ctx.known_units_ci`, dan `_Ctx.ellipse_pegawai_ids` (`0` perubahan *Hard-Locked Core Files*).
+  - Menolak angka murni, nomor surat/sertifikat, nama orang, label OCR (`Plan`, `FTP`, `Services`, `Sertifikasi`, `Place, date of birth`, `UJLJ`, `PLTD Besar`/`kecil`, `PLTU 600 MW`), typo OCR `PJB ACADEMY`/`FJ3 ACAOEMY`, memetakan alias (`UBJOM ...`, `PT. PJB Services`, `PLTU batu bara`, `PLTMG Sumbawa Batch 1/2`, variasi kapitalisasi) ke unit kanonik Ellipse, dan melindungi unit resmi pegawai Master SDM Ellipse (`direktorat` terisi) agar tidak tertimpa Excel cert-manager.
+- **Skrip Idempoten & Pengujian ([`scripts/cleanup_unit_kerja.py`](file:///home/dapp/Projects/Program_1/scripts/cleanup_unit_kerja.py), [`tests/test_unit_kerja_normalization.py`](file:///home/dapp/Projects/Program_1/tests/test_unit_kerja_normalization.py)):**
+  - Verifikasi Gate lokal (`AGENTS.md` §5 — Exit Code `0`): `test_unit_kerja_normalization.py` (**3 passed, 32 subtests passed**), `py_compile`, `node --test tests/frontend/*.test.mjs` (**16/16 PASS**), Air-gap CDN `rg` (**0**), Zero-gradient HTML/CSS `rg` (**0**), `run_all_tests.py` (**PASS**), dan `.venv/bin/python -m pytest -q tests/` (**304 passed, 0 failed**).
+- **Eksekusi Produksi `main` (`103.157.97.105`) & Verifikasi Live:**
+  - Backup pra-pembersihan: `/srv/tdc/backups/main/main_20261210_091525.sql.gz` (`7.192.573 bytes`, `gzip -t` OK).
+  - Deploy `main` (`b6faf28`), jalankan `--dry-run` → `--commit --actor-nid ADMIN` → recheck `--dry-run` (`0` kandidat tersisa): **`16/16` duplikat `Plan` `NON-NID` di-merge ACID** (`audit_log`: `MERGE_PEGAWAI=16`), **`144` pegawai non-Ellipse dinormalisasi** (`NORMALISASI_UNIT_KERJA=1`), unit unik **`139 → 87`**.
+  - Kondisi DB `main` pasca-bersih: `pegawai_aktif=7.038`, `sertifikasi_aktif=19.434`, `riwayat_total=1.252`, `pelatihan_aktif=12.149`, `dokumen_total=32.668`; [`scripts/audit_local_fs_orphans.py`](file:///home/dapp/Projects/Program_1/scripts/audit_local_fs_orphans.py) **`orphan_count=0`**; `/livez`, `/readyz` (`database:true, redis:true, storage:true`), `/monitoring` (`HTTP 200`); seluruh 6 container Docker `healthy`; backup pasca-pembersihan `/srv/tdc/backups/main/main_20261210_091711.sql.gz` (`7.193.680 bytes`).
+
+## 0.43. Migrasi Penuh Paket 4 (`Output_Paket4-Anggota4`) ke Production `main` (`2026-12-10`)
+- **Transfer Staging & Sanitasi Kolom `VARCHAR` Staging:**
+  - Mentransfer 15 folder tahun (`1990`, `1991`, `1993`, `1994`, `2006`, `2016`, `2018–2026`; mengecualikan `LAMPIRAN/` `264` PDF & `PERLU_REVIEW/` `1` item) dari [`Output_Paket4-Anggota4`](file:///home/dapp/Projects/cert_slicer/out/bridge_heavy/paket4_v7/Output_Paket4-Anggota4) via `rsync` (`2,40 GB`) ke `/srv/tdc/staging/paket4/`.
+  - Menormalkan `15` sel di berkas Excel staging yang melebihi batas kolom PostgreSQL (`14` baris `Peran Kompetensi (Khusus SKP)` `> 200` pada `2021`/`2022`/`2024` & `1` baris `Penyelenggara` `151 > 150` pada `2024` baris `1128`), sehingga dry-run 15 Excel lolos **`0` error**.
+- **Commit 15 Excel Internal (`8.428` Baris):**
+  - `services.import_service.run_import(..., mode="internal")` (`ADMIN`, kronologis): **`8.428` baris terbaca → `7.461` baru, `436` perpanjangan, `60` arsip, `471` duplikat di-skip, `0` error, `+286` pegawai baru**.
+- **Dry-Run & CLI Bulk Ingest `8.428` PDF Internal (`--workers 1`):**
+  - Dry-run & Commit [`scripts/bulk_ingest_migration.py`](file:///home/dapp/Projects/Program_1/scripts/bulk_ingest_migration.py) (`--mode internal --tahun YYYY --workers 1 --actor-nid ADMIN`): **`7.903` PDF OK**, `495` `skipped_exists`, `30` `unmatched` (termasuk perbedaan Unicode `TÜV` vs `TUV` & mismatch nama/NID di `/srv/tdc/staging/logs/paket4_commit_unmatched.csv`), `0` oversize, `0` gagal.
+- **Audit Integritas, Pembersihan Staging, Backup & Verifikasi Live:**
+  - Audit DB `main`: `pegawai=7.054`, `sertifikasi=19.435` (`AKTIF=8.942`, `WARNING=525`, `EXPIRED=9.968`, PDF tertaut `19.362` / `99,62%`), `riwayat=1.251` (PDF tertaut `1.249` / `99,84%`), `pelatihan=12.149` (PDF tertaut `12.057` / `99,24%`), `dokumen=32.668` (`100%` `local_filesystem_nas`, `9.776.553.161 bytes`, `isi IS NULL = 0`).
+  - [`scripts/audit_local_fs_orphans.py`](file:///home/dapp/Projects/Program_1/scripts/audit_local_fs_orphans.py): `referenced_keys_count=32668`, `total_disk_files=32668`, **`orphan_count=0`**, `25/25` sampel acak SHA-256 & byte identik, dan `read_dokumen(db, 32732)` mengembalikan `%PDF-` (`241.422 bytes`).
+  - Pembersihan `/srv/tdc/staging/paket4`, backup `/home/tdc/ops/backup_db.sh` → `/srv/tdc/backups/main/main_20261210_072250.sql.gz` (`7.191.070 bytes`, Disk `/` `77 GB` / `80%` free), seluruh 6 container Docker `healthy`, `/livez`, `/readyz`, `/monitoring` (`HTTP 200`), serta `get_reminder_plan()` (`195` kandidat: `176 H-30`, `19 H-60`, `0` tanpa email).
+
+## 0.42. Migrasi Penuh Paket 5 (`Output_Paket5-Anggota5`) ke Production `main` (`2026-12-10`)
+- **Pra-Migrasi & Transfer Staging:**
+  - Memverifikasi backup baseline `main_20261210_020001.sql.gz` (`gzip -t` OK) dan kondisi awal `main` (`pegawai=6.362`, `sertifikasi=10.917`, `riwayat=370`, `pelatihan=5.435`, `dokumen=16.666`).
+  - Mentransfer 17 folder tahun (`1994`, `2010`, `2011`, `2013–2026`; mengecualikan `LAMPIRAN/` `185` PDF & `PERLU_REVIEW/` `1` item `2028` invalid) dari [`Output_Paket5-Anggota5`](file:///home/dapp/Projects/cert_slicer/out/bridge_heavy/paket5_v7/Output_Paket5-Anggota5) via `rsync` (`2,63 GB`) ke `/srv/tdc/staging/paket5/`.
+- **Dry-Run & Impor 17 Excel Internal (`8.274` Baris):**
+  - Dry-run `services.import_service.run_import(..., mode="internal")` mendeteksi 1 `DataError` pada `2026/rekap_internal_2026_part1.xlsx` baris `1027` (`Peran Kompetensi (Khusus SKP)` panjang `243` > `VARCHAR(200)`); diperbaiki di berkas staging menjadi `"Penanggung Jawab K2 Sistem Manajemen Keselamatan Ketenagalistrikan Pembangkit"` (`75` karakter, lolos dry-run `0` error).
+  - Commit seluruh 17 Excel secara kronologis dengan aktor `ADMIN`: **`8.274` baris terbaca → `7.771` baru, `368` perpanjangan, `17` arsip, `118` duplikat di-skip, `0` error, `+406` pegawai baru**.
+- **Dry-Run & CLI Bulk Ingest `8.306` PDF Internal (`--workers 1`):**
+  - Dry-run [`scripts/bulk_ingest_migration.py`](file:///home/dapp/Projects/Program_1/scripts/bulk_ingest_migration.py) (`--mode internal --tahun YYYY`): `8.133` cocok, `119` `skipped_exists`, `54` `unmatched` (`32` berkas sisa pra-rename + mismatch nama/ambigu), `0` oversize, `0` gagal.
+  - Commit ingest (`--workers 1 --actor-nid ADMIN`): **`8.133` PDF OK**, `119` `skipped_exists`, `54` `unmatched`, `0` oversize, `0` gagal.
+- **Audit Integritas, Pembersihan Staging, Backup & Verifikasi Live:**
+  - Audit DB `main`: `pegawai=6.768`, `sertifikasi=15.163` (`AKTIF=5.417`, `WARNING=476`, `EXPIRED=9.270`, PDF tertaut `15.111` / `99,66%`), `riwayat=755` (PDF tertaut `754` / `99,87%`), `pelatihan=8.960` (PDF tertaut `8.918` / `99,53%`), `dokumen=24.783` (`100%` `local_filesystem_nas`, `7.534.050.228 bytes`, `isi IS NULL = 0`).
+  - [`scripts/audit_local_fs_orphans.py`](file:///home/dapp/Projects/Program_1/scripts/audit_local_fs_orphans.py): `referenced_keys_count=24783`, `total_disk_files=24783`, **`orphan_count=0`**, `25/25` sampel acak SHA-256 & byte identik, serta `read_dokumen(db, 24829)` menghasilkan `%PDF-` (`260.447 bytes`).
+  - Pembersihan `/srv/tdc/staging/paket5` (log tetap di `/srv/tdc/staging/logs/paket5_*`), backup pasca-migrasi `/home/tdc/ops/backup_db.sh` → `/srv/tdc/backups/main/main_20261210_025741.sql.gz` (`5.518.020 bytes`, Disk `/` `79 GB` / `82%` free), serta `/livez`, `/readyz` (`database:true, redis:true, storage:true`), `/monitoring` (`HTTP 200`), dan `get_reminder_plan()` (`194` kandidat: `175 H-30`, `19 H-60`, `0` tanpa email, `SMTP_HOST=''` tetap aman).
 
 ## 0.41. Perbaikan 2 Bug Frontend Pasca-Migrasi `/monitoring` (PDF Canvas Viewer & Fetch On-Demand Dossier) (`2026-12-09`)
 - **Pratinjau PDF Canvas Lokal `pdf.js` ([`public/js/features/pdf.js`](file:///home/dapp/Projects/Program_1/public/js/features/pdf.js), [`public/css/app.css`](file:///home/dapp/Projects/Program_1/public/css/app.css)):**
