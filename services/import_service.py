@@ -299,6 +299,103 @@ _PERMANENT_TOKENS = {
 
 MIN_FTP_CATALOG_YEAR = 2008  # Di-pin ke folder tahun tertua pada katalog FTP Synology TDC (2008)
 MIN_IMPORT_YEAR = 1980  # Batas tahun historis sertifikat lama sebelum katalog FTP 2008
+DEFAULT_INTERNAL_UNIT_FALLBACK = "PT PLN Nusantara Power Services"
+
+_UNIT_PLACEHOLDERS = {
+    "-", "--", "none", "null", "n/a", "na", "tidak ada", "belum ditentukan",
+}
+_UNIT_ALIASES: Dict[str, str] = {
+    "pt pjb services": DEFAULT_INTERNAL_UNIT_FALLBACK,
+    "pt. pjb services": DEFAULT_INTERNAL_UNIT_FALLBACK,
+    "pt. pembangkitan jawa bali services": DEFAULT_INTERNAL_UNIT_FALLBACK,
+    "pt pembangkitan jawa bali services": DEFAULT_INTERNAL_UNIT_FALLBACK,
+    "ubjom pltu rembang": "PLTU REMBANG",
+    "ubjom pltu indramayu": "PLTU INDRAMAYU",
+    "pltu 3x330 mw indramayu": "PLTU INDRAMAYU",
+    "ubjom kaltim teluk": "PLTU KALTIM TELUK",
+    "ubjom pulang pisau": "PLTU PULANG PISAU",
+    "ubjom tanjung awar-awar": "PLTU TANJUNG AWAR-AWAR",
+    "pltmg arun eksisting": "PLTMG ARUN",
+    "pltmg sumbawa batch 1": "PLTMG SUMBAWA",
+    "pltmg sumbawa batch 2": "PLTMG SUMBAWA",
+    "pltu paiton baru": "PLTU PAITON",
+    "pltu batu bara": "PLTU BATUBARA",
+    "pltu batubara": "PLTU BATUBARA",
+    "pltmg sumbagut": "PLTMG SUMBAGUT",
+}
+_NOISE_UNITS = {
+    "ftp", "plan", "sertifikasi", "services", "place, date of birth", "place date of birth",
+    "ujlj", "pltd besar", "pltd kecil", "pltu 600 mw",
+}
+_OCR_PROVIDER_RE = re.compile(
+    r"^(?:pjb\s*a?[a-z]{2,10}|pjb\s*sem|fj3\s*acao?emy|pjr\s*an)$",
+    re.I,
+)
+_ORG_UNIT_HINT_RE = re.compile(
+    r"\b(?:pltu|pltmg|pltmgu|plta|pltd|pltg|pltgu|pltm|pltp|plts|ubjom|up|upk|uik|uip|uid|uiw|ulp|"
+    r"dit|divisi|workshop|kantor|kilang|cng|biomassa|tugas\s+karya|koordinator|sekper|scm|spi|rms|"
+    r"eng|cps|unit|pt|umum|eksternal|non\s+bso|cabang|bidang|subdit|tdc|perusahaan|instansi|dinas|kementerian)\b",
+    re.I,
+)
+
+
+def normalize_unit_kerja(
+    raw_unit: Any,
+    nama_pegawai: Optional[str] = None,
+    known_units_ci: Optional[Dict[str, str]] = None,
+    *,
+    strict_ocr: bool = False,
+    fallback: str = "",
+) -> str:
+    """
+    Membersihkan & menormalkan nilai `unit_kerja` dari Excel/OCR atau DB:
+    - Memetakan alias resmi/lama (`UBJOM ...`, `PT. PJB Services`, variasi kapitalisasi) ke unit kanonik.
+    - Menolak nilai sampah (angka murni, nomor surat/sertifikat, nama orang, label OCR, typo PJB Academy).
+    """
+    s = re.sub(r"\s+", " ", _cell_str(raw_unit)).strip(" \"'\u2018\u2019\u201c\u201d")
+    if not s or s.lower() in _UNIT_PLACEHOLDERS:
+        return fallback
+
+    low = s.lower()
+    if low in _UNIT_ALIASES:
+        return _UNIT_ALIASES[low][:100]
+
+    known = known_units_ci or {}
+    if low in known:
+        return known[low][:100]
+
+    stripped = re.sub(r"(?i)^ubjom\s+", "", s).strip()
+    stripped = re.sub(r"(?i)\s+(?:batch\s*\d+|eksisting)$", "", stripped).strip()
+    if stripped and stripped.lower() != low:
+        for cand in (stripped.lower(), f"pltu {stripped.lower()}"):
+            if cand in _UNIT_ALIASES:
+                return _UNIT_ALIASES[cand][:100]
+            if cand in known:
+                return known[cand][:100]
+
+    # Tolak angka murni / tanda baca tanpa huruf memadai
+    if re.fullmatch(r"[\d\W_]+", s) or len(re.sub(r"[^A-Za-z]", "", s)) < 2:
+        return fallback
+
+    # Tolak pola nomor sertifikat / surat
+    if re.match(r"^no[\s.:/]", s, re.I) or s.count("/") >= 2:
+        return fallback
+
+    # Tolak label noise & variasi typo OCR lembaga penyelenggara (PJB Academy)
+    if low in _NOISE_UNITS or _OCR_PROVIDER_RE.match(s):
+        return fallback
+
+    # Tolak jika nilai Unit Kerja identik dengan nama pegawai
+    if nama_pegawai:
+        norm_u = normalize_person_name(s)
+        norm_p = normalize_person_name(nama_pegawai)
+        if norm_u and norm_p and norm_u == norm_p:
+            return fallback
+
+    if strict_ocr and (low not in known) and (not _ORG_UNIT_HINT_RE.search(s)):
+        return fallback
+
+    return s[:100]
 
 
 def _is_permanent_token(v: Any) -> bool:
@@ -510,6 +607,19 @@ class _Ctx:
             p.nid.upper(): p
             for p in db.query(Pegawai).options(joinedload(Pegawai.jabatan)).filter(Pegawai.nid.in_(nids)).all()
         } if nids else {}
+        self.ellipse_pegawai_ids = {
+            p.id_pegawai for p in self.pegawai.values() if p.direktorat and p.direktorat.strip()
+        }
+        self.known_units_ci: Dict[str, str] = {}
+        for (u_name,) in (
+            db.query(Pegawai.unit_kerja)
+            .filter(Pegawai.deleted_at.is_(None), Pegawai.direktorat.isnot(None), Pegawai.direktorat != "")
+            .distinct()
+            .all()
+        ):
+            u_clean = re.sub(r"\s+", " ", str(u_name or "")).strip()
+            if u_clean:
+                self.known_units_ci[u_clean.lower()] = u_clean
         self.email_owner = {
             e.lower(): owner_nid.upper()
             for e, owner_nid in db.query(Pegawai.email_korporat, Pegawai.nid).all()
@@ -560,8 +670,9 @@ def _precreate_pegawai(db, validated, ctx: "_Ctx") -> None:
         if v["nid"] in ctx.pegawai or v["nid"] in ctx.new_nids:
             continue
         jab = ctx.jabatan[v["kode_jab"]] if v["kode_jab"] else _ensure_placeholder_jabatan(db, ctx)
+        default_unit = DEFAULT_INTERNAL_UNIT_FALLBACK if v.get("is_cert_manager") else "Belum ditentukan"
         peg = Pegawai(nid=v["nid"], nama_lengkap=v["nama"], id_jabatan=jab.id_jabatan, email_korporat=v["email"],
-                      unit_kerja=v["unit"] or "Belum ditentukan", status_aktif=1)
+                      unit_kerja=v["unit"] or default_unit, status_aktif=1)
         fresh.append(peg)
         ctx.pegawai[v["nid"]] = peg
         ctx.email_owner[v["email"]] = v["nid"]
@@ -591,9 +702,6 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     if nomor in ("-", "NONE", "NULL"):
         nomor = ""
     judul = re.sub(r"\s+", " ", _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")))
-    unit = _cell_str(row.get("Unit_Kerja"))
-    if unit in ("-", "NONE", "NULL"):
-        unit = ""
     penyelenggara = _cell_str(row.get("Penyelenggara"))
 
     nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
@@ -623,6 +731,13 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         or institute_code_raw
         or subfolder_ftp
         or kategori_raw in ("SKP KETENAGALISTRIKAN", "SERTIFIKAT STANDAR")
+    )
+    unit = normalize_unit_kerja(
+        row.get("Unit_Kerja"),
+        nama_pegawai=nama,
+        known_units_ci=ctx.known_units_ci,
+        strict_ocr=is_cert_manager,
+        fallback=(DEFAULT_INTERNAL_UNIT_FALLBACK if is_cert_manager else ""),
     )
 
     peg = ctx.pegawai.get(nid) if nid else None
@@ -980,8 +1095,9 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
     row_yr = int(v["tahun"]) if v.get("tahun") else 0
     if peg is None:
         jab = ctx.jabatan[v["kode_jab"]] if v["kode_jab"] else _ensure_placeholder_jabatan(db, ctx)
+        default_unit = DEFAULT_INTERNAL_UNIT_FALLBACK if v.get("is_cert_manager") else "Belum ditentukan"
         peg = Pegawai(nid=v["nid"], nama_lengkap=v["nama"], id_jabatan=jab.id_jabatan, email_korporat=v["email"],
-                      unit_kerja=v["unit"] or "Belum ditentukan", status_aktif=1)
+                      unit_kerja=v["unit"] or default_unit, status_aktif=1)
         db.add(peg)
         db.flush()
         ctx.pegawai[v["nid"]] = peg
@@ -998,6 +1114,7 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         is_placeholder_nama = (not peg.nama_lengkap) or peg.nama_lengkap.startswith("Pegawai ")
         is_placeholder_unit = (not peg.unit_kerja) or (peg.unit_kerja.strip().lower() in ("belum ditentukan", "-", "n/a"))
         is_placeholder_jab = (not peg.jabatan) or (peg.jabatan.kode_jabatan.upper() == PLACEHOLDER_JABATAN)
+        is_ellipse_peg = (peg.id_pegawai in ctx.ellipse_pegawai_ids) or bool(peg.direktorat and peg.direktorat.strip())
 
         if v["nama"] and peg.nama_lengkap != v["nama"] and not v["nama"].startswith("Pegawai "):
             if is_placeholder_nama or allow_overwrite:
@@ -1013,7 +1130,9 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
             if is_placeholder_jab or allow_overwrite:
                 peg.id_jabatan = ctx.jabatan[v["kode_jab"]].id_jabatan
         if v["unit"] and peg.unit_kerja != v["unit"]:
-            if is_placeholder_unit or allow_overwrite:
+            if is_ellipse_peg and v.get("is_cert_manager") and not is_placeholder_unit:
+                pass  # Lindungi unit kerja resmi Master SDM Ellipse agar tidak tertimpa cert-manager Excel
+            elif is_placeholder_unit or (allow_overwrite and not (v.get("is_cert_manager") and v["unit"] == DEFAULT_INTERNAL_UNIT_FALLBACK)):
                 peg.unit_kerja = v["unit"]
         if row_yr:
             ctx.pegawai_max_year[peg.id_pegawai] = max(latest_yr or 0, row_yr)
