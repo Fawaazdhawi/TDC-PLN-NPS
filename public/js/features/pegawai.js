@@ -21,6 +21,7 @@ import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate } from '../utils/date.js';
 import { formatEmailDisplay, formatNidDisplay, isPlaceholderEmail, isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
+import { fetchSubfolderLampiranCounts } from './lampiran.js';
 
 let deletedList = null; // pegawai terhapus (khusus Admin, dimuat saat diminta)
 
@@ -352,7 +353,7 @@ export async function loadPersonilBundle(nid) {
 }
 
 /** Bangun HTML lengkap dossier personil (sertifikat aktif, riwayat, pelatihan, aksi ekspor). */
-export function personilHtml(p, { withActions = true, mode = 'all', certs, lats } = {}) {
+export function personilHtml(p, { withActions = true, mode = 'all', certs, lats, lampiranCounts = {} } = {}) {
   const targetKey = normNidKey(p.nid);
   const certRows = Array.isArray(certs) ? certs : state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey);
   const aktif = certRows.filter((s) => !s.is_history).sort((a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999));
@@ -372,15 +373,22 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats 
     .map((w) => w[0].toUpperCase())
     .join('');
   const pdfBtn = (x, kind) => `<button class="icon-btn pdf ${x.has_pdf ? '' : 'no-pdf'}" title="${x.has_pdf ? 'Pratinjau / unduh' : 'Belum ada scan'}" aria-label="PDF" data-action="previewPdf" data-id="${esc(x.id)}" data-kind="${kind}">${ICON.pdf}</button>`;
+  const lampBtn = (x) => {
+    const sub = x.subfolder_ftp || '';
+    const cnt = Number(lampiranCounts[sub] || 0);
+    return sub && cnt > 0
+      ? `<div style="margin-top:4px;"><button type="button" class="badge-rc" style="cursor:pointer;" data-action="openLampiranBySubfolder" data-subfolder="${esc(sub)}" title="Buka lampiran kegiatan (${esc(sub)})">Lampiran (${cnt})</button></div>`
+      : '';
+  };
   const sertAktifSection = showSert ? `<div class="dossier-section">
       <div class="dossier-sec-head"><h4>Sertifikasi Kompetensi Berjalan</h4><span class="muted">${aktif.length} dokumen aktif</span></div>
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Sertifikasi</th><th>Nomor Dokumen</th><th>Berlaku s/d</th><th>Status</th><th>PDF</th></tr></thead><tbody>${
-        aktif.map((s) => `<tr><td><b>${esc(s.judul)}</b></td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
+        aktif.map((s) => `<tr><td><b>${esc(s.judul)}</b>${lampBtn(s)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
     </div>` : '';
   const sertHistSection = showSert ? `<div class="dossier-section">
       <div class="dossier-sec-head"><h4>Riwayat Sertifikasi (Periode Lama)</h4><span class="muted">${hist.length} arsip</span></div>
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
-        hist.map((s) => `<tr><td>${esc(s.judul)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'riwayat')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
+        hist.map((s) => `<tr><td>${esc(s.judul)}${lampBtn(s)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'riwayat')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
     </div>` : '';
   const latSection = showLat ? `<div class="dossier-section">
       <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${latRows.length} kegiatan</span></div>
@@ -451,8 +459,11 @@ async function openPersonil(el) {
       return;
     }
     const p = bundle.pegawai;
+    const subs = [...new Set((bundle.certs || []).map((c) => c.subfolder_ftp).filter(Boolean))];
+    const lampiranCounts = subs.length ? await fetchSubfolderLampiranCounts(subs) : {};
+    if (reqId !== personilReqSeq || !isModalOpen()) return;
     const label = mode === 'sertifikasi' ? `Detail Sertifikasi ${p.nama}` : mode === 'pelatihan' ? `Detail Pelatihan ${p.nama}` : `Detail ${p.nama}`;
-    openModal(personilHtml(p, { mode, certs: bundle.certs, lats: bundle.lats }), { wide: true, label });
+    openModal(personilHtml(p, { mode, certs: bundle.certs, lats: bundle.lats, lampiranCounts }), { wide: true, label });
   } catch (e) {
     if (reqId === personilReqSeq && isModalOpen()) {
       closeModal();

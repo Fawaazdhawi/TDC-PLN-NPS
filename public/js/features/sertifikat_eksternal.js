@@ -25,6 +25,7 @@ import { openCertLayoutStudio } from './cert_layout_editor.js';
 import { downscaleSignatureFile } from './cert_layout_math.js';
 import { toast } from '../ui/toast.js';
 import { pagerHtml, emptyRow } from '../ui/table.js';
+import { statusPill, sisaBar } from '../ui/charts.js';
 import { ICON, svgIcon } from '../ui/icons.js';
 import { esc, byId, $$ } from '../utils/html.js';
 import { fmtDate, todayWib, toIsoDate } from '../utils/date.js';
@@ -39,8 +40,17 @@ const DEFAULT_TEMPLATE_CATEGORIES = [
 
 let extState = {
   items: [],
-  kpi: { total_sertifikat: 0, total_peserta: 0, total_instansi: 0, total_aktif: 0 },
-  filterOptions: { judul: [], instansi: [] },
+  kpi: {
+    total_sertifikat: 0,
+    total_peserta: 0,
+    total_instansi: 0,
+    total_aktif: 0,
+    total_always_active: 0,
+    total_warning: 0,
+    total_expired: 0,
+    total_no_pdf: 0,
+  },
+  filterOptions: { judul: [], instansi: [], tahun: [] },
   templateOptions: [],
   templateCategories: [...DEFAULT_TEMPLATE_CATEGORIES],
   gallerySearch: '',
@@ -1687,25 +1697,28 @@ export async function loadExternalCertificates() {
 }
 
 function renderExtKpi() {
-  const k = extState.kpi;
+  const k = extState.kpi || {};
   const el = byId('extKpiGrid');
   if (!el) return;
 
+  const totalSert = Number(k.total_sertifikat || 0);
+  const aktifCnt = Number(k.total_aktif || 0);
+  const alwaysCnt = Number(k.total_always_active || 0);
+  const warnCnt = Number(k.total_warning || 0);
+  const expCnt = Number(k.total_expired || 0);
+  const noPdfCnt = Number(k.total_no_pdf || 0);
+
   el.innerHTML = [
-    ['Total Sertifikat Diterbitkan', k.total_sertifikat, 'var(--c-primary,#005792)'],
-    ['Peserta Eksternal', k.total_peserta, 'var(--c-info,#0284c7)'],
-    ['Mitra / Perusahaan', k.total_instansi, 'var(--c-warning,#d97706)'],
-    ['Sertifikat Aktif / Berlaku', k.total_aktif, 'var(--c-success,#16a34a)'],
-  ].map(([label, num, col]) => `
-    <div class="kpi">
-      <div class="label">${esc(label)}</div>
-      <div class="num" style="color:${col};">${num}</div>
-    </div>
-  `).join('');
+    ['', 'Total Sertifikat', totalSert],
+    ['aktif', `<span class="dot-indicator aktif"></span> Aktif${alwaysCnt ? ` (${alwaysCnt} Tetap)` : ''}`, aktifCnt],
+    [warnCnt ? 'warn' : '', '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60h', warnCnt],
+    [expCnt ? 'danger' : '', '<span class="dot-indicator danger"></span> Expired', expCnt],
+    [noPdfCnt ? 'warn' : '', 'Belum Ada Scan PDF', noPdfCnt],
+  ].map(([cls, label, num]) => `<div class="kpi ${cls}"><div class="label">${label}</div><div class="num">${num}</div></div>`).join('');
 }
 
 function updateExtFilterDropdowns() {
-  const opt = extState.filterOptions;
+  const opt = extState.filterOptions || {};
 
   const jSel = byId('extJudulFilter');
   if (jSel && opt.judul) {
@@ -1720,6 +1733,14 @@ function updateExtFilterDropdowns() {
     iSel.innerHTML = `<option value="">Semua Instansi / Perusahaan</option>${opt.instansi.map(ins => `<option value="${esc(ins)}">${esc(ins)}</option>`).join('')}`;
     if (opt.instansi.includes(prevI)) iSel.value = prevI;
   }
+
+  const ySel = byId('extYearFilter');
+  if (ySel && Array.isArray(opt.tahun)) {
+    const prevY = ySel.value;
+    const years = opt.tahun.map((yr) => String(yr));
+    ySel.innerHTML = `<option value="">Semua Tahun</option>${years.map(yr => `<option value="${esc(yr)}">${esc(yr)}</option>`).join('')}`;
+    if (years.includes(prevY)) ySel.value = prevY;
+  }
 }
 
 function renderExtTable() {
@@ -1728,7 +1749,7 @@ function renderExtTable() {
 
   const items = extState.items;
   if (!items || items.length === 0) {
-    tbl.innerHTML = `<tbody>${emptyRow(8, 'Belum ada data sertifikat eksternal yang cocok.')}</tbody>`;
+    tbl.innerHTML = `<tbody>${emptyRow(9, 'Belum ada data sertifikat eksternal yang cocok.')}</tbody>`;
     return;
   }
 
@@ -1739,61 +1760,53 @@ function renderExtTable() {
     <thead>
       <tr>
         <th style="width:40px;">No</th>
-        <th>No. Sertifikat</th>
-        <th>Nama Peserta</th>
-        <th>Instansi / Perusahaan</th>
-        <th>Judul Pelatihan</th>
-        <th>Pelaksanaan / Terbit</th>
-        <th>Masa Berlaku</th>
-        <th style="text-align:center;width:120px;">Aksi</th>
+        <th>Peserta &amp; Instansi</th>
+        <th>Sertifikat &amp; No.</th>
+        <th>Penyelenggara</th>
+        <th>Terbit</th>
+        <th>Berlaku s/d</th>
+        <th>Sisa</th>
+        <th>Status</th>
+        <th style="text-align:center;width:140px;">Aksi</th>
       </tr>
     </thead>
     <tbody>
       ${items.map((item, idx) => {
-        let badgeClass = 'status active';
-        let badgeText = 'Aktif';
-        if (item.is_revoked) {
-          badgeClass = 'status expired';
-          badgeText = 'DICABUT';
-        } else if (item.status_masa_berlaku === 'ALWAYS_ACTIVE') {
-          badgeClass = 'status always-active';
-          badgeText = 'Selamanya';
-        } else if (item.status_masa_berlaku === 'EXPIRED') {
-          badgeClass = 'status expired';
-          badgeText = 'Expired';
-        }
+        const statusCell = item.is_revoked
+          ? `<span class="status expired" ${item.revoked_reason ? `title="Alasan: ${esc(item.revoked_reason)}"` : ''}>DICABUT</span>`
+          : statusPill(item.status_masa_berlaku);
 
         const revokeBtnHtml = item.is_revoked
           ? `<button type="button" class="icon-btn renew manage-only" title="Pulihkan Status Sertifikat" aria-label="Pulihkan" data-action="restoreExtCert" data-id="${esc(item.id_sertifikat_eksternal)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>${ICON.restore}</button>`
           : `<button type="button" class="icon-btn danger manage-only" title="Cabut (Revoke) Sertifikat" aria-label="Cabut" data-action="revokeExtCert" data-id="${esc(item.id_sertifikat_eksternal)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>${ICON.slash}</button>`;
 
+        const berlakuLabel = Number(item.masa_berlaku_tahun || 0) === 0 || !item.tgl_expired
+          ? 'Selamanya'
+          : fmtDate(item.tgl_expired);
+
         return `
           <tr>
             <td>${startNum + idx + 1}</td>
             <td>
-              <b><code class="wrap">${esc(item.nomor_sertifikat)}</code></b>
-            </td>
-            <td>
               <div style="font-weight:600;color:var(--text-main);">${esc(item.nama_peserta)}</div>
-              ${item.email ? `<small class="muted">${esc(item.email)}</small>` : ''}
+              <small class="muted-block">${esc(item.instansi || '—')}${item.nid ? ` · NID ${esc(item.nid)}` : ''}${item.email ? ` · ${esc(item.email)}` : ''}</small>
             </td>
             <td>
-              <div>${esc(item.instansi || '—')}</div>
-              ${item.predikat ? `<small class="badge-subtle">${esc(item.predikat)}</small>` : ''}
-              <div class="muted" style="font-size:0.75rem;margin-top:2px;">Atasan: <b>${esc(item.nama_penandatangan || 'WILLY SISKA')}</b></div>
-              ${item.id_template ? `<div class="badge-subtle" style="font-size:0.7rem;margin-top:2px;display:inline-block;">Template #${item.id_template}</div>` : ''}
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:2px;">
+                <span><b>${esc(item.judul_pelatihan)}</b></span>
+                ${item.predikat ? `<span class="badge-subtle">${esc(item.predikat)}</span>` : ''}
+                ${item.id_template ? `<span class="badge-subtle">Template #${esc(item.id_template)}</span>` : ''}
+              </div>
+              <small class="muted-block"><code class="wrap">${esc(item.nomor_sertifikat)}</code>${item.tgl_pelaksanaan ? ` · ${esc(item.tgl_pelaksanaan)}` : ''}</small>
             </td>
             <td>
-              <div style="font-weight:500;">${esc(item.judul_pelatihan)}</div>
+              <div>${esc(item.penyelenggara || 'PT PLN Nusantara Power Services')}</div>
+              <small class="muted-block">Atasan: <b>${esc(item.nama_penandatangan || 'WILLY SISKA')}</b></small>
             </td>
-            <td class="nowrap">
-              <div>${item.tgl_pelaksanaan ? esc(item.tgl_pelaksanaan) : '-'}</div>
-              <small class="muted">Terbit: ${fmtDate(item.tgl_terbit)}</small>
-            </td>
-            <td>
-              <span class="${badgeClass}" ${item.is_revoked && item.revoked_reason ? `title="Alasan: ${esc(item.revoked_reason)}"` : ''}>${badgeText}</span>
-              ${item.masa_berlaku_tahun > 0 ? `<div class="muted" style="font-size:0.75rem;margin-top:2px;">${item.masa_berlaku_tahun} Thn</div>` : ''}
-            </td>
+            <td class="nowrap">${fmtDate(item.tgl_terbit)}</td>
+            <td class="nowrap">${berlakuLabel}</td>
+            <td>${sisaBar(item.sisa_hari)}</td>
+            <td>${statusCell}</td>
             <td class="nowrap row-actions" style="text-align:center;">
               <button type="button" class="icon-btn edit manage-only" title="Edit Data & Atasan" aria-label="Edit Data" data-action="openEditExtModal" data-id="${esc(item.id_sertifikat_eksternal)}" ${canEdit ? '' : 'hidden'}>
                 ${ICON.edit}
@@ -1801,7 +1814,7 @@ function renderExtTable() {
               <button type="button" class="icon-btn text-accent-info" title="Buka Halaman Verifikasi QR Resmi" aria-label="Verifikasi QR" data-action="openVerifyPage" data-token="${esc(item.qr_token || '')}">
                 ${ICON.qr}
               </button>
-              <button type="button" class="icon-btn pdf" title="Pratinjau PDF" aria-label="Pratinjau PDF" data-action="previewExtPdf" data-id="${esc(item.id_sertifikat_eksternal)}">
+              <button type="button" class="icon-btn pdf ${item.has_pdf ? '' : 'no-pdf'}" title="${item.has_pdf ? 'Pratinjau PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewExtPdf" data-id="${esc(item.id_sertifikat_eksternal)}">
                 ${ICON.pdf}
               </button>
               <button type="button" class="icon-btn" title="Unduh PDF" aria-label="Unduh PDF" data-action="downloadExtPdf" data-id="${esc(item.id_sertifikat_eksternal)}">

@@ -306,29 +306,13 @@ function pdfZoomIn() {
   renderViewerPages(activeViewer);
 }
 
-/** Buka modal pratinjau PDF atau prompt unggah scan bila berkas belum tersedia. */
-async function previewPdf(el) {
-  const kind = el.dataset.kind || 'sertifikasi';
-  const item = findItem(el.dataset.id, kind);
-  if (!item) return;
+/** Buka modal pratinjau PDF HiDPI canvas (dipakai ulang lintas fitur). */
+export async function openPdfCanvasModal({ url, fileName, headerHtml, label = 'Pratinjau PDF' }) {
   cleanupActiveViewer();
   const openSeq = ++previewSeq;
-  const effectiveKind = item.is_history ? 'riwayat' : kind;
-  const canEdit = canManage();
-  const header = `<div class="preview-head"><div><span class="eyebrow">Pratinjau ${kind === 'pelatihan' ? 'Bukti Pelatihan' : item.is_history ? 'Arsip Sertifikat' : 'Sertifikat'}</span>
-      <h3>${esc(item.judul)}</h3></div><div class="modal-actions-inline">
-      ${canEdit ? `<button type="button" class="btn btn-outline" data-action="openEditScan" data-id="${esc(item.id)}" data-kind="${effectiveKind}">${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</button>` : ''}
-      ${item.has_pdf ? `<button type="button" class="btn btn-primary" data-action="downloadPdf" data-id="${esc(item.id)}" data-kind="${effectiveKind}">Unduh PDF</button>` : ''}</div></div>
-    <div class="detail-grid detail-3"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))})</div>
-      <div><span>Lembaga / penyelenggara</span>${esc(item.provider || '-')}</div>
-      <div><span>Nama berkas baku</span><code class="wrap">${esc(item.file_name)}</code></div></div>`;
-  if (!item.has_pdf) {
-    openModal(`${header}<div class="empty-state big">Scan PDF belum diunggah.${canEdit ? ` Klik <b>${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</b> untuk melampirkan berkas.` : ''}</div>`, { wide: true, label: 'Pratinjau PDF' });
-    return;
-  }
-  openModal(`${header}<div class="pdf-frame-wrap"><div class="pdf-viewer-loading"><div class="skeleton-line tall"></div><span>Memuat pratinjau PDF...</span></div></div>`, { wide: true, label: 'Pratinjau PDF', onClose: cleanupActiveViewer });
+  openModal(`${headerHtml}<div class="pdf-frame-wrap"><div class="pdf-viewer-loading"><div class="skeleton-line tall"></div><span>Memuat pratinjau PDF...</span></div></div>`, { wide: true, label, onClose: cleanupActiveViewer });
   try {
-    const [blob] = await Promise.all([api.blob(item.file_pdf_path), ensureLibs()]);
+    const [blob] = await Promise.all([api.blob(url), ensureLibs()]);
     if (openSeq !== previewSeq) return;
     const data = new Uint8Array(await blob.arrayBuffer());
     if (openSeq !== previewSeq) return;
@@ -342,9 +326,10 @@ async function previewPdf(el) {
       try { pdfDoc.destroy(); } catch { /* abaikan */ }
       return;
     }
+    const safeName = fileName || 'dokumen.pdf';
     wrap.innerHTML = `<div class="pdf-viewer-shell">
       <div class="pdf-viewer-bar">
-        <div class="pdf-viewer-title" title="${esc(item.file_name)}">${esc(item.file_name)}</div>
+        <div class="pdf-viewer-title" title="${esc(safeName)}">${esc(safeName)}</div>
         <div class="pdf-viewer-controls">
           <span class="pdf-viewer-page" id="pdfViewerPageInfo">Hal. 1 / ${pdfDoc.numPages}</span>
           <button type="button" class="pdf-viewer-btn" data-action="pdfZoomOut" aria-label="Perkecil" title="Perkecil">−</button>
@@ -372,6 +357,33 @@ async function previewPdf(el) {
     const wrap = document.querySelector('#modalBody .pdf-frame-wrap');
     if (wrap) wrap.innerHTML = `<div class="empty-state big">${esc(e?.message || 'Gagal menampilkan pratinjau PDF.')}</div>`;
   }
+}
+
+/** Buka modal pratinjau PDF atau prompt unggah scan bila berkas belum tersedia. */
+async function previewPdf(el) {
+  const kind = el.dataset.kind || 'sertifikasi';
+  const item = findItem(el.dataset.id, kind);
+  if (!item) return;
+  const effectiveKind = item.is_history ? 'riwayat' : kind;
+  const canEdit = canManage();
+  const header = `<div class="preview-head"><div><span class="eyebrow">Pratinjau ${kind === 'pelatihan' ? 'Bukti Pelatihan' : item.is_history ? 'Arsip Sertifikat' : 'Sertifikat'}</span>
+      <h3>${esc(item.judul)}</h3></div><div class="modal-actions-inline">
+      ${canEdit ? `<button type="button" class="btn btn-outline" data-action="openEditScan" data-id="${esc(item.id)}" data-kind="${effectiveKind}">${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</button>` : ''}
+      ${item.has_pdf ? `<button type="button" class="btn btn-primary" data-action="downloadPdf" data-id="${esc(item.id)}" data-kind="${effectiveKind}">Unduh PDF</button>` : ''}</div></div>
+    <div class="detail-grid detail-3"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))})</div>
+      <div><span>Lembaga / penyelenggara</span>${esc(item.provider || '-')}</div>
+      <div><span>Nama berkas baku</span><code class="wrap">${esc(item.file_name)}</code></div></div>`;
+  if (!item.has_pdf) {
+    cleanupActiveViewer();
+    openModal(`${header}<div class="empty-state big">Scan PDF belum diunggah.${canEdit ? ` Klik <b>${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</b> untuk melampirkan berkas.` : ''}</div>`, { wide: true, label: 'Pratinjau PDF' });
+    return;
+  }
+  await openPdfCanvasModal({
+    url: item.file_pdf_path,
+    fileName: item.file_name,
+    headerHtml: header,
+    label: 'Pratinjau PDF',
+  });
 }
 
 function openEditScan(el) {

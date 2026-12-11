@@ -22,6 +22,7 @@ import { fmtDate, toIsoDate, addYears, todayWib, parseDateOnly } from '../utils/
 import { buildFileName, formatEmailDisplay, formatNidDisplay, isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { stagedFile, clearStaged, downloadItem } from './pdf.js';
+import { fetchSubfolderLampiranCounts } from './lampiran.js';
 
 const active = () => state.sertifikasi.filter((s) => !s.is_history);
 
@@ -117,6 +118,7 @@ function paintSertRows(tbl, pg, canEdit, admin, hasAnyData) {
           ${s.level_skp ? `<span class="badge-lvl" title="Jenjang SKP: ${esc(s.level_skp)}">${esc(s.level_skp)}</span>` : ''}
         </div>
         <small class="muted-block">${esc(s.kode_sertifikasi || '-')} · ${/^no\.?\s/i.test(s.nomor_sertifikat || '') ? '' : 'No. '}${esc(s.nomor_sertifikat || '-')}${s.peran_skp ? ` · ${esc(s.peran_skp)}` : ''}</small>
+        ${s.subfolder_ftp ? `<span class="lampiran-badge-slot" data-lamp-sub="${esc(s.subfolder_ftp)}"></span>` : ''}
       </td>
       <td>${esc(s.provider)}</td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)}</td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td>
       <td>${sisaBar(s.sisa_hari)}</td><td class="num-col">${s.is_permanent ? '-' : (s.perpanjangan_ke || '-')}</td><td>${statusPill(s.status)}</td>
@@ -130,6 +132,22 @@ function paintSertRows(tbl, pg, canEdit, admin, hasAnyData) {
       </td></tr>`).join('') : emptyRow(10, hasAnyData ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada data sertifikasi. Tambahkan lewat tombol "Sertifikat Baru" atau menu Bulk Import.')}</tbody>`;
   byId('sertPager').innerHTML = pagerHtml('sert', pg);
   updateSelectionUi();
+  hydrateLampiranBadges(pg.items, tbl);
+}
+
+async function hydrateLampiranBadges(items, rootEl) {
+  const subs = [...new Set((items || []).map((s) => s.subfolder_ftp).filter(Boolean))];
+  if (!subs.length || !rootEl) return;
+  const counts = await fetchSubfolderLampiranCounts(subs);
+  rootEl.querySelectorAll('.lampiran-badge-slot[data-lamp-sub]').forEach((slot) => {
+    const sub = slot.dataset.lampSub || '';
+    const cnt = Number(counts[sub] || 0);
+    if (cnt > 0) {
+      slot.innerHTML = `<button type="button" class="badge-rc" style="margin-top:4px;cursor:pointer;" data-action="openLampiranBySubfolder" data-subfolder="${esc(sub)}" title="Lihat ${cnt} lampiran kegiatan (${esc(sub)})">Lampiran (${cnt})</button>`;
+    } else {
+      slot.innerHTML = '';
+    }
+  });
 }
 
 /** Render tabel utama sertifikasi aktif beserta filter multi-dimensi dan paginasi server. */

@@ -53,6 +53,10 @@ const VIEW_LOADERS = {
     loadOnce('pelatihan', async () => (await importFeature('pelatihan.js')).initPelatihan()),
     loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
   ]),
+  lampiranKegiatan: () => Promise.all([
+    loadOnce('lampiran', async () => (await importFeature('lampiran.js')).initLampiran()),
+    loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
+  ]),
   history: () => Promise.all([
     loadOnce('riwayat', async () => (await importFeature('riwayat.js')).initRiwayat()),
     loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
@@ -98,6 +102,11 @@ const ACTION_MODULE_HINTS = {
   filterDashAudit: 'auditLogSertifikasi',
   gotoGenerateSertifikat: 'sertifikatEksternal',
   exportExtExcel: 'sertifikatEksternal',
+  openLampiranBySubfolder: 'lampiranKegiatan',
+  gotoLampiranSubfolder: 'lampiranKegiatan',
+  previewLampiranPdf: 'lampiranKegiatan',
+  downloadLampiranPdf: 'lampiranKegiatan',
+  openUploadLampiran: 'lampiranKegiatan',
 };
 
 /** Menunda pemuatan modul fitur hingga aksi terkait pertama kali dipicu pengguna. */

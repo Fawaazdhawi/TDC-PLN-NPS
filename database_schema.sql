@@ -654,3 +654,25 @@ CREATE TABLE IF NOT EXISTS public.account_requests (
 CREATE INDEX IF NOT EXISTS ix_account_requests_nid ON public.account_requests (nid);
 CREATE INDEX IF NOT EXISTS ix_account_requests_email ON public.account_requests (email);
 CREATE INDEX IF NOT EXISTS ix_account_requests_status ON public.account_requests (status);
+
+CREATE TABLE IF NOT EXISTS public.lampiran_kegiatan (
+    id_lampiran SERIAL PRIMARY KEY,
+    nama_file_asli VARCHAR(255) NOT NULL,
+    kategori_lampiran VARCHAR(120),
+    subfolder_ftp VARCHAR(150) NOT NULL,
+    path_ftp_asli VARCHAR(500),
+    tahun INTEGER,
+    jumlah_halaman INTEGER,
+    keterangan TEXT,
+    sha256 VARCHAR(64) NOT NULL,
+    id_dokumen INTEGER REFERENCES public.dokumen(id_dokumen) ON DELETE SET NULL,
+    deleted_at TIMESTAMP WITHOUT TIME ZONE,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_subfolder_ftp ON public.lampiran_kegiatan (subfolder_ftp);
+CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_tahun ON public.lampiran_kegiatan (tahun);
+CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_sha256 ON public.lampiran_kegiatan (sha256);
+CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_id_dokumen ON public.lampiran_kegiatan (id_dokumen);
+CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_deleted_at ON public.lampiran_kegiatan (deleted_at);
+CREATE INDEX IF NOT EXISTS ix_lampiran_subfolder_deleted ON public.lampiran_kegiatan (subfolder_ftp, deleted_at);

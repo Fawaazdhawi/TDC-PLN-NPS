@@ -92,6 +92,7 @@ MONITORING_RESTORE_ORDER: Tuple[str, ...] = (
     "account_requests",
     "ellipse_sync_config",
     "dokumen",
+    "lampiran_kegiatan",
     "template_sertifikat_eksternal",
     "pelatihan",
     "sertifikasi",
@@ -139,6 +140,7 @@ _NATURAL_KEY_COLS: Dict[str, Tuple[Tuple[str, ...], ...]] = {
     "account_requests": (),
     "template_sertifikat_eksternal": (),
     "dokumen": (),
+    "lampiran_kegiatan": (("subfolder_ftp", "sha256"),),
     "pelatihan": (("id_pegawai", "judul_pelatihan", "tahun_pelaksanaan"), ("qr_token",)),
     "sertifikasi": (("id_pegawai", "judul_sertifikasi", "tahun_sertifikasi"),),
     "riwayat_sertifikasi": (),
@@ -702,6 +704,10 @@ def _upsert_table_rows(
             if not _fk_exists(db, "dokumen", "id_dokumen", vals["id_dokumen"], schema):
                 vals["id_dokumen"] = None
                 warnings.append("Sebagian relasi id_dokumen pada sertifikasi dilepas karena dokumen belum tersedia.")
+        elif table_name == "lampiran_kegiatan" and vals.get("id_dokumen") is not None:
+            if not _fk_exists(db, "dokumen", "id_dokumen", vals["id_dokumen"], schema):
+                vals["id_dokumen"] = None
+                warnings.append("Sebagian relasi id_dokumen pada lampiran_kegiatan dilepas karena dokumen belum tersedia.")
         elif table_name == "sertifikat_eksternal" and vals.get("id_template") is not None:
             if not _fk_exists(db, "template_sertifikat_eksternal", "id_template", vals["id_template"], schema):
                 vals["id_template"] = None

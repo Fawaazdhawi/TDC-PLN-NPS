@@ -82,7 +82,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 cfg.attributes["connection"] = conn
                 command.upgrade(cfg, "head")
                 ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver, "0006_account_requests")
+                self.assertEqual(ver, "0007_lampiran_kegiatan")
 
                 insp = sa_inspect(conn)
                 tables = set(insp.get_table_names())
@@ -91,9 +91,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                     "kode_jabatan", "pegawai", "users", "master_jenis_sertifikasi",
                     "sertifikasi", "riwayat_sertifikasi", "pelatihan", "log_notifikasi_email",
                     "dokumen", "audit_log", "login_attempt", "kpi_snapshot", "ellipse_sync_config",
-                    # 5 public tables consolidated in 0004
+                    # 5 public tables consolidated in 0004 + 0006 + 0007
                     "jadwal_pelatihan_mingguan", "sertifikat_eksternal",
                     "template_sertifikat_eksternal", "sys_security_state", "sys_rate_limit",
+                    "account_requests", "lampiran_kegiatan",
                     # 9 reservasi tables + email_log_reservasi
                     "room", "agenda", "presensi_peserta", "presensi_media",
                     "slideshow", "slideshow_media", "pages", "settings",
@@ -165,6 +166,12 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertIn("id_dokumen_ttd", {c["name"] for c in insp.get_columns("sertifikat_eksternal")})
                 self.assertIn("id_dokumen_ttd", {c["name"] for c in insp.get_columns("pelatihan")})
 
+                # Downgrade -1 -> 0006_account_requests
+                command.downgrade(cfg, "-1")
+                ver_down_0006 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                self.assertEqual(ver_down_0006, "0006_account_requests")
+                self.assertNotIn("lampiran_kegiatan", set(sa_inspect(conn).get_table_names()))
+
                 # Downgrade -1 -> 0005_wave11_presensi_sertifikat
                 command.downgrade(cfg, "-1")
                 ver_down_0005 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -185,10 +192,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertNotIn("email_log_reservasi", tables_down)
                 self.assertNotIn("jadwal_pelatihan_mingguan", tables_down)
 
-                # Upgrade kembali ke head -> 0006_account_requests
+                # Upgrade kembali ke head -> 0007_lampiran_kegiatan
                 command.upgrade(cfg, "head")
                 ver_up2 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver_up2, "0006_account_requests")
+                self.assertEqual(ver_up2, "0007_lampiran_kegiatan")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 
