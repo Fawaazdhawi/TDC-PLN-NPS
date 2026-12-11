@@ -175,6 +175,9 @@ def main():
     # 43. Eksternal KPI/Tabel Parity & Modul Arsip Lampiran Kegiatan (Alembic 0007)
     run_command("EKSTERNAL PARITY & LAMPIRAN KEGIATAN: Status WARNING/KPI/Tabel Eksternal, CRUD/RBAC/Dedup Lampiran & CLI Bulk Ingest", f'"{py}" -m unittest tests/test_eksternal_parity_and_lampiran.py')
 
+    # 44. Auto-Merge Pasangan SKP Penunjukan K3 + Kartu Tanda Kewenangan / Lisensi K3
+    run_command("MERGE SKP + KARTU K3: Normalisasi Nomor, Klasifikasi, Merge PyMuPDF, Soft-Delete, AuditLog & Idempotensi", f'"{py}" -m unittest tests/test_merge_skp_license_pairs.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
