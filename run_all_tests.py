@@ -172,6 +172,9 @@ def main():
     # 42. Pegawai & Sertifikat/Pelatihan Internal Tanpa NID (NON-NID)
     run_command("INTERNAL NON-NID: Synthetic Key, Bulk Import, PDF Matching, Email/Auth Guard, Promosi & Merge ACID", f'"{py}" -m unittest tests/test_internal_non_nid.py')
 
+    # 43. Eksternal KPI/Tabel Parity & Modul Arsip Lampiran Kegiatan (Alembic 0007)
+    run_command("EKSTERNAL PARITY & LAMPIRAN KEGIATAN: Status WARNING/KPI/Tabel Eksternal, CRUD/RBAC/Dedup Lampiran & CLI Bulk Ingest", f'"{py}" -m unittest tests/test_eksternal_parity_and_lampiran.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

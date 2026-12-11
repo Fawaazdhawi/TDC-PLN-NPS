@@ -26,7 +26,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, File, Form,
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
+from config.database import get_db
 from services.export_security import build_content_disposition
 from services.rbac_middleware import (
     require_any_authenticated,
@@ -1169,4 +1171,116 @@ def delete_jadwal_pelatihan_mingguan(
         return {"status": "success", "message": "Jadwal pelatihan mingguan dihapus.", "id_jadwal": id_jadwal}
     finally:
         db.close()
+
+
+# ==============================================================================
+# ARSIP LAMPIRAN KEGIATAN (SUBFOLDER FTP)
+# ==============================================================================
+@router.get("/lampiran", summary="Daftar Arsip Lampiran Kegiatan Terpaginasi")
+def list_lampiran_endpoint(
+    q: str = Query("", description="Pencarian nama file asli, folder, kategori, atau keterangan"),
+    subfolder_ftp: str = Query("", description="Filter folder kegiatan (subfolder_ftp)"),
+    kategori_lampiran: str = Query("", description="Filter kategori lampiran"),
+    tahun: Optional[str] = Query(default=None, description="Filter tahun kegiatan"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+) -> Dict[str, Any]:
+    from services import lampiran_service
+
+    parsed_tahun = lampiran_service._parse_optional_year(tahun)
+    return lampiran_service.list_lampiran(
+        db,
+        q=q,
+        subfolder_ftp=subfolder_ftp,
+        kategori_lampiran=kategori_lampiran,
+        tahun=parsed_tahun,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.get("/lampiran/by-subfolder", summary="Lookup Lampiran Berdasarkan subfolder_ftp atau Batch Count")
+def lampiran_by_subfolder_endpoint(
+    subfolder_ftp: str = Query("", description="Nama subfolder_ftp tunggal"),
+    subfolders: str = Query("", description="Daftar subfolder_ftp dipisah koma untuk hitung batch"),
+    limit: int = Query(100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+) -> Dict[str, Any]:
+    from services import lampiran_service
+
+    return lampiran_service.get_lampiran_by_subfolder(
+        db,
+        subfolder_ftp=subfolder_ftp,
+        subfolders=subfolders,
+        limit=limit,
+    )
+
+
+@router.post("/lampiran/upload", summary="Unggah Dokumen PDF Lampiran Kegiatan")
+async def upload_lampiran_endpoint(
+    request: Request,
+    file: UploadFile = File(...),
+    subfolder_ftp: str = Form(...),
+    kategori_lampiran: Optional[str] = Form(default=None),
+    path_ftp_asli: Optional[str] = Form(default=None),
+    tahun: Optional[str] = Form(default=None),
+    keterangan: Optional[str] = Form(default=None),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import lampiran_service
+
+    raw = await read_upload_bytes_async(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
+    if not raw:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas PDF lampiran tidak boleh kosong.")
+    return await run_in_threadpool(
+        lampiran_service.upload_lampiran,
+        db,
+        raw_bytes=raw,
+        filename=file.filename or "lampiran.pdf",
+        subfolder_ftp=subfolder_ftp,
+        kategori_lampiran=kategori_lampiran,
+        path_ftp_asli=path_ftp_asli,
+        tahun=tahun,
+        keterangan=keterangan,
+        current_user=current_user,
+        request=request,
+    )
+
+
+@router.get("/lampiran/{id_lampiran}/pdf", summary="Pratinjau / Unduh PDF Lampiran Kegiatan")
+def download_lampiran_pdf_endpoint(
+    id_lampiran: int,
+    download: bool = Query(False, description="true untuk attachment, false untuk inline"),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+):
+    from services import lampiran_service
+
+    content, mime, filename, presigned_url = lampiran_service.get_lampiran_pdf(db, id_lampiran)
+    if presigned_url:
+        return RedirectResponse(url=presigned_url, status_code=307, headers={"Cache-Control": "private, no-store"})
+    if not content:
+        raise HTTPException(status_code=404, detail="Berkas PDF lampiran tidak ditemukan.")
+    return _pdf_response(content, mime, filename, download=download)
+
+
+@router.delete("/lampiran/{id_lampiran}", summary="Soft-Delete Arsip Lampiran Kegiatan")
+def delete_lampiran_endpoint(
+    id_lampiran: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import lampiran_service
+
+    return lampiran_service.soft_delete_lampiran(
+        db,
+        id_lampiran,
+        current_user=current_user,
+        request=request,
+    )
 

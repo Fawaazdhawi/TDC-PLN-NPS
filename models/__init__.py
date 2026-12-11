@@ -28,6 +28,7 @@ from models.fase3 import (
     JadwalPelatihanMingguan,
 )
 from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
+from models.lampiran_kegiatan import LampiranKegiatan
 from models.security_state import SecurityState, SecurityRateLimit
 from models.tdc_reservasi import (
     Room,
@@ -60,6 +61,7 @@ __all__ = [
     "JadwalPelatihanMingguan",
     "SertifikatEksternal",
     "TemplateSertifikatEksternal",
+    "LampiranKegiatan",
     "SecurityState",
     "SecurityRateLimit",
     "Room",

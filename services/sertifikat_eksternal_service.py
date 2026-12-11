@@ -42,7 +42,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from config.database import ROOT_DIR
 from config.timeutil import iso_utc, now_utc_naive, today_wib
-from models.sertifikat_eksternal import SertifikatEksternal, TemplateSertifikatEksternal
+from models.sertifikat_eksternal import (
+    SertifikatEksternal,
+    TemplateSertifikatEksternal,
+    compute_eksternal_status,
+)
 from services.export_security import MAX_EXPORT_ROWS, make_write_only_cell, sanitize_spreadsheet_row
 from services.upload_security import (
     MAX_IMAGE_UPLOAD_BYTES,
@@ -3240,8 +3244,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     # Hitung expired & status
     if masa_berlaku_tahun > 0:
         tgl_expired = add_years_safe(tgl_terbit, masa_berlaku_tahun)
-        today = today_wib()
-        status_masa = "EXPIRED" if tgl_expired < today else "AKTIF"
+        status_masa, _ = compute_eksternal_status(tgl_expired, masa_berlaku_tahun, today=today_wib())
     else:
         tgl_expired = None
         status_masa = "ALWAYS_ACTIVE"
@@ -3400,7 +3403,7 @@ def update_certificate(
     masa_berlaku_tahun = int(data.get("masa_berlaku_tahun", cert.masa_berlaku_tahun) or 0)
     if masa_berlaku_tahun > 0:
         tgl_expired = add_years_safe(tgl_terbit, masa_berlaku_tahun)
-        status_masa = "EXPIRED" if tgl_expired < today_wib() else "AKTIF"
+        status_masa, _ = compute_eksternal_status(tgl_expired, masa_berlaku_tahun, today=today_wib())
     else:
         tgl_expired = None
         status_masa = "ALWAYS_ACTIVE"
@@ -3583,6 +3586,34 @@ def list_certificates(
 ) -> Dict[str, Any]:
     """Mengambil daftar sertifikat eksternal dengan filter lengkap dan ringkasan statistik KPI."""
     query = db.query(SertifikatEksternal)
+    today = today_wib()
+    warn_cutoff = today + timedelta(days=60)
+
+    cond_always = or_(
+        SertifikatEksternal.masa_berlaku_tahun == 0,
+        SertifikatEksternal.tgl_expired.is_(None),
+    )
+    cond_expired = and_(
+        SertifikatEksternal.masa_berlaku_tahun > 0,
+        SertifikatEksternal.tgl_expired.isnot(None),
+        SertifikatEksternal.tgl_expired < today,
+    )
+    cond_warning = and_(
+        SertifikatEksternal.masa_berlaku_tahun > 0,
+        SertifikatEksternal.tgl_expired.isnot(None),
+        SertifikatEksternal.tgl_expired >= today,
+        SertifikatEksternal.tgl_expired <= warn_cutoff,
+    )
+    cond_aktif_strict = and_(
+        SertifikatEksternal.masa_berlaku_tahun > 0,
+        SertifikatEksternal.tgl_expired.isnot(None),
+        SertifikatEksternal.tgl_expired > warn_cutoff,
+    )
+    cond_aktif_all = or_(cond_always, cond_aktif_strict)
+    cond_no_pdf = and_(
+        SertifikatEksternal.id_dokumen.is_(None),
+        or_(SertifikatEksternal.file_pdf_path.is_(None), SertifikatEksternal.file_pdf_path == ""),
+    )
 
     if q and q.strip():
         term = f"%{q.strip()}%"
@@ -3604,9 +3635,13 @@ def list_certificates(
     if status_filter and status_filter.strip():
         sf = status_filter.strip().upper()
         if sf == "AKTIF":
-            query = query.filter(SertifikatEksternal.status_masa_berlaku.in_(["AKTIF", "ALWAYS_ACTIVE"]))
-        elif sf in ("EXPIRED", "ALWAYS_ACTIVE"):
-            query = query.filter(SertifikatEksternal.status_masa_berlaku == sf)
+            query = query.filter(cond_aktif_all)
+        elif sf == "ALWAYS_ACTIVE":
+            query = query.filter(cond_always)
+        elif sf == "WARNING":
+            query = query.filter(cond_warning)
+        elif sf == "EXPIRED":
+            query = query.filter(cond_expired)
 
     if tahun and tahun.strip() and tahun.isdigit():
         yr = int(tahun.strip())
@@ -3626,30 +3661,35 @@ def list_certificates(
 
     items = query.order_by(SertifikatEksternal.id_sertifikat_eksternal.desc()).offset(offset).limit(per_page).all()
 
-    # Konsolidasi 4 agregat KPI ke dalam 1 query tunggal CASE WHEN
+    # Konsolidasi agregat KPI dinamis berbasis WIB ke dalam 1 query tunggal CASE WHEN
     kpi_row = db.query(
         func.count(SertifikatEksternal.id_sertifikat_eksternal),
         func.count(func.distinct(SertifikatEksternal.nama_peserta)),
         func.count(func.distinct(SertifikatEksternal.instansi)),
-        func.coalesce(
-            func.sum(
-                case(
-                    (SertifikatEksternal.status_masa_berlaku.in_(["AKTIF", "ALWAYS_ACTIVE"]), 1),
-                    else_=0,
-                )
-            ),
-            0,
-        ),
+        func.coalesce(func.sum(case((cond_aktif_all, 1), else_=0)), 0),
+        func.coalesce(func.sum(case((cond_always, 1), else_=0)), 0),
+        func.coalesce(func.sum(case((cond_warning, 1), else_=0)), 0),
+        func.coalesce(func.sum(case((cond_expired, 1), else_=0)), 0),
+        func.coalesce(func.sum(case((cond_no_pdf, 1), else_=0)), 0),
     ).one()
     total_all = int(kpi_row[0] or 0)
     total_peserta = int(kpi_row[1] or 0)
     total_mitra = int(kpi_row[2] or 0)
     total_aktif = int(kpi_row[3] or 0)
+    total_always = int(kpi_row[4] or 0)
+    total_warning = int(kpi_row[5] or 0)
+    total_expired = int(kpi_row[6] or 0)
+    total_no_pdf = int(kpi_row[7] or 0)
 
-    # Daftar opsi unik untuk dropdown filter dalam 1 query
-    opt_pairs = db.query(SertifikatEksternal.judul_pelatihan, SertifikatEksternal.instansi).distinct().all()
-    all_judul = {r[0] for r in opt_pairs if r[0]}
-    all_instansi = {r[1] for r in opt_pairs if r[1]}
+    # Daftar opsi unik untuk dropdown filter (judul, instansi, dan tahun terbit dinamis)
+    opt_rows = db.query(
+        SertifikatEksternal.judul_pelatihan,
+        SertifikatEksternal.instansi,
+        SertifikatEksternal.tgl_terbit,
+    ).distinct().all()
+    all_judul = {r[0] for r in opt_rows if r[0]}
+    all_instansi = {r[1] for r in opt_rows if r[1]}
+    all_tahun = sorted({r[2].year for r in opt_rows if r[2] is not None}, reverse=True)
 
     return {
         "items": [it.to_dict() for it in items],
@@ -3662,11 +3702,16 @@ def list_certificates(
             "total_peserta": total_peserta,
             "total_instansi": total_mitra,
             "total_aktif": total_aktif,
+            "total_always_active": total_always,
+            "total_warning": total_warning,
+            "total_expired": total_expired,
+            "total_no_pdf": total_no_pdf,
         },
         "filter_options": {
             "judul": sorted(all_judul),
             "instansi": sorted(all_instansi),
-        }
+            "tahun": all_tahun,
+        },
     }
 
 

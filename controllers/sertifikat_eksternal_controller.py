@@ -128,7 +128,7 @@ def get_external_certificates(
     q: str = Query("", description="Pencarian nama, nomor, instansi, atau judul"),
     judul: str = Query("", description="Filter judul pelatihan"),
     instansi: str = Query("", description="Filter instansi/perusahaan"),
-    status: str = Query("", description="Filter status (AKTIF, ALWAYS_ACTIVE, EXPIRED)"),
+    status: str = Query("", description="Filter status (AKTIF, ALWAYS_ACTIVE, WARNING, EXPIRED)"),
     tahun: str = Query("", description="Filter tahun terbit"),
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),

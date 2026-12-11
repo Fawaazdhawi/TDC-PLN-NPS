@@ -14,10 +14,31 @@ PT PLN Nusantara Power Services (Divisi Training & Development Center - TDC)
 PIC: Ahmad Dafa Salam (Lead Backend) & Theo Kawalisa Pinem (Database Engineer)
 """
 
+from datetime import date, datetime
+from typing import Optional, Tuple
+
 from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Text, ForeignKey, LargeBinary, func
 from sqlalchemy.orm import deferred
 from config.database import Base
-from config.timeutil import iso_utc
+from config.timeutil import iso_utc, today_wib
+
+
+def compute_eksternal_status(
+    tgl_expired: Optional[date],
+    masa_berlaku_tahun: Optional[int],
+    today: Optional[date] = None,
+) -> Tuple[str, Optional[int]]:
+    """Hitung status masa berlaku & sisa hari sertifikat eksternal berbasis WIB."""
+    if int(masa_berlaku_tahun or 0) == 0 or tgl_expired is None:
+        return "ALWAYS_ACTIVE", None
+    exp_date = tgl_expired.date() if isinstance(tgl_expired, datetime) else tgl_expired
+    ref = today or today_wib()
+    sisa = (exp_date - ref).days
+    if sisa < 0:
+        return "EXPIRED", sisa
+    if sisa <= 60:
+        return "WARNING", sisa
+    return "AKTIF", sisa
 
 
 # Data sertifikat eksternal beserta token verifikasi QR publik dan status pencabutan
@@ -64,6 +85,7 @@ class SertifikatEksternal(Base):
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     def to_dict(self):
+        dyn_status, sisa_hari = compute_eksternal_status(self.tgl_expired, self.masa_berlaku_tahun)
         return {
             "id_sertifikat_eksternal": self.id_sertifikat_eksternal,
             "nomor_sertifikat": self.nomor_sertifikat,
@@ -80,7 +102,8 @@ class SertifikatEksternal(Base):
             "kota_terbit": self.kota_terbit or "Surabaya",
             "masa_berlaku_tahun": self.masa_berlaku_tahun,
             "tgl_expired": self.tgl_expired.isoformat() if self.tgl_expired else None,
-            "status_masa_berlaku": self.status_masa_berlaku,
+            "status_masa_berlaku": dyn_status,
+            "sisa_hari": sisa_hari,
             "predikat": self.predikat or "Lulus Kompeten",
             "nama_penandatangan": self.nama_penandatangan,
             "jabatan_penandatangan": self.jabatan_penandatangan,

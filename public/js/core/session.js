@@ -39,6 +39,7 @@ export const VIEW_TITLES = {
   dataPribadi: 'Data Pribadi Pegawai',
   sertifikasi: 'Data Sertifikasi Pegawai',
   pelatihan: 'Data Pelatihan Pegawai',
+  lampiranKegiatan: 'Arsip Lampiran Kegiatan',
   sertifikatEksternal: 'Data Sertifikat Eksternal',
   generateSertifikat: 'Generate Sertifikat',
   history: 'Riwayat & Arsip Sertifikasi',
@@ -53,9 +54,9 @@ export const VIEW_TITLES = {
 
 /** Akses tampilan per peran (selaras dengan RBAC backend). */
 const VIEW_ACCESS = {
-  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
-  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'dataPribadi'],
-  manajemen: ['dashboardManajemen', 'sertifikatEksternal', 'auditLogSertifikasi', 'dataPribadi'],
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'lampiranKegiatan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
+  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'lampiranKegiatan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'dataPribadi'],
+  manajemen: ['dashboardManajemen', 'lampiranKegiatan', 'sertifikatEksternal', 'auditLogSertifikasi', 'dataPribadi'],
   viewer: ['dataPribadi'],
 };
 const HOME = { admin: 'dashboard', staff: 'dashboard', manajemen: 'dashboardManajemen', viewer: 'dataPribadi' };
