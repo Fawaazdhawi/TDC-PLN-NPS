@@ -1,9 +1,24 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-11 14:51:30
-- **Current Status:** `VERIFIED` (`dev`) — **Eksternal KPI/Table Parity & Modul Arsip Lampiran Kegiatan (`subfolder_ftp`, Alembic `0007`)**: Menyamakan KPI 5 kartu + status dinamis WIB (`WARNING` ≤ 60h, `sisa_hari`, filter tahun dinamis, tabel 9 kolom) pada Sertifikat Eksternal dan membangun Modul Arsip Lampiran Kegiatan (`LampiranKegiatan`, migrasi `0007_lampiran_kegiatan`, API `/api/lampiran*` pada `sertifikasi_controller.py`, UI `/monitoring` + badge kontekstual `subfolder_ftp`, serta CLI `scripts/bulk_ingest_lampiran.py`) dengan **`0` perubahan Hard-Locked Core Files** (belum di-deploy ke VPS).
-- **Current Objective:** Siap di-merge ke `main` & di-deploy ke VPS pada Chat 4 (jalankan `alembic upgrade head` ke `0007_lampiran_kegiatan` dan bulk ingest lampiran jika siap).
+- **Last Updated:** 2026-12-11 15:16:00
+- **Current Status:** `DONE` (`main` + `/dev` Live) — **Deploy Alembic `0007_lampiran_kegiatan` (`main` + `/dev`) & Migrasi Penuh Paket 2 Theo Bagian 4–5**: Merilis fitur Chat 2 (`dev` `461f6ab` → `main` `bb22388`) ke VPS `main` & sinkronisasi `/dev` (`0007_lampiran_kegiatan (head)`, 6 container `healthy`, seluruh probe `HTTP 200`), serta menyelesaikan migrasi penuh Paket 2 Theo 4–5 (`2003`, `2007`–`2019`; `6.337` baris Excel + `6.172` PDF `local_fs` dengan `orphan_count=0`).
+- **Current Objective:** Siap menerima fase berikutnya (termasuk bulk ingest `LAMPIRAN/` bila diperlukan via `scripts/bulk_ingest_lampiran.py`).
+
+## 0.47. Deploy `0007_lampiran_kegiatan` (`main` + `/dev`) & Migrasi Penuh Paket 2 Theo Bagian 4–5 (`2026-12-11`)
+- **Merge `dev → main`, Backup Pra-Deploy & Sinkronisasi VPS `main` + `/dev`:**
+  - Merge `dev` (`461f6ab`) ke `main` (`bb22388`) dan push ke `origin/main`.
+  - Backup pra-deploy via `/home/tdc/ops/backup_db.sh`: `main_20261211_145246.sql.gz` (`7.199.606 bytes`, `gzip -t` OK) & `dev_20261211_145248.sql.gz` (`1.779.758 bytes`, `gzip -t` OK).
+  - Deploy `main` (`bb22388`) & sinkronkan `/dev` (`461f6ab`): `alembic upgrade head` sukses hingga **`0007_lampiran_kegiatan (head)`** pada keduanya; seluruh 6 container Docker `healthy`; isolasi env/network `/dev` terjaga (`WEB_CONCURRENCY=1`, `REDIS_URL=` kosong, `SMTP_MOCK=true`, `EMAIL_RECIPIENT_ALLOWLIST=ahmaddafa1017@gmail.com`, terpisah dari `tdc_main_backend_net`).
+  - Verifikasi endpoint `HTTP 200`: `/livez`, `/readyz` (`database:true, redis:true, storage:true`), `/monitoring`, `/api/sertifikat-eksternal` (`401` unauth → `200` auth), `/api/lampiran` (`401` unauth → `200` auth), `/dev/livez`, `/dev/readyz` (`database:true, storage:true`), dan `/dev/monitoring`.
+- **Transfer & Impor Penuh Paket 2 Theo Bagian 4–5 (`2003`, `2007`–`2019`, Exclude `LAMPIRAN/` & `PERLU_REVIEW/`):**
+  - Transfer `rsync` 14 folder tahun (`6.502` berkas, `1,54 GB`) ke `/srv/tdc/staging/paket2_theo45/`.
+  - Audit batas kolom PG & dry-run 14 berkas `rekap_internal_*.xlsx` (`0` kolom melebihi batas VARCHAR, dry-run `6.337` baris → `0` error) → commit kronologis `services.import_service.run_import(..., mode="internal")` (`ADMIN`): **`6.337` baris terbaca → `6.179` baru, `6` perpanjangan, `22` arsip, `130` duplikat di-skip, `0` error**.
+  - Dry-run & commit [`scripts/bulk_ingest_migration.py`](file:///home/dapp/Projects/Program_1/scripts/bulk_ingest_migration.py) (`--mode internal --tahun YYYY --workers 1 --actor-nid ADMIN`): **`6.488` PDF dipindai → `6.172` PDF OK**, `94` `skipped_exists`, `222` `unmatched` (`/srv/tdc/staging/logs/paket2_theo45_commit_unmatched.csv`), `0` oversize, `0` gagal.
+- **Audit Integritas, Pembersihan Staging & Backup Pasca-Migrasi:**
+  - Audit DB `main`: `pegawai_aktif=7.868`, `sertifikasi_aktif=22.486` (`22.404` bertaut PDF), `riwayat_total=1.280` (`1.278` bertaut PDF), `pelatihan_aktif=15.279` (`15.157` bertaut PDF), `dokumen_total=38.846` (`100%` `local_filesystem_nas`, `11.233.750.299 bytes`, `isi IS NOT NULL = 0`), `lampiran_aktif=0`; `read_dokumen(db, 38915)` → `%PDF-` (`185.240 bytes`).
+  - [`scripts/audit_local_fs_orphans.py`](file:///home/dapp/Projects/Program_1/scripts/audit_local_fs_orphans.py): `referenced_keys_count=38846`, `total_disk_files=38846`, **`orphan_count=0`**.
+  - Bersihkan `/srv/tdc/staging/paket2_theo45` (`34` berkas log/checkpoint/unmatched tersimpan di `/srv/tdc/staging/logs/paket2_theo45_*`), backup pasca-migrasi `/srv/tdc/backups/main/main_20261211_151550.sql.gz` (`8.439.292 bytes`, `gzip -t` OK; Disk `/` `76 GB` / `78%` free).
 
 ## 0.46. Eksternal KPI/Table Parity & Modul Arsip Lampiran Kegiatan (`dev`, `2026-12-11`)
 - **Paritas KPI & Tabel Sertifikat Eksternal ([`models/sertifikat_eksternal.py`](file:///home/dapp/Projects/Program_1/models/sertifikat_eksternal.py), [`services/sertifikat_eksternal_service.py`](file:///home/dapp/Projects/Program_1/services/sertifikat_eksternal_service.py), [`controllers/sertifikat_eksternal_controller.py`](file:///home/dapp/Projects/Program_1/controllers/sertifikat_eksternal_controller.py), [`views/index.html`](file:///home/dapp/Projects/Program_1/views/index.html), [`public/js/features/sertifikat_eksternal.js`](file:///home/dapp/Projects/Program_1/public/js/features/sertifikat_eksternal.js)):**
