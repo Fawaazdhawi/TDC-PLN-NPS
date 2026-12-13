@@ -82,7 +82,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 cfg.attributes["connection"] = conn
                 command.upgrade(cfg, "head")
                 ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver, "0007_lampiran_kegiatan")
+                self.assertEqual(ver, "0008_eksternal_source_memory")
 
                 insp = sa_inspect(conn)
                 tables = set(insp.get_table_names())
@@ -165,6 +165,14 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertIn(("id_dokumen_ttd",), {tuple(fk["constrained_columns"]) for fk in insp.get_foreign_keys("template_sertifikat_eksternal")})
                 self.assertIn("id_dokumen_ttd", {c["name"] for c in insp.get_columns("sertifikat_eksternal")})
                 self.assertIn("id_dokumen_ttd", {c["name"] for c in insp.get_columns("pelatihan")})
+                ext_cols = {c["name"] for c in insp.get_columns("sertifikat_eksternal")}
+                self.assertTrue({"source_origin", "source_meta_json", "deleted_at"}.issubset(ext_cols))
+
+                # Downgrade -1 -> 0007_lampiran_kegiatan
+                command.downgrade(cfg, "-1")
+                ver_down_0007 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                self.assertEqual(ver_down_0007, "0007_lampiran_kegiatan")
+                self.assertNotIn("source_origin", {c["name"] for c in sa_inspect(conn).get_columns("sertifikat_eksternal")})
 
                 # Downgrade -1 -> 0006_account_requests
                 command.downgrade(cfg, "-1")
@@ -192,10 +200,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertNotIn("email_log_reservasi", tables_down)
                 self.assertNotIn("jadwal_pelatihan_mingguan", tables_down)
 
-                # Upgrade kembali ke head -> 0007_lampiran_kegiatan
+                # Upgrade kembali ke head -> 0008_eksternal_source_memory
                 command.upgrade(cfg, "head")
                 ver_up2 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver_up2, "0007_lampiran_kegiatan")
+                self.assertEqual(ver_up2, "0008_eksternal_source_memory")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 

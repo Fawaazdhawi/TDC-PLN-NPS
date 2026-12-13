@@ -29,6 +29,7 @@ import { statusPill, sisaBar } from '../ui/charts.js';
 import { ICON, svgIcon } from '../ui/icons.js';
 import { esc, byId, $$ } from '../utils/html.js';
 import { fmtDate, todayWib, toIsoDate } from '../utils/date.js';
+import { openPdfCanvasModal } from './pdf.js';
 
 const DEFAULT_TEMPLATE_CATEGORIES = [
   'Umum / Korporat',
@@ -97,8 +98,6 @@ async function getTemplateThumbObjectUrl(idTemplate) {
   templateThumbCache.set(key, objUrl);
   return objUrl;
 }
-
-let previewBlobUrl = null;
 
 let currentGenMenu = 'penerbitan';
 
@@ -423,6 +422,7 @@ function resetExtFilter() {
   const i = byId('extInstansiFilter'); if (i) i.value = '';
   const st = byId('extStatusFilter'); if (st) st.value = '';
   const y = byId('extYearFilter'); if (y) y.value = '';
+  const src = byId('extSourceFilter'); if (src) src.value = '';
   extState.page = 1;
   loadExternalCertificates();
 }
@@ -541,6 +541,7 @@ async function exportExtExcel() {
     const instansi = byId('extInstansiFilter')?.value || '';
     const status = byId('extStatusFilter')?.value || '';
     const tahun = byId('extYearFilter')?.value || '';
+    const sourceOrigin = byId('extSourceFilter')?.value || '';
 
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -548,6 +549,7 @@ async function exportExtExcel() {
     if (instansi) params.set('instansi', instansi);
     if (status) params.set('status', status);
     if (tahun) params.set('tahun', tahun);
+    if (sourceOrigin) params.set('source_origin', sourceOrigin);
 
     toast.info('Menyiapkan berkas Excel rekap sertifikat...', 'Export Excel');
     const res = await api.get(`/api/sertifikat-eksternal/export-excel?${params.toString()}`, { raw: true });
@@ -1312,44 +1314,22 @@ async function handlePreviewLive() {
     id_dokumen_ttd: idDokumenTtd,
   };
 
-  if (previewBlobUrl) {
-    URL.revokeObjectURL(previewBlobUrl);
-    previewBlobUrl = null;
-  }
-
-  openModal(`
+  const headerHtml = `
     <div class="preview-head">
       <div>
         <span class="eyebrow">Pratinjau Desain Sertifikat (Live Sample)</span>
         <h3>${esc(judul)}</h3>
       </div>
-    </div>
-    <div class="pdf-frame-wrap" style="height:70vh;min-height:480px;">
-      <div class="il-spinner" style="margin:40px auto;"></div>
-    </div>
-  `, {
-    wide: true,
+    </div>`;
+  await openPdfCanvasModal({
+    fetchBlob: async () => {
+      const res = await api.post('/api/sertifikat-eksternal/preview-sample', payload, { raw: true });
+      return res.blob();
+    },
+    fileName: `preview_${judul.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`,
+    headerHtml,
     label: 'Pratinjau Sertifikat',
-    onClose: () => {
-      if (previewBlobUrl) {
-        URL.revokeObjectURL(previewBlobUrl);
-        previewBlobUrl = null;
-      }
-    }
   });
-
-  try {
-    const res = await api.post('/api/sertifikat-eksternal/preview-sample', payload, { raw: true });
-    const blob = await res.blob();
-    previewBlobUrl = URL.createObjectURL(blob);
-    const wrap = document.querySelector('#modalBody .pdf-frame-wrap');
-    if (wrap) {
-      wrap.innerHTML = `<iframe title="Pratinjau Sertifikat" src="${previewBlobUrl}#toolbar=1&navpanes=0" style="width:100%;height:100%;border:none;"></iframe>`;
-    }
-  } catch (e) {
-    const wrap = document.querySelector('#modalBody .pdf-frame-wrap');
-    if (wrap) wrap.innerHTML = `<div class="empty-state">${esc(e.message)}</div>`;
-  }
 }
 
 const BULK_TARGET_FIELDS = {
@@ -1668,6 +1648,7 @@ export async function loadExternalCertificates() {
   const instansi = byId('extInstansiFilter')?.value || '';
   const status = byId('extStatusFilter')?.value || '';
   const tahun = byId('extYearFilter')?.value || '';
+  const sourceOrigin = byId('extSourceFilter')?.value || '';
 
   const params = new URLSearchParams({
     page: String(extState.page || 1),
@@ -1678,6 +1659,7 @@ export async function loadExternalCertificates() {
   if (instansi) params.set('instansi', instansi);
   if (status) params.set('status', status);
   if (tahun) params.set('tahun', tahun);
+  if (sourceOrigin) params.set('source_origin', sourceOrigin);
 
   try {
     const res = await api.get(`/api/sertifikat-eksternal?${params.toString()}`);
@@ -1743,6 +1725,26 @@ function updateExtFilterDropdowns() {
   }
 }
 
+function formatExtSourceLabel(origin) {
+  switch (String(origin || '').toUpperCase()) {
+    case 'MIGRATED_NON_NID_SERTIFIKASI':
+      return 'Tanpa NID · Sertifikasi';
+    case 'MIGRATED_NON_NID_PELATIHAN':
+      return 'Tanpa NID · Pelatihan';
+    case 'MIGRATED_NON_NID_RIWAYAT':
+      return 'Tanpa NID · Riwayat';
+    default:
+      return 'Studio Eksternal';
+  }
+}
+
+function renderExtSourceBadge(origin) {
+  const label = formatExtSourceLabel(origin);
+  const isMigrated = String(origin || '').toUpperCase().startsWith('MIGRATED_NON_NID_');
+  const cls = isMigrated ? 'badge-non-nid' : 'badge-rc';
+  return `<span class="${cls}">${esc(label)}</span>`;
+}
+
 function renderExtTable() {
   const tbl = byId('extCertTable');
   if (!tbl) return;
@@ -1784,11 +1786,22 @@ function renderExtTable() {
           ? 'Selamanya'
           : fmtDate(item.tgl_expired);
 
+        const isMigrated = String(item.source_origin || '').toUpperCase().startsWith('MIGRATED_NON_NID_');
+        const signerLine = item.nama_penandatangan
+          ? `Atasan: <b>${esc(item.nama_penandatangan)}</b>`
+          : (isMigrated ? 'Arsip Migrasi Tanpa NID' : 'Atasan: <b>WILLY SISKA</b>');
+        const verifyBtnHtml = item.qr_token
+          ? `<button type="button" class="icon-btn text-accent-info" title="Buka Halaman Verifikasi QR Resmi" aria-label="Verifikasi QR" data-action="openVerifyPage" data-token="${esc(item.qr_token)}">${ICON.qr}</button>`
+          : '';
+
         return `
           <tr>
             <td>${startNum + idx + 1}</td>
             <td>
-              <div style="font-weight:600;color:var(--text-main);">${esc(item.nama_peserta)}</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-weight:600;color:var(--text-main);">${esc(item.nama_peserta)}</span>
+                ${renderExtSourceBadge(item.source_origin)}
+              </div>
               <small class="muted-block">${esc(item.instansi || '—')}${item.nid ? ` · NID ${esc(item.nid)}` : ''}${item.email ? ` · ${esc(item.email)}` : ''}</small>
             </td>
             <td>
@@ -1801,7 +1814,7 @@ function renderExtTable() {
             </td>
             <td>
               <div>${esc(item.penyelenggara || 'PT PLN Nusantara Power Services')}</div>
-              <small class="muted-block">Atasan: <b>${esc(item.nama_penandatangan || 'WILLY SISKA')}</b></small>
+              <small class="muted-block">${signerLine}</small>
             </td>
             <td class="nowrap">${fmtDate(item.tgl_terbit)}</td>
             <td class="nowrap">${berlakuLabel}</td>
@@ -1811,9 +1824,7 @@ function renderExtTable() {
               <button type="button" class="icon-btn edit manage-only" title="Edit Data & Atasan" aria-label="Edit Data" data-action="openEditExtModal" data-id="${esc(item.id_sertifikat_eksternal)}" ${canEdit ? '' : 'hidden'}>
                 ${ICON.edit}
               </button>
-              <button type="button" class="icon-btn text-accent-info" title="Buka Halaman Verifikasi QR Resmi" aria-label="Verifikasi QR" data-action="openVerifyPage" data-token="${esc(item.qr_token || '')}">
-                ${ICON.qr}
-              </button>
+              ${verifyBtnHtml}
               <button type="button" class="icon-btn pdf ${item.has_pdf ? '' : 'no-pdf'}" title="${item.has_pdf ? 'Pratinjau PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewExtPdf" data-id="${esc(item.id_sertifikat_eksternal)}">
                 ${ICON.pdf}
               </button>
@@ -1857,52 +1868,49 @@ function renderExtPager() {
 }
 
 async function showCertificatePdfModal(id, category = 'EKSTERNAL') {
-  if (previewBlobUrl) {
-    URL.revokeObjectURL(previewBlobUrl);
-    previewBlobUrl = null;
-  }
-
   const isInternal = category === 'INTERNAL_PELATIHAN';
+  const item = !isInternal
+    ? (extState.items || []).find((x) => String(x.id_sertifikat_eksternal) === String(id))
+    : null;
   const pdfUrl = isInternal
-    ? `/api/pelatihan/${id}/download-pdf?inline=1`
-    : `/api/sertifikat-eksternal/${id}/preview-pdf`;
-
-  openModal(`
+    ? `/api/pelatihan/${encodeURIComponent(id)}/download-pdf?inline=1`
+    : `/api/sertifikat-eksternal/${encodeURIComponent(id)}/preview-pdf`;
+  const titleText = item?.judul_pelatihan || 'Dokumen Resmi PT PLN Nusantara Power Services';
+  const fileName = item
+    ? `${item.nama_peserta || 'Sertifikat'}_${item.judul_pelatihan || id}.pdf`.replace(/[\\/:*?"<>|]+/g, '_')
+    : `Sertifikat_${id}.pdf`;
+  const detailHtml = item
+    ? `<div class="detail-grid detail-3">
+        <div><span>Peserta</span><b>${esc(item.nama_peserta)}</b></div>
+        <div><span>Nomor Sertifikat</span><code class="wrap">${esc(item.nomor_sertifikat || '-')}</code></div>
+        <div><span>Sumber</span>${esc(formatExtSourceLabel(item.source_origin))}</div>
+      </div>`
+    : '';
+  const headerHtml = `
     <div class="preview-head">
       <div>
         <span class="eyebrow">${isInternal ? 'Pratinjau Sertifikat Pelatihan Internal' : 'Pratinjau Sertifikat Pelatihan Eksternal'}</span>
-        <h3>Dokumen Resmi PT PLN Nusantara Power Services</h3>
+        <h3>${esc(titleText)}</h3>
       </div>
       <div class="modal-actions-inline">
-        <button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(id)}" data-cat="${esc(category)}">${ICON.download}<span>Unduh PDF</span></button>
+        ${(!item || item.has_pdf) ? `<button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(id)}" data-cat="${esc(category)}">${ICON.download}<span>Unduh PDF</span></button>` : ''}
       </div>
-    </div>
-    <div class="pdf-frame-wrap" style="height:72vh;min-height:500px;">
-      <div class="il-spinner" style="margin:40px auto;"></div>
-    </div>
-  `, {
-    wide: true,
-    label: 'Pratinjau PDF Sertifikat',
-    onClose: () => {
-      if (previewBlobUrl) {
-        URL.revokeObjectURL(previewBlobUrl);
-        previewBlobUrl = null;
-      }
-    }
-  });
+    </div>${detailHtml}`;
 
-  try {
-    const res = await api.get(pdfUrl, { raw: true });
-    const blob = await res.blob();
-    previewBlobUrl = URL.createObjectURL(blob);
-    const wrap = document.querySelector('#modalBody .pdf-frame-wrap');
-    if (wrap) {
-      wrap.innerHTML = `<iframe title="Pratinjau Sertifikat" src="${previewBlobUrl}#toolbar=1&navpanes=0" style="width:100%;height:100%;border:none;"></iframe>`;
-    }
-  } catch (e) {
-    const wrap = document.querySelector('#modalBody .pdf-frame-wrap');
-    if (wrap) wrap.innerHTML = `<div class="empty-state">${esc(e.message)}</div>`;
+  if (item && !item.has_pdf && String(item.source_origin || '').startsWith('MIGRATED_NON_NID_')) {
+    openModal(`${headerHtml}<div class="empty-state big">Scan PDF untuk arsip migrasi Tanpa NID ini belum tersedia.</div>`, {
+      wide: true,
+      label: 'Pratinjau PDF Sertifikat',
+    });
+    return;
   }
+
+  await openPdfCanvasModal({
+    url: pdfUrl,
+    fileName,
+    headerHtml,
+    label: 'Pratinjau PDF Sertifikat',
+  });
 }
 
 async function downloadCertificatePdf(id, category = 'EKSTERNAL') {

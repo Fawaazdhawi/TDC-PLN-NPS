@@ -130,6 +130,7 @@ def get_external_certificates(
     instansi: str = Query("", description="Filter instansi/perusahaan"),
     status: str = Query("", description="Filter status (AKTIF, ALWAYS_ACTIVE, WARNING, EXPIRED)"),
     tahun: str = Query("", description="Filter tahun terbit"),
+    source_origin: str = Query("", description="Filter sumber asal sertifikat"),
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -142,6 +143,7 @@ def get_external_certificates(
         instansi=instansi,
         status_filter=status,
         tahun=tahun,
+        source_origin=source_origin,
         page=page,
         per_page=per_page,
     )
@@ -419,6 +421,7 @@ def export_certificates_to_excel(
     instansi: str = Query("", description="Filter instansi"),
     status: str = Query("", description="Filter status"),
     tahun: str = Query("", description="Filter tahun"),
+    source_origin: str = Query("", description="Filter sumber asal"),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
@@ -436,6 +439,7 @@ def export_certificates_to_excel(
             instansi=instansi,
             status_filter=status,
             tahun=tahun,
+            source_origin=source_origin,
             page=curr_page,
             per_page=200,
         )
@@ -504,7 +508,14 @@ def download_external_certificate_pdf(
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
-    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
+    cert = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal == id_sertifikat,
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .first()
+    )
     if not cert:
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
 
@@ -833,7 +844,14 @@ def preview_external_certificate_pdf(
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
-    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
+    cert = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal == id_sertifikat,
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .first()
+    )
     if not cert:
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
 

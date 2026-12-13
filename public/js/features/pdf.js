@@ -307,12 +307,13 @@ function pdfZoomIn() {
 }
 
 /** Buka modal pratinjau PDF HiDPI canvas (dipakai ulang lintas fitur). */
-export async function openPdfCanvasModal({ url, fileName, headerHtml, label = 'Pratinjau PDF' }) {
+export async function openPdfCanvasModal({ url, fetchBlob, fileName, headerHtml, label = 'Pratinjau PDF' }) {
   cleanupActiveViewer();
   const openSeq = ++previewSeq;
   openModal(`${headerHtml}<div class="pdf-frame-wrap"><div class="pdf-viewer-loading"><div class="skeleton-line tall"></div><span>Memuat pratinjau PDF...</span></div></div>`, { wide: true, label, onClose: cleanupActiveViewer });
   try {
-    const [blob] = await Promise.all([api.blob(url), ensureLibs()]);
+    const blobLoader = typeof fetchBlob === 'function' ? fetchBlob() : api.blob(url);
+    const [blob] = await Promise.all([blobLoader, ensureLibs()]);
     if (openSeq !== previewSeq) return;
     const data = new Uint8Array(await blob.arrayBuffer());
     if (openSeq !== previewSeq) return;
