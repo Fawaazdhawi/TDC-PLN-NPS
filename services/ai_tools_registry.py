@@ -866,7 +866,7 @@ def _tool_search_external_certificates(db: Session, _caps: Dict[str, Any], _user
     q = str(args.get("search_query") or "").strip()
     inst = str(args.get("instansi") or "").strip()
     status_q = str(args.get("status") or "").strip().upper()
-    qry = db.query(SertifikatEksternal)
+    qry = db.query(SertifikatEksternal).filter(SertifikatEksternal.deleted_at.is_(None))
     if q:
         like = f"%{q}%"
         qry = qry.filter(
@@ -1003,7 +1003,12 @@ def _tool_get_compliance_kpi(db: Session, _caps: Dict[str, Any], _user: Any, _ar
         "sertifikasi_breakdown": s_counts,
         "kepatuhan_aktif_pct": round((compliant / total_sert) * 100, 1) if total_sert else 100.0,
         "total_pelatihan": db.query(func.count(Pelatihan.id_pelatihan)).filter(Pelatihan.deleted_at.is_(None)).scalar() or 0,
-        "total_sertifikat_eksternal": db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal)).scalar() or 0,
+        "total_sertifikat_eksternal": (
+            db.query(func.count(SertifikatEksternal.id_sertifikat_eksternal))
+            .filter(SertifikatEksternal.deleted_at.is_(None))
+            .scalar()
+            or 0
+        ),
         "reservasi_menunggu": int(agenda_agg[0] or 0),
         "reservasi_disetujui_hari_ini": int(agenda_agg[1] or 0),
     }

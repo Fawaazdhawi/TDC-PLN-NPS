@@ -15,7 +15,8 @@ PIC: Ahmad Dafa Salam (Lead Backend) & Theo Kawalisa Pinem (Database Engineer)
 """
 
 from datetime import date, datetime
-from typing import Optional, Tuple
+import json
+from typing import Any, Dict, Optional, Tuple
 
 from sqlalchemy import Column, Integer, String, Date, DateTime, Boolean, Text, ForeignKey, LargeBinary, func
 from sqlalchemy.orm import deferred
@@ -80,9 +81,42 @@ class SertifikatEksternal(Base):
     is_revoked = Column(Boolean, default=False, index=True)
     revoked_at = Column(DateTime, nullable=True)
     revoked_reason = Column(String(255), nullable=True)
+    source_origin = Column(String(40), nullable=True, index=True)
+    source_meta_json = Column(Text, nullable=True)
+    deleted_at = Column(DateTime, nullable=True, index=True)
     created_by = Column(Integer, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    def _safe_source_meta(self) -> Optional[Dict[str, Any]]:
+        if not self.source_meta_json:
+            return None
+        try:
+            raw = json.loads(self.source_meta_json)
+        except Exception:
+            return None
+        if not isinstance(raw, dict):
+            return None
+        safe_keys = (
+            "batch_id",
+            "migrated_at",
+            "source_table",
+            "source_id",
+            "id_pegawai",
+            "nid_sintetis",
+            "id_jenis_sertifikasi",
+            "nomor_sertifikat_asli",
+            "tahun_asli",
+            "tgl_expired_asli",
+            "perpanjangan_ke",
+            "resource_code",
+            "level_skp",
+            "peran_skp",
+            "institute_code",
+            "subfolder_ftp",
+            "id_sertifikasi_asal",
+        )
+        return {k: raw[k] for k in safe_keys if k in raw and raw[k] is not None}
 
     def to_dict(self):
         dyn_status, sisa_hari = compute_eksternal_status(self.tgl_expired, self.masa_berlaku_tahun)
@@ -117,6 +151,8 @@ class SertifikatEksternal(Base):
             "is_revoked": bool(self.is_revoked),
             "revoked_at": iso_utc(self.revoked_at) if self.revoked_at else None,
             "revoked_reason": self.revoked_reason or "",
+            "source_origin": self.source_origin or "STUDIO_EKSTERNAL",
+            "source_meta": self._safe_source_meta(),
             "has_pdf": bool(self.id_dokumen or self.file_pdf_path),
             "file_pdf_path": (
                 f"/api/sertifikat-eksternal/{self.id_sertifikat_eksternal}/download-pdf"

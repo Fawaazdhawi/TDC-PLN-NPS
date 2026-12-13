@@ -764,7 +764,10 @@ def list_riwayat_by_sertifikasi(id_sertifikasi: int) -> List[Dict[str, Any]]:
                 db.query(RiwayatSertifikasi, Pegawai, MasterJenisSertifikasi)
                 .join(Pegawai, RiwayatSertifikasi.id_pegawai == Pegawai.id_pegawai)
                 .outerjoin(MasterJenisSertifikasi, RiwayatSertifikasi.id_jenis_sertifikasi == MasterJenisSertifikasi.id_jenis_sertifikasi)
-                .filter(RiwayatSertifikasi.id_sertifikasi_asal == int(id_sertifikasi))
+                .filter(
+                    RiwayatSertifikasi.id_sertifikasi_asal == int(id_sertifikasi),
+                    Pegawai.deleted_at.is_(None),
+                )
                 .order_by(RiwayatSertifikasi.tahun_sertifikasi_lama.desc(), RiwayatSertifikasi.id_riwayat.desc())
                 .all()
             )
@@ -1999,7 +2002,10 @@ def match_pdf_filename(
         def _match_external() -> Optional[Dict[str, Any]]:
             from sqlalchemy import or_
             toks = [t for t in re.split(r"[^a-z0-9]+", target_stem.lower()) if len(t) >= 3][:6]
-            ext_q = db.query(SertifikatEksternal).filter(SertifikatEksternal.is_revoked.is_(False))
+            ext_q = db.query(SertifikatEksternal).filter(
+                SertifikatEksternal.is_revoked.is_(False),
+                SertifikatEksternal.deleted_at.is_(None),
+            )
             if toks:
                 clauses = []
                 for tok in toks[:4]:
@@ -2331,7 +2337,8 @@ def upload_sertifikat_eksternal_pdf(id_sertifikat_eksternal: int, raw: bytes, us
         db = _session()
         try:
             ext = db.query(SertifikatEksternal).filter(
-                SertifikatEksternal.id_sertifikat_eksternal == int(id_sertifikat_eksternal)
+                SertifikatEksternal.id_sertifikat_eksternal == int(id_sertifikat_eksternal),
+                SertifikatEksternal.deleted_at.is_(None),
             ).first()
             if not ext:
                 raise HTTPException(status_code=404, detail="Data sertifikat eksternal tidak ditemukan.")

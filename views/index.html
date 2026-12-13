@@ -913,6 +913,14 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <select id="extYearFilter" data-change="filterExtCertificates" aria-label="Filter tahun">
                     <option value="">Semua Tahun</option>
                   </select>
+                  <select id="extSourceFilter" data-change="filterExtCertificates" aria-label="Filter sumber data">
+                    <option value="">Semua Sumber</option>
+                    <option value="STUDIO_EKSTERNAL">Eksternal Asli (Studio)</option>
+                    <option value="MIGRATED_NON_NID">Migrasi Tanpa NID (Semua)</option>
+                    <option value="MIGRATED_NON_NID_SERTIFIKASI">Tanpa NID · Sertifikasi</option>
+                    <option value="MIGRATED_NON_NID_PELATIHAN">Tanpa NID · Pelatihan</option>
+                    <option value="MIGRATED_NON_NID_RIWAYAT">Tanpa NID · Riwayat</option>
+                  </select>
                   <button type="button" class="btn btn-outline btn-sm" data-action="resetExtFilter">Reset
                     Filter</button>
                   <button type="button" class="btn btn-outline btn-sm requires-edit inline-svg-gap"

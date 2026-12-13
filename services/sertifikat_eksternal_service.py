@@ -2178,7 +2178,18 @@ def get_template_layout(db: Session, id_template: int) -> Dict[str, Any]:
 
 def _refresh_certificates_for_template(db: Session, id_template: int) -> None:
     """Meregenerasi dokumen PDF untuk sertifikat yang menggunakan template ini agar selalu sinkron."""
-    certs = db.query(SertifikatEksternal).filter_by(id_template=id_template).all()
+    certs = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_template == id_template,
+            SertifikatEksternal.deleted_at.is_(None),
+            or_(
+                SertifikatEksternal.source_origin.is_(None),
+                SertifikatEksternal.source_origin == "STUDIO_EKSTERNAL",
+            ),
+        )
+        .all()
+    )
     for cert in certs:
         try:
             if not cert.qr_token:
@@ -3355,7 +3366,14 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
 
 def get_certificate(db: Session, id_cert: int) -> Dict[str, Any]:
     """Mengambil 1 objek sertifikat eksternal berdasarkan ID."""
-    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_cert).first()
+    cert = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal == id_cert,
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .first()
+    )
     if not cert:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sertifikat eksternal tidak ditemukan.")
     return cert.to_dict()
@@ -3371,7 +3389,14 @@ def update_certificate(
     import hashlib
     from models import Dokumen
 
-    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_cert).first()
+    cert = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal == id_cert,
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .first()
+    )
     if not cert:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sertifikat eksternal tidak ditemukan.")
 
@@ -3581,11 +3606,13 @@ def list_certificates(
     instansi: str = "",
     status_filter: str = "",
     tahun: str = "",
+    source_origin: str = "",
     page: int = 1,
     per_page: int = 20,
 ) -> Dict[str, Any]:
     """Mengambil daftar sertifikat eksternal dengan filter lengkap dan ringkasan statistik KPI."""
-    query = db.query(SertifikatEksternal)
+    active_filter = SertifikatEksternal.deleted_at.is_(None)
+    query = db.query(SertifikatEksternal).filter(active_filter)
     today = today_wib()
     warn_cutoff = today + timedelta(days=60)
 
@@ -3652,6 +3679,20 @@ def list_certificates(
             )
         )
 
+    so = (source_origin or "").strip().upper()
+    if so:
+        if so == "STUDIO_EKSTERNAL":
+            query = query.filter(
+                or_(
+                    SertifikatEksternal.source_origin.is_(None),
+                    SertifikatEksternal.source_origin == "STUDIO_EKSTERNAL",
+                )
+            )
+        elif so == "MIGRATED_NON_NID":
+            query = query.filter(SertifikatEksternal.source_origin.like("MIGRATED_NON_NID%"))
+        else:
+            query = query.filter(SertifikatEksternal.source_origin == so)
+
     total_records = query.count()
 
     # Pagination
@@ -3671,7 +3712,7 @@ def list_certificates(
         func.coalesce(func.sum(case((cond_warning, 1), else_=0)), 0),
         func.coalesce(func.sum(case((cond_expired, 1), else_=0)), 0),
         func.coalesce(func.sum(case((cond_no_pdf, 1), else_=0)), 0),
-    ).one()
+    ).filter(active_filter).one()
     total_all = int(kpi_row[0] or 0)
     total_peserta = int(kpi_row[1] or 0)
     total_mitra = int(kpi_row[2] or 0)
@@ -3686,7 +3727,7 @@ def list_certificates(
         SertifikatEksternal.judul_pelatihan,
         SertifikatEksternal.instansi,
         SertifikatEksternal.tgl_terbit,
-    ).distinct().all()
+    ).filter(active_filter).distinct().all()
     all_judul = {r[0] for r in opt_rows if r[0]}
     all_instansi = {r[1] for r in opt_rows if r[1]}
     all_tahun = sorted({r[2].year for r in opt_rows if r[2] is not None}, reverse=True)
@@ -3716,21 +3757,22 @@ def list_certificates(
 
 
 def delete_certificate(db: Session, id_sertifikat: int, current_user: Optional[Dict[str, Any]] = None) -> bool:
-    """Menghapus sertifikat eksternal dan dokumen terkait."""
-    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=id_sertifikat).first()
+    """Soft-delete sertifikat eksternal untuk menjaga kepatuhan audit & dokumen."""
+    cert = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal == id_sertifikat,
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .first()
+    )
     if not cert:
         raise HTTPException(status_code=404, detail="Sertifikat tidak ditemukan.")
 
-    doc_id = cert.id_dokumen
     nomor = cert.nomor_sertifikat
     nama = cert.nama_peserta
 
-    db.delete(cert)
-    db.flush()
-
-    if doc_id:
-        _delete_doc_if_orphan(db, doc_id, "sertifikat_eksternal", id_sertifikat)
-
+    cert.deleted_at = now_utc_naive()
     db.commit()
 
     _record_ext_audit(
@@ -4050,7 +4092,14 @@ def set_certificate_revocation(
         db.refresh(row)
         return row.to_dict()
 
-    cert = db.query(SertifikatEksternal).filter_by(id_sertifikat_eksternal=int(item_id)).first()
+    cert = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal == int(item_id),
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .first()
+    )
     if not cert:
         raise HTTPException(status_code=404, detail="Sertifikat eksternal tidak ditemukan.")
     cert.is_revoked = bool(revoked)
@@ -4428,7 +4477,17 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
     import hashlib
     from models import Dokumen
 
-    certs = db.query(SertifikatEksternal).all()
+    certs = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.deleted_at.is_(None),
+            or_(
+                SertifikatEksternal.source_origin.is_(None),
+                SertifikatEksternal.source_origin == "STUDIO_EKSTERNAL",
+            ),
+        )
+        .all()
+    )
     count = 0
     for cert in certs:
         needs_update = False
@@ -4510,7 +4569,14 @@ def _find_cert_or_pelatihan_by_token(db: Session, token: str) -> Tuple[Optional[
     clean_tok = str(token or "").strip()
     if not clean_tok:
         return None, None
-    cert = db.query(SertifikatEksternal).filter_by(qr_token=clean_tok).first()
+    cert = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.qr_token == clean_tok,
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .first()
+    )
     if cert:
         return "EKSTERNAL", cert
     pel = db.query(Pelatihan).filter(Pelatihan.qr_token == clean_tok, Pelatihan.deleted_at.is_(None)).first()
@@ -4679,6 +4745,9 @@ def get_or_generate_certificate_pdf(
                 return None, doc["presigned_url"], filename
             if doc.get("bytes"):
                 return doc["bytes"], None, filename
+
+    if not cert.id_dokumen and (cert.source_origin or "").startswith("MIGRATED_NON_NID_"):
+        return None, None, filename
 
     raw_pdf = generate_certificate_pdf({
         "nomor_sertifikat": cert.nomor_sertifikat,

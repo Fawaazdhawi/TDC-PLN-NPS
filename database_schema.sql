@@ -362,6 +362,9 @@ CREATE TABLE sertifikat_eksternal (
 	is_revoked BOOLEAN, 
 	revoked_at TIMESTAMP WITHOUT TIME ZONE, 
 	revoked_reason VARCHAR(255), 
+	source_origin VARCHAR(40), 
+	source_meta_json TEXT, 
+	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
 	created_by INTEGER, 
 	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
 	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
@@ -378,6 +381,8 @@ CREATE INDEX ix_sertifikat_eksternal_is_revoked ON sertifikat_eksternal (is_revo
 CREATE INDEX ix_sertifikat_eksternal_judul_pelatihan ON sertifikat_eksternal (judul_pelatihan);
 CREATE INDEX ix_sertifikat_eksternal_nama_peserta ON sertifikat_eksternal (nama_peserta);
 CREATE INDEX ix_sertifikat_eksternal_nid ON sertifikat_eksternal (nid);
+CREATE INDEX ix_sertifikat_eksternal_source_origin ON sertifikat_eksternal (source_origin);
+CREATE INDEX ix_sertifikat_eksternal_deleted_at ON sertifikat_eksternal (deleted_at);
 
 -- Table: public.pelatihan
 CREATE TABLE pelatihan (

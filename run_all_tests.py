@@ -178,6 +178,9 @@ def main():
     # 44. Auto-Merge Pasangan SKP Penunjukan K3 + Kartu Tanda Kewenangan / Lisensi K3
     run_command("MERGE SKP + KARTU K3: Normalisasi Nomor, Klasifikasi, Merge PyMuPDF, Soft-Delete, AuditLog & Idempotensi", f'"{py}" -m unittest tests/test_merge_skp_license_pairs.py')
 
+    # 45. Migrasi Data Aktif Tanpa NID (NON-NID-*) ke Sertifikat Eksternal (Alembic 0008 + Safety Memory + Rollback)
+    run_command("MIGRASI NON-NID KE EKSTERNAL: Alembic 0008, Safety Memory JSON, Filter Sumber, PDF Canvas & Rollback Round-Trip", f'"{py}" -m unittest tests/test_migrate_non_nid_to_eksternal.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
