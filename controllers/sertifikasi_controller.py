@@ -141,7 +141,8 @@ def get_dashboard_summary_endpoint(
     tahun: Optional[int] = None,
     tahun_mulai: Optional[int] = None,
     tahun_selesai: Optional[int] = None,
-    unit_kerja: Optional[str] = None,
+    unit_kerja: Optional[List[str]] = Query(None),
+    include_archived: bool = Query(False),
     include_detail: bool = True,
     current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ) -> Dict[str, Any]:
@@ -151,6 +152,7 @@ def get_dashboard_summary_endpoint(
         tahun_mulai=tahun_mulai,
         tahun_selesai=tahun_selesai,
         unit_kerja=unit_kerja,
+        include_archived=include_archived,
     )
     summary["mvc_trace"] = {
         "view_target": "ManajemenDashboardView (ChartComponent + TabelRincianView)",
@@ -184,7 +186,14 @@ def get_bootstrap_data(
 
     # Eksekusi query bootstrap ringan (KPI + master + initial page) pada SATU sesi DB tunggal
     with SessionLocal() as db:
-        sert_res = svc.query_sertifikasi(id_pegawai=viewer_peg_id, page=1, limit=50, db=db)
+        sert_res = svc.query_sertifikasi(
+            id_pegawai=viewer_peg_id,
+            page=1,
+            limit=50,
+            sort="aktif_dulu",
+            include_archived=False,
+            db=db,
+        )
         lat_res = svc.list_pelatihan(id_pegawai=viewer_peg_id, page=1, limit=50, db=db)
         riw_res = svc.query_riwayat(id_pegawai=viewer_peg_id, page=1, limit=50, db=db)
         dash_res = svc.get_executive_dashboard_summary(include_detail=False, db=db) if not is_viewer else None
@@ -228,17 +237,19 @@ def get_master_sertifikasi_options(current_user: Dict[str, Any] = Depends(requir
 def get_sertifikasi_list(
     id_pegawai: Optional[int] = None,
     nid: Optional[str] = Query(None, description="Filter berdasarkan NID pegawai"),
-    status_masa_berlaku: Optional[str] = Query(None, description="AKTIF / WARNING / EXPIRED"),
+    status_masa_berlaku: Optional[str] = Query(None, description="BERLAKU / AKTIF / ALWAYS_ACTIVE / WARNING / EXPIRED"),
     q: Optional[str] = Query(None, description="Cari nama / NID / judul / nomor sertifikat / Resource Code"),
     tahun: Optional[int] = None,
     tahun_mulai: Optional[int] = None,
     tahun_selesai: Optional[int] = None,
     kode_sertifikasi: Optional[str] = None,
     resource_code: Optional[str] = None,
-    unit_kerja: Optional[str] = None,
+    unit_kerja: Optional[List[str]] = Query(None),
     sisa_min: Optional[int] = Query(None, description="Sisa hari minimum (mis. 0)"),
     sisa_max: Optional[int] = Query(None, description="Sisa hari maksimum (mis. 30)"),
-    sort: str = Query("tgl_expired", description="tgl_expired | tgl_terbit | tahun | judul | nama | nid | unit | nomor"),
+    include_archived: bool = Query(False, description="Sertakan sertifikat kedaluwarsa > 3 tahun"),
+    archived_only: bool = Query(False, description="Hanya tampilkan arsip kedaluwarsa > 3 tahun"),
+    sort: str = Query("aktif_dulu", description="aktif_dulu | tgl_expired | tgl_terbit | tahun | judul | nama | nid | unit | nomor"),
     order: str = Query("asc", pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1, description="Nomor halaman (default 1)"),
     limit: Optional[int] = Query(None, ge=1, description="Batas baris per halaman (default 50, max 200)"),
@@ -260,6 +271,8 @@ def get_sertifikasi_list(
         unit_kerja=unit_kerja,
         sisa_min=sisa_min,
         sisa_max=sisa_max,
+        include_archived=include_archived,
+        archived_only=archived_only,
         sort=sort,
         order=order,
         page=page,

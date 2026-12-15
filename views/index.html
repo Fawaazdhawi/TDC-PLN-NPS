@@ -322,10 +322,26 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   </svg>
                   Unit Kerja
                 </span>
-                <select id="mainDashUnitFilter" data-change="renderDashboard" class="dash-filter-mode-select"
-                  aria-label="Filter Unit Kerja">
-                  <option value="">Semua Unit</option>
-                </select>
+                <div class="unit-ms" id="mainDashUnitMs">
+                  <button type="button" class="dash-filter-mode-select unit-ms-btn" id="mainDashUnitBtn"
+                    data-action="toggleUnitDropdown" data-prefix="mainDash" aria-expanded="false"
+                    aria-controls="mainDashUnitPanel" aria-label="Filter Unit Kerja">
+                    <span id="mainDashUnitBtnLabel">Semua Unit</span>
+                    <span class="unit-ms-caret" aria-hidden="true">&#9662;</span>
+                  </button>
+                  <div class="unit-ms-panel" id="mainDashUnitPanel" hidden>
+                    <input type="search" class="unit-ms-search" id="mainDashUnitSearch"
+                      placeholder="Cari unit kerja..." data-input="filterUnitChecklist" data-prefix="mainDash"
+                      aria-label="Cari unit kerja">
+                    <div class="unit-ms-actions">
+                      <button type="button" class="btn btn-xs btn-outline" data-action="selectAllUnits"
+                        data-prefix="mainDash">Pilih Semua</button>
+                      <button type="button" class="btn btn-xs btn-outline" data-action="clearAllUnits"
+                        data-prefix="mainDash">Reset (Semua)</button>
+                    </div>
+                    <div class="unit-ms-list" id="mainDashUnitList"></div>
+                  </div>
+                </div>
               </div>
               <div class="dash-filter-pill-group">
                 <span class="dash-filter-pill-label">
@@ -358,6 +374,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             </div>
           </div>
 
+          <div class="archive-notice-bar" id="mainDashArchiveNotice" hidden></div>
           <div class="action-grid" id="actionGrid"></div>
 
           <div class="kpi-grid kpi-4" id="mainDashKpiGrid"></div>
@@ -387,16 +404,15 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             <div class="workbench-sheet">
               <div class="workbench-head">
                 <div>
-                  <h3>Sertifikat Segera Berakhir</h3>
-                  <span class="muted">Prioritas tindak lanjut perpanjangan</span>
+                  <h3>Sertifikat Masih Berlaku</h3>
+                  <span class="muted">Daftar sertifikat kompetensi yang masih aktif dan berlaku</span>
                 </div>
                 <div class="reminder-control-bar">
                   <select class="reminder-sel" id="reminderMonths" data-change="renderReminderTable"
-                    aria-label="Jangka waktu pengingat">
-                    <option value="1">Jendela 1 bulan (mendesak)</option>
-                    <option value="2" selected>Jendela 2 bulan (standar H-60)</option>
-                    <option value="3">Jendela 3 bulan (perencanaan)</option>
-                    <option value="6">Jendela 6 bulan (awal)</option>
+                    aria-label="Filter sertifikat masih berlaku">
+                    <option value="BERLAKU" selected>Semua Masih Berlaku (Aktif &amp; ≤ 60h)</option>
+                    <option value="AKTIF">Aktif (&gt; 60 hari &amp; Tetap)</option>
+                    <option value="WARNING">Segera Berakhir (≤ 60 hari)</option>
                   </select>
                 </div>
               </div>
@@ -408,7 +424,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div class="workbench-head">
                 <div>
                   <h3>Kepatuhan per Unit Kerja</h3>
-                  <span class="muted">Rekapitulasi berdasarkan unit pembangkit</span>
+                  <span class="muted">Perbandingan sertifikat aktif dan kedaluwarsa per unit (aktif terbanyak dulu)</span>
                 </div>
               </div>
               <div class="table-scroll-container-sm flush">
@@ -536,10 +552,26 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   </svg>
                   Unit Kerja
                 </span>
-                <select id="manajemenUnitFilter" data-change="renderManajemen" class="dash-filter-mode-select"
-                  aria-label="Filter Unit Kerja">
-                  <option value="">Semua Unit</option>
-                </select>
+                <div class="unit-ms" id="manajemenUnitMs">
+                  <button type="button" class="dash-filter-mode-select unit-ms-btn" id="manajemenUnitBtn"
+                    data-action="toggleUnitDropdown" data-prefix="manajemen" aria-expanded="false"
+                    aria-controls="manajemenUnitPanel" aria-label="Filter Unit Kerja">
+                    <span id="manajemenUnitBtnLabel">Semua Unit</span>
+                    <span class="unit-ms-caret" aria-hidden="true">&#9662;</span>
+                  </button>
+                  <div class="unit-ms-panel" id="manajemenUnitPanel" hidden>
+                    <input type="search" class="unit-ms-search" id="manajemenUnitSearch"
+                      placeholder="Cari unit kerja..." data-input="filterUnitChecklist" data-prefix="manajemen"
+                      aria-label="Cari unit kerja">
+                    <div class="unit-ms-actions">
+                      <button type="button" class="btn btn-xs btn-outline" data-action="selectAllUnits"
+                        data-prefix="manajemen">Pilih Semua</button>
+                      <button type="button" class="btn btn-xs btn-outline" data-action="clearAllUnits"
+                        data-prefix="manajemen">Reset (Semua)</button>
+                    </div>
+                    <div class="unit-ms-list" id="manajemenUnitList"></div>
+                  </div>
+                </div>
               </div>
               <div class="dash-filter-pill-group">
                 <span class="dash-filter-pill-label">
@@ -572,6 +604,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             </div>
           </div>
 
+          <div class="archive-notice-bar" id="manajemenArchiveNotice" hidden></div>
           <div class="kpi-grid kpi-4" id="manajemenKpiGrid"></div>
 
           <div class="chart-row">
@@ -599,7 +632,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             <div class="workbench-head">
               <div>
                 <h3>Peringkat Kepatuhan per Unit Kerja</h3>
-                <span class="muted">Diurutkan berdasarkan prioritas penanganan sertifikat kedaluwarsa</span>
+                <span class="muted">Perbandingan sertifikat aktif dan kedaluwarsa per unit (aktif terbanyak dulu)</span>
               </div>
             </div>
             <div class="table-scroll-container-sm flush">
@@ -674,6 +707,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 </select>
                 <select id="sertStatusFilter" data-change="renderSertTable" aria-label="Filter status">
                   <option value="">Semua status</option>
+                  <option value="BERLAKU">Masih Berlaku (Aktif &amp; ≤ 60h)</option>
                   <option value="AKTIF">Aktif</option>
                   <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
                   <option value="WARNING">Segera berakhir (≤ 60 hari)</option>
@@ -712,11 +746,16 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <option value="">Semua judul</option>
                 </select>
                 <select id="sertSort" data-change="renderSertTable" aria-label="Urutkan">
+                  <option value="aktif_dulu" selected>Urut: Aktif dulu (default)</option>
                   <option value="sisa">Urut: sisa hari tersedikit</option>
                   <option value="terbaru">Urut: terbit terbaru</option>
                   <option value="nama">Urut: nama pegawai</option>
                   <option value="judul">Urut: judul</option>
                 </select>
+                <label class="inline-check">
+                  <input type="checkbox" id="sertIncludeArchived" data-change="renderSertTable">
+                  Sertakan Arsip &gt; 3 Thn
+                </label>
               </div>
               <div class="bulk-bar flush" id="sertBulkBar" hidden>
                 <span id="sertBulkCount">0 dipilih</span>
@@ -803,12 +842,18 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <button type="button" class="tab-pill-btn" data-action="navigate" data-view="history">Riwayat &amp;
                 Arsip</button>
             </div>
-            <span class="muted">Arsip sertifikasi periode lama yang telah diperpanjang</span>
+            <span class="muted">Arsip sertifikasi kedaluwarsa &gt; 3 tahun dan riwayat perpanjangan</span>
           </div>
           <div class="workbench-sheet">
-            <div class="workbench-head">
-              <div class="toolbar flush" style="width:100%;"><input type="search" id="histSearch"
-                  placeholder="Cari nama pegawai, NID, atau judul sertifikat lama..." data-input="renderHistory"
+            <div class="workbench-head" style="gap:10px; flex-wrap:wrap;">
+              <div class="tab-pill-group" role="tablist" aria-label="Sub-kategori arsip">
+                <button type="button" class="tab-pill-btn active" id="histTabArchived" data-action="setHistoryTab"
+                  data-tab="archived_expired">Arsip Kedaluwarsa &gt; 3 Thn <span id="histArchivedCount"></span></button>
+                <button type="button" class="tab-pill-btn" id="histTabRiwayat" data-action="setHistoryTab"
+                  data-tab="riwayat">Riwayat Perpanjangan <span id="histRiwayatCount"></span></button>
+              </div>
+              <div class="toolbar flush" style="flex:1; min-width:240px;"><input type="search" id="histSearch"
+                  placeholder="Cari nama pegawai, NID, atau judul sertifikat..." data-input="renderHistory"
                   data-debounce="250" aria-label="Cari riwayat" style="flex:1;max-width:460px;"></div>
             </div>
             <div class="table-scroll-container flush">

@@ -19,6 +19,7 @@ import { statusPill, sisaBar } from '../ui/charts.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate, addYears, todayWib, parseDateOnly } from '../utils/date.js';
+import { compareActiveFirst, isArchivedExpired } from '../utils/sort.js';
 import { buildFileName, formatEmailDisplay, formatNidDisplay, isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { stagedFile, clearStaged, downloadItem } from './pdf.js';
@@ -43,23 +44,35 @@ export function filteredSertifikasi() {
   const lembaga = byId('sertJenisFilter')?.value || '';
   const year = byId('sertYearFilter')?.value || '';
   const judul = byId('sertJudulFilter')?.value || '';
-  const sort = byId('sertSort')?.value || 'sisa';
+  const sort = byId('sertSort')?.value || 'aktif_dulu';
+  const includeArchived = Boolean(byId('sertIncludeArchived')?.checked);
   let rows = active();
+  if (!includeArchived) rows = rows.filter((s) => !isArchivedExpired(s));
   if (isViewer() && state.currentUser) rows = rows.filter((s) => s.nid === state.currentUser.nid);
-  if (state.sertRange) rows = rows.filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari >= state.sertRange.min && s.sisa_hari <= state.sertRange.max);
+  if (state.sertRange) {
+    if (state.sertRange.status) {
+      const targetSt = state.sertRange.status;
+      rows = rows.filter((s) => (targetSt === 'AKTIF' ? (s.status === 'AKTIF' || s.status === 'ALWAYS_ACTIVE') : s.status === targetSt));
+    } else if (state.sertRange.min !== undefined && state.sertRange.max !== undefined) {
+      rows = rows.filter((s) => !s.is_permanent && s.sisa_hari !== null && s.sisa_hari >= state.sertRange.min && s.sisa_hari <= state.sertRange.max);
+    }
+  }
   if (q) rows = rows.filter((s) => `${s.nama} ${s.nid} ${s.judul} ${s.nomor_sertifikat} ${s.resource_code || ''} ${s.level_skp || ''} ${s.unit || ''}`.toLowerCase().includes(q));
   if (unit) rows = rows.filter((s) => s.unit === unit);
-  if (st) rows = rows.filter((s) => s.status === st);
+  if (st) {
+    rows = rows.filter((s) => (st === 'BERLAKU' ? s.status !== 'EXPIRED' : st === 'AKTIF' ? (s.status === 'AKTIF' || s.status === 'ALWAYS_ACTIVE') : s.status === st));
+  }
   if (resCode) rows = rows.filter((s) => s.resource_code === resCode);
   if (lembaga) rows = rows.filter((s) => s.provider === lembaga);
   if (year) rows = rows.filter((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear() === Number(year));
   if (judul) rows = rows.filter((s) => s.judul === judul);
   const cmp = {
+    aktif_dulu: compareActiveFirst,
     sisa: (a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999),
     nama: (a, b) => a.nama.localeCompare(b.nama, 'id'),
     terbaru: (a, b) => (b.tanggal_kegiatan || 0) - (a.tanggal_kegiatan || 0),
     judul: (a, b) => a.judul.localeCompare(b.judul, 'id'),
-  }[sort];
+  }[sort] || compareActiveFirst;
   return rows.slice().sort(cmp);
 }
 
@@ -166,7 +179,12 @@ export async function renderSertTable() {
   refreshSelect('sertYearFilter', [...new Set([...all.map((s) => s.tanggal_kegiatan && s.tanggal_kegiatan.getFullYear()), ...dashYears].filter(Boolean))].sort((a, b) => b - a), 'Semua tahun terbit');
   refreshSelect('sertJudulFilter', [...new Set(all.map((s) => s.judul))].sort(), 'Semua judul');
   const chip = byId('sertRangeChip');
-  if (chip) { chip.hidden = !state.sertRange; chip.textContent = state.sertRange ? `Sisa ${state.sertRange.label} ×` : ''; }
+  if (chip) {
+    chip.hidden = !state.sertRange;
+    chip.textContent = state.sertRange
+      ? (state.sertRange.status ? `Filter: ${state.sertRange.label} ×` : `Sisa ${state.sertRange.label} ×`)
+      : '';
+  }
 
   const canEdit = canManage();
   const admin = isAdmin();
@@ -179,22 +197,27 @@ export async function renderSertTable() {
   const lembaga = byId('sertJenisFilter')?.value || '';
   const year = byId('sertYearFilter')?.value || '';
   const judul = byId('sertJudulFilter')?.value || '';
-  const sortKey = byId('sertSort')?.value || 'sisa';
-  const hasServerFilter = Boolean(q || unit || st || resCode || year || state.sertRange || sortKey !== 'sisa');
+  const sortKey = byId('sertSort')?.value || 'aktif_dulu';
+  const includeArchived = Boolean(byId('sertIncludeArchived')?.checked);
+  const hasServerFilter = Boolean(q || unit || st || resCode || year || state.sertRange || includeArchived || sortKey !== 'aktif_dulu');
 
   if (hasMoreServer || curPage > 1 || (hasMoreServer && hasServerFilter)) {
     const reqId = ++sertReqSeq;
-    const sortMap = { sisa: ['tgl_expired', 'asc'], terbaru: ['tgl_terbit', 'desc'], nama: ['nama', 'asc'], judul: ['judul', 'asc'] };
-    const [sortField, orderDir] = sortMap[sortKey] || ['tgl_expired', 'asc'];
+    const sortMap = { aktif_dulu: ['aktif_dulu', 'asc'], sisa: ['tgl_expired', 'asc'], terbaru: ['tgl_terbit', 'desc'], nama: ['nama', 'asc'], judul: ['judul', 'asc'] };
+    const [sortField, orderDir] = sortMap[sortKey] || ['aktif_dulu', 'asc'];
     const params = new URLSearchParams({ page: String(curPage), limit: '50', sort: sortField, order: orderDir });
     if (q) params.set('q', q);
     if (unit) params.set('unit_kerja', unit);
     if (st) params.set('status_masa_berlaku', st);
     if (resCode) params.set('resource_code', resCode);
     if (year) params.set('tahun', year);
+    if (includeArchived) params.set('include_archived', 'true');
     if (state.sertRange) {
-      params.set('sisa_min', String(state.sertRange.min));
-      params.set('sisa_max', String(state.sertRange.max));
+      if (state.sertRange.status && !st) params.set('status_masa_berlaku', state.sertRange.status);
+      else if (state.sertRange.min !== undefined && state.sertRange.max !== undefined) {
+        params.set('sisa_min', String(state.sertRange.min));
+        params.set('sisa_max', String(state.sertRange.max));
+      }
     }
     try {
       const res = await api.get(`/api/sertifikasi?${params.toString()}`);
