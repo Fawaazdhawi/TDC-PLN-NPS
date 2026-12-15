@@ -257,9 +257,10 @@ class TestFase3(unittest.TestCase):
 
     # ------------------------------------------------------------------ Pagination, filter, dashboard
     def test_07_pagination_filter_dan_escape_wildcard(self):
+        t_exp = today_wib() - timedelta(days=365 * 4)
         client.post("/api/sertifikasi", headers=self.staff, json={
             "id_pegawai": 3, "id_jenis_sertifikasi": 1, "nomor_sertifikat": "EXP-UJI", "judul_sertifikasi": "Uji Sudah Expired",
-            "tahun_sertifikasi": 2020, "tgl_terbit": "2020-01-01"})
+            "tahun_sertifikasi": t_exp.year, "tgl_terbit": t_exp.isoformat()})
         r = client.get("/api/sertifikasi?page=1&page_size=2&sort=tgl_expired&order=asc", headers=self.staff).json()
         self.assertEqual(len(r["data"]), 2)
         self.assertGreaterEqual(r["total"], 3)

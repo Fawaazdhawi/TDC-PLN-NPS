@@ -181,6 +181,9 @@ def main():
     # 45. Migrasi Data Aktif Tanpa NID (NON-NID-*) ke Sertifikat Eksternal (Alembic 0008 + Safety Memory + Rollback)
     run_command("MIGRASI NON-NID KE EKSTERNAL: Alembic 0008, Safety Memory JSON, Filter Sumber, PDF Canvas & Rollback Round-Trip", f'"{py}" -m unittest tests/test_migrate_non_nid_to_eksternal.py')
 
+    # 46. Dashboard Aktif-Sentris, Multi-Unit Checklist, Filter BERLAKU & Arsip Kedaluwarsa > 3 Tahun
+    run_command("DASHBOARD AKTIF-SENTRIS & ARSIP >3 THN: Multi-Unit Checklist, BERLAKU Filter, aktif_dulu Sort & Arsip >3 Tahun", f'"{py}" -m unittest tests/test_dashboard_active_centric_and_archive.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

@@ -103,6 +103,17 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
                 tgl_expired=cls.today + timedelta(days=15),
                 status_masa_berlaku="WARNING",
             )
+            exp_recent_dt = cls.today - timedelta(days=750)
+            s_exp_recent = Sertifikasi(
+                id_pegawai=p1.id_pegawai,
+                id_jenis_sertifikasi=cls.id_jenis,
+                nomor_sertifikat="PAG-CERT-REC-E",
+                judul_sertifikasi="Sertifikat Expired Baru Alpha",
+                tahun_sertifikasi=exp_recent_dt.year,
+                tgl_terbit=exp_recent_dt - timedelta(days=1095),
+                tgl_expired=exp_recent_dt,
+                status_masa_berlaku="EXPIRED",
+            )
             s_exp_2012 = Sertifikasi(
                 id_pegawai=p1.id_pegawai,
                 id_jenis_sertifikasi=cls.id_jenis,
@@ -134,11 +145,12 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
                 status_masa_berlaku="AKTIF",
                 deleted_at=now_utc_naive(),
             )
-            db.add_all([s_aktif_2026, s_warn_2025, s_exp_2012, s_tanpa_unit, s_deleted])
+            db.add_all([s_aktif_2026, s_warn_2025, s_exp_recent, s_exp_2012, s_tanpa_unit, s_deleted])
             db.flush()
             cls.created_sert_ids = [
                 s_aktif_2026.id_sertifikasi,
                 s_warn_2025.id_sertifikasi,
+                s_exp_recent.id_sertifikasi,
                 s_exp_2012.id_sertifikasi,
                 s_tanpa_unit.id_sertifikasi,
                 s_deleted.id_sertifikasi,
@@ -247,6 +259,7 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
         u_data = r_unit.json()
         self.assertEqual(u_data["status_counts"], {"AKTIF": 1, "WARNING": 1, "EXPIRED": 1})
         self.assertEqual(u_data["total_sertifikasi"], 3)
+        self.assertEqual(u_data["archived_expired_count"], 1)
         self.assertEqual(u_data["antrian_tindakan"]["expired"], 1)
         self.assertEqual(u_data["antrian_tindakan"]["d30"], 1)
         self.assertEqual(len(u_data["per_unit"]), 1)
@@ -265,8 +278,16 @@ class TestDashboardPelatihanPaginationSummary(unittest.TestCase):
         self.assertEqual(rng["status_counts"], {"AKTIF": 1, "WARNING": 1, "EXPIRED": 0})
         self.assertEqual(rng["total_sertifikasi"], 2)
 
-        r_single = client.get(
+        r_single_default = client.get(
             f"/api/dashboard/summary?include_detail=false&unit_kerja={self.unit_alpha}&tahun=2012",
+            headers=self.mgt_headers,
+        )
+        self.assertEqual(r_single_default.status_code, 200, r_single_default.text)
+        self.assertEqual(r_single_default.json()["status_counts"], {"AKTIF": 0, "WARNING": 0, "EXPIRED": 0})
+        self.assertEqual(r_single_default.json()["archived_expired_count"], 1)
+
+        r_single = client.get(
+            f"/api/dashboard/summary?include_detail=false&include_archived=true&unit_kerja={self.unit_alpha}&tahun=2012",
             headers=self.mgt_headers,
         )
         self.assertEqual(r_single.status_code, 200, r_single.text)

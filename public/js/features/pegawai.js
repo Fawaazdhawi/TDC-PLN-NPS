@@ -19,6 +19,7 @@ import { statusPill } from '../ui/charts.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDate, toIsoDate } from '../utils/date.js';
+import { compareActiveFirst, isArchivedExpired } from '../utils/sort.js';
 import { formatEmailDisplay, formatNidDisplay, isPlaceholderEmail, isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { ensureXlsx } from '../utils/xlsx_loader.js';
 import { fetchSubfolderLampiranCounts } from './lampiran.js';
@@ -333,7 +334,7 @@ export async function loadPersonilBundle(nid) {
   if (needFetch && p.id_pegawai) {
     const pegIdQ = encodeURIComponent(p.id_pegawai);
     const [sertRes, riwRes, latRes] = await Promise.all([
-      api.get(`/api/sertifikasi?id_pegawai=${pegIdQ}&limit=200`),
+      api.get(`/api/sertifikasi?id_pegawai=${pegIdQ}&limit=200&include_archived=true&sort=aktif_dulu`),
       api.get(`/api/riwayat?id_pegawai=${pegIdQ}&limit=200`),
       api.get(`/api/pelatihan?id_pegawai=${pegIdQ}&limit=200`),
     ]);
@@ -356,16 +357,20 @@ export async function loadPersonilBundle(nid) {
 export function personilHtml(p, { withActions = true, mode = 'all', certs, lats, lampiranCounts = {} } = {}) {
   const targetKey = normNidKey(p.nid);
   const certRows = Array.isArray(certs) ? certs : state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey);
-  const aktif = certRows.filter((s) => !s.is_history).sort((a, b) => (a.sisa_hari ?? 999999) - (b.sisa_hari ?? 999999));
-  const hist = certRows.filter((s) => s.is_history);
+  const aktif = certRows.filter((s) => !s.is_history && !isArchivedExpired(s)).sort(compareActiveFirst);
+  const berlakuCount = aktif.filter((s) => s.status !== 'EXPIRED').length;
+  const hist = certRows
+    .filter((s) => s.is_history || isArchivedExpired(s))
+    .slice()
+    .sort((a, b) => ((b.tanggal_berlaku || b.tanggal_kegiatan || 0) - (a.tanggal_berlaku || a.tanggal_kegiatan || 0)));
   const latRows = Array.isArray(lats) ? lats : state.pelatihan.filter((l) => normNidKey(l.nid) === targetKey);
   const showSert = mode !== 'pelatihan';
   const showLat = mode !== 'sertifikasi';
   const portfolioSummary = mode === 'sertifikasi'
-    ? `${aktif.length} Aktif · ${hist.length} Riwayat`
+    ? `${berlakuCount} Berlaku / ${aktif.length} Sertifikat · ${hist.length} Arsip`
     : mode === 'pelatihan'
       ? `${latRows.length} Pelatihan`
-      : `${aktif.length} Aktif · ${hist.length} Riwayat · ${latRows.length} Pelatihan`;
+      : `${berlakuCount} Berlaku / ${aktif.length} Sertifikat · ${hist.length} Arsip · ${latRows.length} Pelatihan`;
   const initials = String(p.nama || 'PN')
     .split(/\s+/)
     .filter(Boolean)
@@ -381,14 +386,14 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
       : '';
   };
   const sertAktifSection = showSert ? `<div class="dossier-section">
-      <div class="dossier-sec-head"><h4>Sertifikasi Kompetensi Berjalan</h4><span class="muted">${aktif.length} dokumen aktif</span></div>
+      <div class="dossier-sec-head"><h4>Sertifikasi Kompetensi (Aktif Diutamakan)</h4><span class="muted">${berlakuCount} masih berlaku · ${aktif.length} total</span></div>
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Sertifikasi</th><th>Nomor Dokumen</th><th>Berlaku s/d</th><th>Status</th><th>PDF</th></tr></thead><tbody>${
         aktif.map((s) => `<tr><td><b>${esc(s.judul)}</b>${lampBtn(s)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_berlaku)}</td><td>${statusPill(s.status)}</td><td>${pdfBtn(s, 'sertifikasi')}</td></tr>`).join('') || emptyRow(5, 'Belum ada sertifikat.')}</tbody></table></div>
     </div>` : '';
   const sertHistSection = showSert ? `<div class="dossier-section">
-      <div class="dossier-sec-head"><h4>Riwayat Sertifikasi (Periode Lama)</h4><span class="muted">${hist.length} arsip</span></div>
+      <div class="dossier-sec-head"><h4>Riwayat &amp; Arsip (&gt; 3 Thn / Perpanjangan)</h4><span class="muted">${hist.length} arsip</span></div>
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
-        hist.map((s) => `<tr><td>${esc(s.judul)}${lampBtn(s)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, 'riwayat')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
+        hist.map((s) => `<tr><td>${esc(s.judul)}${lampBtn(s)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, s.is_history ? 'riwayat' : 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
     </div>` : '';
   const latSection = showLat ? `<div class="dossier-section">
       <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${latRows.length} kegiatan</span></div>

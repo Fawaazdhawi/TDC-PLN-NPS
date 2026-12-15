@@ -4252,3 +4252,172 @@ section.view {
     grid-template-columns: 1fr;
   }
 }
+
+/* Multi-Unit Checklist Dropdown */
+.unit-ms {
+  position: relative;
+  display: inline-flex;
+}
+
+.unit-ms-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 170px;
+  max-width: 240px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unit-ms-btn .unit-ms-caret {
+  flex-shrink: 0;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.unit-ms-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 270px;
+  max-width: min(340px, 90vw);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+  z-index: 80;
+  padding: 8px;
+}
+
+.unit-ms-search {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--input-bg);
+  color: var(--text-heading);
+  margin-bottom: 6px;
+}
+
+.unit-ms-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.unit-ms-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.unit-ms-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.unit-ms-item:hover {
+  background: var(--bg-subtle);
+}
+
+.unit-ms-item input[type="checkbox"] {
+  flex-shrink: 0;
+  accent-color: var(--pln-blue);
+}
+
+.unit-ms-empty {
+  padding: 8px 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Proporsi Aktif vs Expired per Unit (solid two-segment bar, zero gradient) */
+.ratio-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+
+.ratio-pct {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-heading);
+  min-width: 44px;
+}
+
+.ratio-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  display: flex;
+  border: 1px solid var(--border-color);
+}
+
+.ratio-seg-aktif {
+  height: 100%;
+  background: #10B981;
+}
+
+.ratio-seg-exp {
+  height: 100%;
+  background: #EF4444;
+}
+
+/* Archive Notice Banner & Checkbox Label */
+.archive-notice-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.inline-check input[type="checkbox"] {
+  accent-color: var(--pln-blue);
+}
+
+@media (max-width: 760px) {
+  .unit-ms-panel {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 32px);
+  }
+}

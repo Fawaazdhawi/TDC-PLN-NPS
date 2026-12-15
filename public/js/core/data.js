@@ -76,6 +76,7 @@ export function mapSertifikasi(s) {
     tanggal_berlaku: isPerm ? null : parseDateOnly(s.tgl_expired),
     sisa_hari: sisa,
     status: isPerm ? 'ALWAYS_ACTIVE' : statusFromDays(sisa),
+    is_archived_expired: Boolean(s.is_archived_expired),
     perpanjangan_ke: s.perpanjangan_ke || 0,
     is_history: false,
     has_pdf: !!s.has_pdf,

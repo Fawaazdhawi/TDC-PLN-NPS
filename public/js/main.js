@@ -99,6 +99,7 @@ const ACTION_MODULE_HINTS = {
   openJadwalMingguanModal: 'pelatihan',
   filterMainDetailTable: 'dashboard',
   filterManajemenDetailTable: 'dashboardManajemen',
+  setHistoryTab: 'history',
   filterDashAudit: 'auditLogSertifikasi',
   gotoGenerateSertifikat: 'sertifikatEksternal',
   exportExtExcel: 'sertifikatEksternal',
