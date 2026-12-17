@@ -175,8 +175,9 @@ def get_bootstrap_data(
     - Mengeliminasi connection pool starvation pada serverless / Neon PostgreSQL cold start.
     - Menghindari 7 request paralel bersamaan yang membuat indikator status DB sempat merah.
     """
-    from models import MasterJenisSertifikasi, Pegawai, KodeJabatan
+    from models import MasterJenisSertifikasi, Pegawai, KodeJabatan, Sertifikasi
     from config.database import SessionLocal, init_database
+    from sqlalchemy import func
     from sqlalchemy.orm import joinedload
 
     init_database()
@@ -191,12 +192,29 @@ def get_bootstrap_data(
             page=1,
             limit=50,
             sort="aktif_dulu",
-            include_archived=False,
+            include_archived=is_viewer,
             db=db,
         )
         lat_res = svc.list_pelatihan(id_pegawai=viewer_peg_id, page=1, limit=50, db=db)
         riw_res = svc.query_riwayat(id_pegawai=viewer_peg_id, page=1, limit=50, db=db)
         dash_res = svc.get_executive_dashboard_summary(include_detail=False, db=db) if not is_viewer else None
+        if dash_res is not None:
+            archived_expired_count = int(dash_res.get("archived_expired_count", 0))
+        elif viewer_peg_id is not None:
+            archived_expired_count = int(
+                db.query(func.count(Sertifikasi.id_sertifikasi))
+                .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
+                .filter(
+                    Pegawai.deleted_at.is_(None),
+                    Sertifikasi.deleted_at.is_(None),
+                    Sertifikasi.id_pegawai == viewer_peg_id,
+                    svc._archived_expired_filter(Sertifikasi, svc.today_wib()),
+                )
+                .scalar()
+                or 0
+            )
+        else:
+            archived_expired_count = 0
         master_rows = [m.to_dict() for m in db.query(MasterJenisSertifikasi).order_by(MasterJenisSertifikasi.kode_sertifikasi.asc()).all()]
         peg_q = db.query(Pegawai).options(joinedload(Pegawai.jabatan)).filter(Pegawai.deleted_at.is_(None))
         if is_viewer and viewer_peg_id:
@@ -216,7 +234,13 @@ def get_bootstrap_data(
             "dashboard": dash_res,
             "jabatan": jab_rows,
             "pagination": {
-                "sertifikasi": {"total": sert_res.get("total", 0), "page": 1, "limit": 50, "has_more": sert_res.get("has_more", False)},
+                "sertifikasi": {
+                    "total": sert_res.get("total", 0),
+                    "page": 1,
+                    "limit": 50,
+                    "has_more": sert_res.get("has_more", False),
+                    "archived_expired_count": archived_expired_count,
+                },
                 "pelatihan": {"total": lat_res.get("total", 0), "page": 1, "limit": 50, "has_more": lat_res.get("has_more", False)},
                 "riwayat": {"total": riw_res.get("total", 0), "page": 1, "limit": 50, "has_more": riw_res.get("has_more", False)},
                 "pegawai": {"total": peg_total, "page": 1, "limit": 200, "has_more": len(peg_rows) < peg_total},
