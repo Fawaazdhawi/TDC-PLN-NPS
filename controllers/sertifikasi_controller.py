@@ -84,6 +84,12 @@ class BulkDownloadZipRequest(BaseModel):
     include_manifest: bool = Field(default=True, description="Sertakan manifest_export.xlsx format 17 kolom Cert Manager v3.0")
 
 
+class PegawaiZipDownloadRequest(BaseModel):
+    scope: str = Field(default="all", description="all | sertifikasi | pelatihan")
+    include_history: bool = Field(default=True, description="Sertakan riwayat perpanjangan & arsip > 3 tahun")
+    include_excel: bool = Field(default=True, description="Sertakan rekap Excel ringkasan dokumen pegawai")
+
+
 class CreatePelatihanRequest(BaseModel):
     id_pegawai: int = Field(..., description="ID Pegawai peserta pelatihan")
     judul_pelatihan: str = Field(..., description="Judul pelatihan (Non-Expired)")
@@ -846,6 +852,40 @@ def bulk_download_sertifikasi_zip_endpoint(
     )
 
 
+@router.post("/pegawai/{id_pegawai}/download-zip", summary="Unduh Paket Dokumen .ZIP Per Pegawai (Pelatihan / Sertifikasi / Semua)")
+def download_pegawai_zip_endpoint(
+    id_pegawai: int,
+    request: Request,
+    payload: PegawaiZipDownloadRequest = PegawaiZipDownloadRequest(),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    assert_viewer_self_access(current_user, id_pegawai)
+    from services.pegawai_zip_service import build_pegawai_zip
+
+    job_id, (zip_bytes, fname, total_rows, pdf_count) = get_task_queue_backend().run_tracked(
+        build_pegawai_zip,
+        id_pegawai=id_pegawai,
+        scope=payload.scope,
+        include_history=payload.include_history,
+        include_excel=payload.include_excel,
+        actor_user=current_user,
+        request=request,
+        task_name="download_pegawai_zip",
+        owner_user_id=current_user.get("id_user"),
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": build_content_disposition(fname),
+            "X-Total-Records": str(total_rows),
+            "X-PDF-Included": str(pdf_count),
+            "X-Task-Job-Id": job_id,
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @router.post("/pelatihan/bulk-download-zip", summary="Unduh Massal Bukti Pelatihan Terpilih sebagai .ZIP Tunggal")
 def bulk_download_pelatihan_zip_endpoint(
     payload: BulkDownloadZipRequest,
@@ -870,6 +910,40 @@ def bulk_download_pelatihan_zip_endpoint(
             "X-Total-Records": str(total_rows),
             "X-PDF-Included": str(pdf_count),
             "X-Task-Job-Id": job_id,
+        },
+    )
+
+
+@router.post("/pegawai/{id_pegawai}/download-zip", summary="Unduh Paket Dokumen .ZIP Per Pegawai (Pelatihan / Sertifikasi / Semua)")
+def download_pegawai_zip_endpoint(
+    id_pegawai: int,
+    request: Request,
+    payload: PegawaiZipDownloadRequest = PegawaiZipDownloadRequest(),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    assert_viewer_self_access(current_user, id_pegawai)
+    from services.pegawai_zip_service import build_pegawai_zip
+
+    job_id, (zip_bytes, fname, total_rows, pdf_count) = get_task_queue_backend().run_tracked(
+        build_pegawai_zip,
+        id_pegawai=id_pegawai,
+        scope=payload.scope,
+        include_history=payload.include_history,
+        include_excel=payload.include_excel,
+        actor_user=current_user,
+        request=request,
+        task_name="download_pegawai_zip",
+        owner_user_id=current_user.get("id_user"),
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": build_content_disposition(fname),
+            "X-Total-Records": str(total_rows),
+            "X-PDF-Included": str(pdf_count),
+            "X-Task-Job-Id": job_id,
+            "Cache-Control": "private, no-store",
         },
     )
 
@@ -1042,6 +1116,40 @@ def bulk_audit_download_zip_endpoint(
             "X-Total-Records": str(total_rows),
             "X-PDF-Included": str(pdf_count),
             "X-Task-Job-Id": job_id,
+        },
+    )
+
+
+@router.post("/pegawai/{id_pegawai}/download-zip", summary="Unduh Paket Dokumen .ZIP Per Pegawai (Pelatihan / Sertifikasi / Semua)")
+def download_pegawai_zip_endpoint(
+    id_pegawai: int,
+    request: Request,
+    payload: PegawaiZipDownloadRequest = PegawaiZipDownloadRequest(),
+    current_user: Dict[str, Any] = Depends(require_any_authenticated),
+):
+    assert_viewer_self_access(current_user, id_pegawai)
+    from services.pegawai_zip_service import build_pegawai_zip
+
+    job_id, (zip_bytes, fname, total_rows, pdf_count) = get_task_queue_backend().run_tracked(
+        build_pegawai_zip,
+        id_pegawai=id_pegawai,
+        scope=payload.scope,
+        include_history=payload.include_history,
+        include_excel=payload.include_excel,
+        actor_user=current_user,
+        request=request,
+        task_name="download_pegawai_zip",
+        owner_user_id=current_user.get("id_user"),
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": build_content_disposition(fname),
+            "X-Total-Records": str(total_rows),
+            "X-PDF-Included": str(pdf_count),
+            "X-Task-Job-Id": job_id,
+            "Cache-Control": "private, no-store",
         },
     )
 

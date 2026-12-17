@@ -465,6 +465,12 @@
   .dossier-meta-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
+  .peg-zip-panel {
+    padding: 10px 12px;
+  }
+  .peg-zip-options {
+    grid-template-columns: 1fr !important;
+  }
   .dm-cell {
     padding: 8px 10px;
     border-bottom: 1px solid var(--border-color);

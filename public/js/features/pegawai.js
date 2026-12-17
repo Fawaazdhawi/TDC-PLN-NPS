@@ -7,7 +7,7 @@
  * ============================================================================ */
 
 /** Data Pegawai: tabel, tambah/ubah, detail personil, hapus (soft delete) & pulihkan (Admin), export per pegawai. */
-import { api } from '../core/api.js';
+import { api, filenameFromDisposition } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView } from '../core/session.js';
@@ -429,6 +429,16 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
   const bottomBlock = showSert && showLat
     ? `<div class="horiz-pair dossier-split">${sertHistSection}${latSection}</div>`
     : `${sertHistSection}${latSection}`;
+  const sertAktifPdfCount = aktif.filter((s) => s.has_pdf).length;
+  const histPdfCount = hist.filter((s) => s.has_pdf).length;
+  const latPdfCount = latRows.filter((l) => l.has_pdf).length;
+  const defaultZipScope = mode === 'pelatihan' ? 'pelatihan' : mode === 'sertifikasi' ? 'sertifikasi' : 'all';
+  const defaultIncludeHist = defaultZipScope !== 'pelatihan';
+  const initialZipCount = defaultZipScope === 'pelatihan'
+    ? latPdfCount
+    : defaultZipScope === 'sertifikasi'
+      ? (sertAktifPdfCount + (defaultIncludeHist ? histPdfCount : 0))
+      : (sertAktifPdfCount + latPdfCount + (defaultIncludeHist ? histPdfCount : 0));
   return `<div class="dossier-head">
       <div class="dossier-id">
         <div class="dossier-avatar" aria-hidden="true">${esc(initials)}</div>
@@ -444,7 +454,43 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
         ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti kata sandi</button>` : ''}
         ${withActions && canManage() && showSert ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
         ${withActions && canManage() && !showSert && showLat ? `<button class="btn btn-outline" data-action="openPelatihanForm" data-nid="${esc(p.nid)}">+ Pelatihan</button>` : ''}
+        <button type="button" class="btn btn-outline" id="btnTogglePegawaiZip" data-action="togglePegawaiZipPanel" aria-expanded="false" aria-controls="pegawaiZipPanel" ${p.id_pegawai ? '' : 'disabled title="Data pegawai belum dimuat"'}>${ICON.download} Unduh .ZIP</button>
         <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Ekspor Excel</button>
+      </div>
+    </div>
+    <div id="pegawaiZipPanel" class="peg-zip-panel" hidden
+      data-sert-pdf="${sertAktifPdfCount}"
+      data-hist-pdf="${histPdfCount}"
+      data-lat-pdf="${latPdfCount}">
+      <div class="peg-zip-head">
+        <div>
+          <b>Unduh Paket Dokumen (.ZIP) — ${esc(p.nama)}</b>
+          <small class="muted">Pilih dokumen yang ingin dikemas ke dalam satu arsip .ZIP.</small>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-action="togglePegawaiZipPanel">Tutup</button>
+      </div>
+      <div class="peg-zip-options" role="radiogroup" aria-label="Opsi unduh ZIP pegawai">
+        <label class="peg-zip-opt">
+          <input type="radio" name="pegZipScope" value="pelatihan" data-change="updatePegawaiZipOptions" ${defaultZipScope === 'pelatihan' ? 'checked' : ''}>
+          <span><b>Sertifikat Pelatihan saja</b><small class="muted">${latPdfCount} berkas PDF</small></span>
+        </label>
+        <label class="peg-zip-opt">
+          <input type="radio" name="pegZipScope" value="sertifikasi" data-change="updatePegawaiZipOptions" ${defaultZipScope === 'sertifikasi' ? 'checked' : ''}>
+          <span><b>Sertifikat Kompetensi saja</b><small class="muted" id="pegZipSertCountHint">${sertAktifPdfCount + (defaultIncludeHist ? histPdfCount : 0)} berkas PDF</small></span>
+        </label>
+        <label class="peg-zip-opt">
+          <input type="radio" name="pegZipScope" value="all" data-change="updatePegawaiZipOptions" ${defaultZipScope === 'all' ? 'checked' : ''}>
+          <span><b>Semuanya (Sertifikasi &amp; Pelatihan)</b><small class="muted" id="pegZipAllCountHint">${sertAktifPdfCount + latPdfCount + (defaultIncludeHist ? histPdfCount : 0)} berkas PDF</small></span>
+        </label>
+      </div>
+      <div class="peg-zip-foot">
+        <label class="peg-zip-check">
+          <input type="checkbox" id="chkPegZipHistory" data-change="updatePegawaiZipOptions" ${defaultIncludeHist ? 'checked' : ''} ${defaultZipScope === 'pelatihan' ? 'disabled' : ''}>
+          <span>Sertakan Riwayat Perpanjangan &amp; Arsip (&gt; 3 Thn) <small class="muted">(${histPdfCount} PDF)</small></span>
+        </label>
+        <button type="button" class="btn btn-primary btn-sm" id="btnExecPegawaiZip" data-action="downloadPegawaiZip" data-id="${esc(p.id_pegawai || '')}" data-nid="${esc(p.nid)}" data-nama="${esc(p.nama)}" ${initialZipCount === 0 ? 'disabled' : ''}>
+          ${ICON.download} <span id="pegZipBtnText">${initialZipCount > 0 ? `Unduh .ZIP (${initialZipCount} PDF)` : 'Belum ada PDF'}</span>
+        </button>
       </div>
     </div>
     <div class="dossier-meta-grid">
@@ -539,6 +585,91 @@ async function exportPegawaiExcel(el) {
     }
     X.writeFile(wb, `Data_${String(p.nama).replace(/[^A-Za-z0-9]+/g, '_')}_${formatNidDisplay(p.nid, 'Tanpa_NID')}.xlsx`);
   });
+}
+
+function selectedPegawaiZipScope() {
+  const panel = byId('pegawaiZipPanel');
+  const checked = panel?.querySelector('input[name="pegZipScope"]:checked');
+  const val = checked?.value || 'all';
+  return ['pelatihan', 'sertifikasi', 'all'].includes(val) ? val : 'all';
+}
+
+export function updatePegawaiZipOptions() {
+  const panel = byId('pegawaiZipPanel');
+  if (!panel) return;
+  const sertPdf = Number(panel.dataset.sertPdf || 0);
+  const histPdf = Number(panel.dataset.histPdf || 0);
+  const latPdf = Number(panel.dataset.latPdf || 0);
+  const scope = selectedPegawaiZipScope();
+  const chk = byId('chkPegZipHistory');
+  if (chk) chk.disabled = scope === 'pelatihan';
+  const includeHistory = scope !== 'pelatihan' && Boolean(chk?.checked);
+
+  const sertHint = byId('pegZipSertCountHint');
+  if (sertHint) sertHint.textContent = `${sertPdf + (includeHistory ? histPdf : 0)} berkas PDF`;
+  const allHint = byId('pegZipAllCountHint');
+  if (allHint) allHint.textContent = `${sertPdf + latPdf + (includeHistory ? histPdf : 0)} berkas PDF`;
+
+  const totalSelected = scope === 'pelatihan'
+    ? latPdf
+    : scope === 'sertifikasi'
+      ? (sertPdf + (includeHistory ? histPdf : 0))
+      : (sertPdf + latPdf + (includeHistory ? histPdf : 0));
+
+  const execBtn = byId('btnExecPegawaiZip');
+  const txtEl = byId('pegZipBtnText');
+  if (execBtn) execBtn.disabled = totalSelected === 0;
+  if (txtEl) txtEl.textContent = totalSelected > 0 ? `Unduh .ZIP (${totalSelected} PDF)` : 'Belum ada PDF';
+}
+
+export function togglePegawaiZipPanel() {
+  const panel = byId('pegawaiZipPanel');
+  if (!panel) return;
+  panel.hidden = !panel.hidden;
+  const toggleBtn = byId('btnTogglePegawaiZip');
+  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(!panel.hidden));
+  updatePegawaiZipOptions();
+}
+
+export async function downloadPegawaiZip(btn) {
+  const idPeg = Number(btn?.dataset?.id || 0);
+  const nid = btn?.dataset?.nid || '';
+  const nama = btn?.dataset?.nama || 'Pegawai';
+  if (isViewer() && state.currentUser && normNidKey(state.currentUser.nid) !== normNidKey(nid)) {
+    return toast.info('Anda hanya dapat mengunduh dokumen Anda sendiri.');
+  }
+  if (!idPeg) return toast.warn('ID pegawai belum tersedia. Muat ulang profil pegawai lalu coba lagi.');
+
+  const scope = selectedPegawaiZipScope();
+  const chk = byId('chkPegZipHistory');
+  const includeHistory = scope !== 'pelatihan' && Boolean(chk?.checked);
+
+  await withBusy(btn, 'Mengemas ZIP...', async () => {
+    try {
+      const res = await api.post(
+        `/api/pegawai/${idPeg}/download-zip`,
+        { scope, include_history: includeHistory, include_excel: true },
+        { raw: true, timeout: 120000 },
+      );
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      const cleanName = String(nama).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Pegawai';
+      a.download = filenameFromDisposition(
+        res.headers.get('content-disposition'),
+        `Dokumen_${cleanName}_${scope}.zip`,
+      );
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      const pdfCount = Number(res.headers.get('x-pdf-included') || 0);
+      toast.ok(`${pdfCount} berkas PDF ${nama} berhasil dikemas ke dalam .ZIP.`, 'Unduh ZIP Selesai');
+    } catch (e) {
+      toast.err(e?.message || 'Gagal mengemas arsip ZIP pegawai.', 'Gagal Mengunduh ZIP');
+    }
+  });
+  updatePegawaiZipOptions();
 }
 
 // ------------------------------------------------------------------ Sinkronisasi Mutasi SDM (Ellipse Bulanan & Google Spreadsheet Live)
@@ -642,6 +773,9 @@ export function initPegawai() {
     restorePegawai,
     openPersonil,
     exportPegawaiExcel,
+    togglePegawaiZipPanel,
+    updatePegawaiZipOptions,
+    downloadPegawaiZip,
     openEllipseSyncModal,
     previewEllipseFile: (btn) => runEllipseFileSync(btn, true),
     commitEllipseFile: (btn) => runEllipseFileSync(btn, false),
