@@ -10214,11 +10214,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 },
                 copyOAuthRedirectUri() {
                     const uri = (this.emailOAuthStatus && this.emailOAuthStatus.redirect_uri) || (window.location.origin + '/api/settings/email-oauth/callback');
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(uri).then(() => {
-                            this.showNotification('Redirect URI disalin ke clipboard.', '#005A9C', 'mdi-content-copy');
-                        }).catch(() => {});
-                    }
+                    this._copyTextWithFallback(uri, 'Redirect URI disalin ke clipboard.', 'Gagal menyalin otomatis. Salin Redirect URI secara manual:');
                 },
                 saveGoogleOAuthAppConfig() {
                     const cid = (this.oauthAppForm.client_id || '').trim();
@@ -11389,31 +11385,52 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
                     return (n / (1024 * 1024)).toFixed(2) + ' MB';
                 },
-                _copyTextWithFallback(text, successMsg) {
+                _copyTextWithFallback(text, successMsg, failPromptLabel) {
                     if (!text) return;
                     const done = () => this.showNotification(successMsg || 'Teks berhasil disalin.', '#0D7A52', 'mdi-check-circle');
-                    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                        navigator.clipboard.writeText(text).then(done).catch(() => {
-                            this._copyTextareaFallback(text);
+                    const onFail = () => {
+                        if (this._copyTextareaFallback(text)) {
                             done();
-                        });
+                            return;
+                        }
+                        this.showNotification('Browser memblokir salin otomatis. Gunakan Ctrl+C pada dialog.', '#D97706', 'mdi-content-copy');
+                        try {
+                            window.prompt(failPromptLabel || 'Salin tautan secara manual (Ctrl+C):', text);
+                        } catch (_e) {}
+                    };
+                    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext !== false) {
+                        navigator.clipboard.writeText(text).then(done).catch(onFail);
                     } else {
-                        this._copyTextareaFallback(text);
-                        done();
+                        onFail();
                     }
                 },
                 _copyTextareaFallback(text) {
+                    let ta = null;
+                    let container = null;
                     try {
-                        const ta = document.createElement('textarea');
+                        ta = document.createElement('textarea');
                         ta.value = text;
                         ta.setAttribute('readonly', '');
                         ta.style.position = 'fixed';
+                        ta.style.top = '0';
+                        ta.style.left = '-9999px';
+                        ta.style.fontSize = '16px';
                         ta.style.opacity = '0';
-                        document.body.appendChild(ta);
+                        container = document.querySelector('.v-dialog__content--active .v-dialog--active, .tv-detail-backdrop') || document.body;
+                        container.appendChild(ta);
+                        ta.focus({ preventScroll: true });
                         ta.select();
-                        document.execCommand('copy');
-                        document.body.removeChild(ta);
-                    } catch (e) {}
+                        if (typeof ta.setSelectionRange === 'function') {
+                            ta.setSelectionRange(0, text.length);
+                        }
+                        return Boolean(document.execCommand && document.execCommand('copy'));
+                    } catch (_e) {
+                        return false;
+                    } finally {
+                        if (ta && ta.parentNode) {
+                            try { ta.parentNode.removeChild(ta); } catch (_e) {}
+                        }
+                    }
                 },
                 copyPresensiLink() {
                     const url = this.presensiAgendaInfo && this.presensiAgendaInfo.presensi_url;
@@ -11721,15 +11738,11 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 },
                 copyPublicTvUrl() {
                     const fullUrl = this.getPublicTvUrl();
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(fullUrl).then(() => {
-                            this.showNotification('Link publik Layar TV disalin: ' + fullUrl, '#0D7A52', 'mdi-check-circle');
-                        }).catch(() => {
-                            this.showNotification('Link publik Layar TV: ' + fullUrl, '#005A9C', 'mdi-link');
-                        });
-                    } else {
-                        this.showNotification('Link publik Layar TV: ' + fullUrl, '#005A9C', 'mdi-link');
-                    }
+                    this._copyTextWithFallback(
+                        fullUrl,
+                        'Link publik Layar TV disalin: ' + fullUrl,
+                        'Salin link publik Layar TV secara manual (Ctrl+C):'
+                    );
                 },
                 openPublicTvPage() {
                     const fullUrl = this.getPublicTvUrl();
@@ -11820,15 +11833,11 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 copyTvPresensiLink(item) {
                     if (!item || !item.presensi || !item.presensi.presensi_path) return;
                     const fullUrl = window.location.origin + this.assetUrl(item.presensi.presensi_path);
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(fullUrl).then(() => {
-                            this.showNotification('Tautan presensi disalin: ' + fullUrl, '#0D7A52', 'mdi-check-circle');
-                        }).catch(() => {
-                            this.showNotification('Tautan presensi: ' + fullUrl, '#005A9C', 'mdi-link');
-                        });
-                    } else {
-                        this.showNotification('Tautan presensi: ' + fullUrl, '#005A9C', 'mdi-link');
-                    }
+                    this._copyTextWithFallback(
+                        fullUrl,
+                        'Tautan presensi disalin: ' + fullUrl,
+                        'Salin tautan presensi secara manual (Ctrl+C):'
+                    );
                 },
                 activateTvPresensiToken(item) {
                     if (!item || !item.agenda_id) return;

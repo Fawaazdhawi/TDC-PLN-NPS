@@ -1714,18 +1714,61 @@ TITIK UBAH UTAMA: tvTheme, initRealtime, loadTvSignageToday, startTvSignageTimer
                         this.tvDetailModalOpen = false;
                         this.tvSelectedItem = null;
                     },
+                    _copyTextWithFallback(text, successMsg, failPromptLabel) {
+                        if (!text) return;
+                        var done = () => this.showToast(successMsg || 'Tautan disalin.', '#15803D');
+                        var onFail = () => {
+                            if (this._copyTextareaFallback(text)) {
+                                done();
+                                return;
+                            }
+                            this.showToast('Browser memblokir salin otomatis. Gunakan Ctrl+C pada dialog.', '#B45309');
+                            try {
+                                window.prompt(failPromptLabel || 'Salin tautan secara manual (Ctrl+C):', text);
+                            } catch (_e) {}
+                        };
+                        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext !== false) {
+                            navigator.clipboard.writeText(text).then(done).catch(onFail);
+                        } else {
+                            onFail();
+                        }
+                    },
+                    _copyTextareaFallback(text) {
+                        var ta = null;
+                        var container = null;
+                        try {
+                            ta = document.createElement('textarea');
+                            ta.value = text;
+                            ta.setAttribute('readonly', '');
+                            ta.style.position = 'fixed';
+                            ta.style.top = '0';
+                            ta.style.left = '-9999px';
+                            ta.style.fontSize = '16px';
+                            ta.style.opacity = '0';
+                            container = document.querySelector('.tv-detail-backdrop') || document.body;
+                            container.appendChild(ta);
+                            ta.focus({ preventScroll: true });
+                            ta.select();
+                            if (typeof ta.setSelectionRange === 'function') {
+                                ta.setSelectionRange(0, text.length);
+                            }
+                            return Boolean(document.execCommand && document.execCommand('copy'));
+                        } catch (_e) {
+                            return false;
+                        } finally {
+                            if (ta && ta.parentNode) {
+                                try { ta.parentNode.removeChild(ta); } catch (_e) {}
+                            }
+                        }
+                    },
                     copyTvPresensiLink(item) {
                         if (!item || !item.presensi || !item.presensi.presensi_path) return;
                         var fullUrl = window.location.origin + this.assetUrl(item.presensi.presensi_path);
-                        if (navigator.clipboard && navigator.clipboard.writeText) {
-                            navigator.clipboard.writeText(fullUrl).then(() => {
-                                this.showToast('Tautan presensi disalin: ' + fullUrl, '#15803D');
-                            }).catch(() => {
-                                this.showToast('Tautan presensi: ' + fullUrl, '#005A9C');
-                            });
-                        } else {
-                            this.showToast('Tautan presensi: ' + fullUrl, '#005A9C');
-                        }
+                        this._copyTextWithFallback(
+                            fullUrl,
+                            'Tautan presensi disalin: ' + fullUrl,
+                            'Salin tautan presensi secara manual (Ctrl+C):'
+                        );
                     }
                 }
             });
