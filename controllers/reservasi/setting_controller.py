@@ -15,12 +15,14 @@ import urllib.parse
 from datetime import timedelta
 from typing import Any, Dict, Optional
 import nh3
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from config.database import get_db
+from config.paths import PUBLIC_TDC_DIR
 from config.timeutil import iso_utc
 from models.tdc_reservasi import EmailLogReservasi, Page, Setting
 from services.ai_copilot_service import invalidate_ai_settings_cache
@@ -48,6 +50,17 @@ from services.reservasi.google_oauth_email import (
     is_google_oauth_active,
     save_google_oauth_app_config,
     start_google_oauth_flow,
+)
+from services.reservasi.media_helper import (
+    build_range_media_response,
+    persist_prepared_portal_media,
+    prepare_uploaded_portal_media,
+    read_uploaded_media,
+)
+from services.reservasi.portal_cms_service import (
+    get_portal_cms,
+    reset_portal_cms,
+    save_portal_cms,
 )
 from services.reservasi.realtime import broadcast_event
 from services.state_backend import get_state_backend
@@ -839,3 +852,112 @@ def send_contact_message(
         task_name="contact_email",
     )
     return {"status": True, "message": "Terima kasih! Pesan Anda berhasil tercatat dan diteruskan ke Sekretariat TDC PT PLN NPS."}
+
+
+# ============================================================================
+# CMS TERPADU BERANDA & TENTANG KAMI + MEDIA PORTAL (FOTO / VIDEO RANGE 206)
+# ============================================================================
+@router.get("/api/home/portal-cms", summary="Konten CMS Terpadu Beranda & Tentang Kami (Publik)")
+def get_public_portal_cms(db: Session = Depends(get_db)):
+    data = get_portal_cms(db)
+    return {"status": True, "message": "Konten CMS portal berhasil dimuat", "data": data}
+
+
+@router.get("/api/admin/portal-cms", summary="Konten CMS Terpadu Beranda & Tentang Kami (Admin)")
+def get_admin_portal_cms(db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):
+    data = get_portal_cms(db)
+    return {"status": True, "message": "Konten CMS portal berhasil dimuat", "data": data}
+
+
+@router.put("/api/admin/portal-cms", summary="Simpan Konten CMS Terpadu Beranda & Tentang Kami (Admin)")
+def update_admin_portal_cms(
+    request: Request,
+    body: Dict[str, Any] = Body(default={}),
+    db: Session = Depends(get_db),
+    admin=Depends(require_reservasi_admin),
+):
+    updated = save_portal_cms(db, body, admin=admin, request=request)
+    return {
+        "status": True,
+        "message": "Konten Beranda & Tentang Kami berhasil disimpan dan disinkronkan ke portal publik.",
+        "data": updated,
+    }
+
+
+@router.post("/api/admin/portal-cms/reset", summary="Reset Konten CMS Beranda & Tentang Kami ke Default (Admin)")
+def reset_admin_portal_cms(
+    request: Request,
+    db: Session = Depends(get_db),
+    admin=Depends(require_reservasi_admin),
+):
+    data = reset_portal_cms(db, admin=admin, request=request)
+    return {
+        "status": True,
+        "message": "Konten Beranda & Tentang Kami berhasil dikembalikan ke bawaan sistem.",
+        "data": data,
+    }
+
+
+@router.post("/api/admin/portal-cms/upload-media", summary="Unggah & Optimasi Foto/Video CMS Portal (Admin)")
+async def upload_portal_cms_media(
+    request: Request,
+    file: Optional[UploadFile] = File(None),
+    image: Optional[UploadFile] = File(None),
+    media: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+    admin=Depends(require_reservasi_admin),
+):
+    upload = file or image or media
+    if upload is None:
+        raise HTTPException(status_code=400, detail="Berkas foto atau video wajib diunggah.")
+    prepared = await run_in_threadpool(
+        prepare_uploaded_portal_media,
+        upload,
+        max_width=1600,
+        allow_video=True,
+    )
+    result = persist_prepared_portal_media(prepared, db, folder="portal")
+    record_audit(
+        "UPLOAD_PORTAL_MEDIA",
+        "PortalCMS",
+        None,
+        f"Mengunggah media {result['media_type']} portal ({result['filename']}, {result['original_bytes']} -> {result['optimized_bytes']} bytes)",
+        admin,
+        request,
+        db=db,
+    )
+    db.commit()
+    return {
+        "status": True,
+        "message": "Media berhasil diunggah & dioptimasi.",
+        "data": result,
+    }
+
+
+@router.get("/images/portal/{filename}", include_in_schema=False)
+def serve_portal_media(filename: str, request: Request, db: Session = Depends(get_db)):
+    """Sajikan foto/video portal dari `DocumentStorageAdapter`/`SlideshowMedia` dengan dukungan HTTP Range 206."""
+    safe_name = os.path.basename(filename or "")
+    if not safe_name:
+        raise HTTPException(status_code=404, detail="Media portal tidak ditemukan.")
+    loaded = read_uploaded_media("portal", safe_name, db, prefer_presigned=True)
+    if loaded is not None:
+        content, mime_type, presigned_url = loaded
+        return build_range_media_response(request, content, mime_type, presigned_url)
+
+    for sub in (("images", "portal"), ("assets", "images", "portal")):
+        candidate = os.path.join(PUBLIC_TDC_DIR, *sub, safe_name)
+        if os.path.isfile(candidate):
+            ext = os.path.splitext(safe_name)[1].lower()
+            mime_map = {
+                ".mp4": "video/mp4",
+                ".mov": "video/quicktime",
+                ".webm": "video/webm",
+                ".png": "image/png",
+                ".webp": "image/webp",
+                ".gif": "image/gif",
+            }
+            with open(candidate, "rb") as fh:
+                raw_disk = fh.read()
+            return build_range_media_response(request, raw_disk, mime_map.get(ext, "image/jpeg"))
+    raise HTTPException(status_code=404, detail="Media portal tidak ditemukan.")

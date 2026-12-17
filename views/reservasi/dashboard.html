@@ -2676,6 +2676,15 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         </v-list-item-content>
                     </v-list-item>
 
+                    <v-list-item link @click="setView('portal_cms')" class="ctrl-nav-item" :class="currentView === 'portal_cms' ? 'v-item--active v-list-item--active' : ''" title="CMS Beranda &amp; Tentang Kami">
+                        <v-list-item-icon>
+                            <v-icon>mdi-web</v-icon>
+                        </v-list-item-icon>
+                        <v-list-item-content>
+                            <v-list-item-title>Beranda &amp; Tentang</v-list-item-title>
+                        </v-list-item-content>
+                    </v-list-item>
+
                     <div class="ctrl-nav-section" v-if="!toggleMini">03 &middot; SISTEM &amp; ADMIN</div>
 
                     <v-list-item link @click="setView('users')" class="ctrl-nav-item" :class="currentView === 'users' ? 'v-item--active v-list-item--active' : ''" title="Hak Akses Console">
@@ -2850,6 +2859,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             </v-btn>
                             <v-btn v-if="currentView === 'pages' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openPageDialog()">
                                 <v-icon left x-small>mdi-file-plus-outline</v-icon> Tambah Halaman
+                            </v-btn>
+                            <v-btn v-if="currentView === 'portal_cms' && canManageMaster" height="32" small class="ctrl-btn-outline" @click="resetPortalCms()" :loading="portalCmsResetting">
+                                <v-icon left x-small>mdi-restore</v-icon> Reset Default
+                            </v-btn>
+                            <v-btn v-if="currentView === 'portal_cms' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
+                                <v-icon left x-small>mdi-content-save-outline</v-icon> Simpan Perubahan
                             </v-btn>
                             <v-btn v-if="currentView === 'users' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="goToMonitoring('user')">
                                 <v-icon left x-small>mdi-account-cog-outline</v-icon> Kelola Akun SSO &rarr;
@@ -4403,7 +4418,18 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         <v-row v-else dense>
                             <v-col cols="12" sm="6" md="4" v-for="s in slideshowList" :key="s.slideshow_id" class="pa-2">
                                 <div class="ctrl-room-card fill-height d-flex flex-column">
-                                    <v-img :src="assetUrl(s.image_slide)" height="175" style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-color);">
+                                    <div v-if="isVideoAsset(s.image_slide, s.media_type)" style="position: relative; height: 175px; background: #072440; border-bottom: 1px solid var(--border-color); overflow: hidden;">
+                                        <video
+                                            :src="assetUrl(s.image_slide)"
+                                            muted
+                                            playsinline
+                                            controls
+                                            preload="metadata"
+                                            style="width: 100%; height: 100%; object-fit: cover; display: block;"
+                                        ></video>
+                                        <span class="ctrl-status-pill is-info ctrl-mono" style="position: absolute; top: 8px; left: 8px; pointer-events: none;">VIDEO</span>
+                                    </div>
+                                    <v-img v-else :src="assetUrl(s.image_slide)" height="175" style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-color);">
                                         <template v-slot:placeholder>
                                             <v-row class="fill-height ma-0" align="center" justify="center">
                                                 <v-icon large color="grey">mdi-image</v-icon>
@@ -4509,6 +4535,500 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 </template>
                             </v-data-table>
                         </div>
+                    </div>
+
+                    <!-- ======================================================== -->
+                    <!-- TAB 6B: CMS BERANDA & TENTANG KAMI (TERPADU + MEDIA)      -->
+                    <!-- ======================================================== -->
+                    <div v-show="currentView === 'portal_cms'">
+                        <input
+                            type="file"
+                            ref="portalCmsFileInput"
+                            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                            @change="onPortalCmsMediaPicked"
+                            style="display: none;"
+                        />
+
+                        <div class="workbench-sheet mb-4">
+                            <div class="workbench-head">
+                                <div>
+                                    <div class="workbench-head-title">
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-web</v-icon>
+                                        CMS Beranda &amp; Tentang Kami (Teks, Foto &amp; Video Teroptimasi)
+                                    </div>
+                                    <div class="workbench-head-sub">
+                                        Kelola 100% teks, kartu klaster, indikator mutu, kurikulum, mitra, serta unggahan foto (&le;5 MB, max 1600px) &amp; video (&le;30 MB, H.264 +faststart) portal publik.
+                                    </div>
+                                </div>
+                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                    <span class="ctrl-status-pill is-info ctrl-mono">
+                                        {{ portalCmsLoading ? 'Memuat...' : 'Sinkron Real-Time' }}
+                                    </span>
+                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview(portalCmsTab === 1 ? 'about' : 'home')">
+                                        <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-open-in-new</v-icon> Lihat Portal
+                                    </button>
+                                </div>
+                            </div>
+                            <div v-if="portalCmsLastUploadStat" class="px-4 py-2 caption ctrl-mono" style="background: var(--badge-ok-bg); color: var(--badge-ok-text); border-top: 1px solid var(--badge-ok-border);">
+                                <v-icon x-small color="#0D7A52" class="mr-1">mdi-check-decagram</v-icon>
+                                {{ portalCmsLastUploadStat }}
+                            </div>
+                        </div>
+
+                        <div v-if="portalCmsLoading && !portalCmsForm" class="workbench-sheet pa-8 text-center mb-4">
+                            <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                            <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi CMS Beranda &amp; Tentang Kami...</div>
+                        </div>
+
+                        <template v-else-if="portalCmsForm">
+                            <div class="workbench-sheet mb-4">
+                                <v-tabs v-model="portalCmsTab" background-color="transparent" color="primary" grow>
+                                    <v-tab class="font-weight-bold">
+                                        <v-icon left small>mdi-home-edit-outline</v-icon>
+                                        Tab Beranda (Home)
+                                    </v-tab>
+                                    <v-tab class="font-weight-bold">
+                                        <v-icon left small>mdi-office-building-cog-outline</v-icon>
+                                        Tab Tentang Kami (About)
+                                    </v-tab>
+                                </v-tabs>
+                            </div>
+
+                            <!-- TAB 1: BERANDA -->
+                            <div v-show="portalCmsTab === 0">
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-text-box-outline</v-icon>
+                                            Hero Beranda &amp; Quick Slot Finder
+                                        </div>
+                                        <span class="caption" style="color: var(--text-muted);">Gunakan <code>{room_count}</code> untuk jumlah ruangan dinamis</span>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" md="6">
+                                                <v-text-field v-model="portalCmsForm.home.hero_title" label="Judul Utama Hero Beranda" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.hero_cta_primary" label="Tombol CTA Utama" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.hero_cta_secondary" label="Tombol CTA Sekunder" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12">
+                                                <v-textarea v-model="portalCmsForm.home.hero_lead" label="Subjudul / Lead Hero Beranda" outlined dense rows="2"></v-textarea>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.finder_date_label" label="Label Tanggal Finder" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.finder_start_label" label="Label Jam Mulai Finder" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.finder_end_label" label="Label Jam Selesai Finder" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.finder_button_label" label="Label Tombol Cari Ruangan" outlined dense></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-view-grid-plus-outline</v-icon>
+                                                Seksi Ekosistem Fasilitas &amp; Kartu Klaster (Foto / Video)
+                                            </div>
+                                        </div>
+                                        <v-btn small height="30" class="ctrl-btn-primary" @click="addPortalHomeCard()">
+                                            <v-icon left x-small>mdi-plus</v-icon> Tambah Kartu
+                                        </v-btn>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense class="mb-2">
+                                            <v-col cols="12" md="5">
+                                                <v-text-field v-model="portalCmsForm.home.facility_section_title" label="Judul Seksi Fasilitas" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="4">
+                                                <v-text-field v-model="portalCmsForm.home.facility_catalog_cta" label="Label Tombol Katalog" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.floor_explorer_title" label="Judul Eksplorasi Lantai" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12">
+                                                <v-textarea v-model="portalCmsForm.home.facility_section_lead" label="Deskripsi Seksi Fasilitas" outlined dense rows="2"></v-textarea>
+                                            </v-col>
+                                        </v-row>
+
+                                        <v-row dense>
+                                            <v-col cols="12" md="6" v-for="(card, cIdx) in portalCmsForm.home.facility_cards" :key="'cms-hcard-' + cIdx" class="pa-2">
+                                                <div class="ctrl-room-card pa-3">
+                                                    <div class="d-flex align-center justify-space-between mb-2">
+                                                        <span class="ctrl-status-pill is-info ctrl-mono">Kartu #{{ cIdx + 1 }}</span>
+                                                        <button v-if="portalCmsForm.home.facility_cards.length > 1" type="button" class="ctrl-top-btn" style="color: var(--err-red);" @click="removePortalHomeCard(cIdx)">
+                                                            <v-icon x-small color="#C81E1E">mdi-delete-outline</v-icon> Hapus
+                                                        </button>
+                                                    </div>
+                                                    <div class="mb-3 rounded" style="height: 150px; overflow: hidden; border: 1px solid var(--border-color); background: #072440; position: relative;">
+                                                        <video v-if="isVideoAsset(card.media_url, card.media_type)" :src="assetUrl(card.media_url)" :poster="card.poster_url ? assetUrl(card.poster_url) : ''" controls muted playsinline preload="metadata" style="width: 100%; height: 100%; object-fit: cover; display: block;"></video>
+                                                        <img v-else :src="assetUrl(card.media_url)" :alt="card.title" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                                                    </div>
+                                                    <div class="d-flex align-center flex-wrap mb-3" style="gap: 8px;">
+                                                        <v-btn small height="30" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === ('home_card:' + cIdx)" @click="triggerPortalMediaUpload('home_card', cIdx)">
+                                                            <v-icon left x-small>mdi-cloud-upload-outline</v-icon> Unggah Foto / Video
+                                                        </v-btn>
+                                                        <v-switch v-model="card.portrait" dense hide-details label="Fokus Potret (Atas)" color="#005A9C" class="ma-0 pa-0"></v-switch>
+                                                    </div>
+                                                    <v-row dense>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-text-field v-model="card.tag" label="Tag Badge" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="8">
+                                                            <v-text-field v-model="card.title" label="Judul Kartu" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-textarea v-model="card.desc" label="Deskripsi Singkat" outlined dense rows="2"></v-textarea>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="8">
+                                                            <v-text-field v-model="card.media_url" label="URL Media (Foto/Video)" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-select v-model="card.media_type" :items="[{text:'Foto',value:'image'},{text:'Video',value:'video'}]" label="Tipe" outlined dense></v-select>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-text-field v-model="card.cta_label" label="Label Tombol CTA" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-select v-model="card.target_view" :items="portalTargetViewItems" label="Arah Tab" outlined dense></v-select>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-text-field v-model="card.target_type_filter" label="Filter Kategori Ruang" outlined dense placeholder="Simulator / Workshop"></v-text-field>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-format-list-numbered</v-icon>
+                                            Eksplorasi Lantai &amp; 4 Langkah Cepat Reservasi
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense class="mb-2">
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.floor_explorer_tag" label="Tag Eksplorasi Lantai" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.ops_flow_tag" label="Tag Alur Operasional" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.ops_flow_title" label="Judul Alur Operasional" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.ops_flow_cta" label="Label Tombol Agenda" outlined dense></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                        <v-row dense>
+                                            <v-col cols="12" sm="6" md="3" v-for="(st, sIdx) in portalCmsForm.home.steps" :key="'cms-step-' + sIdx">
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <v-text-field v-model="st.step" label="Nomor" outlined dense></v-text-field>
+                                                    <v-text-field v-model="st.title" label="Judul Langkah" outlined dense></v-text-field>
+                                                    <v-text-field v-model="st.sub" label="Keterangan" outlined dense hide-details></v-text-field>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- TAB 2: TENTANG KAMI -->
+                            <div v-show="portalCmsTab === 1">
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-domain</v-icon>
+                                            Header Tentang Kami, Media Utama (Foto/Video) &amp; Brosur
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" md="7">
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.about.meta_code" label="Label Kicker Atas" outlined dense></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.about.meta_org" label="Nama Unit / Organisasi" outlined dense></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="8">
+                                                        <v-text-field v-model="portalCmsForm.about.hero_title" label="Judul Hero Tentang Kami" outlined dense></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.about.hero_title_accent" label="Aksen Judul" outlined dense></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12">
+                                                        <v-textarea v-model="portalCmsForm.about.hero_lead" label="Ringkasan Profil Divisi" outlined dense rows="2"></v-textarea>
+                                                    </v-col>
+                                                    <v-col cols="12">
+                                                        <v-textarea v-model="portalCmsForm.about.hero_body_html" label="Konten HTML Tambahan (Opsional, disanitasi nh3)" outlined dense rows="3"></v-textarea>
+                                                    </v-col>
+                                                    <v-col cols="12" v-if="portalCmsForm.about.hero_body_html">
+                                                        <div class="pa-3 rounded caption" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                            <div class="font-weight-bold mb-1">Pratinjau Konten HTML Tersanitasi:</div>
+                                                            <div class="cms-prose" v-html="sanitizeCmsHtml(portalCmsForm.about.hero_body_html)"></div>
+                                                        </div>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.about.cta_brochure_label" label="Tombol Brosur" outlined dense></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.about.cta_catalog_label" label="Tombol Katalog" outlined dense></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.about.cta_contact_label" label="Tombol Kontak" outlined dense></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                            </v-col>
+                                            <v-col cols="12" md="5">
+                                                <div class="pa-3 rounded mb-3" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Media Utama Tentang Kami (Foto / Video)</div>
+                                                    <div class="mb-2 rounded" style="height: 185px; overflow: hidden; border: 1px solid var(--border-color); background: #072440;">
+                                                        <video v-if="isVideoAsset(portalCmsForm.about.hero_media_url, portalCmsForm.about.hero_media_type)" :src="assetUrl(portalCmsForm.about.hero_media_url)" :poster="portalCmsForm.about.hero_media_poster_url ? assetUrl(portalCmsForm.about.hero_media_poster_url) : ''" controls muted playsinline preload="metadata" style="width: 100%; height: 100%; object-fit: cover; display: block;"></video>
+                                                        <img v-else :src="assetUrl(portalCmsForm.about.hero_media_url)" :alt="portalCmsForm.about.hero_media_alt" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                                                    </div>
+                                                    <v-btn small height="30" class="ctrl-btn-primary mb-3" :loading="portalCmsUploadingKey === 'about_hero'" @click="triggerPortalMediaUpload('about_hero')">
+                                                        <v-icon left x-small>mdi-cloud-upload-outline</v-icon> Unggah Foto / Video Utama
+                                                    </v-btn>
+                                                    <v-row dense>
+                                                        <v-col cols="12" sm="8">
+                                                            <v-text-field v-model="portalCmsForm.about.hero_media_url" label="URL Media Utama" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-select v-model="portalCmsForm.about.hero_media_type" :items="[{text:'Foto',value:'image'},{text:'Video',value:'video'}]" label="Tipe" outlined dense></v-select>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field v-model="portalCmsForm.about.hero_media_caption_left" label="Caption Kiri" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="6">
+                                                            <v-text-field v-model="portalCmsForm.about.hero_media_caption_right" label="Caption Kanan" outlined dense></v-text-field>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Brosur Fasilitas</div>
+                                                    <v-text-field v-model="portalCmsForm.about.brochure_title" label="Judul Modal Brosur" outlined dense></v-text-field>
+                                                    <v-text-field v-model="portalCmsForm.about.brochure_url" label="URL Gambar Brosur" outlined dense></v-text-field>
+                                                    <v-btn small height="30" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === 'about_brochure'" @click="triggerPortalMediaUpload('about_brochure')">
+                                                        <v-icon left x-small>mdi-image-plus</v-icon> Unggah Gambar Brosur Baru
+                                                    </v-btn>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-counter</v-icon>
+                                            4 Indikator Mutu &amp; Kapabilitas TDC
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" sm="6" md="3" v-for="(ind, iIdx) in portalCmsForm.about.indicators" :key="'cms-ind-' + iIdx">
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <v-text-field v-model="ind.label" label="Label" outlined dense></v-text-field>
+                                                    <v-text-field v-model="ind.value" label="Angka / Nilai" outlined dense></v-text-field>
+                                                    <v-textarea v-model="ind.sub" label="Keterangan" outlined dense rows="2" hide-details></v-textarea>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-office-building-marker-outline</v-icon>
+                                            Klaster Fasilitas Utama (Foto / Video)
+                                        </div>
+                                        <v-btn small height="30" class="ctrl-btn-primary" @click="addPortalAboutCluster()">
+                                            <v-icon left x-small>mdi-plus</v-icon> Tambah Klaster
+                                        </v-btn>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense class="mb-2">
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.about.clusters_kicker" label="Kicker Seksi Klaster" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="8">
+                                                <v-text-field v-model="portalCmsForm.about.clusters_title" label="Judul Seksi Klaster" outlined dense></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                        <v-row dense>
+                                            <v-col cols="12" md="6" v-for="(cl, clIdx) in portalCmsForm.about.clusters" :key="'cms-acl-' + clIdx" class="pa-2">
+                                                <div class="ctrl-room-card pa-3">
+                                                    <div class="d-flex align-center justify-space-between mb-2">
+                                                        <span class="ctrl-status-pill is-info ctrl-mono">Klaster #{{ clIdx + 1 }}</span>
+                                                        <button v-if="portalCmsForm.about.clusters.length > 1" type="button" class="ctrl-top-btn" style="color: var(--err-red);" @click="removePortalAboutCluster(clIdx)">
+                                                            <v-icon x-small color="#C81E1E">mdi-delete-outline</v-icon> Hapus
+                                                        </button>
+                                                    </div>
+                                                    <div class="mb-3 rounded" style="height: 150px; overflow: hidden; border: 1px solid var(--border-color); background: #072440;">
+                                                        <video v-if="isVideoAsset(cl.media_url, cl.media_type)" :src="assetUrl(cl.media_url)" :poster="cl.poster_url ? assetUrl(cl.poster_url) : ''" controls muted playsinline preload="metadata" style="width: 100%; height: 100%; object-fit: cover; display: block;"></video>
+                                                        <img v-else :src="assetUrl(cl.media_url)" :alt="cl.title" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
+                                                    </div>
+                                                    <div class="d-flex align-center flex-wrap mb-3" style="gap: 8px;">
+                                                        <v-btn small height="30" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === ('about_cluster:' + clIdx)" @click="triggerPortalMediaUpload('about_cluster', clIdx)">
+                                                            <v-icon left x-small>mdi-cloud-upload-outline</v-icon> Unggah Foto / Video
+                                                        </v-btn>
+                                                        <v-switch v-model="cl.portrait" dense hide-details label="Fokus Potret" color="#005A9C" class="ma-0 pa-0"></v-switch>
+                                                    </div>
+                                                    <v-row dense>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-select v-model="cl.category" :items="[{text:'Simulator',value:'simulator'},{text:'Workshop',value:'workshop'},{text:'Auditorium/VIOLA/Perpus',value:'digital'}]" label="Tab Filter" outlined dense></v-select>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="8">
+                                                            <v-text-field v-model="cl.tag" label="Tag Lokasi" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-text-field v-model="cl.title" label="Judul Klaster" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-textarea v-model="cl.desc" label="Deskripsi" outlined dense rows="2"></v-textarea>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="8">
+                                                            <v-text-field v-model="cl.media_url" label="URL Media" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-select v-model="cl.media_type" :items="[{text:'Foto',value:'image'},{text:'Video',value:'video'}]" label="Tipe" outlined dense></v-select>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-text-field :value="(cl.specs || []).join(', ')" @input="updateClusterSpecs(clIdx, $event)" label="Tag Spesifikasi (pisahkan dengan koma)" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-text-field v-model="cl.cta_label" label="Label Tombol" outlined dense></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-select v-model="cl.target_view" :items="portalTargetViewItems" label="Arah Tab" outlined dense></v-select>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="4">
+                                                            <v-text-field v-model="cl.target_type_filter" label="Filter Kategori" outlined dense></v-text-field>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-book-education-outline</v-icon>
+                                            Kurikulum Pelatihan (Cluster A &amp; Cluster B)
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense class="mb-2">
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.about.curriculum_kicker" label="Kicker Kurikulum" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="8">
+                                                <v-text-field v-model="portalCmsForm.about.curriculum_title" label="Judul Seksi Kurikulum" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6">
+                                                <v-text-field v-model="portalCmsForm.about.curriculum_cluster_a_title" label="Judul Cluster A (Teknis)" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6">
+                                                <v-text-field v-model="portalCmsForm.about.curriculum_cluster_b_title" label="Judul Cluster B (Non-Teknis)" outlined dense></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                        <v-row dense>
+                                            <v-col cols="12" md="6">
+                                                <div class="d-flex align-center justify-space-between mb-2">
+                                                    <span class="font-weight-bold caption">Daftar Modul Cluster A (Teknis)</span>
+                                                    <v-btn x-small height="26" class="ctrl-btn-outline" @click="portalCmsForm.about.tech_curriculums.push('Modul Pelatihan Baru')">
+                                                        <v-icon left x-small>mdi-plus</v-icon> Tambah
+                                                    </v-btn>
+                                                </div>
+                                                <div class="d-flex align-center mb-2" style="gap: 6px;" v-for="(item, idx) in portalCmsForm.about.tech_curriculums" :key="'cms-tech-' + idx">
+                                                    <v-text-field v-model="portalCmsForm.about.tech_curriculums[idx]" outlined dense hide-details></v-text-field>
+                                                    <button type="button" class="ctrl-icon-btn" style="color: var(--err-red);" @click="portalCmsForm.about.tech_curriculums.splice(idx, 1)" aria-label="Hapus modul">
+                                                        <v-icon small color="#C81E1E">mdi-delete-outline</v-icon>
+                                                    </button>
+                                                </div>
+                                            </v-col>
+                                            <v-col cols="12" md="6">
+                                                <div class="d-flex align-center justify-space-between mb-2">
+                                                    <span class="font-weight-bold caption">Daftar Modul Cluster B (Non-Teknis)</span>
+                                                    <v-btn x-small height="26" class="ctrl-btn-outline" @click="portalCmsForm.about.non_tech_curriculums.push('Modul Manajerial Baru')">
+                                                        <v-icon left x-small>mdi-plus</v-icon> Tambah
+                                                    </v-btn>
+                                                </div>
+                                                <div class="d-flex align-center mb-2" style="gap: 6px;" v-for="(item, idx) in portalCmsForm.about.non_tech_curriculums" :key="'cms-nontech-' + idx">
+                                                    <v-text-field v-model="portalCmsForm.about.non_tech_curriculums[idx]" outlined dense hide-details></v-text-field>
+                                                    <button type="button" class="ctrl-icon-btn" style="color: var(--err-red);" @click="portalCmsForm.about.non_tech_curriculums.splice(idx, 1)" aria-label="Hapus modul">
+                                                        <v-icon small color="#C81E1E">mdi-delete-outline</v-icon>
+                                                    </button>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-handshake-outline</v-icon>
+                                            Jejaring Mitra &amp; Logo Perusahaan
+                                        </div>
+                                        <v-btn small height="30" class="ctrl-btn-primary" @click="addPortalPartner()">
+                                            <v-icon left x-small>mdi-plus</v-icon> Tambah Mitra
+                                        </v-btn>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense class="mb-2">
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.about.partners_kicker" label="Kicker Mitra" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="5">
+                                                <v-text-field v-model="portalCmsForm.about.partners_title" label="Judul Seksi Mitra" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="3">
+                                                <v-text-field v-model="portalCmsForm.about.partners_badge" label="Badge Hitungan" outlined dense></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                        <v-row dense>
+                                            <v-col cols="12" sm="6" md="4" v-for="(pt, ptIdx) in portalCmsForm.about.partners" :key="'cms-pt-' + ptIdx" class="pa-2">
+                                                <div class="ctrl-room-card pa-3">
+                                                    <div class="d-flex align-center justify-space-between mb-2">
+                                                        <img :src="assetUrl(pt.logo_url)" :alt="pt.name" style="height: 36px; max-width: 140px; object-fit: contain; background: #FFFFFF; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--border-color);" />
+                                                        <button v-if="portalCmsForm.about.partners.length > 1" type="button" class="ctrl-top-btn" style="color: var(--err-red);" @click="portalCmsForm.about.partners.splice(ptIdx, 1)">
+                                                            <v-icon x-small color="#C81E1E">mdi-delete-outline</v-icon>
+                                                        </button>
+                                                    </div>
+                                                    <v-text-field v-model="pt.name" label="Nama Mitra" outlined dense></v-text-field>
+                                                    <v-text-field v-model="pt.logo_url" label="URL Logo" outlined dense></v-text-field>
+                                                    <v-btn x-small height="26" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === ('about_partner:' + ptIdx)" @click="triggerPortalMediaUpload('about_partner', ptIdx)">
+                                                        <v-icon left x-small>mdi-upload</v-icon> Unggah Logo Baru
+                                                    </v-btn>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
                     </div>
 
                     <!-- ======================================================== -->
@@ -6410,8 +6930,18 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         </button>
                     </div>
                     <v-card-text class="pt-5 pb-2">
-                        <div v-if="slideImagePreview || slideForm.image_slide" class="mb-3 rounded" style="height: 155px; overflow: hidden; border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                        <div v-if="slideImagePreview || slideForm.image_slide" class="mb-3 rounded" style="height: 175px; overflow: hidden; border: 1px solid var(--border-color); background: #072440;">
+                            <video
+                                v-if="slidePreviewIsVideo"
+                                :src="slideImagePreview || assetUrl(slideForm.image_slide)"
+                                controls
+                                muted
+                                playsinline
+                                preload="metadata"
+                                style="width: 100%; height: 100%; object-fit: cover; display: block;"
+                            ></video>
                             <img
+                                v-else
                                 :src="slideImagePreview || assetUrl(slideForm.image_slide)"
                                 alt="Pratinjau Slide"
                                 style="width: 100%; height: 100%; object-fit: cover; display: block;"
@@ -6419,12 +6949,15 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         </div>
                         <v-file-input
                             v-model="slideFile"
-                            accept="image/jpeg,image/png,image/webp,image/gif"
-                            :label="slideForm.slideshow_id ? 'Ganti Berkas Gambar (Opsional, JPG/PNG/WEBP)' : 'Pilih Berkas Gambar (JPG/PNG/WEBP) *'"
-                            outlined dense prepend-icon="mdi-camera"
+                            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                            :label="slideForm.slideshow_id ? 'Ganti Foto/Video (Opsional, Maks 5MB Foto / 30MB Video)' : 'Pilih Berkas Foto atau Video (JPG/PNG/WEBP/MP4/MOV/WebM) *'"
+                            outlined dense prepend-icon="mdi-filmstrip-box"
                             @change="onSlideFilePicked"
-                            class="mb-3"
+                            class="mb-2"
                         ></v-file-input>
+                        <div v-if="slideUploadInfo" class="caption mb-3 pa-2 rounded ctrl-mono" style="background: var(--badge-ok-bg); color: var(--badge-ok-text); border: 1px solid var(--badge-ok-border);">
+                            {{ slideUploadInfo }}
+                        </div>
                         <v-text-field v-model="slideForm.title_slide" label="Judul Slide (Opsional)" outlined dense class="mb-3"></v-text-field>
                         <v-textarea v-model="slideForm.deskripsi_slide" label="Deskripsi Singkat (Opsional)" outlined dense rows="2" class="mb-2"></v-textarea>
                         <v-switch
@@ -7349,7 +7882,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 slideSubmitting: false,
                 slideFile: null,
                 slideImagePreview: '',
-                slideForm: { slideshow_id: null, title_slide: '', deskripsi_slide: '', image_slide: '', status: 1 },
+                slidePickedMime: '',
+                slideUploadInfo: '',
+                _slideObjectUrl: '',
+                slideForm: { slideshow_id: null, title_slide: '', deskripsi_slide: '', image_slide: '', media_type: 'image', status: 1 },
 
                 // Pages Master State
                 pagesList: [],
@@ -7358,6 +7894,24 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 pageDialogTab: 0,
                 pageSubmitting: false,
                 pageForm: { page_id: null, page_title: '', page_body: '', slug: '', active: 1 },
+
+                // CMS Terpadu Beranda & Tentang Kami State
+                portalCmsForm: null,
+                portalCmsLoading: false,
+                portalCmsSaving: false,
+                portalCmsResetting: false,
+                portalCmsTab: 0,
+                portalCmsUploadingKey: '',
+                portalCmsUploadTarget: null,
+                portalCmsLastUploadStat: '',
+                portalTargetViewItems: [
+                    { text: 'Layanan & Katalog Ruangan', value: 'services' },
+                    { text: 'Agenda & Kalender', value: 'agenda' },
+                    { text: 'Matriks Slot', value: 'matrix' },
+                    { text: 'Tentang Kami', value: 'about' },
+                    { text: 'Kontak Kami', value: 'contact' },
+                    { text: 'Buka Form Reservasi', value: 'booking' }
+                ],
 
                 // User Master State (Dual-Role SSO & Account Requests)
                 userList: [],
@@ -7905,61 +8459,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         );
                     });
                 },
+                slidePreviewIsVideo() {
+                    if (this.slideFile && this.slidePickedMime) {
+                        return this.slidePickedMime.startsWith('video/');
+                    }
+                    return this.isVideoAsset(this.slideForm && this.slideForm.image_slide, this.slideForm && this.slideForm.media_type);
+                },
                 pagePreviewHtml() {
-                    let raw = String((this.pageForm && this.pageForm.page_body) || '');
-                    if (/^\s*[^<]*&lt;(?:p|strong|em|b|i|u|br|ul|ol|li|h[1-6]|div|span|a|blockquote)\b/i.test(raw)) {
-                        const dec = document.createElement('textarea');
-                        dec.innerHTML = raw;
-                        raw = dec.value;
-                    }
-                    const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'];
-                    const ALLOWED_ATTR = ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'];
-                    const SAFE_URI_RE = /^(?:(?:https?|mailto):|\/[^/])/i;
-                    if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
-                        return window.DOMPurify.sanitize(raw, {
-                            ALLOWED_TAGS: ALLOWED_TAGS,
-                            ALLOWED_ATTR: ALLOWED_ATTR,
-                            ALLOWED_URI_REGEXP: SAFE_URI_RE
-                        });
-                    }
-                    try {
-                        const doc = new DOMParser().parseFromString(raw, 'text/html');
-                        const tagSet = new Set(ALLOWED_TAGS);
-                        const attrSet = new Set(ALLOWED_ATTR);
-                        const cleanNode = (node) => {
-                            if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || '');
-                            if (node.nodeType !== Node.ELEMENT_NODE) return null;
-                            const tag = node.tagName.toLowerCase();
-                            if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'svg' || tag === 'math') {
-                                return null;
-                            }
-                            const out = tagSet.has(tag) ? document.createElement(tag) : document.createDocumentFragment();
-                            if (out.nodeType === Node.ELEMENT_NODE) {
-                                for (const attr of Array.from(node.attributes || [])) {
-                                    const name = attr.name.toLowerCase();
-                                    if (!attrSet.has(name) || name.startsWith('on')) continue;
-                                    if ((name === 'href' || name === 'src') && !SAFE_URI_RE.test(String(attr.value || '').trim())) continue;
-                                    out.setAttribute(name, attr.value);
-                                }
-                                if (tag === 'a' && out.getAttribute('target') === '_blank') {
-                                    out.setAttribute('rel', 'noopener noreferrer');
-                                }
-                            }
-                            for (const child of Array.from(node.childNodes || [])) {
-                                const cleaned = cleanNode(child);
-                                if (cleaned) out.appendChild(cleaned);
-                            }
-                            return out;
-                        };
-                        const container = document.createElement('div');
-                        for (const child of Array.from((doc.body && doc.body.childNodes) || [])) {
-                            const cleaned = cleanNode(child);
-                            if (cleaned) container.appendChild(cleaned);
-                        }
-                        return container.innerHTML;
-                    } catch (_e) {
-                        return raw.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-                    }
+                    return this.sanitizeCmsHtml((this.pageForm && this.pageForm.page_body) || '');
                 },
                 filteredUserList() {
                     const q = (this.userSearch || '').toLowerCase().trim();
@@ -8197,7 +8704,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     const qpOAuth = (qp.get('oauth') || '').trim().toLowerCase();
                     const qpOAuthReason = (qp.get('reason') || '').trim();
                     const rawHash = (window.location.hash || '').replace('#', '').trim().toLowerCase();
-                    const validViews = ['overview', 'approvals', 'agenda', 'presensi', 'tv_signage', 'bridge', 'rooms', 'ruangan', 'slideshow', 'pages', 'users', 'user', 'settings', 'backup', 'log_reservasi'];
+                    const validViews = ['overview', 'approvals', 'agenda', 'presensi', 'tv_signage', 'bridge', 'rooms', 'ruangan', 'slideshow', 'pages', 'portal_cms', 'users', 'user', 'settings', 'backup', 'log_reservasi'];
                     let targetView = 'overview';
                     const requested = validViews.includes(qpView) ? qpView : rawHash;
                     if (validViews.includes(requested)) {
@@ -8205,7 +8712,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         else if (requested === 'user') targetView = 'users';
                         else targetView = requested;
                     }
-                    const adminOnlyViews = ['rooms', 'slideshow', 'pages', 'users', 'settings', 'backup'];
+                    const adminOnlyViews = ['rooms', 'slideshow', 'pages', 'portal_cms', 'users', 'settings', 'backup'];
                     if (adminOnlyViews.includes(targetView) && !this.canManageMaster) {
                         targetView = 'overview';
                     }
@@ -8242,7 +8749,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }, 250);
                 },
                 setView(viewName, force = false) {
-                    const adminOnlyViews = ['rooms', 'slideshow', 'pages', 'users', 'settings', 'backup'];
+                    const adminOnlyViews = ['rooms', 'slideshow', 'pages', 'portal_cms', 'users', 'settings', 'backup'];
                     if (adminOnlyViews.includes(viewName) && !this.canManageMaster) {
                         this.showNotification('Menu tersebut khusus Administrator Master TDC.', '#D97706', 'mdi-shield-lock');
                         viewName = 'overview';
@@ -8304,6 +8811,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.loadSlideshows();
                     } else if (viewName === 'pages') {
                         this.loadPages();
+                    } else if (viewName === 'portal_cms') {
+                        this.loadPortalCms();
                     } else if (viewName === 'users') {
                         this.loadUsers();
                         this.loadAccountRequests();
@@ -8978,6 +9487,67 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 },
 
                 // --- SLIDESHOW METHODS ---
+                isVideoAsset(url, explicitType) {
+                    if (String(explicitType || '').toLowerCase() === 'video') return true;
+                    const clean = String(url || '').trim().split('?')[0].split('#')[0].toLowerCase();
+                    return /\.(mp4|mov|webm)$/.test(clean);
+                },
+                sanitizeCmsHtml(raw) {
+                    let txt = String(raw || '');
+                    if (/^\s*[^<]*&lt;(?:p|strong|em|b|i|u|br|ul|ol|li|h[1-6]|div|span|a|blockquote)\b/i.test(txt)) {
+                        const dec = document.createElement('textarea');
+                        dec.innerHTML = txt;
+                        txt = dec.value;
+                    }
+                    const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'span', 'div', 'figure', 'figcaption', 'sub', 'sup'];
+                    const ALLOWED_ATTR = ['href', 'title', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'];
+                    const SAFE_URI_RE = /^(?:(?:https?|mailto):|\/[^/])/i;
+                    if (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function') {
+                        return window.DOMPurify.sanitize(txt, {
+                            ALLOWED_TAGS: ALLOWED_TAGS,
+                            ALLOWED_ATTR: ALLOWED_ATTR,
+                            ALLOWED_URI_REGEXP: SAFE_URI_RE
+                        });
+                    }
+                    try {
+                        const doc = new DOMParser().parseFromString(txt, 'text/html');
+                        const tagSet = new Set(ALLOWED_TAGS);
+                        const attrSet = new Set(ALLOWED_ATTR);
+                        const cleanNode = (node) => {
+                            if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || '');
+                            if (node.nodeType !== Node.ELEMENT_NODE) return null;
+                            const tag = node.tagName.toLowerCase();
+                            if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'object' || tag === 'embed' || tag === 'svg' || tag === 'math') {
+                                return null;
+                            }
+                            const out = tagSet.has(tag) ? document.createElement(tag) : document.createDocumentFragment();
+                            if (out.nodeType === Node.ELEMENT_NODE) {
+                                for (const attr of Array.from(node.attributes || [])) {
+                                    const name = attr.name.toLowerCase();
+                                    if (!attrSet.has(name) || name.startsWith('on')) continue;
+                                    if ((name === 'href' || name === 'src') && !SAFE_URI_RE.test(String(attr.value || '').trim())) continue;
+                                    out.setAttribute(name, attr.value);
+                                }
+                                if (tag === 'a' && out.getAttribute('target') === '_blank') {
+                                    out.setAttribute('rel', 'noopener noreferrer');
+                                }
+                            }
+                            for (const child of Array.from(node.childNodes || [])) {
+                                const cleaned = cleanNode(child);
+                                if (cleaned) out.appendChild(cleaned);
+                            }
+                            return out;
+                        };
+                        const container = document.createElement('div');
+                        for (const child of Array.from((doc.body && doc.body.childNodes) || [])) {
+                            const cleaned = cleanNode(child);
+                            if (cleaned) container.appendChild(cleaned);
+                        }
+                        return container.innerHTML;
+                    } catch (_e) {
+                        return txt.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                    }
+                },
                 loadSlideshows() {
                     this.slideshowLoading = true;
                     axios.get('/api/slideshow').then(res => {
@@ -8986,56 +9556,77 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }).catch(() => { this.slideshowLoading = false; });
                 },
                 openSlideDialog(item) {
+                    if (this._slideObjectUrl) {
+                        try { URL.revokeObjectURL(this._slideObjectUrl); } catch (_e) {}
+                        this._slideObjectUrl = '';
+                    }
                     this.slideFile = null;
                     this.slideImagePreview = '';
+                    this.slidePickedMime = '';
+                    this.slideUploadInfo = '';
                     if (item) {
                         this.slideForm = {
                             slideshow_id: item.slideshow_id,
                             title_slide: item.title_slide || '',
                             deskripsi_slide: item.deskripsi_slide || '',
                             image_slide: item.image_slide || '',
+                            media_type: item.media_type || (this.isVideoAsset(item.image_slide) ? 'video' : 'image'),
                             status: item.status === 0 ? 0 : 1
                         };
                     } else {
-                        this.slideForm = { slideshow_id: null, title_slide: '', deskripsi_slide: '', image_slide: '', status: 1 };
+                        this.slideForm = { slideshow_id: null, title_slide: '', deskripsi_slide: '', image_slide: '', media_type: 'image', status: 1 };
                     }
                     this.slideDialog = true;
                 },
                 onSlideFilePicked(file) {
+                    if (this._slideObjectUrl) {
+                        try { URL.revokeObjectURL(this._slideObjectUrl); } catch (_e) {}
+                        this._slideObjectUrl = '';
+                    }
                     if (!file) {
                         this.slideImagePreview = '';
+                        this.slidePickedMime = '';
                         return;
                     }
-                    if (file.size > 5 * 1024 * 1024) {
-                        this.showNotification('Ukuran gambar slide maksimal 5 MB.', '#DC2626', 'mdi-alert');
+                    const nameLow = String(file.name || '').toLowerCase();
+                    const isVideo = String(file.type || '').startsWith('video/') || /\.(mp4|mov|webm)$/.test(nameLow);
+                    const maxBytes = isVideo ? (30 * 1024 * 1024) : (5 * 1024 * 1024);
+                    if (file.size > maxBytes) {
+                        this.showNotification(isVideo ? 'Ukuran video slide maksimal 30 MB.' : 'Ukuran gambar slide maksimal 5 MB.', '#DC2626', 'mdi-alert');
                         this.slideFile = null;
                         this.slideImagePreview = '';
+                        this.slidePickedMime = '';
                         return;
                     }
-                    const reader = new FileReader();
-                    reader.onload = (e) => {
-                        this.slideImagePreview = (e && e.target && e.target.result) || '';
-                    };
-                    reader.readAsDataURL(file);
+                    this.slidePickedMime = isVideo ? (file.type || 'video/mp4') : (file.type || 'image/jpeg');
+                    this._slideObjectUrl = URL.createObjectURL(file);
+                    this.slideImagePreview = this._slideObjectUrl;
                 },
                 async saveSlideForm() {
                     const isEdit = !!this.slideForm.slideshow_id;
                     if (!isEdit && !this.slideFile) {
-                        this.showNotification('Silakan pilih berkas gambar slide terlebih dahulu.', '#DC2626', 'mdi-alert');
+                        this.showNotification('Silakan pilih berkas foto atau video slide terlebih dahulu.', '#DC2626', 'mdi-alert');
                         return;
                     }
                     this.slideSubmitting = true;
                     try {
                         let imageSlidePath = this.slideForm.image_slide || '';
+                        let uploadMsg = '';
                         if (this.slideFile) {
                             const fd = new FormData();
                             fd.append('image', this.slideFile);
                             const upRes = await axios.post('/api/slideshow/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-                            const filename = upRes.data && upRes.data.data && upRes.data.data.filename;
-                            if (!filename) {
-                                throw new Error('Server gagal menyimpan berkas gambar slide.');
+                            const upData = upRes.data && upRes.data.data;
+                            if (!upData || !upData.url) {
+                                throw new Error('Server gagal menyimpan berkas media slide.');
                             }
-                            imageSlidePath = 'images/carousels/' + filename;
+                            imageSlidePath = upData.url;
+                            if (upData.original_bytes && upData.optimized_bytes) {
+                                const origKb = (upData.original_bytes / 1024).toFixed(1);
+                                const optKb = (upData.optimized_bytes / 1024).toFixed(1);
+                                uploadMsg = `Media dioptimasi: ${origKb} KB → ${optKb} KB (hemat ${upData.saved_pct || 0}%)`;
+                                this.slideUploadInfo = uploadMsg;
+                            }
                         }
                         const payload = {
                             title_slide: (this.slideForm.title_slide || '').trim() || 'Banner TDC',
@@ -9052,7 +9643,16 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.slideDialog = false;
                         this.slideFile = null;
                         this.slideImagePreview = '';
-                        this.showNotification(isEdit ? 'Slide berhasil diperbarui' : 'Slide baru berhasil diunggah & disimpan', '#16A34A', 'mdi-check-circle');
+                        this.slidePickedMime = '';
+                        if (this._slideObjectUrl) {
+                            try { URL.revokeObjectURL(this._slideObjectUrl); } catch (_e) {}
+                            this._slideObjectUrl = '';
+                        }
+                        this.showNotification(
+                            (isEdit ? 'Slide berhasil diperbarui' : 'Slide baru berhasil diunggah & disimpan') + (uploadMsg ? ' · ' + uploadMsg : ''),
+                            '#16A34A',
+                            'mdi-check-circle'
+                        );
                         this.loadSlideshows();
                     } catch (err) {
                         this.slideSubmitting = false;
@@ -9161,6 +9761,188 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         .catch(err => {
                             this.showNotification('Gagal menghapus halaman: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
+                },
+
+                // --- UNIFIED PORTAL CMS (BERANDA & TENTANG KAMI) METHODS ---
+                openPublicPortalPreview(tabName) {
+                    const hash = tabName === 'about' ? '#about' : '';
+                    const url = this.assetUrl('/') + hash;
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                },
+                loadPortalCms() {
+                    this.portalCmsLoading = true;
+                    axios.get('/api/admin/portal-cms')
+                        .then(res => {
+                            this.portalCmsLoading = false;
+                            if (res.data && res.data.status && res.data.data) {
+                                this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                            }
+                        })
+                        .catch(err => {
+                            this.portalCmsLoading = false;
+                            this.showNotification('Gagal memuat CMS Beranda & Tentang: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                savePortalCms() {
+                    if (!this.portalCmsForm) return;
+                    this.portalCmsSaving = true;
+                    axios.put('/api/admin/portal-cms', this.portalCmsForm)
+                        .then(res => {
+                            this.portalCmsSaving = false;
+                            if (res.data && res.data.data) {
+                                this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                            }
+                            this.showNotification('Konten Beranda & Tentang Kami berhasil disimpan dan disinkronkan ke portal publik.', '#16A34A', 'mdi-check-circle');
+                        })
+                        .catch(err => {
+                            this.portalCmsSaving = false;
+                            this.showNotification('Gagal menyimpan CMS Portal: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                resetPortalCms() {
+                    if (!confirm('Kembalikan seluruh teks, foto, video, kurikulum, dan mitra Beranda & Tentang Kami ke pengaturan bawaan sistem?')) return;
+                    this.portalCmsResetting = true;
+                    axios.post('/api/admin/portal-cms/reset')
+                        .then(res => {
+                            this.portalCmsResetting = false;
+                            if (res.data && res.data.data) {
+                                this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                            }
+                            this.portalCmsLastUploadStat = '';
+                            this.showNotification('Konten Beranda & Tentang Kami dikembalikan ke default sistem.', '#005A9C', 'mdi-restore');
+                        })
+                        .catch(err => {
+                            this.portalCmsResetting = false;
+                            this.showNotification('Gagal mereset CMS Portal: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                triggerPortalMediaUpload(slotKind, idx = null) {
+                    this.portalCmsUploadTarget = { slotKind, idx };
+                    const inp = this.$refs && this.$refs.portalCmsFileInput;
+                    if (inp) {
+                        inp.value = '';
+                        inp.click();
+                    }
+                },
+                async onPortalCmsMediaPicked(evt) {
+                    const file = evt && evt.target && evt.target.files && evt.target.files[0];
+                    const target = this.portalCmsUploadTarget;
+                    if (!file || !target || !this.portalCmsForm) return;
+                    const nameLow = String(file.name || '').toLowerCase();
+                    const isVideo = String(file.type || '').startsWith('video/') || /\.(mp4|mov|webm)$/.test(nameLow);
+                    const maxBytes = isVideo ? (30 * 1024 * 1024) : (5 * 1024 * 1024);
+                    if (file.size > maxBytes) {
+                        this.showNotification(isVideo ? 'Ukuran video maksimal 30 MB.' : 'Ukuran foto maksimal 5 MB.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    const opKey = target.idx !== null ? `${target.slotKind}:${target.idx}` : target.slotKind;
+                    this.portalCmsUploadingKey = opKey;
+                    try {
+                        const fd = new FormData();
+                        fd.append('file', file);
+                        const res = await axios.post('/api/admin/portal-cms/upload-media', fd, {
+                            headers: { 'Content-Type': 'multipart/form-data' }
+                        });
+                        const data = res.data && res.data.data;
+                        if (!data || !data.url) {
+                            throw new Error('Server gagal memproses berkas media.');
+                        }
+                        if (target.slotKind === 'home_card' && target.idx !== null) {
+                            const card = this.portalCmsForm.home.facility_cards[target.idx];
+                            if (card) {
+                                this.$set(card, 'media_url', data.url);
+                                this.$set(card, 'media_type', data.media_type || 'image');
+                                this.$set(card, 'poster_url', data.poster_url || '');
+                            }
+                        } else if (target.slotKind === 'about_hero') {
+                            this.$set(this.portalCmsForm.about, 'hero_media_url', data.url);
+                            this.$set(this.portalCmsForm.about, 'hero_media_type', data.media_type || 'image');
+                            this.$set(this.portalCmsForm.about, 'hero_media_poster_url', data.poster_url || '');
+                        } else if (target.slotKind === 'about_brochure') {
+                            this.$set(this.portalCmsForm.about, 'brochure_url', data.url);
+                        } else if (target.slotKind === 'about_cluster' && target.idx !== null) {
+                            const cl = this.portalCmsForm.about.clusters[target.idx];
+                            if (cl) {
+                                this.$set(cl, 'media_url', data.url);
+                                this.$set(cl, 'media_type', data.media_type || 'image');
+                                this.$set(cl, 'poster_url', data.poster_url || '');
+                            }
+                        } else if (target.slotKind === 'about_partner' && target.idx !== null) {
+                            const pt = this.portalCmsForm.about.partners[target.idx];
+                            if (pt) {
+                                this.$set(pt, 'logo_url', data.url);
+                            }
+                        }
+                        const origKb = (Number(data.original_bytes || 0) / 1024).toFixed(1);
+                        const optKb = (Number(data.optimized_bytes || 0) / 1024).toFixed(1);
+                        this.portalCmsLastUploadStat = `Unggahan ${data.media_type === 'video' ? 'Video' : 'Foto'} berhasil (${origKb} KB → ${optKb} KB, hemat ${data.saved_pct || 0}%). Klik "Simpan Perubahan" untuk menerapkan ke portal publik.`;
+                        this.showNotification(this.portalCmsLastUploadStat, '#16A34A', 'mdi-check-circle');
+                    } catch (err) {
+                        this.showNotification('Gagal mengunggah media: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    } finally {
+                        this.portalCmsUploadingKey = '';
+                        this.portalCmsUploadTarget = null;
+                    }
+                },
+                addPortalHomeCard() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.home) return;
+                    const idx = (this.portalCmsForm.home.facility_cards || []).length + 1;
+                    this.portalCmsForm.home.facility_cards.push({
+                        id: 'ch' + idx,
+                        tag: String(idx).padStart(2, '0') + ' · KLASTER',
+                        title: 'Klaster Fasilitas Baru',
+                        desc: 'Deskripsi klaster fasilitas pelatihan TDC.',
+                        media_type: 'image',
+                        media_url: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
+                        poster_url: '',
+                        portrait: false,
+                        cta_label: 'Lihat Detail',
+                        target_view: 'services',
+                        target_type_filter: ''
+                    });
+                },
+                removePortalHomeCard(idx) {
+                    if (!this.portalCmsForm || !this.portalCmsForm.home) return;
+                    if (this.portalCmsForm.home.facility_cards.length <= 1) return;
+                    this.portalCmsForm.home.facility_cards.splice(idx, 1);
+                },
+                addPortalAboutCluster() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    const idx = (this.portalCmsForm.about.clusters || []).length + 1;
+                    this.portalCmsForm.about.clusters.push({
+                        id: 'cluster-' + idx,
+                        category: 'digital',
+                        tag: 'FASILITAS · TDC HQ',
+                        title: 'Klaster Fasilitas Baru',
+                        desc: 'Deskripsi fasilitas pelatihan teknis atau manajerial TDC.',
+                        media_type: 'image',
+                        media_url: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
+                        poster_url: '',
+                        portrait: false,
+                        specs: ['STANDAR INDUSTRI'],
+                        cta_label: 'Cek Katalog',
+                        target_view: 'services',
+                        target_type_filter: ''
+                    });
+                },
+                removePortalAboutCluster(idx) {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    if (this.portalCmsForm.about.clusters.length <= 1) return;
+                    this.portalCmsForm.about.clusters.splice(idx, 1);
+                },
+                updateClusterSpecs(idx, rawStr) {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    const cl = this.portalCmsForm.about.clusters[idx];
+                    if (!cl) return;
+                    const arr = String(rawStr || '').split(',').map(s => s.trim()).filter(Boolean);
+                    this.$set(cl, 'specs', arr);
+                },
+                addPortalPartner() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    this.portalCmsForm.about.partners.push({
+                        name: 'Mitra Industri Baru',
+                        logo_url: '/assets/images/pln_logo.png'
+                    });
                 },
 
                 // --- USER MANAGEMENT METHODS ---
@@ -10128,6 +10910,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     else if (v === 'rooms') this.loadRooms();
                     else if (v === 'slideshow') this.loadSlideshows();
                     else if (v === 'pages') this.loadPages();
+                    else if (v === 'portal_cms') this.loadPortalCms();
                     else if (v === 'users') { this.loadUsers(); this.loadAccountRequests(); this.loadGroups(); }
                     else if (v === 'settings') this.loadSettings();
                     else if (v === 'backup') this.loadBackups();
@@ -10403,6 +11186,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.loadSlideshows();
                     } else if (evt === 'pages_updated') {
                         this.loadPages();
+                        if (this.currentView === 'portal_cms' || this.portalCmsForm) {
+                            this.loadPortalCms();
+                        }
                     } else if (evt === 'users_updated') {
                         this.loadUsers();
                     } else if (evt === 'backup_updated') {
@@ -10413,6 +11199,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.loadAgendaData(true);
                         this.loadSettings();
                         this.loadPages();
+                        this.loadPortalCms();
                     } else if (evt === 'settings_updated') {
                         this.loadSettings();
                     } else if (evt === 'presensi_updated') {
