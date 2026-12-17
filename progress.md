@@ -1,9 +1,29 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-15 09:38:00
-- **Current Status:** `VERIFIED` — **Track B (Audit Forensik & Perbaikan Anomali Judul/Metadata Sertifikat)** selesai dieksekusi di DB produksi `main` (`HIGH + MEDIUM`, `0` perubahan *Hard-Locked Core Files*, `0` perubahan UI/Dashboard) + guard permanen di [`services/import_service.py`](file:///home/dapp/Projects/Program_1/services/import_service.py) terverifikasi penuh pada gate lokal.
-- **Current Objective:** Track B selesai (`1.149` sertifikasi, `754` pelatihan, `79` eksternal diperbarui, `0` kandidat dry-run ulang); item `LOW` (`275` sertifikasi, `186` pelatihan, `26` eksternal — termasuk 1 baris `Blank Page (Reverse of Certificate)`) tersimpan di manifest review untuk cek manual opsional; deploy guard `import_service.py` siap ikut rilis berikutnya ke VPS `main`.
+- **Last Updated:** 2026-12-17 10:05:00
+- **Current Status:** `VERIFIED` — **Reklasifikasi & Pembersihan `lampiran_kegiatan` + Guard Anti-Regresi** selesai dieksekusi di DB produksi `main` (`0` perubahan *Hard-Locked Core Files*, `0` migrasi DB, `0` kategori terlarang tersisa, `max_tahun=2026`, `actions_count=0` idempoten) serta kode + guard telah di-push ke GitHub (`origin/dev` & `origin/main`) dan di-deploy ke VPS `main` + `/dev`.
+- **Current Objective:** Seluruh gate lokal & produksi VPS terverifikasi hijau; `lampiran_kegiatan` aktif menyisakan `722` berkas murni lampiran (termasuk `29` bundel DJK yang dipangkas menjadi Surat Pengantar + Daftar Rekap kolektif); `183` PDF hilang berhasil ditautkan ke `pelatihan`/`sertifikat_eksternal` (`no_pdf` eksternal turun `296 → 121`).
+
+## 0.55. Audit Forensik, Reklasifikasi `lampiran_kegiatan` & Guard Permanen (`2026-12-17`)
+- **Pre-Flight Check & Backup Wajib VPS (`103.157.97.105`):**
+  - `0` proses impor/upload aktif di VPS; backup pra-mutasi `/home/tdc/ops/backup_db.sh` → `/srv/tdc/backups/main/main_20261217_092326.sql.gz` (`13.380.091 bytes`) & `dev_20261217_092329.sql.gz` (`1.780.442 bytes`).
+- **Audit Forensik Penuh (`1.372` Baris `lampiran_kegiatan`, OCR Lokal `PyMuPDF + Tesseract`):**
+  - Memastikan `666` baris Gelombang 1–4 murni non-sertifikat, serta membedah `706` baris Gelombang 5–6 (`2026-12-14 07h` & `2026-12-15 06h`) lewat ekstraksi teks + OCR paralel rotasi-adaptif (`OMP_THREAD_LIMIT=1`) dan *cross-check* ke `pegawai`, `sertifikasi`, `pelatihan`, `riwayat_sertifikasi`, `sertifikat_eksternal`, dan `dokumen.sha256` ([`scripts/audit_lampiran_misclassification.py`](file:///home/dapp/Projects/Program_1/scripts/audit_lampiran_misclassification.py); manifest & cache tersimpan di `/srv/tdc/staging/logs/lampiran_audit_manifest_20261217.json`).
+- **Eksekusi Produksi `main` ([`scripts/fix_lampiran_misclassification.py`](file:///home/dapp/Projects/Program_1/scripts/fix_lampiran_misclassification.py)):**
+  - `--dry-run` (`706` kandidat) → `--commit --actor-nid ADMIN --batch-id fix_lampiran_20261217` (`audit_log` `id_audit=62121` `REKLASIFIKASI_LAMPIRAN_KEGIATAN`, rollback snapshot `/srv/tdc/staging/logs/fix_lampiran_20261217_rollback.json`):
+    - **`linked_no_pdf=183`** (menautkan PDF hilang ke `pelatihan` & `sertifikat_eksternal`; `no_pdf` eksternal turun `296 → 121`, `pelatihan` `93 → 85`).
+    - **`dedup_soft_deleted=259`** (duplikat sertifikat yang sudah ada & ber-PDF di DB) + **`noise_soft_deleted=19`** (KTP, Pas Foto, TTD, CV, Ijazah).
+    - **`promoted_sertifikasi=13`**, **`promoted_pelatihan=15`**, **`promoted_sertifikat_eksternal=142`**.
+    - **`merged_competency_cards=11`** (10 PPPA 2026 ber-NID + `Adi Purnomo` `id=1262→1312` digabung ke halaman 3 PDF Sertifikat Utama PPPA 2026).
+    - **`djk_bundles_trimmed=29`**, **`djk_duplicate_cover_deleted=2`**, **`bundle_rescued_sertifikat_eksternal=14`** (29 bundel DJK dipangkas hanya menyimpan Surat Pengantar + Daftar Nama Kolektif).
+    - **`multi_bundles_resolved=6`** (`745, 923, 932, 994, 1000, 1219` → **`multi_rescued_pelatihan=8`**, **`multi_rescued_sertifikat_eksternal=25`**).
+    - **`lampiran_cleaned=27`** (merapikan kategori & tahun lampiran murni).
+  - Re-run audit pasca-commit: **`bucket_counts={'KEEP_AS_IS': 722}`**, **`actions_count=0`** (idempoten 100%), **`disallowed_cnt=0`**, **`max_tahun=2026`**.
+- **Guard Permanen, GitHub Push, Deploy VPS & Verifikasi Gate (`AGENTS.md` §5 — Exit Code `0`):**
+  - Menambahkan `is_disallowed_lampiran_kategori()` dan `validate_lampiran_upload_metadata()` (HTTP `422` untuk kategori `Error Excel*`, `PELATIHAN*`, `SERTIFIKASI*`, `Dokumen Eksternal*` serta `tahun > tahun_berjalan + 1`) di [`services/lampiran_service.py`](file:///home/dapp/Projects/Program_1/services/lampiran_service.py) + [`tests/test_lampiran_reclassification_and_guard.py`](file:///home/dapp/Projects/Program_1/tests/test_lampiran_reclassification_and_guard.py) (Stage #48 [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py)).
+  - Gate Lokal: `py_compile` (**PASS**), `run_all_tests.py` (**48/48 stage PASS**), `.venv/bin/python -m pytest -q tests/` (**323 passed, 32 subtests passed, 0 failed**), `node --test tests/frontend/*.test.mjs` (**19/19 PASS**), Air-gap CDN `rg` (**0**), Zero-gradient HTML/CSS `rg` (**0**).
+  - GitHub & Live VPS (`103.157.97.105`): `dev` (`d9c26c4`) + `main` (`3fda751`) ter-deploy & rebuild (`app` & `app-dev`); `/livez=200`, `/readyz=200`, `/monitoring=200`, `/dev/livez=200`, `/dev/readyz=200`, `/dev/monitoring=200`; `audit_local_fs_orphans.py` (`referenced_keys_count=58189`, `0` orphan baru); backup final `/srv/tdc/backups/main/main_20261217_100347.sql.gz` (`13.459.048 bytes`).
 
 ## 0.54. Track B — Audit Forensik & Perbaikan Anomali Judul/Metadata Sertifikat (`2026-12-15`)
 - **Pre-Flight Check & Backup Wajib VPS (`103.157.97.105`):**
