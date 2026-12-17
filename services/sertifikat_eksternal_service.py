@@ -58,10 +58,19 @@ from services.upload_security import (
     validate_spreadsheet_bytes,
 )
 from models.fase3 import Dokumen
+from models.jabatan import KodeJabatan
+from models.master_sertifikasi import MasterJenisSertifikasi
 from models.pelatihan import Pelatihan
 from models.pegawai import Pegawai
+from models.sertifikasi import Sertifikasi
 from models.user import User
 from services.audit_service import record_audit
+from services.nid_utils import (
+    is_missing_nid_token,
+    is_placeholder_email,
+    is_synthetic_nid,
+    normalize_person_name,
+)
 from services.dokumen_service import (
     create_dokumen,
     read_dokumen,
@@ -3384,11 +3393,13 @@ def update_certificate(
     id_cert: int,
     data: Dict[str, Any],
     current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
 ) -> Dict[str, Any]:
-    """Memperbarui data peserta/sertifikat/atasan dan meregenerasi PDF secara konsisten."""
-    import hashlib
-    from models import Dokumen
+    """Memperbarui metadata sertifikat eksternal dan meregenerasi PDF Studio secara selektif.
 
+    Untuk arsip migrasi/non-Studio yang sudah memiliki scan PDF asli (`id_dokumen`),
+    `regenerate_pdf` default False agar koreksi metadata tidak menimpa scan asli.
+    """
     cert = (
         db.query(SertifikatEksternal)
         .filter(
@@ -3417,7 +3428,7 @@ def update_certificate(
             .first()
         if dup:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Nomor sertifikat '{nomor}' sudah dipakai oleh peserta lain.")
-        cert.nomor_sertifikat = nomor
+        cert.nomor_sertifikat = nomor[:100]
 
     # Tanggal terbit & masa berlaku
     tgl_terbit_raw = data.get("tgl_terbit")
@@ -3425,7 +3436,10 @@ def update_certificate(
     if not tgl_terbit:
         tgl_terbit = cert.tgl_terbit
 
-    masa_berlaku_tahun = int(data.get("masa_berlaku_tahun", cert.masa_berlaku_tahun) or 0)
+    if "masa_berlaku_tahun" in data and data.get("masa_berlaku_tahun") is not None:
+        masa_berlaku_tahun = max(0, int(data.get("masa_berlaku_tahun") or 0))
+    else:
+        masa_berlaku_tahun = max(0, int(cert.masa_berlaku_tahun or 0))
     if masa_berlaku_tahun > 0:
         tgl_expired = add_years_safe(tgl_terbit, masa_berlaku_tahun)
         status_masa, _ = compute_eksternal_status(tgl_expired, masa_berlaku_tahun, today=today_wib())
@@ -3433,23 +3447,39 @@ def update_certificate(
         tgl_expired = None
         status_masa = "ALWAYS_ACTIVE"
 
-    cert.nama_peserta = nama_peserta
-    cert.instansi = instansi
-    cert.judul_pelatihan = judul_pelatihan
+    cert.nama_peserta = nama_peserta[:200]
+    cert.instansi = instansi[:200]
+    cert.judul_pelatihan = judul_pelatihan[:255]
     if "nid" in data:
-        cert.nid = (data.get("nid") or "").strip() or None
-    cert.email = (data.get("email") or "").strip() or None
-    cert.no_telepon = (data.get("no_telepon") or "").strip() or None
-    cert.tgl_pelaksanaan = (data.get("tgl_pelaksanaan") or "").strip()
+        raw_nid = (data.get("nid") or "").strip().upper()
+        if raw_nid:
+            if is_synthetic_nid(raw_nid) or is_missing_nid_token(raw_nid):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="NID tidak valid: tidak boleh memakai format NON-NID-*.",
+                )
+            cert.nid = raw_nid[:50]
+        else:
+            cert.nid = None
+    if "penyelenggara" in data and data.get("penyelenggara") is not None:
+        clean_peny = str(data.get("penyelenggara") or "").strip()
+        if clean_peny:
+            cert.penyelenggara = clean_peny[:200]
+    if "email" in data and data.get("email") is not None:
+        cert.email = str(data.get("email") or "").strip()[:150] or None
+    if "no_telepon" in data and data.get("no_telepon") is not None:
+        cert.no_telepon = str(data.get("no_telepon") or "").strip()[:50] or None
+    if "tgl_pelaksanaan" in data and data.get("tgl_pelaksanaan") is not None:
+        cert.tgl_pelaksanaan = str(data.get("tgl_pelaksanaan") or "").strip()[:100]
     cert.tgl_terbit = tgl_terbit
-    cert.kota_terbit = (data.get("kota_terbit") or cert.kota_terbit or "Surabaya").strip()
+    cert.kota_terbit = (data.get("kota_terbit") or cert.kota_terbit or "Surabaya").strip()[:100]
     cert.masa_berlaku_tahun = masa_berlaku_tahun
     cert.tgl_expired = tgl_expired
     cert.status_masa_berlaku = status_masa
-    cert.predikat = (data.get("predikat") or cert.predikat or "Lulus Kompeten").strip()
-    cert.nama_penandatangan = (data.get("nama_penandatangan") or cert.nama_penandatangan or "WILLY SISKA").strip()
-    cert.jabatan_penandatangan = (data.get("jabatan_penandatangan") or cert.jabatan_penandatangan or "Director Human Capital").strip()
-    cert.unit_penandatangan = (data.get("unit_penandatangan") or cert.unit_penandatangan or "PT PLN Nusantara Power Services").strip()
+    cert.predikat = (data.get("predikat") or cert.predikat or "Lulus Kompeten").strip()[:100]
+    cert.nama_penandatangan = (data.get("nama_penandatangan") or cert.nama_penandatangan or "WILLY SISKA").strip()[:150]
+    cert.jabatan_penandatangan = (data.get("jabatan_penandatangan") or cert.jabatan_penandatangan or "Director Human Capital").strip()[:150]
+    cert.unit_penandatangan = (data.get("unit_penandatangan") or cert.unit_penandatangan or "PT PLN Nusantara Power Services").strip()[:150]
 
     resolved_tpl_render = cert.id_template
     if "id_template" in data:
@@ -3459,64 +3489,79 @@ def update_certificate(
     if "id_dokumen_ttd" in data:
         cert.id_dokumen_ttd = _validate_signature_doc_id(db, data.get("id_dokumen_ttd"))
 
-    if not cert.qr_token:
-        cert.qr_token = generate_qr_token()
+    regen_flag = data.get("regenerate_pdf")
+    if regen_flag is not None:
+        do_regen = bool(regen_flag)
+    else:
+        eff_origin = (cert.source_origin or "STUDIO_EKSTERNAL").strip().upper()
+        do_regen = (eff_origin == "STUDIO_EKSTERNAL") or (cert.id_dokumen is None)
 
-    # Regenerate PDF dengan data terbaru & nama atasan yang baru
-    pdf_data = {
-        "nomor_sertifikat": cert.nomor_sertifikat,
-        "nama_peserta": cert.nama_peserta,
-        "nid": cert.nid,
-        "instansi": cert.instansi,
-        "judul_pelatihan": cert.judul_pelatihan,
-        "tgl_pelaksanaan": cert.tgl_pelaksanaan,
-        "tgl_terbit": cert.tgl_terbit,
-        "kota_terbit": cert.kota_terbit,
-        "nama_penandatangan": cert.nama_penandatangan,
-        "jabatan_penandatangan": cert.jabatan_penandatangan,
-        "unit_penandatangan": cert.unit_penandatangan,
-        "id_template": resolved_tpl_render,
-        "id_dokumen_ttd": getattr(cert, "id_dokumen_ttd", None),
-        "qr_token": cert.qr_token,
-        "base_url": data.get("base_url"),
-    }
-    raw_pdf = generate_certificate_pdf(pdf_data, db=db)
+    if do_regen:
+        if not cert.qr_token:
+            cert.qr_token = generate_qr_token()
 
-    clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
-    clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
-    file_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
-    uploader_id = current_user.get("id_user") if current_user else None
+        # Regenerate PDF dengan data terbaru & nama atasan yang baru
+        pdf_data = {
+            "nomor_sertifikat": cert.nomor_sertifikat,
+            "nama_peserta": cert.nama_peserta,
+            "nid": cert.nid,
+            "instansi": cert.instansi,
+            "judul_pelatihan": cert.judul_pelatihan,
+            "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+            "tgl_terbit": cert.tgl_terbit,
+            "kota_terbit": cert.kota_terbit,
+            "nama_penandatangan": cert.nama_penandatangan,
+            "jabatan_penandatangan": cert.jabatan_penandatangan,
+            "unit_penandatangan": cert.unit_penandatangan,
+            "id_template": resolved_tpl_render,
+            "id_dokumen_ttd": getattr(cert, "id_dokumen_ttd", None),
+            "qr_token": cert.qr_token,
+            "base_url": data.get("base_url"),
+        }
+        raw_pdf = generate_certificate_pdf(pdf_data, db=db)
 
-    updated_doc = (
-        update_dokumen_bytes(db, cert.id_dokumen, raw_pdf, file_name=file_name, uploaded_by=uploader_id)
-        if cert.id_dokumen
-        else None
-    )
-    if updated_doc is None:
-        doc_row, _ = create_dokumen(
-            db=db,
-            kategori="sertifikat_eksternal",
-            ref_id=cert.id_sertifikat_eksternal,
-            id_pegawai=None,
-            file_name=file_name,
-            raw=raw_pdf,
-            uploaded_by=uploader_id,
-            optimize=False,
+        clean_nama = re.sub(r'[^a-zA-Z0-9]', '_', cert.nama_peserta)
+        clean_nomor = re.sub(r'[^a-zA-Z0-9]', '_', cert.nomor_sertifikat)
+        file_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
+        uploader_id = current_user.get("id_user") if current_user else None
+
+        updated_doc = (
+            update_dokumen_bytes(db, cert.id_dokumen, raw_pdf, file_name=file_name, uploaded_by=uploader_id)
+            if cert.id_dokumen
+            else None
         )
-        cert.id_dokumen = doc_row.id_dokumen
+        if updated_doc is None:
+            doc_row, _ = create_dokumen(
+                db=db,
+                kategori="sertifikat_eksternal",
+                ref_id=cert.id_sertifikat_eksternal,
+                id_pegawai=None,
+                file_name=file_name,
+                raw=raw_pdf,
+                uploaded_by=uploader_id,
+                optimize=False,
+            )
+            cert.id_dokumen = doc_row.id_dokumen
 
-    cert.file_pdf_path = f"/api/sertifikat-eksternal/{cert.id_sertifikat_eksternal}/download-pdf"
+        cert.file_pdf_path = f"/api/sertifikat-eksternal/{cert.id_sertifikat_eksternal}/download-pdf"
+    elif cert.id_dokumen and not cert.file_pdf_path:
+        cert.file_pdf_path = f"/api/sertifikat-eksternal/{cert.id_sertifikat_eksternal}/download-pdf"
+
+    record_audit(
+        aksi="UPDATE",
+        entitas="sertifikat_eksternal",
+        entitas_id=str(cert.id_sertifikat_eksternal),
+        rincian=(
+            f"Koreksi sertifikat eksternal {cert.nomor_sertifikat} "
+            f"({cert.nama_peserta} - Penyelenggara: {cert.penyelenggara}, "
+            f"Regenerate PDF: {'Ya' if do_regen else 'Tidak'})"
+        ),
+        user=current_user,
+        request=request,
+        db=db,
+    )
     db.commit()
     db.refresh(cert)
-
-    _record_ext_audit(
-        db,
-        current_user,
-        "UPDATE",
-        "sertifikat_eksternal",
-        str(cert.id_sertifikat_eksternal),
-        f"Koreksi sertifikat eksternal {cert.nomor_sertifikat} ({cert.nama_peserta} - Atasan: {cert.nama_penandatangan})",
-    )
 
     return cert.to_dict()
 
@@ -3647,9 +3692,11 @@ def list_certificates(
         query = query.filter(
             or_(
                 SertifikatEksternal.nama_peserta.ilike(term),
+                SertifikatEksternal.nid.ilike(term),
                 SertifikatEksternal.nomor_sertifikat.ilike(term),
                 SertifikatEksternal.instansi.ilike(term),
                 SertifikatEksternal.judul_pelatihan.ilike(term),
+                SertifikatEksternal.penyelenggara.ilike(term),
             )
         )
 
@@ -3690,6 +3737,8 @@ def list_certificates(
             )
         elif so == "MIGRATED_NON_NID":
             query = query.filter(SertifikatEksternal.source_origin.like("MIGRATED_NON_NID%"))
+        elif so == "DEMOTED_INTERNAL":
+            query = query.filter(SertifikatEksternal.source_origin.like("DEMOTED_INTERNAL%"))
         else:
             query = query.filter(SertifikatEksternal.source_origin == so)
 
@@ -4746,7 +4795,7 @@ def get_or_generate_certificate_pdf(
             if doc.get("bytes"):
                 return doc["bytes"], None, filename
 
-    if not cert.id_dokumen and (cert.source_origin or "").startswith("MIGRATED_NON_NID_"):
+    if not cert.id_dokumen and (cert.source_origin or "").startswith(("MIGRATED_NON_NID_", "DEMOTED_INTERNAL_")):
         return None, None, filename
 
     raw_pdf = generate_certificate_pdf({
@@ -4914,5 +4963,1325 @@ def get_certificate_pdf_by_token(db: Session, token: str) -> Optional[Tuple[byte
         except Exception:
             pass
     return raw_b, filename
+
+
+# ==============================================================================
+# PROFIL PESERTA EKSTERNAL, UBAH MASSAL, & REKLASIFIKASI DUA ARAH (EKSTERNAL <-> INTERNAL)
+# ==============================================================================
+
+_EMAIL_RE_EXT = re.compile(r"^[\w.+-]+@[\w.-]+\.\w+$")
+_VALID_NID_RE = re.compile(r"^[A-Z0-9][A-Z0-9._\-]{1,29}$")
+
+
+def _escape_like_term(val: str) -> str:
+    return val.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _parse_source_meta(raw_meta: Optional[str]) -> Dict[str, Any]:
+    if not raw_meta:
+        return {}
+    try:
+        parsed = json.loads(raw_meta)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def _restore_clean_nomor(nomor_eksternal: Optional[str], meta: Dict[str, Any]) -> str:
+    cur = (nomor_eksternal or "").strip()
+    orig = str(meta.get("nomor_sertifikat_asli") or "").strip()
+    src_id = meta.get("source_id")
+    if orig and orig not in ("-", "--") and src_id is not None:
+        if cur.endswith(f" [S{src_id}]") or cur.endswith(f" [R{src_id}]") or cur.endswith(f" [P{src_id}]"):
+            return orig[:100]
+    return (cur or orig or "INTERNAL-RECLASS")[:100]
+
+
+def _allocate_unique_eksternal_nomor(
+    db: Session,
+    raw_nomor: Optional[str],
+    prefix_char: str,
+    source_id: int,
+) -> str:
+    clean = " ".join(str(raw_nomor or "").split()).strip()
+    empty_tokens = {"", "-", "--", "n/a", "na", "none", "tidak ada", "kosong"}
+    used_rows = db.query(SertifikatEksternal.nomor_sertifikat).all()
+    used_numbers = {str(r[0]) for r in used_rows if r[0] is not None}
+
+    if clean.lower() in empty_tokens:
+        base = f"EXT-{prefix_char}{int(source_id)}"[:100]
+        candidate = base
+        counter = 2
+        while candidate in used_numbers:
+            suffix = f"-{counter}"
+            candidate = f"{base[: 100 - len(suffix)]}{suffix}"
+            counter += 1
+        return candidate
+
+    direct = clean[:100]
+    if direct not in used_numbers:
+        return direct
+
+    tag = f" [{prefix_char}{int(source_id)}]"
+    candidate = f"{clean[: 100 - len(tag)]}{tag}"
+    counter = 2
+    while candidate in used_numbers:
+        tag_n = f" [{prefix_char}{int(source_id)}-{counter}]"
+        candidate = f"{clean[: 100 - len(tag_n)]}{tag_n}"
+        counter += 1
+    return candidate
+
+
+def _parse_pelatihan_dates_from_ext(cert: SertifikatEksternal, meta: Dict[str, Any]) -> Tuple[date, date]:
+    t_mulai = _parse_date(meta.get("tgl_mulai_asli"))
+    t_selesai = _parse_date(meta.get("tgl_selesai_asli"))
+    if not t_mulai and not t_selesai and cert.tgl_pelaksanaan:
+        iso_matches = re.findall(r"\b(\d{4}-\d{2}-\d{2})\b", cert.tgl_pelaksanaan)
+        if len(iso_matches) >= 2:
+            t_mulai = _parse_date(iso_matches[0])
+            t_selesai = _parse_date(iso_matches[1])
+        elif len(iso_matches) == 1:
+            t_mulai = _parse_date(iso_matches[0])
+            t_selesai = t_mulai
+    fallback = cert.tgl_terbit or today_wib()
+    t_mulai = t_mulai or t_selesai or fallback
+    t_selesai = t_selesai or t_mulai or fallback
+    if t_selesai < t_mulai:
+        t_selesai = t_mulai
+    return t_mulai, t_selesai
+
+
+def _find_person_external_certificates(
+    db: Session,
+    *,
+    id_sertifikat: Optional[int] = None,
+    nama: Optional[str] = None,
+    nid: Optional[str] = None,
+) -> Tuple[Optional[SertifikatEksternal], List[SertifikatEksternal], str, str, Dict[str, Any]]:
+    """Menemukan seluruh sertifikat eksternal aktif milik satu peserta berdasarkan acuan ID, nama, dan/atau NID."""
+    ref_cert: Optional[SertifikatEksternal] = None
+    ref_meta: Dict[str, Any] = {}
+    if id_sertifikat is not None:
+        ref_cert = (
+            db.query(SertifikatEksternal)
+            .filter(
+                SertifikatEksternal.id_sertifikat_eksternal == int(id_sertifikat),
+                SertifikatEksternal.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if not ref_cert:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sertifikat eksternal acuan tidak ditemukan.")
+        ref_meta = _parse_source_meta(ref_cert.source_meta_json)
+
+    raw_nama = (nama or "").strip() or (ref_cert.nama_peserta if ref_cert else "")
+    raw_nid = (nid or "").strip().upper() or ((ref_cert.nid or "").strip().upper() if ref_cert else "")
+    if is_synthetic_nid(raw_nid) or is_missing_nid_token(raw_nid):
+        raw_nid = ""
+
+    if not raw_nama and not raw_nid and not ref_cert:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Parameter id_sertifikat, nama, atau nid wajib diisi.",
+        )
+
+    norm_target = normalize_person_name(raw_nama) if raw_nama else ""
+    ref_nid_sintetis = str(ref_meta.get("nid_sintetis") or "").strip()
+
+    clauses = []
+    if raw_nid:
+        clauses.append(func.upper(func.trim(SertifikatEksternal.nid)) == raw_nid)
+    if norm_target:
+        tokens = [t for t in norm_target.split() if len(t) >= 2]
+        if tokens:
+            clauses.append(
+                and_(*[SertifikatEksternal.nama_peserta.ilike(f"%{_escape_like_term(t)}%", escape="\\") for t in tokens])
+            )
+        else:
+            clauses.append(func.lower(func.trim(SertifikatEksternal.nama_peserta)) == raw_nama.lower())
+    if ref_nid_sintetis:
+        clauses.append(SertifikatEksternal.source_meta_json.ilike(f"%{_escape_like_term(ref_nid_sintetis)}%", escape="\\"))
+    if ref_cert:
+        clauses.append(SertifikatEksternal.id_sertifikat_eksternal == ref_cert.id_sertifikat_eksternal)
+
+    candidates = (
+        db.query(SertifikatEksternal)
+        .filter(SertifikatEksternal.deleted_at.is_(None), or_(*clauses))
+        .order_by(SertifikatEksternal.tgl_terbit.desc(), SertifikatEksternal.id_sertifikat_eksternal.desc())
+        .all()
+    )
+
+    matched: List[SertifikatEksternal] = []
+    seen_ids = set()
+    for row in candidates:
+        row_nid = (row.nid or "").strip().upper()
+        if is_synthetic_nid(row_nid) or is_missing_nid_token(row_nid):
+            row_nid = ""
+        row_norm = normalize_person_name(row.nama_peserta)
+        row_meta = _parse_source_meta(row.source_meta_json)
+
+        nid_match = bool(raw_nid and row_nid and row_nid == raw_nid)
+        # Hindari menggabungkan dua pegawai berbeda yang bernama sama namun NID resminya berlainan
+        nid_conflict = bool(raw_nid and row_nid and row_nid != raw_nid)
+        name_match = bool(norm_target and row_norm == norm_target and not nid_conflict)
+        synth_match = bool(ref_nid_sintetis and str(row_meta.get("nid_sintetis") or "") == ref_nid_sintetis)
+        ref_match = bool(ref_cert and row.id_sertifikat_eksternal == ref_cert.id_sertifikat_eksternal)
+
+        if nid_match or name_match or synth_match or ref_match:
+            if row.id_sertifikat_eksternal not in seen_ids:
+                seen_ids.add(row.id_sertifikat_eksternal)
+                matched.append(row)
+
+    # Bila query hanya memberi NID, perluas dengan sertifikat lain bernama sama yang belum ber-NID
+    if raw_nid and not norm_target and matched:
+        inferred_norm = normalize_person_name(matched[0].nama_peserta)
+        if inferred_norm:
+            raw_nama = matched[0].nama_peserta
+            norm_target = inferred_norm
+            tokens = [t for t in inferred_norm.split() if len(t) >= 2]
+            if tokens:
+                extra_rows = (
+                    db.query(SertifikatEksternal)
+                    .filter(
+                        SertifikatEksternal.deleted_at.is_(None),
+                        or_(SertifikatEksternal.nid.is_(None), func.trim(SertifikatEksternal.nid) == ""),
+                        and_(*[SertifikatEksternal.nama_peserta.ilike(f"%{_escape_like_term(t)}%", escape="\\") for t in tokens]),
+                    )
+                    .all()
+                )
+                for row in extra_rows:
+                    if row.id_sertifikat_eksternal not in seen_ids and normalize_person_name(row.nama_peserta) == inferred_norm:
+                        seen_ids.add(row.id_sertifikat_eksternal)
+                        matched.append(row)
+
+    matched.sort(key=lambda it: (it.tgl_terbit or date.min, it.id_sertifikat_eksternal), reverse=True)
+    return ref_cert, matched, raw_nama, raw_nid, ref_meta
+
+
+def get_person_certificates_and_match(
+    db: Session,
+    *,
+    id_sertifikat: Optional[int] = None,
+    nama: Optional[str] = None,
+    nid: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Mengembalikan profil peserta eksternal, seluruh sertifikat aktifnya, dan kandidat Pegawai ber-NID resmi."""
+    ref_cert, matched_items, eff_nama, eff_nid, ref_meta = _find_person_external_certificates(
+        db, id_sertifikat=id_sertifikat, nama=nama, nid=nid
+    )
+
+    if not eff_nama and matched_items:
+        eff_nama = matched_items[0].nama_peserta
+    if not eff_nid:
+        for it in matched_items:
+            cand_nid = (it.nid or "").strip().upper()
+            if cand_nid and not is_synthetic_nid(cand_nid) and not is_missing_nid_token(cand_nid):
+                eff_nid = cand_nid
+                break
+
+    eff_instansi = ref_cert.instansi if ref_cert and ref_cert.instansi else next((it.instansi for it in matched_items if it.instansi), "")
+    eff_email = ref_cert.email if ref_cert and ref_cert.email else next((it.email for it in matched_items if it.email), "")
+    eff_telp = ref_cert.no_telepon if ref_cert and ref_cert.no_telepon else next((it.no_telepon for it in matched_items if it.no_telepon), "")
+
+    norm_target = normalize_person_name(eff_nama) if eff_nama else ""
+    target_tokens = [t for t in norm_target.split() if len(t) >= 2]
+
+    peg_clauses = []
+    if eff_nid:
+        peg_clauses.append(func.upper(Pegawai.nid) == eff_nid)
+    if target_tokens:
+        peg_clauses.append(
+            or_(*[Pegawai.nama_lengkap.ilike(f"%{_escape_like_term(t)}%", escape="\\") for t in target_tokens[:3]])
+        )
+
+    matched_pegawai_list: List[Dict[str, Any]] = []
+    if peg_clauses:
+        peg_candidates = (
+            db.query(Pegawai)
+            .options(joinedload(Pegawai.jabatan))
+            .filter(
+                Pegawai.deleted_at.is_(None),
+                ~func.upper(Pegawai.nid).like("NON-NID-%"),
+                or_(*peg_clauses),
+            )
+            .limit(60)
+            .all()
+        )
+        scored: List[Tuple[int, str, Dict[str, Any]]] = []
+        target_tok_set = set(target_tokens)
+        for p in peg_candidates:
+            p_nid = (p.nid or "").strip().upper()
+            if not p_nid or is_synthetic_nid(p_nid) or is_missing_nid_token(p_nid):
+                continue
+            p_norm = normalize_person_name(p.nama_lengkap)
+            p_tok_set = {t for t in p_norm.split() if len(t) >= 2}
+            if eff_nid and p_nid == eff_nid:
+                score, reason = 100, "nid_exact"
+            elif norm_target and p_norm == norm_target:
+                score, reason = 90, "nama_exact"
+            elif target_tok_set and (target_tok_set.issubset(p_tok_set) or p_tok_set.issubset(target_tok_set)):
+                score, reason = 70, "nama_mirip"
+            elif target_tok_set and len(target_tok_set & p_tok_set) >= max(1, min(2, len(target_tok_set))):
+                score, reason = 55, "nama_parsial"
+            else:
+                continue
+            d = p.to_dict()
+            d["match_reason"] = reason
+            d["match_score"] = score
+            scored.append((score, p.nama_lengkap or "", d))
+        scored.sort(key=lambda tup: (-tup[0], tup[1]))
+        matched_pegawai_list = [tup[2] for tup in scored[:15]]
+
+    items_dicts = [it.to_dict() for it in matched_items]
+    person_info = {
+        "id_sertifikat_acuan": ref_cert.id_sertifikat_eksternal if ref_cert else (items_dicts[0]["id_sertifikat_eksternal"] if items_dicts else None),
+        "nama_peserta": eff_nama,
+        "nama_normalized": norm_target,
+        "nid": eff_nid,
+        "instansi": eff_instansi or "",
+        "email": eff_email or "",
+        "no_telepon": eff_telp or "",
+        "total_sertifikat": len(items_dicts),
+        "source_origins": sorted({it["source_origin"] for it in items_dicts}),
+        "nid_sintetis": ref_meta.get("nid_sintetis"),
+        "id_pegawai_asal": ref_meta.get("id_pegawai"),
+    }
+    return {
+        "status": "ok",
+        "person": person_info,
+        "items": items_dicts,
+        "total": len(items_dicts),
+        "matched_pegawai": matched_pegawai_list,
+    }
+
+
+def _resolve_or_create_official_pegawai(
+    db: Session,
+    clean_nid: str,
+    *,
+    create_if_missing: bool,
+    nama_lengkap: Optional[str],
+    unit_kerja: Optional[str],
+    email_korporat: Optional[str],
+    id_jabatan: Optional[int],
+    fallback_cert: SertifikatEksternal,
+    current_user: Optional[Dict[str, Any]],
+    request: Any,
+) -> Tuple[Pegawai, bool]:
+    from config.settings import settings
+
+    peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == clean_nid).first()
+    if peg is not None:
+        if peg.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Pegawai dengan NID '{clean_nid}' berstatus terhapus. Pulihkan di menu Data Pegawai terlebih dahulu.",
+            )
+        return peg, False
+
+    if not create_if_missing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Pegawai dengan NID '{clean_nid}' tidak ditemukan. Centang opsi buat Pegawai baru atau pilih NID terdaftar.",
+        )
+
+    eff_nama = (nama_lengkap or "").strip() or (fallback_cert.nama_peserta or "").strip()
+    if not eff_nama:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama lengkap pegawai baru wajib diisi.")
+
+    eff_unit = ((unit_kerja or "").strip() or (fallback_cert.instansi or "").strip() or "PT PLN Nusantara Power Services")[:100]
+
+    if id_jabatan is not None:
+        jab = db.query(KodeJabatan).filter(KodeJabatan.id_jabatan == int(id_jabatan)).first()
+        if not jab:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"ID Jabatan {id_jabatan} tidak ditemukan.")
+    else:
+        jab = db.query(KodeJabatan).filter(func.upper(KodeJabatan.kode_jabatan) == "BELUM-DITENTUKAN").first()
+        if not jab:
+            jab = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
+        if not jab:
+            jab = KodeJabatan(
+                kode_jabatan="BELUM-DITENTUKAN",
+                nama_jabatan="Jabatan Belum Ditentukan",
+                divisi_unit="Belum Ditentukan",
+                level_struktural=None,
+            )
+            db.add(jab)
+            db.flush()
+
+    raw_email = (email_korporat or "").strip().lower()
+    if raw_email:
+        if is_placeholder_email(raw_email) or not _EMAIL_RE_EXT.match(raw_email):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Format email korporat pegawai tidak valid.")
+        dup_email = db.query(Pegawai.id_pegawai).filter(func.lower(Pegawai.email_korporat) == raw_email).first()
+        if dup_email:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Email korporat '{raw_email}' sudah digunakan pegawai lain.")
+        eff_email = raw_email[:150]
+    else:
+        cert_email = (fallback_cert.email or "").strip().lower()
+        if (
+            cert_email
+            and not is_placeholder_email(cert_email)
+            and _EMAIL_RE_EXT.match(cert_email)
+            and not db.query(Pegawai.id_pegawai).filter(func.lower(Pegawai.email_korporat) == cert_email).first()
+        ):
+            eff_email = cert_email[:150]
+        else:
+            local_part = re.sub(r"[^a-z0-9._-]", "", clean_nid.lower()) or "pegawai"
+            domain = settings.corp_tdc_email_domain
+            candidate = f"{local_part}@{domain}"[:150]
+            while db.query(Pegawai.id_pegawai).filter(func.lower(Pegawai.email_korporat) == candidate.lower()).first():
+                candidate = f"{local_part}.{secrets.token_hex(2)}@{domain}"[:150]
+            eff_email = candidate
+
+    peg = Pegawai(
+        nid=clean_nid[:30],
+        nama_lengkap=eff_nama[:150],
+        id_jabatan=jab.id_jabatan,
+        email_korporat=eff_email,
+        unit_kerja=eff_unit,
+        status_aktif=1,
+    )
+    db.add(peg)
+    db.flush()
+    record_audit(
+        aksi="TAMBAH_PEGAWAI",
+        entitas="Pegawai",
+        entitas_id=peg.nid,
+        rincian=f"Buat pegawai baru dari reklasifikasi sertifikat eksternal: {peg.nama_lengkap} ({peg.nid}) — {peg.unit_kerja}",
+        user=current_user,
+        request=request,
+        db=db,
+    )
+    return peg, True
+
+
+def _resolve_reclassify_target_type(
+    cert: SertifikatEksternal,
+    meta: Dict[str, Any],
+    requested_type: str,
+    explicit_id_jenis: Optional[int] = None,
+) -> str:
+    if requested_type in ("sertifikasi", "pelatihan"):
+        return requested_type
+    origin = (cert.source_origin or "").strip().upper()
+    src_tbl = str(meta.get("source_table") or "").strip().lower()
+    if origin == "MIGRATED_NON_NID_PELATIHAN" or origin == "DEMOTED_INTERNAL_PELATIHAN" or src_tbl == "pelatihan":
+        return "pelatihan"
+    if (
+        origin in ("MIGRATED_NON_NID_SERTIFIKASI", "MIGRATED_NON_NID_RIWAYAT", "DEMOTED_INTERNAL_SERTIFIKASI")
+        or src_tbl in ("sertifikasi", "riwayat_sertifikasi")
+        or meta.get("id_jenis_sertifikasi") is not None
+    ):
+        return "sertifikasi"
+    if int(cert.masa_berlaku_tahun or 0) > 0 or cert.tgl_expired is not None:
+        return "sertifikasi"
+    return "pelatihan"
+
+
+def _resolve_master_jenis_for_reclassify(
+    db: Session,
+    cert: SertifikatEksternal,
+    meta: Dict[str, Any],
+    explicit_id_jenis: Optional[int],
+) -> MasterJenisSertifikasi:
+    if explicit_id_jenis is not None:
+        mj = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.id_jenis_sertifikasi == int(explicit_id_jenis)).first()
+        if not mj:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Master jenis sertifikasi tidak ditemukan.")
+        return mj
+
+    meta_jenis_id = meta.get("id_jenis_sertifikasi")
+    if meta_jenis_id is not None:
+        mj = db.query(MasterJenisSertifikasi).filter(MasterJenisSertifikasi.id_jenis_sertifikasi == int(meta_jenis_id)).first()
+        if mj:
+            return mj
+
+    raw_masa = int(cert.masa_berlaku_tahun or 0)
+    eff_masa = raw_masa if raw_masa in (0, 1, 2, 3, 4, 5) else (5 if raw_masa > 5 else 3)
+    judul_clean = (cert.judul_pelatihan or "Sertifikasi Kompetensi").strip()
+
+    existing = (
+        db.query(MasterJenisSertifikasi)
+        .filter(
+            func.lower(MasterJenisSertifikasi.nama_sertifikasi) == judul_clean.lower(),
+            MasterJenisSertifikasi.masa_berlaku_tahun == eff_masa,
+        )
+        .first()
+    )
+    if existing:
+        return existing
+
+    slug = re.sub(r"[^A-Z0-9]", "", judul_clean.upper())[:24] or "GEN"
+    rc = str(meta.get("resource_code") or "").strip().upper()
+    prefix = f"RC-{rc}-" if rc else ("SKK-TETAP-" if eff_masa == 0 else "SKT-")
+    base_kode = f"{prefix}{slug}"[:50]
+    kode = base_kode
+    idx = 2
+    while db.query(MasterJenisSertifikasi.id_jenis_sertifikasi).filter(
+        func.upper(MasterJenisSertifikasi.kode_sertifikasi) == kode.upper()
+    ).first():
+        sfx = f"-{idx}"
+        kode = f"{base_kode[: 50 - len(sfx)]}{sfx}"
+        idx += 1
+
+    mj = MasterJenisSertifikasi(
+        kode_sertifikasi=kode,
+        nama_sertifikasi=judul_clean[:200],
+        masa_berlaku_tahun=eff_masa,
+        lembaga_penerbit=(cert.penyelenggara or "PT PLN Nusantara Power Services")[:150],
+        kategori_bidang="Kompetensi Permanen" if eff_masa == 0 else "Umum",
+    )
+    db.add(mj)
+    db.flush()
+    return mj
+
+
+def _transfer_dokumen_to_internal(
+    db: Session,
+    cert: SertifikatEksternal,
+    *,
+    target_obj: Any,
+    kategori: str,
+    ref_id: int,
+    id_pegawai: int,
+    download_url: str,
+) -> Optional[int]:
+    """Memindahkan kepemilikan baris `Dokumen` ke entitas internal tanpa duplikasi maupun orphan."""
+    doc_id = cert.id_dokumen
+    if not doc_id:
+        return None
+    target_existing_doc = getattr(target_obj, "id_dokumen", None)
+    if target_existing_doc and int(target_existing_doc) != int(doc_id):
+        return None
+    doc = db.query(Dokumen).filter(Dokumen.id_dokumen == int(doc_id)).first()
+    if doc is not None:
+        doc.id_pegawai = int(id_pegawai)
+        doc.kategori = kategori
+        doc.ref_id = int(ref_id)
+    target_obj.id_dokumen = int(doc_id)
+    if hasattr(target_obj, "file_pdf_path"):
+        target_obj.file_pdf_path = download_url
+    if hasattr(target_obj, "file_sertifikat_path"):
+        target_obj.file_sertifikat_path = download_url
+    cert.id_dokumen = None
+    cert.file_pdf_path = None
+    return int(doc_id)
+
+
+def reclassify_external_to_internal(
+    db: Session,
+    payload: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Mempromosikan sertifikat eksternal (satuan/massal) ke tabel internal `sertifikasi` atau `pelatihan`."""
+    clean_nid = (payload.get("nid") or "").strip().upper()
+    if not clean_nid or is_missing_nid_token(clean_nid) or is_synthetic_nid(clean_nid):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="NID resmi wajib diisi dan tidak boleh berformat NON-NID-*.",
+        )
+    if not _VALID_NID_RE.match(clean_nid):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Format NID '{clean_nid}' tidak valid.",
+        )
+
+    req_type = (payload.get("target_type") or "auto").strip().lower()
+    if req_type not in ("auto", "sertifikasi", "pelatihan"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="target_type harus bernilai 'auto', 'sertifikasi', atau 'pelatihan'.",
+        )
+
+    explicit_id_jenis = payload.get("id_jenis_sertifikasi")
+    if explicit_id_jenis is not None:
+        mj_chk = db.query(MasterJenisSertifikasi.id_jenis_sertifikasi).filter(
+            MasterJenisSertifikasi.id_jenis_sertifikasi == int(explicit_id_jenis)
+        ).first()
+        if not mj_chk:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Master jenis sertifikasi tidak ditemukan.")
+
+    raw_ids = [int(x) for x in (payload.get("ids") or []) if x is not None and str(x).strip().isdigit()]
+    ordered_certs: List[SertifikatEksternal] = []
+    seen_cert_ids = set()
+
+    if raw_ids:
+        found_rows = (
+            db.query(SertifikatEksternal)
+            .filter(
+                SertifikatEksternal.id_sertifikat_eksternal.in_(raw_ids),
+                SertifikatEksternal.deleted_at.is_(None),
+            )
+            .all()
+        )
+        by_id = {int(c.id_sertifikat_eksternal): c for c in found_rows}
+        for cid in raw_ids:
+            if cid in by_id and cid not in seen_cert_ids:
+                seen_cert_ids.add(cid)
+                ordered_certs.append(by_id[cid])
+
+    if payload.get("match_all_for_person"):
+        src_id = payload.get("source_id") or (raw_ids[0] if raw_ids else None)
+        p_name = (payload.get("person_name") or "").strip() or None
+        if not src_id and not p_name:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="source_id atau person_name wajib diisi ketika match_all_for_person=true.",
+            )
+        _, person_certs, _, _, _ = _find_person_external_certificates(db, id_sertifikat=src_id, nama=p_name)
+        for c in person_certs:
+            if c.id_sertifikat_eksternal not in seen_cert_ids:
+                seen_cert_ids.add(c.id_sertifikat_eksternal)
+                ordered_certs.append(c)
+
+    if not ordered_certs:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tidak ada sertifikat eksternal aktif yang ditemukan untuk direklasifikasi.",
+        )
+
+    peg, pegawai_created = _resolve_or_create_official_pegawai(
+        db,
+        clean_nid,
+        create_if_missing=bool(payload.get("create_pegawai_if_missing")),
+        nama_lengkap=payload.get("nama_lengkap"),
+        unit_kerja=payload.get("unit_kerja"),
+        email_korporat=payload.get("email_korporat"),
+        id_jabatan=payload.get("id_jabatan"),
+        fallback_cert=ordered_certs[0],
+        current_user=current_user,
+        request=request,
+    )
+
+    ts = now_utc_naive()
+    actor_nid = str((current_user or {}).get("nid") or (current_user or {}).get("username_nid") or "SYSTEM")
+    succeeded: List[Dict[str, Any]] = []
+    failed: List[Dict[str, Any]] = []
+    single_http_exc: Optional[HTTPException] = None
+
+    for cert in ordered_certs:
+        try:
+            with db.begin_nested():
+                meta = _parse_source_meta(cert.source_meta_json)
+                eff_target = _resolve_reclassify_target_type(cert, meta, req_type, explicit_id_jenis)
+                moved_doc_id: Optional[int] = None
+                orig_qr = cert.qr_token
+
+                if eff_target == "sertifikasi":
+                    mj = _resolve_master_jenis_for_reclassify(db, cert, meta, explicit_id_jenis)
+                    judul_s = (cert.judul_pelatihan or "Sertifikasi Kompetensi").strip()[:200]
+                    tgl_t = cert.tgl_terbit or today_wib()
+                    tahun_s = int(meta["tahun_asli"]) if meta.get("tahun_asli") else tgl_t.year
+                    masa_s = int(cert.masa_berlaku_tahun or 0)
+                    if masa_s == 0 and cert.tgl_expired is None:
+                        tgl_exp_s = date(9999, 12, 31)
+                        status_db = "AKTIF"
+                    else:
+                        eff_years = masa_s if masa_s > 0 else (int(mj.masa_berlaku_tahun) or 3)
+                        tgl_exp_s = cert.tgl_expired or add_years_safe(tgl_t, eff_years)
+                        calc_st = Sertifikasi.hitung_status(tgl_exp_s)
+                        status_db = "AKTIF" if calc_st == "ALWAYS_ACTIVE" else calc_st
+                    nomor_s = _restore_clean_nomor(cert.nomor_sertifikat, meta)[:100]
+
+                    existing_s = (
+                        db.query(Sertifikasi)
+                        .filter(
+                            Sertifikasi.id_pegawai == peg.id_pegawai,
+                            func.lower(Sertifikasi.judul_sertifikasi) == judul_s.lower(),
+                            Sertifikasi.tahun_sertifikasi == tahun_s,
+                        )
+                        .first()
+                    )
+                    if existing_s is not None:
+                        sert_obj = existing_s
+                        if sert_obj.deleted_at is not None:
+                            sert_obj.deleted_at = None
+                            sert_obj.id_jenis_sertifikasi = mj.id_jenis_sertifikasi
+                            sert_obj.nomor_sertifikat = nomor_s
+                            sert_obj.judul_sertifikasi = judul_s
+                            sert_obj.tgl_terbit = tgl_t
+                            sert_obj.tgl_expired = tgl_exp_s
+                            sert_obj.status_masa_berlaku = status_db
+                            sert_obj.perpanjangan_ke = int(meta.get("perpanjangan_ke") or 0)
+                        for fld in ("resource_code", "level_skp", "peran_skp", "institute_code", "subfolder_ftp"):
+                            if meta.get(fld) and not getattr(sert_obj, fld, None):
+                                setattr(sert_obj, fld, meta.get(fld))
+                        db.flush()
+                    else:
+                        sert_obj = Sertifikasi(
+                            id_pegawai=peg.id_pegawai,
+                            id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
+                            nomor_sertifikat=nomor_s,
+                            judul_sertifikasi=judul_s,
+                            tahun_sertifikasi=tahun_s,
+                            tgl_terbit=tgl_t,
+                            tgl_expired=tgl_exp_s,
+                            status_masa_berlaku=status_db,
+                            perpanjangan_ke=int(meta.get("perpanjangan_ke") or 0),
+                            resource_code=meta.get("resource_code"),
+                            level_skp=meta.get("level_skp"),
+                            peran_skp=meta.get("peran_skp"),
+                            institute_code=meta.get("institute_code"),
+                            subfolder_ftp=meta.get("subfolder_ftp"),
+                        )
+                        db.add(sert_obj)
+                        db.flush()
+
+                    moved_doc_id = _transfer_dokumen_to_internal(
+                        db,
+                        cert,
+                        target_obj=sert_obj,
+                        kategori="sertifikasi",
+                        ref_id=int(sert_obj.id_sertifikasi),
+                        id_pegawai=int(peg.id_pegawai),
+                        download_url=f"/api/sertifikasi/{sert_obj.id_sertifikasi}/download-pdf",
+                    )
+                    target_id = int(sert_obj.id_sertifikasi)
+                else:
+                    judul_p = (cert.judul_pelatihan or "Pelatihan Kompetensi").strip()[:200]
+                    tgl_m, tgl_s = _parse_pelatihan_dates_from_ext(cert, meta)
+                    tahun_p = int(meta["tahun_asli"]) if meta.get("tahun_asli") else (tgl_s or tgl_m).year
+                    peny_p = (cert.penyelenggara or "PT PLN Nusantara Power Services").strip()[:150]
+                    nomor_p = _restore_clean_nomor(cert.nomor_sertifikat, meta)[:100]
+
+                    if orig_qr:
+                        # Kosongkan slot unique qr_token pada baris eksternal sebelum dipindah ke pelatihan
+                        cert.qr_token = None
+                        db.flush()
+
+                    existing_p = (
+                        db.query(Pelatihan)
+                        .filter(
+                            Pelatihan.id_pegawai == peg.id_pegawai,
+                            func.lower(Pelatihan.judul_pelatihan) == judul_p.lower(),
+                            Pelatihan.tahun_pelaksanaan == tahun_p,
+                        )
+                        .first()
+                    )
+                    if existing_p is not None:
+                        pel_obj = existing_p
+                        if pel_obj.deleted_at is not None:
+                            pel_obj.deleted_at = None
+                            pel_obj.penyelenggara = peny_p
+                            pel_obj.tgl_mulai = tgl_m
+                            pel_obj.tgl_selesai = tgl_s
+                            pel_obj.nomor_sertifikat = nomor_p
+                            pel_obj.kota_terbit = (cert.kota_terbit or "Surabaya")[:100]
+                            pel_obj.predikat = (cert.predikat or "Lulus Kompeten")[:100]
+                            pel_obj.nama_penandatangan = cert.nama_penandatangan
+                            pel_obj.jabatan_penandatangan = cert.jabatan_penandatangan
+                            pel_obj.unit_penandatangan = cert.unit_penandatangan
+                            pel_obj.id_template = cert.id_template
+                            pel_obj.id_dokumen_ttd = cert.id_dokumen_ttd
+                            pel_obj.is_revoked = bool(cert.is_revoked)
+                        if orig_qr and not pel_obj.qr_token:
+                            conflict_qr = (
+                                db.query(Pelatihan.id_pelatihan)
+                                .filter(Pelatihan.qr_token == orig_qr, Pelatihan.id_pelatihan != pel_obj.id_pelatihan)
+                                .first()
+                            )
+                            if not conflict_qr:
+                                pel_obj.qr_token = orig_qr
+                        db.flush()
+                    else:
+                        eff_qr = orig_qr
+                        if eff_qr and db.query(Pelatihan.id_pelatihan).filter(Pelatihan.qr_token == eff_qr).first():
+                            eff_qr = None
+                        pel_obj = Pelatihan(
+                            id_pegawai=peg.id_pegawai,
+                            judul_pelatihan=judul_p,
+                            penyelenggara=peny_p,
+                            tahun_pelaksanaan=tahun_p,
+                            tgl_mulai=tgl_m,
+                            tgl_selesai=tgl_s,
+                            is_non_expired=1,
+                            qr_token=eff_qr,
+                            nomor_sertifikat=nomor_p,
+                            kota_terbit=(cert.kota_terbit or "Surabaya")[:100],
+                            predikat=(cert.predikat or "Lulus Kompeten")[:100],
+                            nama_penandatangan=cert.nama_penandatangan,
+                            jabatan_penandatangan=cert.jabatan_penandatangan,
+                            unit_penandatangan=cert.unit_penandatangan,
+                            id_template=cert.id_template,
+                            id_dokumen_ttd=cert.id_dokumen_ttd,
+                            is_revoked=bool(cert.is_revoked),
+                        )
+                        db.add(pel_obj)
+                        db.flush()
+
+                    moved_doc_id = _transfer_dokumen_to_internal(
+                        db,
+                        cert,
+                        target_obj=pel_obj,
+                        kategori="pelatihan",
+                        ref_id=int(pel_obj.id_pelatihan),
+                        id_pegawai=int(peg.id_pegawai),
+                        download_url=f"/api/pelatihan/{pel_obj.id_pelatihan}/download-pdf",
+                    )
+                    target_id = int(pel_obj.id_pelatihan)
+
+                meta.update({
+                    "promoted_to_table": eff_target,
+                    "promoted_to_id": target_id,
+                    "promoted_to_id_pegawai": int(peg.id_pegawai),
+                    "promoted_to_nid": peg.nid,
+                    "promoted_at": iso_utc(ts),
+                    "promoted_by": actor_nid,
+                })
+                if moved_doc_id is not None:
+                    meta["id_dokumen_dipindah"] = moved_doc_id
+                if orig_qr:
+                    meta["qr_token_asal"] = orig_qr
+                cert.source_meta_json = json.dumps(meta, ensure_ascii=False, sort_keys=True)
+                cert.nid = peg.nid
+                cert.deleted_at = ts
+
+                record_audit(
+                    aksi="REKLASIFIKASI_EKSTERNAL_KE_INTERNAL",
+                    entitas="sertifikat_eksternal",
+                    entitas_id=str(cert.id_sertifikat_eksternal),
+                    rincian=(
+                        f"Reklasifikasi sertifikat eksternal #{cert.id_sertifikat_eksternal} "
+                        f"('{cert.judul_pelatihan}') ke {eff_target} #{target_id} "
+                        f"milik {peg.nama_lengkap} ({peg.nid})"
+                    ),
+                    user=current_user,
+                    request=request,
+                    db=db,
+                    changes={
+                        "source_id": int(cert.id_sertifikat_eksternal),
+                        "target_table": eff_target,
+                        "target_id": target_id,
+                        "id_pegawai": int(peg.id_pegawai),
+                        "nid": peg.nid,
+                        "id_dokumen": moved_doc_id,
+                    },
+                )
+
+            succeeded.append({
+                "id_sertifikat_eksternal": int(cert.id_sertifikat_eksternal),
+                "target_table": eff_target,
+                "target_id": target_id,
+                "id_pegawai": int(peg.id_pegawai),
+                "nid": peg.nid,
+                "id_dokumen": moved_doc_id,
+                "judul": cert.judul_pelatihan,
+            })
+        except HTTPException as he:
+            if len(ordered_certs) == 1:
+                single_http_exc = he
+            failed.append({
+                "id_sertifikat_eksternal": int(cert.id_sertifikat_eksternal),
+                "error": str(he.detail),
+            })
+        except IntegrityError as ie:
+            failed.append({
+                "id_sertifikat_eksternal": int(cert.id_sertifikat_eksternal),
+                "error": f"Bentrok integritas data: {type(ie).__name__}",
+            })
+        except Exception as exc:
+            failed.append({
+                "id_sertifikat_eksternal": int(cert.id_sertifikat_eksternal),
+                "error": str(exc),
+            })
+
+    if not succeeded:
+        db.rollback()
+        if single_http_exc is not None:
+            raise single_http_exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=failed[0]["error"] if failed else "Gagal mereklasifikasi sertifikat.",
+        )
+
+    db.commit()
+    db.refresh(peg)
+
+    return {
+        "status": "ok",
+        "message": f"{len(succeeded)} sertifikat berhasil dipindahkan ke data internal pegawai {peg.nama_lengkap} ({peg.nid}).",
+        "total_diproses": len(ordered_certs),
+        "total_berhasil": len(succeeded),
+        "total_gagal": len(failed),
+        "pegawai": peg.to_dict(),
+        "pegawai_created": pegawai_created,
+        "items": succeeded,
+        "errors": failed,
+    }
+
+
+def bulk_update_certificates(
+    db: Session,
+    payload: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Memperbarui metadata massal sertifikat eksternal tanpa menimpa PDF scan asli."""
+    has_nid = "nid" in payload and payload.get("nid") is not None
+    has_nama = "nama_peserta" in payload and payload.get("nama_peserta") is not None
+    has_instansi = "instansi" in payload and payload.get("instansi") is not None
+    has_peny = "penyelenggara" in payload and payload.get("penyelenggara") is not None
+    has_masa = "masa_berlaku_tahun" in payload and payload.get("masa_berlaku_tahun") is not None
+
+    if not any((has_nid, has_nama, has_instansi, has_peny, has_masa)):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Minimal satu field metadata (nid, nama_peserta, instansi, penyelenggara, atau masa_berlaku_tahun) wajib diisi.",
+        )
+
+    clean_nid_val: Optional[str] = None
+    if has_nid:
+        raw_nid = str(payload.get("nid") or "").strip().upper()
+        if raw_nid:
+            if is_synthetic_nid(raw_nid) or is_missing_nid_token(raw_nid):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="NID tidak valid: tidak boleh memakai format NON-NID-*.",
+                )
+            clean_nid_val = raw_nid[:50]
+        else:
+            clean_nid_val = None
+
+    clean_nama_val: Optional[str] = None
+    if has_nama:
+        clean_nama_val = str(payload.get("nama_peserta") or "").strip()[:200]
+        if not clean_nama_val:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama peserta tidak boleh kosong.")
+
+    clean_instansi_val: Optional[str] = None
+    if has_instansi:
+        clean_instansi_val = str(payload.get("instansi") or "").strip()[:200]
+
+    clean_peny_val: Optional[str] = None
+    if has_peny:
+        clean_peny_val = str(payload.get("penyelenggara") or "").strip()[:200]
+        if not clean_peny_val:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Penyelenggara tidak boleh kosong.")
+
+    masa_val: Optional[int] = None
+    if has_masa:
+        masa_val = int(payload.get("masa_berlaku_tahun"))
+        if masa_val < 0 or masa_val > 100:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Masa berlaku tahun harus di antara 0 sampai 100.")
+
+    raw_ids = [int(x) for x in (payload.get("ids") or []) if x is not None and str(x).strip().isdigit()]
+    certs: List[SertifikatEksternal] = []
+    seen_ids = set()
+
+    if raw_ids:
+        rows = (
+            db.query(SertifikatEksternal)
+            .filter(
+                SertifikatEksternal.id_sertifikat_eksternal.in_(raw_ids),
+                SertifikatEksternal.deleted_at.is_(None),
+            )
+            .all()
+        )
+        by_id = {int(r.id_sertifikat_eksternal): r for r in rows}
+        for cid in raw_ids:
+            if cid in by_id and cid not in seen_ids:
+                seen_ids.add(cid)
+                certs.append(by_id[cid])
+
+    if payload.get("match_all_for_person"):
+        src_id = payload.get("source_id") or (raw_ids[0] if raw_ids else None)
+        p_name = (payload.get("person_name") or "").strip() or None
+        if not src_id and not p_name:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="source_id atau person_name wajib diisi ketika match_all_for_person=true.",
+            )
+        _, p_certs, _, _, _ = _find_person_external_certificates(db, id_sertifikat=src_id, nama=p_name)
+        for c in p_certs:
+            if c.id_sertifikat_eksternal not in seen_ids:
+                seen_ids.add(c.id_sertifikat_eksternal)
+                certs.append(c)
+
+    if not certs:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tidak ada sertifikat eksternal aktif yang ditemukan untuk diperbarui.",
+        )
+
+    today = today_wib()
+    updated_ids: List[int] = []
+    for cert in certs:
+        if has_nid:
+            cert.nid = clean_nid_val
+        if has_nama and clean_nama_val is not None:
+            cert.nama_peserta = clean_nama_val
+        if has_instansi and clean_instansi_val is not None:
+            cert.instansi = clean_instansi_val
+        if has_peny and clean_peny_val is not None:
+            cert.penyelenggara = clean_peny_val
+        if has_masa and masa_val is not None:
+            cert.masa_berlaku_tahun = masa_val
+            if masa_val > 0:
+                base_tgl = cert.tgl_terbit or today
+                cert.tgl_expired = add_years_safe(base_tgl, masa_val)
+                cert.status_masa_berlaku, _ = compute_eksternal_status(cert.tgl_expired, masa_val, today=today)
+            else:
+                cert.tgl_expired = None
+                cert.status_masa_berlaku = "ALWAYS_ACTIVE"
+        updated_ids.append(int(cert.id_sertifikat_eksternal))
+
+    changed_fields = {
+        k: v
+        for k, v in (
+            ("nid", clean_nid_val if has_nid else None),
+            ("nama_peserta", clean_nama_val if has_nama else None),
+            ("instansi", clean_instansi_val if has_instansi else None),
+            ("penyelenggara", clean_peny_val if has_peny else None),
+            ("masa_berlaku_tahun", masa_val if has_masa else None),
+        )
+        if (k == "nid" and has_nid) or v is not None
+    }
+    record_audit(
+        aksi="BULK_UPDATE_EKSTERNAL",
+        entitas="sertifikat_eksternal",
+        entitas_id=",".join(str(x) for x in updated_ids[:10]),
+        rincian=f"Ubah massal {len(updated_ids)} sertifikat eksternal ({', '.join(changed_fields.keys())})",
+        user=current_user,
+        request=request,
+        db=db,
+        changes={"ids": updated_ids, "fields": changed_fields},
+    )
+    db.commit()
+    for cert in certs:
+        db.refresh(cert)
+
+    return {
+        "status": "ok",
+        "message": f"{len(certs)} sertifikat eksternal berhasil diperbarui.",
+        "updated_count": len(certs),
+        "items": [c.to_dict() for c in certs],
+    }
+
+
+def demote_from_internal(
+    db: Session,
+    payload: Dict[str, Any],
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Memindahkan data `sertifikasi`/`pelatihan` internal ke `sertifikat_eksternal` dengan Safety Memory penuh."""
+    targets: List[Tuple[str, int]] = []
+    seen_targets = set()
+
+    raw_items = payload.get("items")
+    if isinstance(raw_items, list):
+        for entry in raw_items:
+            if not isinstance(entry, dict):
+                continue
+            tbl = str(entry.get("source_table") or "").strip().lower()
+            sid = entry.get("source_id") if entry.get("source_id") is not None else entry.get("id")
+            if tbl and sid is not None and str(sid).strip().isdigit():
+                pair = (tbl, int(sid))
+                if pair not in seen_targets:
+                    seen_targets.add(pair)
+                    targets.append(pair)
+
+    if payload.get("source_table"):
+        tbl = str(payload.get("source_table")).strip().lower()
+        single_sid = payload.get("source_id")
+        if single_sid is not None and str(single_sid).strip().isdigit():
+            pair = (tbl, int(single_sid))
+            if pair not in seen_targets:
+                seen_targets.add(pair)
+                targets.append(pair)
+        for sid in (payload.get("ids") or []):
+            if sid is not None and str(sid).strip().isdigit():
+                pair = (tbl, int(sid))
+                if pair not in seen_targets:
+                    seen_targets.add(pair)
+                    targets.append(pair)
+
+    if not targets:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Daftar target internal (items atau source_table + source_id/ids) wajib diisi.",
+        )
+
+    for tbl, _ in targets:
+        if tbl not in ("sertifikasi", "pelatihan"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"source_table '{tbl}' tidak valid; hanya mendukung 'sertifikasi' atau 'pelatihan'.",
+            )
+
+    override_instansi = (payload.get("instansi") or "").strip() or None
+    override_peny = (payload.get("penyelenggara") or "").strip() or None
+    clear_nid = bool(payload.get("clear_nid", False))
+    ts = now_utc_naive()
+    actor_nid = str((current_user or {}).get("nid") or (current_user or {}).get("username_nid") or "SYSTEM")
+    actor_user_id = (current_user or {}).get("id_user")
+
+    created_items: List[Dict[str, Any]] = []
+    errors: List[Dict[str, Any]] = []
+    single_http_exc: Optional[HTTPException] = None
+
+    for tbl, sid in targets:
+        try:
+            with db.begin_nested():
+                if tbl == "sertifikasi":
+                    src = (
+                        db.query(Sertifikasi)
+                        .options(joinedload(Sertifikasi.pegawai), joinedload(Sertifikasi.master_jenis))
+                        .filter(Sertifikasi.id_sertifikasi == sid, Sertifikasi.deleted_at.is_(None))
+                        .first()
+                    )
+                    if not src:
+                        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Sertifikasi #{sid} tidak ditemukan.")
+                    peg = src.pegawai or db.query(Pegawai).filter(Pegawai.id_pegawai == src.id_pegawai).first()
+                    mj = src.master_jenis
+
+                    nama_peserta = ((peg.nama_lengkap if peg else None) or "Peserta Tanpa Nama").strip()[:200]
+                    instansi = (override_instansi or (peg.unit_kerja if peg else "") or "PT PLN Nusantara Power Services").strip()[:200]
+                    raw_email = (peg.email_korporat if peg else "") or ""
+                    email = None if (not raw_email or is_placeholder_email(raw_email)) else raw_email.strip()[:150]
+
+                    peg_nid = (peg.nid or "").strip().upper() if peg else ""
+                    if clear_nid or is_synthetic_nid(peg_nid) or is_missing_nid_token(peg_nid):
+                        ext_nid = None
+                    else:
+                        ext_nid = peg_nid[:50]
+
+                    peny = override_peny or (
+                        (mj.lembaga_penerbit or "").strip() if mj and mj.lembaga_penerbit else ""
+                    ) or "PT PLN Nusantara Power Services"
+                    tgl_t = src.tgl_terbit or date(int(src.tahun_sertifikasi or ts.year), 1, 1)
+                    is_perm = src.is_permanent()
+                    if is_perm:
+                        masa_tahun, tgl_exp, status_masa = 0, None, "ALWAYS_ACTIVE"
+                    else:
+                        raw_exp = src.tgl_expired
+                        days = max(0, (raw_exp - tgl_t).days) if raw_exp else 0
+                        masa_tahun = int(mj.masa_berlaku_tahun) if (mj and int(mj.masa_berlaku_tahun) > 0) else max(1, round(days / 365.25))
+                        tgl_exp = raw_exp
+                        status_masa, _ = compute_eksternal_status(tgl_exp, masa_tahun, today=today_wib())
+
+                    nomor_baru = _allocate_unique_eksternal_nomor(db, src.nomor_sertifikat, "S", int(src.id_sertifikasi))
+                    orig_doc_id = src.id_dokumen
+                    meta = {
+                        "demoted_at": iso_utc(ts),
+                        "demoted_by": actor_nid,
+                        "source_table": "sertifikasi",
+                        "source_id": int(src.id_sertifikasi),
+                        "id_pegawai": int(src.id_pegawai),
+                        "nid_asal": peg.nid if peg else None,
+                        "email_asli": peg.email_korporat if peg else None,
+                        "id_jenis_sertifikasi": int(src.id_jenis_sertifikasi) if src.id_jenis_sertifikasi is not None else None,
+                        "nomor_sertifikat_asli": src.nomor_sertifikat,
+                        "tahun_asli": int(src.tahun_sertifikasi) if src.tahun_sertifikasi is not None else None,
+                        "tgl_expired_asli": src.tgl_expired.isoformat() if src.tgl_expired else None,
+                        "perpanjangan_ke": int(src.perpanjangan_ke or 0),
+                        "resource_code": src.resource_code,
+                        "level_skp": src.level_skp,
+                        "peran_skp": src.peran_skp,
+                        "institute_code": src.institute_code,
+                        "subfolder_ftp": src.subfolder_ftp,
+                        "file_path_asli": src.file_pdf_path,
+                        "id_dokumen_asal": int(orig_doc_id) if orig_doc_id else None,
+                    }
+                    ext = SertifikatEksternal(
+                        nomor_sertifikat=nomor_baru,
+                        nama_peserta=nama_peserta,
+                        nid=ext_nid,
+                        instansi=instansi,
+                        email=email,
+                        no_telepon=None,
+                        judul_pelatihan=(src.judul_sertifikasi or "Sertifikasi Kompetensi").strip()[:255],
+                        penyelenggara=peny[:200],
+                        divisi_penyelenggara="Training & Development Centre (TDC)",
+                        tgl_pelaksanaan=str(src.tahun_sertifikasi) if src.tahun_sertifikasi else None,
+                        tgl_terbit=tgl_t,
+                        kota_terbit="Surabaya",
+                        masa_berlaku_tahun=masa_tahun,
+                        tgl_expired=tgl_exp,
+                        status_masa_berlaku=status_masa,
+                        predikat="Lulus Kompeten",
+                        nama_penandatangan=None,
+                        jabatan_penandatangan=None,
+                        unit_penandatangan=None,
+                        include_competencies=False,
+                        id_template=None,
+                        id_dokumen=orig_doc_id,
+                        id_dokumen_ttd=None,
+                        qr_token=None,
+                        file_pdf_path=None,
+                        catatan=f"[Demote dari Internal] Sumber: Sertifikasi #{src.id_sertifikasi}",
+                        is_revoked=False,
+                        source_origin="DEMOTED_INTERNAL_SERTIFIKASI",
+                        source_meta_json=json.dumps(meta, ensure_ascii=False, sort_keys=True),
+                        created_by=actor_user_id,
+                    )
+                    db.add(ext)
+                    db.flush()
+
+                    if orig_doc_id:
+                        doc_row = db.query(Dokumen).filter(Dokumen.id_dokumen == int(orig_doc_id)).first()
+                        if doc_row is not None:
+                            doc_row.kategori = "sertifikat_eksternal"
+                            doc_row.ref_id = int(ext.id_sertifikat_eksternal)
+                            doc_row.id_pegawai = None
+                        ext.file_pdf_path = f"/api/sertifikat-eksternal/{ext.id_sertifikat_eksternal}/download-pdf"
+                        src.id_dokumen = None
+                        src.file_pdf_path = None
+                    src.deleted_at = ts
+
+                else:
+                    src = (
+                        db.query(Pelatihan)
+                        .options(joinedload(Pelatihan.pegawai))
+                        .filter(Pelatihan.id_pelatihan == sid, Pelatihan.deleted_at.is_(None))
+                        .first()
+                    )
+                    if not src:
+                        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Pelatihan #{sid} tidak ditemukan.")
+                    peg = src.pegawai or db.query(Pegawai).filter(Pegawai.id_pegawai == src.id_pegawai).first()
+
+                    nama_peserta = ((peg.nama_lengkap if peg else None) or "Peserta Tanpa Nama").strip()[:200]
+                    instansi = (override_instansi or (peg.unit_kerja if peg else "") or "PT PLN Nusantara Power Services").strip()[:200]
+                    raw_email = (peg.email_korporat if peg else "") or ""
+                    email = None if (not raw_email or is_placeholder_email(raw_email)) else raw_email.strip()[:150]
+
+                    peg_nid = (peg.nid or "").strip().upper() if peg else ""
+                    if clear_nid or is_synthetic_nid(peg_nid) or is_missing_nid_token(peg_nid):
+                        ext_nid = None
+                    else:
+                        ext_nid = peg_nid[:50]
+
+                    peny = (override_peny or src.penyelenggara or "PT PLN Nusantara Power Services").strip()[:200]
+                    tgl_t = src.tgl_selesai or src.tgl_mulai or date(int(src.tahun_pelaksanaan or ts.year), 1, 1)
+                    tgl_pel_str = _format_pelatihan_period(src.tgl_mulai, src.tgl_selesai, src.tahun_pelaksanaan)
+                    nomor_baru = _allocate_unique_eksternal_nomor(db, src.nomor_sertifikat, "P", int(src.id_pelatihan))
+
+                    orig_doc_id = src.id_dokumen
+                    orig_qr = src.qr_token
+                    if orig_qr:
+                        src.qr_token = None
+                        db.flush()
+                        if db.query(SertifikatEksternal.id_sertifikat_eksternal).filter(
+                            SertifikatEksternal.qr_token == orig_qr
+                        ).first():
+                            orig_qr_assign = None
+                        else:
+                            orig_qr_assign = orig_qr
+                    else:
+                        orig_qr_assign = None
+
+                    meta = {
+                        "demoted_at": iso_utc(ts),
+                        "demoted_by": actor_nid,
+                        "source_table": "pelatihan",
+                        "source_id": int(src.id_pelatihan),
+                        "id_pegawai": int(src.id_pegawai),
+                        "nid_asal": peg.nid if peg else None,
+                        "email_asli": peg.email_korporat if peg else None,
+                        "id_jenis_sertifikasi": None,
+                        "nomor_sertifikat_asli": src.nomor_sertifikat,
+                        "tahun_asli": int(src.tahun_pelaksanaan) if src.tahun_pelaksanaan is not None else None,
+                        "tgl_mulai_asli": src.tgl_mulai.isoformat() if src.tgl_mulai else None,
+                        "tgl_selesai_asli": src.tgl_selesai.isoformat() if src.tgl_selesai else None,
+                        "qr_token_asal": orig_qr,
+                        "file_path_asli": src.file_sertifikat_path,
+                        "id_dokumen_asal": int(orig_doc_id) if orig_doc_id else None,
+                    }
+                    ext = SertifikatEksternal(
+                        nomor_sertifikat=nomor_baru,
+                        nama_peserta=nama_peserta,
+                        nid=ext_nid,
+                        instansi=instansi,
+                        email=email,
+                        no_telepon=None,
+                        judul_pelatihan=(src.judul_pelatihan or "Pelatihan Kompetensi").strip()[:255],
+                        penyelenggara=peny,
+                        divisi_penyelenggara="Training & Development Centre (TDC)",
+                        tgl_pelaksanaan=tgl_pel_str[:100] if tgl_pel_str else None,
+                        tgl_terbit=tgl_t,
+                        kota_terbit=(src.kota_terbit or "Surabaya")[:100],
+                        masa_berlaku_tahun=0,
+                        tgl_expired=None,
+                        status_masa_berlaku="ALWAYS_ACTIVE",
+                        predikat=(src.predikat or "Lulus Kompeten")[:100],
+                        nama_penandatangan=(src.nama_penandatangan or "").strip()[:150] or None,
+                        jabatan_penandatangan=(src.jabatan_penandatangan or "").strip()[:150] or None,
+                        unit_penandatangan=(src.unit_penandatangan or "").strip()[:150] or None,
+                        include_competencies=False,
+                        id_template=src.id_template,
+                        id_dokumen=orig_doc_id,
+                        id_dokumen_ttd=src.id_dokumen_ttd,
+                        qr_token=orig_qr_assign,
+                        file_pdf_path=None,
+                        catatan=f"[Demote dari Internal] Sumber: Pelatihan #{src.id_pelatihan}",
+                        is_revoked=bool(src.is_revoked),
+                        source_origin="DEMOTED_INTERNAL_PELATIHAN",
+                        source_meta_json=json.dumps(meta, ensure_ascii=False, sort_keys=True),
+                        created_by=actor_user_id,
+                    )
+                    db.add(ext)
+                    db.flush()
+
+                    if orig_doc_id:
+                        doc_row = db.query(Dokumen).filter(Dokumen.id_dokumen == int(orig_doc_id)).first()
+                        if doc_row is not None:
+                            doc_row.kategori = "sertifikat_eksternal"
+                            doc_row.ref_id = int(ext.id_sertifikat_eksternal)
+                            doc_row.id_pegawai = None
+                        ext.file_pdf_path = f"/api/sertifikat-eksternal/{ext.id_sertifikat_eksternal}/download-pdf"
+                        src.id_dokumen = None
+                        src.file_sertifikat_path = None
+                    src.deleted_at = ts
+
+                record_audit(
+                    aksi="DEMOTE_INTERNAL_KE_EKSTERNAL",
+                    entitas="sertifikat_eksternal",
+                    entitas_id=str(ext.id_sertifikat_eksternal),
+                    rincian=(
+                        f"Pindahkan {tbl} #{sid} ('{ext.judul_pelatihan}') ke sertifikat_eksternal "
+                        f"#{ext.id_sertifikat_eksternal} ({ext.nama_peserta})"
+                    ),
+                    user=current_user,
+                    request=request,
+                    db=db,
+                    changes={
+                        "source_table": tbl,
+                        "source_id": sid,
+                        "target_id": int(ext.id_sertifikat_eksternal),
+                        "id_dokumen": ext.id_dokumen,
+                    },
+                )
+            db.refresh(ext)
+            created_items.append(ext.to_dict())
+        except HTTPException as he:
+            if len(targets) == 1:
+                single_http_exc = he
+            errors.append({"source_table": tbl, "source_id": sid, "error": str(he.detail)})
+        except IntegrityError as ie:
+            errors.append({"source_table": tbl, "source_id": sid, "error": f"Bentrok integritas data: {type(ie).__name__}"})
+        except Exception as exc:
+            errors.append({"source_table": tbl, "source_id": sid, "error": str(exc)})
+
+    if not created_items:
+        db.rollback()
+        if single_http_exc is not None:
+            raise single_http_exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=errors[0]["error"] if errors else "Gagal memindahkan data internal ke eksternal.",
+        )
+
+    db.commit()
+    return {
+        "status": "ok",
+        "message": f"{len(created_items)} data internal berhasil dipindahkan ke Sertifikat Eksternal.",
+        "total_diproses": len(targets),
+        "total_berhasil": len(created_items),
+        "total_gagal": len(errors),
+        "items": created_items,
+        "errors": errors,
+    }
 
 

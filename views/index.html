@@ -909,7 +909,11 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <p class="context-desc">Daftar dan pemantauan sertifikat pelatihan peserta eksternal resmi PLN NPS &amp;
                 Danantara Indonesia.</p>
             </div>
-            <div class="context-filter" style="display:flex;gap:8px;">
+            <div class="context-filter" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline requires-edit" data-action="openDemoteFromInternalModal"
+                title="Pindahkan sertifikasi atau pelatihan internal pegawai ke arsip Sertifikat Eksternal">
+                Tarik dari Internal
+              </button>
               <button type="button" class="btn btn-outline" data-action="exportExtExcel">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -939,7 +943,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div class="workbench-head stack">
                 <div class="toolbar flush">
                   <input type="search" id="extSearch"
-                    placeholder="Cari nama peserta / no. sertifikat / instansi / judul..."
+                    placeholder="Cari nama peserta / NID / no. sertifikat / instansi / judul..."
                     data-input="filterExtCertificates" data-debounce="250" aria-label="Cari sertifikat eksternal"
                     style="flex:1;min-width:240px;">
                   <select id="extJudulFilter" data-change="filterExtCertificates" aria-label="Filter judul pelatihan">
@@ -965,6 +969,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     <option value="MIGRATED_NON_NID_SERTIFIKASI">Tanpa NID · Sertifikasi</option>
                     <option value="MIGRATED_NON_NID_PELATIHAN">Tanpa NID · Pelatihan</option>
                     <option value="MIGRATED_NON_NID_RIWAYAT">Tanpa NID · Riwayat</option>
+                    <option value="DEMOTED_INTERNAL">Demote dari Internal</option>
                   </select>
                   <button type="button" class="btn btn-outline btn-sm" data-action="resetExtFilter">Reset
                     Filter</button>
@@ -979,6 +984,12 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     </svg>
                     Sinkronkan QR
                   </button>
+                </div>
+                <div class="bulk-bar flush" id="extBulkBar" hidden>
+                  <span id="extBulkCount">0 dipilih</span>
+                  <button type="button" class="btn btn-outline btn-sm" data-action="openExtBulkEditModal">Ubah Massal Metadata</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-action="openExtBulkReclassifyModal">Reklasifikasi ke Internal</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-action="clearExtSelection">Batal pilih</button>
                 </div>
               </div>
               <div class="table-scroll-container flush">
