@@ -21,9 +21,10 @@ from urllib.parse import urlparse
 
 import nh3
 from fastapi import HTTPException, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from models.tdc_reservasi import Room, Setting, Slideshow
+from models.tdc_reservasi import Page, Room, Setting, Slideshow
 from services.audit_service import record_audit
 from services.reservasi.media_helper import cleanup_media_file, is_video_url
 from services.reservasi.realtime import broadcast_event
@@ -32,6 +33,96 @@ from services.ttl_cache import cached_call, invalidate_cache
 
 PORTAL_CMS_SETTING_KEY = "portal_cms_content_json"
 PORTAL_CMS_CACHE_KEY = "portal_cms:data"
+SLIDESHOW_SEED_FLAG = "slideshow_defaults_seeded"
+PAGES_SEED_FLAG = "pages_defaults_seeded"
+
+DEFAULT_HOME_SLIDES: List[Dict[str, Any]] = [
+    {
+        "title_slide": "Training Development Center",
+        "deskripsi_slide": "Fasilitas pembelajaran teknik ketenagalistrikan dan sertifikasi kompetensi terintegrasi PT PLN NPS.",
+        "image_slide": "/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg",
+        "status": 1,
+    },
+    {
+        "title_slide": "Simulator Pembangkit Digital",
+        "deskripsi_slide": "Simulasi operasi PLTU & PLTMG berstandar kontrol ruang kendali pembangkit modern.",
+        "image_slide": "/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg",
+        "status": 1,
+    },
+    {
+        "title_slide": "Auditorium & Ruang Kelas",
+        "deskripsi_slide": "Dukungan seminar teknis, asesmen kompetensi, dan koordinasi operasional hingga 58 peserta.",
+        "image_slide": "/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg",
+        "status": 1,
+    },
+    {
+        "title_slide": "Workshop Praktik Pembangkit",
+        "deskripsi_slide": "Area bengkel listrik, mekanik, dan instrumentasi dengan standar prosedur K3 ketenagalistrikan.",
+        "image_slide": "/images/carousels/1767836510_c0e60479ffceec077111.jpg",
+        "status": 1,
+    },
+]
+
+DEFAULT_PORTAL_PAGES: List[Dict[str, Any]] = [
+    {
+        "slug": "terms",
+        "page_title": "Syarat & Ketentuan Layanan",
+        "page_title_en": "Terms & Conditions",
+        "page_body": (
+            "<h3>Ketentuan Umum Reservasi Fasilitas TDC</h3>"
+            "<p>Layanan reservasi ruangan, simulator, workshop, dan auditorium Training Development Center (TDC) "
+            "PT PLN Nusantara Power Services diperuntukkan bagi kegiatan pelatihan, sertifikasi, asesmen kompetensi, "
+            "dan rapat dinas resmi.</p>"
+            "<ul>"
+            "<li><strong>Pengajuan &amp; Verifikasi:</strong> Permohonan reservasi diproses oleh Sekretariat TDC "
+            "berdasarkan ketersediaan slot dan prioritas program kediklatan.</li>"
+            "<li><strong>Tata Tertib &amp; K3:</strong> Seluruh peserta dan pemohon wajib mematuhi prosedur keselamatan "
+            "kerja (K3) serta menjaga kebersihan dan keutuhan peralatan simulator/workshop.</li>"
+            "<li><strong>Perubahan &amp; Pembatalan:</strong> Perubahan jadwal atau pembatalan kegiatan wajib "
+            "dikonfirmasikan ke Sekretariat TDC paling lambat H-1 sebelum pelaksanaan.</li>"
+            "</ul>"
+        ),
+        "active": 1,
+    },
+    {
+        "slug": "privacy",
+        "page_title": "Kebijakan Privasi",
+        "page_title_en": "Privacy Policy",
+        "page_body": (
+            "<h3>Perlindungan Data Reservasi &amp; Presensi Digital</h3>"
+            "<p>Portal Manajemen TDC mengumpulkan data identitas pemohon reservasi (nama, NID, unit/instansi, email, "
+            "dan nomor WhatsApp) serta data presensi digital peserta semata-mata untuk keperluan administrasi "
+            "penjadwalan, notifikasi status reservasi, dan dokumentasi daftar hadir resmi.</p>"
+            "<ul>"
+            "<li>Data tidak dibagikan kepada pihak ketiga di luar kepentingan operasional kediklatan PT PLN NPS.</li>"
+            "<li>Media foto dan tanda tangan presensi dikelola dengan pembatasan akses berbasis peran (RBAC) "
+            "dan kebijakan retensi internal.</li>"
+            "</ul>"
+        ),
+        "active": 1,
+    },
+    {
+        "slug": "contact",
+        "page_title": "Catatan Sekretariat TDC",
+        "page_title_en": "TDC Secretariat Notes",
+        "page_body": (
+            "<p>Untuk kebutuhan kunjungan survei ruangan, penjadwalan pelatihan berskala besar, atau koordinasi "
+            "fasilitas simulator &amp; workshop di luar jam kerja reguler, silakan hubungi narahubung Sekretariat TDC "
+            "melalui WhatsApp atau email resmi di bawah ini.</p>"
+        ),
+        "active": 1,
+    },
+    {
+        "slug": "today",
+        "page_title": "Pengantar Agenda Harian",
+        "page_title_en": "Daily Schedule Introduction",
+        "page_body": (
+            "<p>Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time. Gunakan tautan presensi "
+            "digital pada agenda aktif untuk pencatatan kehadiran peserta hari ini.</p>"
+        ),
+        "active": 1,
+    },
+]
 
 _NH3_ALLOWED_TAGS = {
     "p", "br", "strong", "b", "em", "i", "u", "s", "del",
@@ -667,3 +758,135 @@ def reset_portal_cms(
     invalidate_cache("setting:")
     broadcast_event("pages_updated", {"scope": "portal_cms", "reset": True})
     return copy.deepcopy(DEFAULT_PORTAL_CMS)
+
+
+def _upsert_cms_flag(db: Session, var_name: str, val: str, desc: str) -> None:
+    row = db.query(Setting).filter(Setting.setting_variable == var_name).first()
+    if row:
+        row.setting_group = "cms"
+        row.setting_value = val
+        row.setting_description = desc
+    else:
+        db.add(Setting(setting_group="cms", setting_variable=var_name, setting_value=val, setting_description=desc))
+
+
+def ensure_default_slideshow_seeded(
+    db: Session,
+    *,
+    force: bool = False,
+    admin: Optional[Dict[str, Any]] = None,
+    request: Optional[Request] = None,
+) -> int:
+    """Isi 4 slide bawaan TDC secara idempoten bila belum pernah di-seed (atau saat diminta admin)."""
+    if not force:
+        if db.query(Slideshow.slideshow_id).count() > 0:
+            return 0
+        flag_row = db.query(Setting).filter(Setting.setting_variable == SLIDESHOW_SEED_FLAG).first()
+        if flag_row and (flag_row.setting_value or "").strip() == "1":
+            return 0
+
+    existing_keys = {
+        (str(s.image_slide or "").strip().lstrip("/"), str(s.title_slide or "").strip())
+        for s in db.query(Slideshow).all()
+    }
+    inserted = 0
+    for item in DEFAULT_HOME_SLIDES:
+        key = (item["image_slide"].strip().lstrip("/"), item["title_slide"].strip())
+        if key in existing_keys:
+            continue
+        db.add(
+            Slideshow(
+                title_slide=item["title_slide"],
+                deskripsi_slide=item["deskripsi_slide"],
+                image_slide=item["image_slide"],
+                status=int(item.get("status", 1)),
+            )
+        )
+        inserted += 1
+
+    _upsert_cms_flag(
+        db,
+        SLIDESHOW_SEED_FLAG,
+        "1",
+        "Penanda slide bawaan portal beranda sudah diinisialisasi",
+    )
+    if admin is not None and (force or inserted > 0):
+        record_audit(
+            "SEED_DEFAULT_SLIDESHOW",
+            "Slideshow",
+            None,
+            f"Memuat {inserted} slide bawaan portal beranda",
+            admin,
+            request,
+            db=db,
+        )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return 0
+
+    if inserted > 0:
+        invalidate_cache("slideshow:")
+        if force:
+            broadcast_event("slideshow_updated", {"seeded": inserted})
+    return inserted
+
+
+def ensure_default_pages_seeded(
+    db: Session,
+    *,
+    force: bool = False,
+    admin: Optional[Dict[str, Any]] = None,
+    request: Optional[Request] = None,
+) -> int:
+    """Isi halaman legal & portal bawaan (`terms`, `privacy`, `contact`, `today`) secara idempoten."""
+    if not force:
+        flag_row = db.query(Setting).filter(Setting.setting_variable == PAGES_SEED_FLAG).first()
+        if flag_row and (flag_row.setting_value or "").strip() == "1":
+            return 0
+
+    inserted = 0
+    for item in DEFAULT_PORTAL_PAGES:
+        if db.query(Page.page_id).filter(Page.slug == item["slug"]).first() is not None:
+            continue
+        db.add(
+            Page(
+                page_title=item["page_title"],
+                page_title_en=item["page_title_en"],
+                page_body=sanitize_portal_cms_html(item["page_body"]),
+                page_body_en="",
+                slug=item["slug"],
+                active=int(item.get("active", 1)),
+            )
+        )
+        inserted += 1
+
+    _upsert_cms_flag(
+        db,
+        PAGES_SEED_FLAG,
+        "1",
+        "Penanda halaman legal & info portal bawaan sudah diinisialisasi",
+    )
+    if admin is not None and (force or inserted > 0):
+        record_audit(
+            "SEED_DEFAULT_PAGES",
+            "Page",
+            None,
+            f"Memuat {inserted} halaman legal/portal bawaan",
+            admin,
+            request,
+            db=db,
+        )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return 0
+
+    if inserted > 0:
+        invalidate_cache("setting:page")
+        invalidate_cache("setting:home_pages")
+        if force:
+            broadcast_event("pages_updated", {"seeded": inserted})
+    return inserted

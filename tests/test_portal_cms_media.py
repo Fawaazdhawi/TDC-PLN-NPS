@@ -30,7 +30,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from main import app  # noqa: E402
 from config.database import SessionLocal  # noqa: E402
 from models import AuditLog  # noqa: E402
-from models.tdc_reservasi import SlideshowMedia  # noqa: E402
+from models.tdc_reservasi import Page, Slideshow, SlideshowMedia  # noqa: E402
 from services.reservasi.media_helper import MAX_VIDEO_UPLOAD_BYTES  # noqa: E402
 from services.state_backend import get_state_backend  # noqa: E402
 
@@ -331,6 +331,59 @@ class TestPortalCmsAndMedia(unittest.TestCase):
             self.assertEqual(left, 0)
         finally:
             db.close()
+
+    def test_04_default_slideshow_pages_seed_and_unified_dashboard_ui(self):
+        # 1. Viewer ditolak memanggil endpoint seed-defaults
+        self.assertEqual(client.post("/api/slideshow/seed-defaults", headers=self.viewer_hdr).status_code, 403)
+        self.assertEqual(client.post("/api/pages/seed-defaults", headers=self.viewer_hdr).status_code, 403)
+
+        # 2. Auto-seed 4 slide bawaan di /api/slideshow dan /api/home/slideshow (idempoten)
+        r_slides = client.get("/api/slideshow", headers=self.admin_hdr)
+        self.assertEqual(r_slides.status_code, 200, r_slides.text)
+        slides = r_slides.json()["data"]
+        self.assertGreaterEqual(len(slides), 4)
+        titles = {s["title_slide"] for s in slides}
+        self.assertIn("Training Development Center", titles)
+        self.assertIn("Simulator Pembangkit Digital", titles)
+
+        # Idempoten saat dipanggil ulang / seed-defaults
+        r_seed_s = client.post("/api/slideshow/seed-defaults", headers=self.admin_hdr)
+        self.assertEqual(r_seed_s.status_code, 200, r_seed_s.text)
+        self.assertEqual(r_seed_s.json()["inserted"], 0)
+
+        # 3. Auto-seed 4 halaman legal/portal bawaan (tanpa duplikat slug 'about')
+        r_pages = client.get("/api/pages", headers=self.admin_hdr)
+        self.assertEqual(r_pages.status_code, 200, r_pages.text)
+        slugs = {p["slug"] for p in r_pages.json()["data"]}
+        for expected_slug in ("terms", "privacy", "contact", "today"):
+            self.assertIn(expected_slug, slugs)
+        self.assertNotIn("about", slugs)
+
+        r_home_pages = client.get("/api/home/pages")
+        self.assertEqual(r_home_pages.status_code, 200)
+        hp_data = r_home_pages.json()["data"]
+        self.assertIn("terms", hp_data)
+        self.assertIn("privacy", hp_data)
+
+        r_seed_p = client.post("/api/pages/seed-defaults", headers=self.admin_hdr)
+        self.assertEqual(r_seed_p.status_code, 200, r_seed_p.text)
+        self.assertEqual(r_seed_p.json()["inserted"], 0)
+
+        # 4. Dashboard UI sudah menyatukan Slideshow & Halaman ke 'portal_cms' (tanpa menu sidebar terpisah)
+        dash_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "views",
+            "reservasi",
+            "dashboard.html",
+        )
+        with open(dash_path, "r", encoding="utf-8") as fh:
+            dash_src = fh.read()
+        self.assertNotIn("@click=\"setView('slideshow')\"", dash_src)
+        self.assertNotIn("@click=\"setView('pages')\"", dash_src)
+        self.assertIn("Beranda &amp; Carousel", dash_src)
+        self.assertIn("Halaman Legal &amp; Info", dash_src)
+        self.assertIn("managedPagesList", dash_src)
+        self.assertIn("seedDefaultSlideshows", dash_src)
 
 
 if __name__ == "__main__":
