@@ -496,6 +496,184 @@ def normalize_unit_kerja(
     return s[:100]
 
 
+_BOILERPLATE_TITLE_SUBSTRINGS = (
+    "has successfully",
+    "successfully followed",
+    "successfully attended",
+    "successfully completed",
+    "completed succesfully",
+    "this is to certify",
+    "certify that",
+    "hereby certifies",
+    "hereby certify",
+    "awarded to",
+    "presented to",
+    "menerangkan bahwa",
+    "diberikan kepada",
+    "menyatakan bahwa",
+    "telah mengikuti",
+    "telah menyelesaikan",
+    "sebagai peserta pelatihan",
+    "sebagai peserta in house",
+    "sebagai peserta in-house",
+    "yang diselenggarakan",
+    "this ems paramitra certificate",
+    "blank page",
+    "reverse of certificate",
+)
+
+_GENERIC_EXACT_TITLES = {
+    "sertifikat",
+    "certificate",
+    "sertifikasi",
+    "certification",
+    "training",
+    "pelatihan",
+    "diklat",
+    "unknown",
+    "untitled",
+    "-",
+    "--",
+    "n/a",
+    "na",
+    "none",
+    "null",
+    "skp",
+    "lisensi",
+    "lisensi k3",
+    "license",
+    "listrik",
+    "pubt",
+    "compliance (ccp)",
+    "certificate of",
+    "certificate of competence",
+    "certificate af competence",
+    "certificate ok competence",
+    "certificate ak competence",
+    "certificate of competency",
+    "certificate of completion",
+    "certificate of achievement",
+    "certificate of appreciation",
+    "certificate of accomplishment",
+    "certificate of attendance",
+    "certificate of participation",
+    "certificate of training",
+    "the training on",
+    "a course of",
+    "training of",
+    "& training",
+}
+
+
+def is_boilerplate_or_junk_title(judul: Optional[str], *, nama_pegawai: Optional[str] = None) -> bool:
+    """Deteksi apakah judul sertifikat/pelatihan merupakan boilerplate OCR/generik/sampah."""
+    t = re.sub(r"\s+", " ", _cell_str(judul)).strip()
+    if len(t) < 4:
+        return True
+    tl = t.lower()
+    tl_base = re.sub(r"\s+bagian\s+\d+$", "", tl).strip()
+    if tl in _GENERIC_EXACT_TITLES or tl_base in _GENERIC_EXACT_TITLES:
+        return True
+    if any(p in tl for p in _BOILERPLATE_TITLE_SUBSTRINGS):
+        return True
+    if re.match(r"^(?:online\s+training\.?\s+on|training\.?\s+on)\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d)", tl_base):
+        return True
+    if not re.search(r"[A-Za-z]", t):
+        return True
+    if nama_pegawai:
+        if normalize_person_name(t) and normalize_person_name(t) == normalize_person_name(nama_pegawai):
+            return True
+    return False
+
+
+def sanitize_penyelenggara(raw_penyelenggara: Any) -> str:
+    """Membersihkan nilai penyelenggara/lembaga dari paragraf OCR atau pemotongan batas karakter."""
+    s = re.sub(r"\s+", " ", _cell_str(raw_penyelenggara)).strip()
+    if not s:
+        return ""
+    sl = s.lower()
+    if "sertifikasi kompetensi pembangkitan tenaga listrik" in sl and ("dengan ini" in sl or "sebagai lembaga" in sl):
+        return "PT. Sertifikasi Kompetensi Pembangkitan Tenaga Listrik"
+    if s.upper().startswith("DIREKTORAT JENDERAL PEMBINAAN PENGAWASAN KETENAGAKERJAAN") and s.upper().endswith("DAN"):
+        return "Kementerian Ketenagakerjaan RI"
+    if "dasindo media" in sl:
+        return "Dale Carnegie Indonesia / PT. Dasindo Media"
+    if "pjb academy" in sl and ("dilaksanakan di" in sl or "campus" in sl):
+        return "PT PJB Academy"
+    if "pusat studi energi universitas gadjah mada" in sl and "sebagai peserta" in sl:
+        return "Pusat Studi Energi Universitas Gadjah Mada"
+    if sl.startswith("judul project:"):
+        return "PLN Corporate University"
+    if sl in ("cash/bank receipt", "-", "none", "null", "n/a"):
+        return ""
+    return s[:200]
+
+
+def sanitize_cert_title(
+    raw_judul: Any,
+    *,
+    file_asal: str = "",
+    nama_file_pdf: str = "",
+    resource_code: Optional[str] = None,
+    level_skp: str = "",
+    peran_skp: str = "",
+    nama_pegawai: str = "",
+) -> Tuple[str, Optional[str]]:
+    """
+    Membersihkan dan memvalidasi judul sertifikat/pelatihan saat impor:
+    - Menghapus tanda baca nyasar di tepi (`:`, `|`).
+    - Jika terdeteksi boilerplate/generik (mis. 'Has successfully followed'), coba pulihkan
+      dari `file_asal` / `nama_file_pdf` atau `resource_code`+`peran_skp`; bila tetap sampah,
+      kembalikan pesan error validasi agar tidak masuk ke DB / `master_jenis_sertifikasi`.
+    """
+    s = re.sub(r"\s+", " ", _cell_str(raw_judul)).strip()
+    s = re.sub(r"^[|:\-;.\s]+", "", s).strip()
+    # Bersihkan prefix boilerplate jika langsung diikuti judul asli (mis. "Sebagai Peserta ...: Nama Judul")
+    m_pref = re.match(
+        r"^(?:Sebagai\s+Peserta\s+(?:Pelatihan\s*&\s*Sertifikasi|In[\s\-]*House\s+Training|Pelatihan))\s*[:;]\s*(.+)$",
+        s,
+        re.I,
+    )
+    if m_pref and len(m_pref.group(1).strip()) >= 6:
+        s = m_pref.group(1).strip()
+
+    if not is_boilerplate_or_junk_title(s, nama_pegawai=nama_pegawai):
+        return s[:200], None
+
+    # 1. Coba pulihkan dari File_Asal / Nama_File_PDF
+    for fname in (file_asal, nama_file_pdf):
+        if not fname:
+            continue
+        clean_asal = re.sub(r"(?i)\.pdf$", "", _cell_str(fname)).strip()
+        clean_asal = re.sub(r"(?i)\s*fp-\d+$", "", clean_asal).strip()
+        # Buang prefix NID_Nama_ jika berbentuk NID_Nama_Judul
+        parts = clean_asal.split("_")
+        if len(parts) >= 3 and re.match(r"^[A-Z0-9]{5,12}$", parts[0].strip(), re.I):
+            clean_asal = "_".join(parts[2:]).replace("_", " ").strip()
+        clean_asal = re.sub(
+            r"(?i)^sertifikat\s*(peserta\s*pelatihan\s*|peseserta\s*pelatihan\s*|peserta\s*|pelatihan\s*)?",
+            "",
+            clean_asal,
+        ).strip()
+        if clean_asal and not is_boilerplate_or_junk_title(clean_asal, nama_pegawai=nama_pegawai):
+            return clean_asal[:200], None
+
+    # 2. Coba pulihkan dari Resource Code / Peran SKP
+    if resource_code and resource_code in RESOURCE_CODE_TITLES:
+        base_t = RESOURCE_CODE_TITLES[resource_code][0]
+        cand = f"{base_t} ({level_skp})" if level_skp else base_t
+        if not is_boilerplate_or_junk_title(cand, nama_pegawai=nama_pegawai):
+            return cand[:200], None
+    if peran_skp and not is_boilerplate_or_junk_title(peran_skp, nama_pegawai=nama_pegawai):
+        cand = f"{peran_skp} ({level_skp})" if level_skp else peran_skp
+        return cand[:200], None
+
+    return s[:200], (
+        f"Judul sertifikat/pelatihan terdeteksi sebagai frasa boilerplate/sampah ('{s[:60]}') "
+        f"dan wajib diisi judul kompetensi yang valid"
+    )
+
+
 def _is_permanent_token(v: Any) -> bool:
     s = _cell_str(v).upper()
     return s in _PERMANENT_TOKENS
@@ -797,10 +975,10 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     kategori_raw = _cell_str(row.get("Kategori_Data")).upper()
     kode_sert = _cell_str(row.get("Kode_Sertifikasi")).upper()
     nomor = _cell_str(row.get("Nomor_Sertifikat"))
-    if nomor in ("-", "NONE", "NULL"):
+    if nomor.upper() in ("-", "NONE", "NULL", "ISTER", "NO", "NO.", "NOMOR"):
         nomor = ""
     judul = re.sub(r"\s+", " ", _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")))
-    penyelenggara = _cell_str(row.get("Penyelenggara"))
+    penyelenggara = sanitize_penyelenggara(row.get("Penyelenggara"))
 
     nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
     raw_level_skp = _cell_str(row.get("Level_SKP"))
@@ -884,6 +1062,18 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
 
     if not judul:
         err("Judul_Sertifikasi_Atau_Pelatihan", "Judul wajib diisi")
+    else:
+        judul, title_guard_err = sanitize_cert_title(
+            judul,
+            file_asal=file_asal,
+            nama_file_pdf=nama_file_pdf,
+            resource_code=resource_code,
+            level_skp=level_skp,
+            peran_skp=peran_skp,
+            nama_pegawai=nama,
+        )
+        if title_guard_err:
+            err("Judul_Sertifikasi_Atau_Pelatihan", title_guard_err)
 
     kategori = _normalize_category(
         kategori_raw=kategori_raw,
@@ -996,16 +1186,19 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
             kode_sert = "SKK-TETAP-00"
         if not kode_sert:
             if wants_permanent:
-                master = ctx.master.get("SKK-TETAP-00") or _ensure_dynamic_master(
-                    ctx,
-                    judul or "Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)",
-                    0,
-                    resource_code=resource_code,
-                    institute_code=institute_code,
-                    explicit_kode="SKK-TETAP-00",
-                    penyelenggara=penyelenggara,
-                )
-                kode_sert = master.kode_sertifikasi
+                master = ctx.master.get("SKK-TETAP-00")
+                if master is None and not errs:
+                    master = _ensure_dynamic_master(
+                        ctx,
+                        judul or "Sertifikasi Kompetensi Profesi Tetap (Tanpa Masa Akhir)",
+                        0,
+                        resource_code=resource_code,
+                        institute_code=institute_code,
+                        explicit_kode="SKK-TETAP-00",
+                        penyelenggara=penyelenggara,
+                    )
+                if master is not None:
+                    kode_sert = master.kode_sertifikasi
                 masa = 0
             else:
                 # 1. Coba auto-match judul dengan master_jenis_sertifikasi yang sudah terdaftar
@@ -1038,12 +1231,13 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
                         calc_masa = 3  # Standar default masa berlaku sertifikasi PLN (3 tahun)
 
                     if calc_masa is not None:
-                        master = _ensure_dynamic_master(
-                            ctx, judul, calc_masa,
-                            resource_code=resource_code, institute_code=institute_code,
-                            penyelenggara=penyelenggara,
-                        )
-                        kode_sert = master.kode_sertifikasi
+                        if not errs:
+                            master = _ensure_dynamic_master(
+                                ctx, judul, calc_masa,
+                                resource_code=resource_code, institute_code=institute_code,
+                                penyelenggara=penyelenggara,
+                            )
+                            kode_sert = master.kode_sertifikasi
                         masa = calc_masa
                     else:
                         err("Kode_Sertifikasi", "Kode sertifikasi wajib diisi untuk kategori SERTIFIKASI")
@@ -1068,15 +1262,16 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
                         calc_masa = 5
                     if calc_masa is None:
                         calc_masa = 3
-                    master = _ensure_dynamic_master(
-                        ctx,
-                        judul or f"Sertifikasi {kode_sert}",
-                        calc_masa,
-                        resource_code=resource_code,
-                        institute_code=institute_code,
-                        explicit_kode=kode_sert,
-                        penyelenggara=penyelenggara,
-                    )
+                    if not errs:
+                        master = _ensure_dynamic_master(
+                            ctx,
+                            judul or f"Sertifikasi {kode_sert}",
+                            calc_masa,
+                            resource_code=resource_code,
+                            institute_code=institute_code,
+                            explicit_kode=kode_sert,
+                            penyelenggara=penyelenggara,
+                        )
                     masa = calc_masa
             else:
                 masa = 0 if wants_permanent else int(master.masa_berlaku_tahun)
@@ -1453,25 +1648,29 @@ def run_external_import(
             if no_telepon.upper() in ("-", "NONE", "NULL", "N/A"):
                 no_telepon = ""
             nomor = _cell_str(row.get("Nomor_Sertifikat"))
-            if nomor.upper() in ("-", "NONE", "NULL", "N/A"):
+            if nomor.upper() in ("-", "NONE", "NULL", "N/A", "ISTER", "NO", "NO.", "NOMOR"):
                 nomor = ""
             judul = re.sub(r"\s+", " ", _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")))
             file_asal = _cell_str(row.get("File_Asal"))
-            if (not judul or judul.upper() in ("CERTIFICATE", "SERTIFIKAT", "-", "NONE")) and file_asal:
-                clean_asal = re.sub(r"(?i)\.pdf$", "", file_asal).strip()
-                if clean_asal:
-                    judul = clean_asal
-
-            penyelenggara = _cell_str(row.get("Penyelenggara")) or "PT PLN Nusantara Power Services"
+            nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
+            penyelenggara = sanitize_penyelenggara(row.get("Penyelenggara")) or "PT PLN Nusantara Power Services"
             tgl_pelaksanaan = _cell_str(row.get("Tanggal_Pelaksanaan"))
             predikat = _cell_str(row.get("Predikat")) or "Lulus Kompeten"
             kota_terbit = _cell_str(row.get("Kota_Terbit")) or "Surabaya"
-            nama_file_pdf = _cell_str(row.get("Nama_File_PDF"))
 
             if not nama or nama == "-":
                 err("Nama_Peserta", "Nama peserta eksternal wajib diisi")
             if not judul or judul == "-":
                 err("Judul_Pelatihan", "Judul sertifikat / pelatihan wajib diisi")
+            else:
+                judul, ext_title_err = sanitize_cert_title(
+                    judul,
+                    file_asal=file_asal,
+                    nama_file_pdf=nama_file_pdf,
+                    nama_pegawai=nama,
+                )
+                if ext_title_err:
+                    err("Judul_Pelatihan", ext_title_err)
             if email and not EMAIL_RE.match(email):
                 err("Email", f"Format email '{email}' tidak valid")
 

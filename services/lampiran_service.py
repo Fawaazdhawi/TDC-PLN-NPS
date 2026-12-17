@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from config.timeutil import now_utc_naive
+from config.timeutil import now_utc_naive, today_wib
 from models.lampiran_kegiatan import LampiranKegiatan
 from services.audit_service import record_audit
 from services.dokumen_service import (
@@ -33,6 +34,58 @@ from services.upload_security import (
     raise_http_for_upload_error,
     validate_pdf_upload_bytes,
 )
+
+
+_DISALLOWED_LAMPIRAN_KATEGORI_EXACT = {
+    "pelatihan",
+    "pelatihan (tanpa master)",
+    "sertifikasi",
+    "sertifikasi (tanpa master)",
+    "dokumen eksternal",
+    "dokumen eksternal/arsip",
+    "dokumen eksternal / arsip",
+    "sertifikat",
+    "sertifikat eksternal",
+    "riwayat sertifikasi",
+}
+
+
+def is_disallowed_lampiran_kategori(kategori_lampiran: Optional[str]) -> bool:
+    """Deteksi kategori sertifikat/error impor yang tidak boleh masuk ke arsip lampiran."""
+    norm = re.sub(r"\s+", " ", str(kategori_lampiran or "")).strip().lower()
+    if not norm:
+        return False
+    if norm in _DISALLOWED_LAMPIRAN_KATEGORI_EXACT:
+        return True
+    if norm.startswith("error excel"):
+        return True
+    return False
+
+
+def validate_lampiran_upload_metadata(
+    *,
+    kategori_lampiran: Optional[str],
+    tahun: Optional[int],
+) -> None:
+    """Tolak kategori sertifikat/error-impor serta tahun masa berlaku masa depan yang nyasar."""
+    if is_disallowed_lampiran_kategori(kategori_lampiran):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"Kategori '{kategori_lampiran}' merupakan kategori sertifikat/error impor "
+                "dan tidak boleh dimasukkan ke arsip lampiran kegiatan."
+            ),
+        )
+    if tahun is not None:
+        max_year = today_wib().year + 1
+        if int(tahun) > max_year:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    f"Tahun lampiran ({tahun}) melebihi batas wajar ({max_year}); "
+                    "pastikan tidak salah membaca tanggal kedaluwarsa sertifikat."
+                ),
+            )
 
 
 def _clean_filename(raw_name: Optional[str]) -> str:
@@ -249,6 +302,7 @@ def upload_lampiran(
     clean_path = (path_ftp_asli or "").strip()[:500] or None
     clean_ket = (keterangan or "").strip() or None
     parsed_tahun = _parse_optional_year(tahun)
+    validate_lampiran_upload_metadata(kategori_lampiran=clean_kat, tahun=parsed_tahun)
 
     if not raw_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas PDF lampiran tidak boleh kosong.")

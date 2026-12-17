@@ -184,6 +184,12 @@ def main():
     # 46. Dashboard Aktif-Sentris, Multi-Unit Checklist, Filter BERLAKU & Arsip Kedaluwarsa > 3 Tahun
     run_command("DASHBOARD AKTIF-SENTRIS & ARSIP >3 THN: Multi-Unit Checklist, BERLAKU Filter, aktif_dulu Sort & Arsip >3 Tahun", f'"{py}" -m unittest tests/test_dashboard_active_centric_and_archive.py')
 
+    # 47. Audit Forensik, Perbaikan Idempoten & Guard Sanitasi Judul/Metadata Sertifikat
+    run_command("CERT METADATA FIX & IMPORT GUARD: Sanitasi Boilerplate/Lembaga, Fix Idempoten, Rollback JSON & AuditLog", f'"{py}" -m unittest tests/test_cert_metadata_fix_and_guard.py')
+
+    # 48. Reklasifikasi Lampiran Kegiatan, Pemangkasan Bundel DJK & Guard Unggah Lampiran
+    run_command("LAMPIRAN RECLASSIFICATION & GUARD: Guard Kategori/Tahun, Merge PPPA, Trim Bundel DJK, Idempotensi & Rollback", f'"{py}" -m unittest tests/test_lampiran_reclassification_and_guard.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
