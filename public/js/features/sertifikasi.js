@@ -11,7 +11,7 @@ import { api, filenameFromDisposition } from '../core/api.js';
 import { state, canManage, isAdmin, isViewer } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
-import { syncData, mapSertifikasi } from '../core/data.js';
+import { syncData, mapSertifikasi, mapRiwayat } from '../core/data.js';
 import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { paginate, pagerHtml, emptyRow } from '../ui/table.js';
@@ -613,7 +613,7 @@ async function saveRenew(btn) {
 }
 
 // ------------------------------------------------------------------ riwayat per sertifikat (dari server)
-async function openRiwayat(el) {
+export async function openRiwayat(el) {
   const cur = state.sertifikasi.find((x) => x.id === el.dataset.id);
   if (!cur) return;
   openModal(`<h3>Riwayat sertifikat: ${esc(cur.nama)}</h3>
@@ -622,10 +622,21 @@ async function openRiwayat(el) {
   try {
     const data = await api.get(`/api/sertifikasi/${cur.id_sertifikasi}/riwayat`);
     const rows = data.history || [];
+    const mapped = rows.map(mapRiwayat);
+    if (!Array.isArray(state._riwayatCache)) state._riwayatCache = [];
+    const idxById = new Map(state._riwayatCache.map((item, idx) => [item.id, idx]));
+    mapped.forEach((item) => {
+      const idx = idxById.get(item.id);
+      if (idx !== undefined) state._riwayatCache[idx] = item;
+      else {
+        idxById.set(item.id, state._riwayatCache.length);
+        state._riwayatCache.push(item);
+      }
+    });
     byId('riwayatModalTable').innerHTML = `<thead><tr><th>Periode</th><th>Nomor</th><th>Terbit</th><th>Berlaku s/d</th><th>Diarsipkan</th><th>PDF</th></tr></thead><tbody>${
       rows.length ? rows.map((h) => `<tr><td>${h.perpanjangan_ke ? `Perpanjangan ke-${h.perpanjangan_ke}` : 'Periode awal'}</td><td><code>${esc(h.nomor_sertifikat_lama)}</code></td>
         <td>${fmtDate(h.tgl_terbit_lama)}</td><td>${fmtDate(h.tgl_expired_lama)}</td><td>${esc((h.archived_at || '').slice(0, 10))}</td>
-        <td>${h.has_pdf ? `<button class="icon-btn pdf" title="Pratinjau arsip" aria-label="Pratinjau arsip" data-action="previewPdf" data-id="RIW_${h.id_riwayat}" data-kind="sertifikasi">${ICON.pdf}</button>` : '<span class="no-scan">Tidak ada scan</span>'}</td></tr>`).join('')
+        <td>${h.has_pdf ? `<button class="icon-btn pdf" title="Pratinjau arsip" aria-label="Pratinjau arsip" data-action="previewPdf" data-id="RIW_${h.id_riwayat}" data-kind="riwayat">${ICON.pdf}</button>` : '<span class="no-scan">Tidak ada scan</span>'}</td></tr>`).join('')
         : emptyRow(6, 'Belum ada perpanjangan. Sertifikat ini masih periode pertama.')}</tbody>`;
   } catch (e) { byId('riwayatModalTable').innerHTML = `<tbody>${emptyRow(6, e.message)}</tbody>`; }
 }

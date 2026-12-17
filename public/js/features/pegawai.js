@@ -298,15 +298,43 @@ function mergePelatihanCache(items) {
   upsertById(state.pelatihan, items);
 }
 
-/** Muat profil & portofolio lengkap pegawai secara on-demand saat paginasi server aktif. */
-export async function loadPersonilBundle(nid) {
+function dedupeById(items) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const seen = new Map();
+  items.forEach((item) => {
+    if (!item) return;
+    if (item.id !== undefined && item.id !== null) seen.set(item.id, item);
+    else seen.set(Symbol(), item);
+  });
+  return [...seen.values()];
+}
+
+async function fetchAllPages(basePath, mapper, maxPages = 10) {
+  const items = [];
+  for (let page = 1; page <= maxPages; page += 1) {
+    const url = page === 1
+      ? basePath
+      : `${basePath}${basePath.includes('?') ? '&' : '?'}page=${page}`;
+    const res = await api.get(url);
+    const batch = Array.isArray(res?.data) ? res.data.map(mapper) : [];
+    items.push(...batch);
+    if (res?.has_more !== true) break;
+  }
+  return items;
+}
+
+/** Muat profil & portofolio lengkap pegawai secara segar dari server saat id_pegawai tersedia. */
+export async function loadPersonilBundle(nid, { forceFetch = false } = {}) {
   const targetNid = String(nid || '').trim();
   if (!targetNid) return null;
   const targetKey = normNidKey(targetNid);
   let p = state.pegawai.find((x) => normNidKey(x.nid) === targetKey) || null;
-  let fetchedProfile = false;
 
-  if (!p) {
+  if (!p && state.currentUser && normNidKey(state.currentUser.nid) === targetKey) {
+    p = state.currentUser;
+  }
+
+  if (!p || (forceFetch && !p.id_pegawai)) {
     const pegRes = await api.get(`/api/pegawai?search=${encodeURIComponent(targetNid)}&limit=20`);
     const found = (pegRes?.data || [])
       .map(mapPegawai)
@@ -314,56 +342,51 @@ export async function loadPersonilBundle(nid) {
     if (found) {
       p = found;
       mergePegawaiCache(p);
-      fetchedProfile = true;
     }
   }
 
-  if (!p && state.currentUser && normNidKey(state.currentUser.nid) === targetKey) {
-    p = state.currentUser;
-  }
   if (!p) return null;
 
-  const needFetch = Boolean(
-    fetchedProfile
-    || state.pagination?.sertifikasi?.has_more
-    || state.pagination?.riwayat?.has_more
-    || state.pagination?.pelatihan?.has_more
-    || state.pagination?.pegawai?.has_more
-  );
-
-  if (needFetch && p.id_pegawai) {
+  if (p.id_pegawai) {
     const pegIdQ = encodeURIComponent(p.id_pegawai);
-    const [sertRes, riwRes, latRes] = await Promise.all([
-      api.get(`/api/sertifikasi?id_pegawai=${pegIdQ}&limit=200&include_archived=true&sort=aktif_dulu`),
-      api.get(`/api/riwayat?id_pegawai=${pegIdQ}&limit=200`),
-      api.get(`/api/pelatihan?id_pegawai=${pegIdQ}&limit=200`),
+    const [aktif, riwayat, rawLats] = await Promise.all([
+      fetchAllPages(`/api/sertifikasi?id_pegawai=${pegIdQ}&limit=200&include_archived=true&sort=aktif_dulu`, mapSertifikasi),
+      fetchAllPages(`/api/riwayat?id_pegawai=${pegIdQ}&limit=200`, mapRiwayat),
+      fetchAllPages(`/api/pelatihan?id_pegawai=${pegIdQ}&limit=200`, mapPelatihan),
     ]);
-    const aktif = (sertRes?.data || []).map(mapSertifikasi);
-    const riwayat = (riwRes?.data || []).map(mapRiwayat);
-    const lats = (latRes?.data || []).map(mapPelatihan);
-    const certs = [...aktif, ...riwayat];
+    const certs = dedupeById([...aktif, ...riwayat]);
+    const lats = dedupeById(rawLats);
     mergeSertCache(certs);
     mergeRiwayatCache(riwayat);
     mergePelatihanCache(lats);
     return { pegawai: p, certs, lats };
   }
 
-  const certs = state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey);
-  const lats = state.pelatihan.filter((l) => normNidKey(l.nid) === targetKey);
+  const certs = dedupeById([
+    ...state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey),
+    ...(Array.isArray(state._riwayatCache) ? state._riwayatCache.filter((s) => normNidKey(s.nid) === targetKey) : []),
+  ]);
+  const lats = dedupeById(state.pelatihan.filter((l) => normNidKey(l.nid) === targetKey));
   return { pegawai: p, certs, lats };
 }
 
 /** Bangun HTML lengkap dossier personil (sertifikat aktif, riwayat, pelatihan, aksi ekspor). */
 export function personilHtml(p, { withActions = true, mode = 'all', certs, lats, lampiranCounts = {} } = {}) {
   const targetKey = normNidKey(p.nid);
-  const certRows = Array.isArray(certs) ? certs : state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey);
+  const rawCertRows = Array.isArray(certs)
+    ? certs
+    : [
+        ...state.sertifikasi.filter((s) => normNidKey(s.nid) === targetKey),
+        ...(Array.isArray(state._riwayatCache) ? state._riwayatCache.filter((s) => normNidKey(s.nid) === targetKey) : []),
+      ];
+  const certRows = dedupeById(rawCertRows);
   const aktif = certRows.filter((s) => !s.is_history && !isArchivedExpired(s)).sort(compareActiveFirst);
   const berlakuCount = aktif.filter((s) => s.status !== 'EXPIRED').length;
   const hist = certRows
     .filter((s) => s.is_history || isArchivedExpired(s))
     .slice()
     .sort((a, b) => ((b.tanggal_berlaku || b.tanggal_kegiatan || 0) - (a.tanggal_berlaku || a.tanggal_kegiatan || 0)));
-  const latRows = Array.isArray(lats) ? lats : state.pelatihan.filter((l) => normNidKey(l.nid) === targetKey);
+  const latRows = dedupeById(Array.isArray(lats) ? lats : state.pelatihan.filter((l) => normNidKey(l.nid) === targetKey));
   const showSert = mode !== 'pelatihan';
   const showLat = mode !== 'sertifikasi';
   const portfolioSummary = mode === 'sertifikasi'
@@ -378,6 +401,9 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
     .map((w) => w[0].toUpperCase())
     .join('');
   const pdfBtn = (x, kind) => `<button class="icon-btn pdf ${x.has_pdf ? '' : 'no-pdf'}" title="${x.has_pdf ? 'Pratinjau / unduh' : 'Belum ada scan'}" aria-label="PDF" data-action="previewPdf" data-id="${esc(x.id)}" data-kind="${kind}">${ICON.pdf}</button>`;
+  const histBadge = (s) => (s.is_history
+    ? `<span class="status history">Perpanjangan</span>${s.perpanjangan_ke ? ` <small class="muted">ke-${esc(s.perpanjangan_ke)}</small>` : ''}`
+    : '<span class="status expired">Arsip &gt; 3 Thn</span>');
   const lampBtn = (x) => {
     const sub = x.subfolder_ftp || '';
     const cnt = Number(lampiranCounts[sub] || 0);
@@ -393,7 +419,7 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
   const sertHistSection = showSert ? `<div class="dossier-section">
       <div class="dossier-sec-head"><h4>Riwayat &amp; Arsip (&gt; 3 Thn / Perpanjangan)</h4><span class="muted">${hist.length} arsip</span></div>
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul</th><th>Nomor</th><th>Periode</th><th>PDF</th></tr></thead><tbody>${
-        hist.map((s) => `<tr><td>${esc(s.judul)}${lampBtn(s)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, s.is_history ? 'riwayat' : 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
+        hist.map((s) => `<tr><td><div>${esc(s.judul)}</div><div style="margin-top:4px;">${histBadge(s)}</div>${lampBtn(s)}</td><td><code>${esc(s.nomor_sertifikat)}</code></td><td class="nowrap">${fmtDate(s.tanggal_kegiatan)} – ${fmtDate(s.tanggal_berlaku)}</td><td>${pdfBtn(s, s.is_history ? 'riwayat' : 'sertifikasi')}</td></tr>`).join('') || emptyRow(4, 'Tidak ada riwayat.')}</tbody></table></div>
     </div>` : '';
   const latSection = showLat ? `<div class="dossier-section">
       <div class="dossier-sec-head"><h4>Riwayat Pelatihan</h4><span class="muted">${latRows.length} kegiatan</span></div>
