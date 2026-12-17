@@ -252,13 +252,166 @@ class TestPublicTvSignage(unittest.TestCase):
         if node:
             vm_check = (
                 "const fs=require('fs'),vm=require('vm');"
-                "const h=fs.readFileSync('views/reservasi/tv_signage.html','utf8');"
-                "const m=[...h.matchAll(/<script(?![^>]*src=)[^>]*>([\\s\\S]*?)<\\/script>/g)];"
-                "if(!m.length) process.exit(1);"
-                "m.forEach((x,i)=>new vm.Script(x[1],{filename:'tv_signage_'+i+'.js'}));"
+                "for (const f of ['views/reservasi/tv_signage.html','views/reservasi/dashboard.html']) {"
+                "  const h=fs.readFileSync(f,'utf8');"
+                "  const m=[...h.matchAll(/<script(?![^>]*src=)[^>]*>([\\s\\S]*?)<\\/script>/g)];"
+                "  if(!m.length) process.exit(1);"
+                "  m.forEach((x,i)=>new vm.Script(x[1],{filename:f+'_'+i+'.js'}));"
+                "}"
             )
             res = subprocess.run([node, "-e", vm_check], cwd=ROOT, capture_output=True, text=True, timeout=30)
             self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_06_copy_tv_link_clipboard_http_fallback(self):
+        dash_src = _read("views/reservasi/dashboard.html")
+        tv_src = _read("views/reservasi/tv_signage.html")
+        self.assertIsNone(re.search(r"https?://(cdn|fonts|cdnjs|unpkg)", dash_src))
+        self.assertIn("_copyTextWithFallback(", dash_src)
+        self.assertIn("_copyTextareaFallback(", dash_src)
+        self.assertIn("_copyTextWithFallback(", tv_src)
+        self.assertIn("_copyTextareaFallback(", tv_src)
+
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node tidak tersedia")
+
+        # Uji runtime metode dashboard & tv_signage saat HTTP non-HTTPS (navigator.clipboard tidak ada)
+        node_test_script = r"""
+const fs = require('fs');
+const assert = require('assert');
+
+function extractInlineScripts(html) {
+  return [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
+}
+
+function extractMethodBlock(src, methodName) {
+  const re = new RegExp('(?:^|\\n)\\s*' + methodName + '\\s*\\(');
+  const m = re.exec(src);
+  assert(m, 'Method tidak ditemukan: ' + methodName);
+  const idx = m.index + m[0].search(new RegExp(methodName + '\\s*\\('));
+  const braceStart = src.indexOf('{', idx);
+  let depth = 0;
+  let inStr = null;
+  let esc = false;
+  for (let i = braceStart; i < src.length; i++) {
+    const ch = src[i];
+    if (esc) { esc = false; continue; }
+    if (inStr) {
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') { inStr = ch; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return src.slice(idx, i + 1);
+    }
+  }
+  throw new Error('Brace tidak seimbang untuk ' + methodName);
+}
+
+const dashSrc = extractInlineScripts(fs.readFileSync('views/reservasi/dashboard.html', 'utf8'));
+const tvSrc = extractInlineScripts(fs.readFileSync('views/reservasi/tv_signage.html', 'utf8'));
+
+const dashObjCode = '({\n' + [
+  extractMethodBlock(dashSrc, 'getPublicTvUrl'),
+  extractMethodBlock(dashSrc, 'copyPublicTvUrl'),
+  extractMethodBlock(dashSrc, 'copyTvPresensiLink'),
+  extractMethodBlock(dashSrc, '_copyTextWithFallback'),
+  extractMethodBlock(dashSrc, '_copyTextareaFallback'),
+].join(',\n') + '\n})';
+
+const tvObjCode = '({\n' + [
+  extractMethodBlock(tvSrc, 'copyTvPresensiLink'),
+  extractMethodBlock(tvSrc, '_copyTextWithFallback'),
+  extractMethodBlock(tvSrc, '_copyTextareaFallback'),
+].join(',\n') + '\n})';
+
+let copiedText = null;
+let execReturn = true;
+let promptCalls = [];
+let appendedEl = null;
+
+global.window = {
+  __BASE_PATH__: '/dev',
+  location: { origin: 'http://103.157.97.105' },
+  isSecureContext: false,
+  prompt: (label, val) => { promptCalls.push({ label, val }); return null; },
+};
+global.navigator = {}; // Non-HTTPS: navigator.clipboard undefined
+global.document = {
+  body: {
+    appendChild(el) { appendedEl = el; },
+    removeChild(el) { if (appendedEl === el) appendedEl = null; },
+  },
+  querySelector() { return null; },
+  createElement(tag) {
+    assert.strictEqual(tag, 'textarea');
+    const node = {
+      value: '',
+      style: {},
+      parentNode: null,
+      focused: false,
+      selected: false,
+      selectionRange: null,
+      setAttribute() {},
+      focus() { this.focused = true; },
+      select() { this.selected = true; },
+      setSelectionRange(a, b) { this.selectionRange = [a, b]; },
+    };
+    global.document.body.appendChild = (el) => { el.parentNode = global.document.body; appendedEl = el; };
+    global.document.body.removeChild = (el) => { el.parentNode = null; if (appendedEl === el) appendedEl = null; };
+    return node;
+  },
+  execCommand(cmd) {
+    assert.strictEqual(cmd, 'copy');
+    assert(appendedEl && appendedEl.selected, 'Textarea harus terpilih sebelum execCommand');
+    if (execReturn) copiedText = appendedEl.value;
+    return execReturn;
+  },
+};
+
+const dashMethods = eval(dashObjCode);
+const dashNotifs = [];
+dashMethods.tvTheme = 'light';
+dashMethods.assetUrl = (p) => '/dev' + p;
+dashMethods.showNotification = (msg, color) => dashNotifs.push({ msg, color });
+
+// 1. copyPublicTvUrl pada HTTP non-HTTPS wajib menyalin ke clipboard lewat fallback textarea
+dashMethods.copyPublicTvUrl();
+assert.strictEqual(copiedText, 'http://103.157.97.105/dev/tv');
+assert.strictEqual(dashNotifs[0].color, '#0D7A52');
+assert(dashNotifs[0].msg.includes('http://103.157.97.105/dev/tv'));
+
+// 2. copyTvPresensiLink pada dashboard
+copiedText = null;
+dashMethods.copyTvPresensiLink({ presensi: { presensi_path: '/presensi/tok-abc' } });
+assert.strictEqual(copiedText, 'http://103.157.97.105/dev/presensi/tok-abc');
+
+// 3. copyTvPresensiLink pada tv_signage
+const tvMethods = eval(tvObjCode);
+const tvToasts = [];
+tvMethods.assetUrl = (p) => '/dev' + p;
+tvMethods.showToast = (msg, color) => tvToasts.push({ msg, color });
+copiedText = null;
+tvMethods.copyTvPresensiLink({ presensi: { presensi_path: '/presensi/tok-tv' } });
+assert.strictEqual(copiedText, 'http://103.157.97.105/dev/presensi/tok-tv');
+assert.strictEqual(tvToasts[0].color, '#15803D');
+
+// 4. Jika execCommand juga gagal, tidak boleh klaim sukses dan wajib fallback ke window.prompt
+execReturn = false;
+copiedText = null;
+dashNotifs.length = 0;
+promptCalls.length = 0;
+dashMethods.copyPublicTvUrl();
+assert.strictEqual(copiedText, null);
+assert.strictEqual(dashNotifs[0].color, '#D97706');
+assert.strictEqual(promptCalls.length, 1);
+assert.strictEqual(promptCalls[0].val, 'http://103.157.97.105/dev/tv');
+"""
+        res = subprocess.run([node, "-e", node_test_script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
 
 
 if __name__ == "__main__":
