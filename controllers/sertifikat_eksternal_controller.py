@@ -105,6 +105,7 @@ class UpdateCertificateRequest(BaseModel):
     email: Optional[str] = Field(default="", description="Email peserta")
     no_telepon: Optional[str] = Field(default="", description="Nomor telepon/HP")
     judul_pelatihan: str = Field(..., description="Judul program pelatihan")
+    penyelenggara: Optional[str] = Field(default=None, description="Lembaga/instansi penyelenggara")
     tgl_pelaksanaan: Optional[str] = Field(default="", description="Rentang tanggal pelaksanaan")
     tgl_terbit: Optional[str] = Field(default="", description="Tanggal terbit YYYY-MM-DD")
     kota_terbit: Optional[str] = Field(default_factory=lambda: __import__("config.settings", fromlist=["settings"]).settings.corp_city, description="Kota penerbitan")
@@ -115,12 +116,50 @@ class UpdateCertificateRequest(BaseModel):
     unit_penandatangan: Optional[str] = Field(default="PT PLN Nusantara Power Services", description="Unit penandatangan")
     id_template: Optional[int] = Field(default=None, description="ID template desain yang dipilih")
     id_dokumen_ttd: Optional[int] = Field(default=None, description="ID dokumen tanda tangan digital (opsional)")
+    regenerate_pdf: Optional[bool] = Field(default=None, description="True = regenerate PDF Studio; False = simpan metadata saja; None = otomatis")
     base_url: Optional[str] = Field(default="", description="Base URL aplikasi untuk link QR Code")
 
 
 class BulkGenerateRequest(BaseModel):
     rows: List[Dict[str, Any]] = Field(..., description="Daftar baris peserta hasil parse CSV/Excel")
     default_meta: Optional[Dict[str, Any]] = Field(default={}, description="Pengaturan default (judul, tanggal, dll)")
+
+
+class ReclassifyToInternalRequest(BaseModel):
+    ids: Optional[List[int]] = Field(default=None, description="Daftar ID sertifikat eksternal yang akan dipindahkan")
+    match_all_for_person: bool = Field(default=False, description="True = pindahkan seluruh sertifikat aktif milik orang ini")
+    source_id: Optional[int] = Field(default=None, description="ID sertifikat acuan untuk match_all_for_person")
+    person_name: Optional[str] = Field(default=None, description="Nama peserta acuan untuk match_all_for_person")
+    nid: str = Field(..., description="NID resmi pegawai PLN NPS (menolak NON-NID-*)")
+    target_type: str = Field(default="auto", description="auto | sertifikasi | pelatihan")
+    id_jenis_sertifikasi: Optional[int] = Field(default=None, description="Opsional ID Master Jenis Sertifikasi")
+    create_pegawai_if_missing: bool = Field(default=False, description="True = buat data Pegawai baru bila NID belum ada")
+    nama_lengkap: Optional[str] = Field(default=None, description="Nama lengkap pegawai baru (jika create_pegawai_if_missing=true)")
+    unit_kerja: Optional[str] = Field(default=None, description="Unit kerja pegawai baru")
+    email_korporat: Optional[str] = Field(default=None, description="Email korporat pegawai baru")
+    id_jabatan: Optional[int] = Field(default=None, description="ID Kode Jabatan pegawai baru")
+
+
+class BulkUpdateExternalRequest(BaseModel):
+    ids: Optional[List[int]] = Field(default=None, description="Daftar ID sertifikat eksternal")
+    match_all_for_person: bool = Field(default=False, description="True = terapkan ke seluruh sertifikat milik orang ini")
+    source_id: Optional[int] = Field(default=None, description="ID sertifikat acuan untuk match_all_for_person")
+    person_name: Optional[str] = Field(default=None, description="Nama peserta acuan untuk match_all_for_person")
+    nid: Optional[str] = Field(default=None, description="NID baru (kosongkan '' untuk hapus NID)")
+    nama_peserta: Optional[str] = Field(default=None, description="Nama peserta baru")
+    instansi: Optional[str] = Field(default=None, description="Instansi / perusahaan asal baru")
+    penyelenggara: Optional[str] = Field(default=None, description="Penyelenggara baru")
+    masa_berlaku_tahun: Optional[int] = Field(default=None, description="Masa berlaku tahun (0 = Selamanya)")
+
+
+class DemoteFromInternalRequest(BaseModel):
+    items: Optional[List[Dict[str, Any]]] = Field(default=None, description="Daftar objek {source_table, source_id}")
+    source_table: Optional[str] = Field(default=None, description="sertifikasi | pelatihan")
+    source_id: Optional[int] = Field(default=None, description="ID record internal tunggal")
+    ids: Optional[List[int]] = Field(default=None, description="Daftar ID record internal pada source_table")
+    instansi: Optional[str] = Field(default=None, description="Override instansi tujuan")
+    penyelenggara: Optional[str] = Field(default=None, description="Override penyelenggara tujuan")
+    clear_nid: bool = Field(default=False, description="True = kosongkan NID di sertifikat_eksternal (tetap simpan di source_meta_json)")
 
 
 @router.get("", summary="Daftar Sertifikat Eksternal (Filter, Pencarian, & KPI)")
@@ -146,6 +185,67 @@ def get_external_certificates(
         source_origin=source_origin,
         page=page,
         per_page=per_page,
+    )
+
+
+@router.get("/person", summary="Profil Peserta Eksternal, Daftar Sertifikatnya & Pencocokan Pegawai Ber-NID")
+def get_external_person_profile(
+    id_sertifikat: Optional[int] = Query(None, description="ID sertifikat eksternal acuan"),
+    nama: Optional[str] = Query(None, description="Nama peserta"),
+    nid: Optional[str] = Query(None, description="NID peserta"),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+):
+    return svc.get_person_certificates_and_match(
+        db,
+        id_sertifikat=id_sertifikat,
+        nama=nama,
+        nid=nid,
+    )
+
+
+@router.post("/reclassify-to-internal", summary="Reklasifikasi Sertifikat Eksternal ke Internal (Satuan/Massal)")
+def reclassify_external_to_internal_endpoint(
+    payload: ReclassifyToInternalRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    return svc.reclassify_external_to_internal(
+        db=db,
+        payload=payload.model_dump(),
+        current_user=current_user,
+        request=request,
+    )
+
+
+@router.patch("/bulk-update", summary="Ubah Massal Metadata Sertifikat Eksternal")
+def bulk_update_external_certificates(
+    payload: BulkUpdateExternalRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    return svc.bulk_update_certificates(
+        db=db,
+        payload=payload.model_dump(exclude_unset=True),
+        current_user=current_user,
+        request=request,
+    )
+
+
+@router.post("/demote-from-internal", summary="Pindahkan Sertifikasi/Pelatihan Internal ke Sertifikat Eksternal")
+def demote_from_internal_endpoint(
+    payload: DemoteFromInternalRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    return svc.demote_from_internal(
+        db=db,
+        payload=payload.model_dump(),
+        current_user=current_user,
+        request=request,
     )
 
 
@@ -827,15 +927,16 @@ def get_single_certificate(
     return svc.get_certificate(db, id_sertifikat)
 
 
-@router.put("/{id_sertifikat}", summary="Perbarui Data & Atasan Sertifikat Eksternal (Regenerate PDF)")
+@router.put("/{id_sertifikat}", summary="Perbarui Metadata & PDF Sertifikat Eksternal")
 def update_certificate_endpoint(
     id_sertifikat: int,
     payload: UpdateCertificateRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
-    res = svc.update_certificate(db, id_sertifikat, payload.model_dump(), current_user)
-    return {"status": "ok", "message": "Data sertifikat dan dokumen PDF berhasil diperbarui.", "data": res}
+    res = svc.update_certificate(db, id_sertifikat, payload.model_dump(), current_user, request=request)
+    return {"status": "ok", "message": "Data sertifikat berhasil diperbarui.", "data": res}
 
 
 @router.get("/{id_sertifikat}/preview-pdf", summary="Preview PDF Sertifikat Eksternal (Inline Browser)")

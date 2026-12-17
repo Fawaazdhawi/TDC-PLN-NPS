@@ -74,6 +74,11 @@ let extState = {
   bulkSigBlobUrl: null,
   editSigId: null,
   editSigBlobUrl: null,
+  selectedIds: new Set(),
+  masterOptions: [],
+  jabatanOptions: [],
+  personModal: null,
+  demoteModal: null,
 };
 
 const templateThumbCache = new Map();
@@ -683,6 +688,35 @@ export function initSertifikatEksternal() {
     clearExtGeminiKey,
     toggleExtGeminiKeyVis,
     openVerifyPage,
+    toggleExtRowSelect,
+    toggleExtSelectAll,
+    clearExtSelection,
+    openExtPersonModal,
+    toggleExtPersonItem,
+    toggleExtPersonSelectAll,
+    onExtPersonTargetModeChange,
+    onExtPersonCreatePegawaiToggle,
+    onExtPersonNidInput,
+    searchExtPersonPegawai,
+    pickExtPersonPegawai,
+    applyExtPersonAction,
+    openExtBulkEditModal,
+    submitExtBulkEdit,
+    openExtBulkReclassifyModal,
+    onExtBulkTargetTypeChange,
+    onExtBulkCreatePegawaiToggle,
+    searchExtBulkPegawai,
+    pickExtBulkPegawai,
+    submitExtBulkReclassify,
+    onEditExtKlasifikasiChange,
+    onEditExtCreatePegawaiToggle,
+    searchEditExtPegawai,
+    pickEditExtPegawai,
+    openDemoteFromInternalModal,
+    searchDemotePegawai,
+    pickDemotePegawai,
+    toggleDemoteItem,
+    submitDemoteFromInternal,
   });
 }
 
@@ -839,6 +873,86 @@ function clearEditSig() {
 
 let editTargetCertId = null;
 
+function isSyntheticNidValue(nid) {
+  const s = String(nid || '').trim().toUpperCase();
+  return s.startsWith('NON-NID-') || s === 'NON-NID';
+}
+
+async function ensureMasterAndJabatanOptions() {
+  if (!extState.masterOptions || extState.masterOptions.length === 0) {
+    if (Array.isArray(state.master) && state.master.length > 0) {
+      extState.masterOptions = state.master;
+    } else {
+      try {
+        const res = await api.get('/api/master-sertifikasi-options');
+        extState.masterOptions = res?.data || [];
+      } catch (_) {}
+    }
+  }
+  if (!extState.jabatanOptions || extState.jabatanOptions.length === 0) {
+    if (Array.isArray(state.jabatan) && state.jabatan.length > 0) {
+      extState.jabatanOptions = state.jabatan;
+    } else {
+      try {
+        const res = await api.get('/api/jabatan');
+        extState.jabatanOptions = res?.data || [];
+      } catch (_) {}
+    }
+  }
+}
+
+async function fetchOfficialPegawaiSearch(query) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const res = await api.get(`/api/pegawai?search=${encodeURIComponent(q)}&limit=20`);
+  return (res?.data || []).filter((p) => p?.nid && !isSyntheticNidValue(p.nid));
+}
+
+function renderPegawaiSuggestionListHtml(rows, actionName, emptyText = 'Ketik NID atau Nama Pegawai untuk mencari...') {
+  if (!rows || rows.length === 0) {
+    return `<div class="muted" style="font-size:0.8rem;padding:6px 2px;">${esc(emptyText)}</div>`;
+  }
+  return rows.map((p) => {
+    const unit = p.unit_kerja || p.unit || '';
+    const nama = p.nama_lengkap || p.nama || '';
+    const jab = p.nama_jabatan || p.jabatan || '';
+    const badge = p.match_reason === 'nid_exact'
+      ? '<span class="badge-rc">Cocok NID</span>'
+      : (p.match_reason === 'nama_exact' ? '<span class="badge-rc">Cocok Nama</span>' : '');
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border-color,#e2e8f0);border-radius:6px;margin-bottom:4px;background:var(--bg-card,transparent);">
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <code>${esc(p.nid)}</code>
+            <b>${esc(nama)}</b>
+            ${badge}
+          </div>
+          <small class="muted-block">${esc(unit || '—')}${jab ? ` · ${esc(jab)}` : ''}${p.email_korporat ? ` · ${esc(p.email_korporat)}` : ''}</small>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-action="${esc(actionName)}" data-nid="${esc(p.nid)}" data-nama="${esc(nama)}" data-unit="${esc(unit)}" data-email="${esc(p.email_korporat || '')}">Pilih</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function buildMasterJenisOptionsHtml(selectedId = '') {
+  const list = extState.masterOptions || [];
+  return '<option value="">Otomatis (Sesuaikan judul &amp; masa berlaku)</option>' + list.map((m) => {
+    const sel = selectedId && String(m.id_jenis_sertifikasi) === String(selectedId) ? 'selected' : '';
+    const dur = Number(m.masa_berlaku_tahun || 0) === 0 ? 'Tetap' : `${m.masa_berlaku_tahun} Thn`;
+    return `<option value="${esc(m.id_jenis_sertifikasi)}" ${sel}>${esc(m.kode_sertifikasi)} — ${esc(m.nama_sertifikasi)} (${esc(dur)})</option>`;
+  }).join('');
+}
+
+function buildJabatanOptionsHtml(selectedId = '') {
+  const list = extState.jabatanOptions || [];
+  if (!list.length) return '<option value="">Otomatis (BELUM-DITENTUKAN)</option>';
+  return '<option value="">Otomatis (BELUM-DITENTUKAN / Default)</option>' + list.map((j) => {
+    const sel = selectedId && String(j.id_jabatan) === String(selectedId) ? 'selected' : '';
+    return `<option value="${esc(j.id_jabatan)}" ${sel}>${esc(j.kode_jabatan)} — ${esc(j.nama_jabatan)}</option>`;
+  }).join('');
+}
+
 async function openEditExtModal(el) {
   const id = Number(el.dataset.id);
   if (!id) return;
@@ -850,6 +964,7 @@ async function openEditExtModal(el) {
   }
 
   editTargetCertId = id;
+  await ensureMasterAndJabatanOptions();
 
   if (!extState.templateOptions || extState.templateOptions.length === 0) {
     try {
@@ -858,13 +973,17 @@ async function openEditExtModal(el) {
     } catch (_) {}
   }
 
+  const srcOrigin = String(item.source_origin || 'STUDIO_EKSTERNAL').toUpperCase();
+  const isStudioOrigin = srcOrigin === 'STUDIO_EKSTERNAL';
+  const defaultRegenChecked = isStudioOrigin;
+
   openModal(`
     <div class="edit-ext-modal cert-edit-form">
       <div class="preview-head" style="margin-bottom:16px;">
         <div>
-          <span class="eyebrow">Koreksi & Edit Sertifikat Eksternal</span>
+          <span class="eyebrow">Koreksi &amp; Edit Sertifikat Eksternal</span>
           <h3 style="margin:4px 0 0 0;">Edit Data: ${esc(item.nama_peserta)}</h3>
-          <span class="muted" style="font-size:0.85rem;">Perubahan data atau nama atasan akan langsung meng-generate ulang dokumen PDF resmi.</span>
+          <span class="muted" style="font-size:0.85rem;">${isStudioOrigin ? 'Perubahan metadata pada sertifikat Studio dapat meregenerasi PDF resmi.' : 'Arsip migrasi/demote: PDF scan asli dilindungi secara default kecuali opsi Regenerate PDF dicentang.'}</span>
         </div>
       </div>
 
@@ -874,8 +993,8 @@ async function openEditExtModal(el) {
           <input type="text" id="editExtNama" value="${esc(item.nama_peserta)}" style="width:100%;" autocomplete="off">
         </div>
         <div>
-          <label for="editExtNid" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">NID Peserta (Opsional)</label>
-          <input type="text" id="editExtNid" value="${esc(item.nid || '')}" placeholder="NID Pegawai (opsional)" style="width:100%;" autocomplete="off">
+          <label for="editExtNid" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">NID Pegawai (Opsional / Resmi)</label>
+          <input type="text" id="editExtNid" value="${esc(item.nid || '')}" placeholder="NID resmi pegawai (bukan NON-NID)" style="width:100%;" autocomplete="off">
         </div>
         <div>
           <label for="editExtInstansi" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan Asal <span class="muted" style="font-weight:400;">(Opsional)</span></label>
@@ -883,9 +1002,15 @@ async function openEditExtModal(el) {
         </div>
       </div>
 
-      <div style="margin-bottom:14px;">
-        <label for="editExtJudul" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Judul Program Pelatihan <span style="color:var(--c-danger,#dc2626);">*</span></label>
-        <input type="text" id="editExtJudul" value="${esc(item.judul_pelatihan)}" style="width:100%;" autocomplete="off">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:14px;margin-bottom:14px;">
+        <div>
+          <label for="editExtJudul" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Judul Program Pelatihan <span style="color:var(--c-danger,#dc2626);">*</span></label>
+          <input type="text" id="editExtJudul" value="${esc(item.judul_pelatihan)}" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="editExtPenyelenggara" style="display:block;margin-bottom:5px;font-weight:600;font-size:0.85rem;">Penyelenggara</label>
+          <input type="text" id="editExtPenyelenggara" value="${esc(item.penyelenggara || 'PT PLN Nusantara Power Services')}" placeholder="Nama lembaga penyelenggara" style="width:100%;" autocomplete="off">
+        </div>
       </div>
 
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:14px;margin-bottom:14px;">
@@ -937,6 +1062,63 @@ async function openEditExtModal(el) {
         </div>
       </div>
 
+      <!-- KLASIFIKASI EKSTERNAL / INTERNAL & PERLINDUNGAN SCAN PDF -->
+      <div class="cert-panel-box" style="padding:14px;">
+        <h4 class="cert-panel-title" style="margin:0 0 10px 0;font-size:0.9rem;">
+          ${ICON.shield}<span>Klasifikasi Kepemilikan Data &amp; Pengelolaan PDF</span>
+        </h4>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;margin-bottom:10px;">
+          <div>
+            <label for="editExtKlasifikasi" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Keterangan / Klasifikasi Data</label>
+            <select id="editExtKlasifikasi" data-change="onEditExtKlasifikasiChange" style="width:100%;">
+              <option value="EKSTERNAL" selected>Tetap di Sertifikat Eksternal</option>
+              <option value="INTERNAL_AUTO">Pindahkan ke Internal Pegawai (Otomatis Sertifikasi/Pelatihan)</option>
+              <option value="INTERNAL_SERTIFIKASI">Pindahkan ke Internal → Data Sertifikasi</option>
+              <option value="INTERNAL_PELATIHAN">Pindahkan ke Internal → Data Pelatihan</option>
+            </select>
+          </div>
+          <div>
+            <label for="editExtPegSearch" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Cari Pegawai Resmi (Autocomplete NID)</label>
+            <input type="search" id="editExtPegSearch" data-input="searchEditExtPegawai" data-debounce="250" placeholder="Ketik NID atau Nama Pegawai..." style="width:100%;" autocomplete="off">
+          </div>
+        </div>
+        <div id="editExtPegResults" style="max-height:130px;overflow-y:auto;"></div>
+
+        <div id="editExtInternalOpts" hidden style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-color,#e2e8f0);">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-bottom:8px;">
+            <div id="editExtJenisWrap">
+              <label for="editExtJenisSert" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Master Jenis Sertifikasi (Opsional)</label>
+              <select id="editExtJenisSert" style="width:100%;">${buildMasterJenisOptionsHtml()}</select>
+            </div>
+            <div style="display:flex;align-items:flex-end;">
+              <label class="adj-check-label">
+                <input type="checkbox" id="editExtCreatePegawai" data-change="onEditExtCreatePegawaiToggle">
+                <span>Buat data Pegawai baru bila NID belum terdaftar</span>
+              </label>
+            </div>
+          </div>
+          <div id="editExtNewPegWrap" hidden style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:10px;margin-top:8px;">
+            <div>
+              <label for="editExtNewPegUnit" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Unit Kerja Pegawai Baru</label>
+              <input type="text" id="editExtNewPegUnit" value="${esc(item.instansi || 'PT PLN Nusantara Power Services')}" style="width:100%;">
+            </div>
+            <div>
+              <label for="editExtNewPegEmail" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Email Korporat Pegawai Baru</label>
+              <input type="email" id="editExtNewPegEmail" value="${esc(item.email || '')}" placeholder="nama@plnnusantarapower.co.id" style="width:100%;">
+            </div>
+            <div>
+              <label for="editExtNewPegJabatan" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Kode Jabatan</label>
+              <select id="editExtNewPegJabatan" style="width:100%;">${buildJabatanOptionsHtml()}</select>
+            </div>
+          </div>
+        </div>
+
+        <label class="adj-check-label" style="margin-top:10px;">
+          <input type="checkbox" id="editExtRegeneratePdf" ${defaultRegenChecked ? 'checked' : ''}>
+          <span><b>Regenerate PDF Studio</b> (${isStudioOrigin ? 'Default aktif untuk sertifikat Studio' : 'Nonaktif secara default agar PDF scan asli arsip migrasi tidak tertimpa'})</span>
+        </label>
+      </div>
+
       <!-- KOTAK EDIT ATASAN / PENANDATANGAN -->
       <div class="cert-panel-box" style="padding:14px;">
         <h4 class="cert-panel-title" style="margin:0 0 10px 0;font-size:0.9rem;">
@@ -969,7 +1151,7 @@ async function openEditExtModal(el) {
               return `<option value="${val}" ${isSel ? 'selected' : ''}>${esc(t.nama_template)} ${t.is_active ? '(Aktif)' : ''} ${t.is_custom ? '[Kustom]' : '[Standar Bawaan]'}</option>`;
             }).join('')}
           </select>
-          <div class="muted" style="font-size:0.75rem;margin-top:4px;">Memilih template akan me-render ulang dokumen PDF sertifikat peserta menggunakan desain latar yang dipilih.</div>
+          <div class="muted" style="font-size:0.75rem;margin-top:4px;">Berlaku apabila opsi "Regenerate PDF Studio" dicentang.</div>
         </div>
         <div class="sig-upload-strip" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color,#e2e8f0);">
           <div class="sig-upload-head">
@@ -998,7 +1180,7 @@ async function openEditExtModal(el) {
       <div class="modal-actions" style="justify-content:flex-end;gap:10px;">
         <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
         <button type="button" class="btn btn-primary inline-svg-gap" id="btnSaveEditExtCert" data-action="submitEditExtCert">
-          ${ICON.save}<span>Simpan Perubahan &amp; Regenerate PDF</span>
+          ${ICON.save}<span>Simpan Perubahan</span>
         </button>
       </div>
     </div>
@@ -1021,13 +1203,57 @@ async function openEditExtModal(el) {
   }
 }
 
+function onEditExtKlasifikasiChange() {
+  const mode = byId('editExtKlasifikasi')?.value || 'EKSTERNAL';
+  const box = byId('editExtInternalOpts');
+  if (box) box.hidden = mode === 'EKSTERNAL';
+  const jenisWrap = byId('editExtJenisWrap');
+  if (jenisWrap) jenisWrap.hidden = mode === 'INTERNAL_PELATIHAN';
+}
+
+function onEditExtCreatePegawaiToggle() {
+  const checked = Boolean(byId('editExtCreatePegawai')?.checked);
+  const wrap = byId('editExtNewPegWrap');
+  if (wrap) wrap.hidden = !checked;
+}
+
+async function searchEditExtPegawai(el) {
+  const wrap = byId('editExtPegResults');
+  if (!wrap) return;
+  const q = (el?.value || '').trim();
+  if (!q) {
+    wrap.innerHTML = '';
+    return;
+  }
+  try {
+    const rows = await fetchOfficialPegawaiSearch(q);
+    wrap.innerHTML = renderPegawaiSuggestionListHtml(rows, 'pickEditExtPegawai', 'Tidak ditemukan pegawai ber-NID resmi yang cocok.');
+  } catch (e) {
+    wrap.innerHTML = `<div class="muted" style="font-size:0.8rem;">${esc(e.message)}</div>`;
+  }
+}
+
+function pickEditExtPegawai(el) {
+  const nid = (el?.dataset?.nid || '').trim();
+  const nama = (el?.dataset?.nama || '').trim();
+  const unit = (el?.dataset?.unit || '').trim();
+  const email = (el?.dataset?.email || '').trim();
+  if (nid && byId('editExtNid')) byId('editExtNid').value = nid;
+  if (nama && byId('editExtNama') && !byId('editExtNama').value.trim()) byId('editExtNama').value = nama;
+  if (unit && byId('editExtInstansi') && !byId('editExtInstansi').value.trim()) byId('editExtInstansi').value = unit;
+  if (email && byId('editExtEmail') && !byId('editExtEmail').value.trim()) byId('editExtEmail').value = email;
+  const resEl = byId('editExtPegResults');
+  if (resEl) resEl.innerHTML = `<div class="muted" style="font-size:0.8rem;">Pegawai terpilih: <code>${esc(nid)}</code> — <b>${esc(nama)}</b></div>`;
+}
+
 async function submitEditExtCert() {
   if (!editTargetCertId) return;
 
   const nama = (byId('editExtNama')?.value || '').trim();
-  const nid = (byId('editExtNid')?.value || '').trim();
+  const nid = (byId('editExtNid')?.value || '').trim().toUpperCase();
   const instansi = (byId('editExtInstansi')?.value || '').trim();
   const judul = (byId('editExtJudul')?.value || '').trim();
+  const penyelenggara = (byId('editExtPenyelenggara')?.value || '').trim();
   const nomor = (byId('editExtNomor')?.value || '').trim();
   const pelaksanaan = (byId('editExtPelaksanaan')?.value || '').trim();
   const tglTerbit = byId('editExtTglTerbit')?.value || '';
@@ -1040,6 +1266,8 @@ async function submitEditExtCert() {
   const signerJabatan = (byId('editExtSignerJabatan')?.value || 'Director Human Capital').trim();
   const tplIdVal = byId('editExtTemplateId')?.value;
   const idTemplate = (tplIdVal !== undefined && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
+  const regeneratePdf = Boolean(byId('editExtRegeneratePdf')?.checked);
+  const klasifikasi = byId('editExtKlasifikasi')?.value || 'EKSTERNAL';
 
   if (!nama) {
     toast.err('Nama lengkap peserta wajib diisi.', 'Form Belum Lengkap');
@@ -1056,6 +1284,16 @@ async function submitEditExtCert() {
     byId('editExtSignerNama')?.focus();
     return;
   }
+  if (nid && isSyntheticNidValue(nid)) {
+    toast.err('NID tidak boleh berformat NON-NID-*. Gunakan NID resmi pegawai.', 'NID Tidak Valid');
+    byId('editExtNid')?.focus();
+    return;
+  }
+  if (klasifikasi !== 'EKSTERNAL' && !nid) {
+    toast.err('NID resmi pegawai wajib diisi untuk memindahkan sertifikat ke Internal.', 'NID Wajib Diisi');
+    byId('editExtNid')?.focus();
+    return;
+  }
 
   const editSigVal = byId('editExtSigId')?.value;
   const editSigId = (editSigVal !== undefined && editSigVal !== '') ? parseInt(editSigVal, 10) : null;
@@ -1068,6 +1306,7 @@ async function submitEditExtCert() {
     email: email,
     no_telepon: telp,
     judul_pelatihan: judul,
+    penyelenggara: penyelenggara || null,
     tgl_pelaksanaan: pelaksanaan,
     tgl_terbit: tglTerbit,
     kota_terbit: kota,
@@ -1077,15 +1316,42 @@ async function submitEditExtCert() {
     jabatan_penandatangan: signerJabatan,
     id_template: idTemplate,
     id_dokumen_ttd: editSigId,
+    regenerate_pdf: regeneratePdf,
   };
 
   const btn = byId('btnSaveEditExtCert');
   if (btn) btn.disabled = true;
 
   try {
-    toast.info('Menyimpan perubahan dan meng-generate ulang PDF...', 'Menyimpan');
+    toast.info(regeneratePdf ? 'Menyimpan perubahan dan meng-generate ulang PDF...' : 'Menyimpan pembaruan metadata...', 'Menyimpan');
     await api.put(`/api/sertifikat-eksternal/${editTargetCertId}`, payload);
-    toast.ok('Sertifikat berhasil diperbarui!', 'Koreksi Berhasil');
+
+    if (klasifikasi !== 'EKSTERNAL') {
+      const targetTypeMap = {
+        INTERNAL_AUTO: 'auto',
+        INTERNAL_SERTIFIKASI: 'sertifikasi',
+        INTERNAL_PELATIHAN: 'pelatihan',
+      };
+      const jenisVal = byId('editExtJenisSert')?.value;
+      const createPeg = Boolean(byId('editExtCreatePegawai')?.checked);
+      const jabVal = byId('editExtNewPegJabatan')?.value;
+      const reclassRes = await api.post('/api/sertifikat-eksternal/reclassify-to-internal', {
+        ids: [editTargetCertId],
+        nid: nid,
+        target_type: targetTypeMap[klasifikasi] || 'auto',
+        id_jenis_sertifikasi: jenisVal ? parseInt(jenisVal, 10) : null,
+        create_pegawai_if_missing: createPeg,
+        nama_lengkap: nama,
+        unit_kerja: (byId('editExtNewPegUnit')?.value || instansi || '').trim() || null,
+        email_korporat: (byId('editExtNewPegEmail')?.value || email || '').trim() || null,
+        id_jabatan: jabVal ? parseInt(jabVal, 10) : null,
+      });
+      await syncData({ silent: true });
+      toast.ok(reclassRes?.message || 'Sertifikat berhasil dipindahkan ke data internal pegawai!', 'Reklasifikasi Berhasil');
+    } else {
+      toast.ok('Sertifikat berhasil diperbarui!', 'Koreksi Berhasil');
+    }
+
     closeModal();
     loadExternalCertificates();
   } catch (e) {
@@ -1733,6 +1999,10 @@ function formatExtSourceLabel(origin) {
       return 'Tanpa NID · Pelatihan';
     case 'MIGRATED_NON_NID_RIWAYAT':
       return 'Tanpa NID · Riwayat';
+    case 'DEMOTED_INTERNAL_SERTIFIKASI':
+      return 'Demote · Sertifikasi';
+    case 'DEMOTED_INTERNAL_PELATIHAN':
+      return 'Demote · Pelatihan';
     default:
       return 'Studio Eksternal';
   }
@@ -1740,9 +2010,45 @@ function formatExtSourceLabel(origin) {
 
 function renderExtSourceBadge(origin) {
   const label = formatExtSourceLabel(origin);
-  const isMigrated = String(origin || '').toUpperCase().startsWith('MIGRATED_NON_NID_');
-  const cls = isMigrated ? 'badge-non-nid' : 'badge-rc';
+  const up = String(origin || '').toUpperCase();
+  const isArchive = up.startsWith('MIGRATED_NON_NID_') || up.startsWith('DEMOTED_INTERNAL_');
+  const cls = isArchive ? 'badge-non-nid' : 'badge-rc';
   return `<span class="${cls}">${esc(label)}</span>`;
+}
+
+function syncExtBulkBar() {
+  const bar = byId('extBulkBar');
+  const cntEl = byId('extBulkCount');
+  const canEdit = canManage();
+  const n = extState.selectedIds ? extState.selectedIds.size : 0;
+  if (bar) bar.hidden = !canEdit || n === 0;
+  if (cntEl) cntEl.textContent = `${n} dipilih`;
+}
+
+function toggleExtRowSelect(el) {
+  const id = Number(el?.dataset?.id || 0);
+  if (!id) return;
+  if (el.checked) extState.selectedIds.add(id);
+  else extState.selectedIds.delete(id);
+  syncExtBulkBar();
+  renderExtTable();
+}
+
+function toggleExtSelectAll(el) {
+  const items = extState.items || [];
+  items.forEach((it) => {
+    const cid = Number(it.id_sertifikat_eksternal);
+    if (el.checked) extState.selectedIds.add(cid);
+    else extState.selectedIds.delete(cid);
+  });
+  syncExtBulkBar();
+  renderExtTable();
+}
+
+function clearExtSelection() {
+  extState.selectedIds.clear();
+  syncExtBulkBar();
+  renderExtTable();
 }
 
 function renderExtTable() {
@@ -1750,17 +2056,20 @@ function renderExtTable() {
   if (!tbl) return;
 
   const items = extState.items;
+  const canEdit = canManage();
   if (!items || items.length === 0) {
-    tbl.innerHTML = `<tbody>${emptyRow(9, 'Belum ada data sertifikat eksternal yang cocok.')}</tbody>`;
+    tbl.innerHTML = `<tbody>${emptyRow(canEdit ? 10 : 9, 'Belum ada data sertifikat eksternal yang cocok.')}</tbody>`;
+    syncExtBulkBar();
     return;
   }
 
   const startNum = ((extState.page - 1) * extState.perPage);
-  const canEdit = canManage();
+  const allChecked = items.length > 0 && items.every((it) => extState.selectedIds.has(Number(it.id_sertifikat_eksternal)));
 
   tbl.innerHTML = `
     <thead>
       <tr>
+        ${canEdit ? `<th class="sel-col"><input type="checkbox" aria-label="Pilih semua sertifikat eksternal" data-change="toggleExtSelectAll" ${allChecked ? 'checked' : ''}></th>` : ''}
         <th style="width:40px;">No</th>
         <th>Peserta &amp; Instansi</th>
         <th>Sertifikat &amp; No.</th>
@@ -1774,13 +2083,15 @@ function renderExtTable() {
     </thead>
     <tbody>
       ${items.map((item, idx) => {
+        const cid = Number(item.id_sertifikat_eksternal);
+        const isChecked = extState.selectedIds.has(cid);
         const statusCell = item.is_revoked
           ? `<span class="status expired" ${item.revoked_reason ? `title="Alasan: ${esc(item.revoked_reason)}"` : ''}>DICABUT</span>`
           : statusPill(item.status_masa_berlaku);
 
         const revokeBtnHtml = item.is_revoked
-          ? `<button type="button" class="icon-btn renew manage-only" title="Pulihkan Status Sertifikat" aria-label="Pulihkan" data-action="restoreExtCert" data-id="${esc(item.id_sertifikat_eksternal)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>${ICON.restore}</button>`
-          : `<button type="button" class="icon-btn danger manage-only" title="Cabut (Revoke) Sertifikat" aria-label="Cabut" data-action="revokeExtCert" data-id="${esc(item.id_sertifikat_eksternal)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>${ICON.slash}</button>`;
+          ? `<button type="button" class="icon-btn renew manage-only" title="Pulihkan Status Sertifikat" aria-label="Pulihkan" data-action="restoreExtCert" data-id="${esc(cid)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>${ICON.restore}</button>`
+          : `<button type="button" class="icon-btn danger manage-only" title="Cabut (Revoke) Sertifikat" aria-label="Cabut" data-action="revokeExtCert" data-id="${esc(cid)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>${ICON.slash}</button>`;
 
         const berlakuLabel = Number(item.masa_berlaku_tahun || 0) === 0 || !item.tgl_expired
           ? 'Selamanya'
@@ -1796,10 +2107,13 @@ function renderExtTable() {
 
         return `
           <tr>
+            ${canEdit ? `<td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(item.nama_peserta)}" data-change="toggleExtRowSelect" data-id="${esc(cid)}" ${isChecked ? 'checked' : ''}></td>` : ''}
             <td>${startNum + idx + 1}</td>
             <td>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <span style="font-weight:600;color:var(--text-main);">${esc(item.nama_peserta)}</span>
+                <button type="button" class="link-cell" data-action="openExtPersonModal" data-id="${esc(cid)}" title="Buka Profil Peserta &amp; Reklasifikasi">
+                  <b>${esc(item.nama_peserta)}</b>
+                </button>
                 ${renderExtSourceBadge(item.source_origin)}
               </div>
               <small class="muted-block">${esc(item.instansi || '—')}${item.nid ? ` · NID ${esc(item.nid)}` : ''}${item.email ? ` · ${esc(item.email)}` : ''}</small>
@@ -1821,18 +2135,18 @@ function renderExtTable() {
             <td>${sisaBar(item.sisa_hari)}</td>
             <td>${statusCell}</td>
             <td class="nowrap row-actions" style="text-align:center;">
-              <button type="button" class="icon-btn edit manage-only" title="Edit Data & Atasan" aria-label="Edit Data" data-action="openEditExtModal" data-id="${esc(item.id_sertifikat_eksternal)}" ${canEdit ? '' : 'hidden'}>
+              <button type="button" class="icon-btn edit manage-only" title="Edit Data & Atasan" aria-label="Edit Data" data-action="openEditExtModal" data-id="${esc(cid)}" ${canEdit ? '' : 'hidden'}>
                 ${ICON.edit}
               </button>
               ${verifyBtnHtml}
-              <button type="button" class="icon-btn pdf ${item.has_pdf ? '' : 'no-pdf'}" title="${item.has_pdf ? 'Pratinjau PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewExtPdf" data-id="${esc(item.id_sertifikat_eksternal)}">
+              <button type="button" class="icon-btn pdf ${item.has_pdf ? '' : 'no-pdf'}" title="${item.has_pdf ? 'Pratinjau PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewExtPdf" data-id="${esc(cid)}">
                 ${ICON.pdf}
               </button>
-              <button type="button" class="icon-btn" title="Unduh PDF" aria-label="Unduh PDF" data-action="downloadExtPdf" data-id="${esc(item.id_sertifikat_eksternal)}">
+              <button type="button" class="icon-btn" title="Unduh PDF" aria-label="Unduh PDF" data-action="downloadExtPdf" data-id="${esc(cid)}">
                 ${ICON.download}
               </button>
               ${revokeBtnHtml}
-              <button type="button" class="icon-btn danger" title="Hapus Sertifikat" aria-label="Hapus" data-action="deleteExtCert" data-id="${esc(item.id_sertifikat_eksternal)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>
+              <button type="button" class="icon-btn danger" title="Hapus Sertifikat" aria-label="Hapus" data-action="deleteExtCert" data-id="${esc(cid)}" data-nama="${esc(item.nama_peserta)}" ${canEdit ? '' : 'hidden'}>
                 ${ICON.trash}
               </button>
             </td>
@@ -1841,6 +2155,815 @@ function renderExtTable() {
       }).join('')}
     </tbody>
   `;
+  syncExtBulkBar();
+}
+
+// ==============================================================================
+// MODAL PROFIL PESERTA EKSTERNAL, UBAH MASSAL & REKLASIFIKASI TWO-WAY
+// ==============================================================================
+
+async function openExtPersonModal(el) {
+  const id = Number(el?.dataset?.id || 0);
+  if (!id) return;
+  openModal(`<div class="skeleton-line tall"></div><p class="muted">Memuat profil peserta dan pencocokan Pegawai...</p>`, {
+    wide: true,
+    label: 'Profil Peserta & Reklasifikasi',
+  });
+
+  try {
+    await ensureMasterAndJabatanOptions();
+    const res = await api.get(`/api/sertifikat-eksternal/person?id_sertifikat=${encodeURIComponent(id)}`);
+    const person = res?.person || {};
+    const items = res?.items || [];
+    const matched = res?.matched_pegawai || [];
+    const defaultNid = person.nid || (matched[0] ? matched[0].nid : '');
+
+    extState.personModal = {
+      person,
+      items,
+      matched_pegawai: matched,
+      selectedIds: new Set([id]),
+      searchResults: matched,
+      selectedNid: defaultNid,
+    };
+    renderExtPersonModalContent();
+  } catch (e) {
+    closeModal();
+    toast.err(e.message, 'Gagal Memuat Profil Peserta');
+  }
+}
+
+function renderExtPersonModalContent(bannerMessage = '') {
+  const pm = extState.personModal;
+  if (!pm) return;
+  const p = pm.person || {};
+  const items = pm.items || [];
+  const canEdit = canManage();
+  const allChecked = items.length > 0 && items.every((it) => pm.selectedIds.has(Number(it.id_sertifikat_eksternal)));
+  const effNid = (pm.selectedNid || p.nid || '').trim().toUpperCase();
+  const hasOfficialNid = Boolean(effNid && !isSyntheticNidValue(effNid));
+
+  const itemsTableHtml = items.length
+    ? `<div class="table-scroll-container-sm" style="margin-bottom:14px;">
+        <table class="mini-table">
+          <thead>
+            <tr>
+              ${canEdit ? `<th class="sel-col"><input type="checkbox" aria-label="Pilih semua sertifikat peserta" data-change="toggleExtPersonSelectAll" ${allChecked ? 'checked' : ''}></th>` : ''}
+              <th>Judul &amp; Nomor</th>
+              <th>Sumber</th>
+              <th>Penyelenggara</th>
+              <th>Terbit / Berlaku</th>
+              <th>PDF</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((it) => {
+              const cid = Number(it.id_sertifikat_eksternal);
+              const chk = pm.selectedIds.has(cid);
+              const expTxt = Number(it.masa_berlaku_tahun || 0) === 0 || !it.tgl_expired ? 'Selamanya' : fmtDate(it.tgl_expired);
+              return `
+                <tr>
+                  ${canEdit ? `<td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(it.judul_pelatihan)}" data-change="toggleExtPersonItem" data-id="${esc(cid)}" ${chk ? 'checked' : ''}></td>` : ''}
+                  <td>
+                    <b>${esc(it.judul_pelatihan)}</b>
+                    <small class="muted-block"><code>${esc(it.nomor_sertifikat)}</code>${it.nid ? ` · NID ${esc(it.nid)}` : ''}</small>
+                  </td>
+                  <td>${renderExtSourceBadge(it.source_origin)}</td>
+                  <td>${esc(it.penyelenggara || '-')}</td>
+                  <td class="nowrap">${fmtDate(it.tgl_terbit)}<small class="muted-block">s/d ${esc(expTxt)}</small></td>
+                  <td>
+                    <button type="button" class="icon-btn pdf ${it.has_pdf ? '' : 'no-pdf'}" title="${it.has_pdf ? 'Pratinjau PDF' : 'Belum ada scan PDF'}" aria-label="PDF" data-action="previewExtPdf" data-id="${esc(cid)}">${ICON.pdf}</button>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`
+    : `<div class="callout aktif" style="margin-bottom:14px;">Seluruh sertifikat eksternal peserta ini sudah dipindahkan atau belum ada sertifikat aktif tersisa.</div>`;
+
+  const actionControlsHtml = canEdit ? `
+    <div class="cert-panel-box" style="padding:14px;">
+      <h4 class="cert-panel-title" style="margin:0 0 10px 0;font-size:0.9rem;">
+        ${ICON.sliders}<span>Pengaturan Penautan NID, Metadata &amp; Reklasifikasi Internal</span>
+      </h4>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-bottom:12px;">
+        <div>
+          <label for="extPersonTargetMode" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Keterangan / Arah Tindakan</label>
+          <select id="extPersonTargetMode" data-change="onExtPersonTargetModeChange" style="width:100%;">
+            <option value="EKSTERNAL">Eksternal — Ubah Metadata / Tautkan NID Massal</option>
+            <option value="INTERNAL_AUTO">Internal — Pindahkan Otomatis (Sertifikasi / Pelatihan)</option>
+            <option value="INTERNAL_SERTIFIKASI">Internal — Pindahkan ke Data Sertifikasi</option>
+            <option value="INTERNAL_PELATIHAN">Internal — Pindahkan ke Data Pelatihan</option>
+          </select>
+        </div>
+        <div>
+          <label for="extPersonNid" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">NID Pegawai Resmi Target</label>
+          <input type="text" id="extPersonNid" value="${esc(effNid)}" data-input="onExtPersonNidInput" placeholder="Masukkan atau pilih NID resmi..." style="width:100%;" autocomplete="off">
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label for="extPersonPegSearch" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Cari Pegawai PLN NPS (Autocomplete NID / Nama)</label>
+        <input type="search" id="extPersonPegSearch" data-input="searchExtPersonPegawai" data-debounce="250" placeholder="Ketik NID atau Nama Pegawai terdaftar..." style="width:100%;" autocomplete="off">
+      </div>
+      <div id="extPersonPegResults" style="max-height:150px;overflow-y:auto;margin-bottom:10px;">
+        ${renderPegawaiSuggestionListHtml(pm.searchResults || [], 'pickExtPersonPegawai', 'Belum ada kecocokan pegawai otomatis. Cari NID/Nama di atas atau buat pegawai baru.')}
+      </div>
+
+      <div id="extPersonExternalFields" style="padding-top:10px;border-top:1px solid var(--border-color,#e2e8f0);">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:10px;">
+          <div>
+            <label for="extPersonBulkNama" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Ubah Nama Peserta (Opsional)</label>
+            <input type="text" id="extPersonBulkNama" placeholder="Kosongkan agar tetap" style="width:100%;">
+          </div>
+          <div>
+            <label for="extPersonBulkInstansi" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Ubah Instansi (Opsional)</label>
+            <input type="text" id="extPersonBulkInstansi" placeholder="Kosongkan agar tetap" style="width:100%;">
+          </div>
+          <div>
+            <label for="extPersonBulkPeny" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Ubah Penyelenggara (Opsional)</label>
+            <input type="text" id="extPersonBulkPeny" placeholder="Kosongkan agar tetap" style="width:100%;">
+          </div>
+          <div>
+            <label for="extPersonBulkMasa" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Ubah Masa Berlaku (Opsional)</label>
+            <select id="extPersonBulkMasa" style="width:100%;">
+              <option value="">-- Tidak Diubah --</option>
+              <option value="0">Berlaku Selamanya (0 Thn)</option>
+              <option value="1">1 Tahun</option>
+              <option value="2">2 Tahun</option>
+              <option value="3">3 Tahun</option>
+              <option value="5">5 Tahun</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="extPersonInternalFields" hidden style="padding-top:10px;border-top:1px solid var(--border-color,#e2e8f0);">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:10px;margin-bottom:8px;">
+          <div id="extPersonJenisWrap">
+            <label for="extPersonJenisSert" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Master Jenis Sertifikasi (Opsional)</label>
+            <select id="extPersonJenisSert" style="width:100%;">${buildMasterJenisOptionsHtml()}</select>
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <label class="adj-check-label">
+              <input type="checkbox" id="extPersonCreatePegawai" data-change="onExtPersonCreatePegawaiToggle">
+              <span>Buat Pegawai baru jika NID belum terdaftar</span>
+            </label>
+          </div>
+        </div>
+        <div id="extPersonNewPegWrap" hidden style="display:grid;grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));gap:10px;margin-top:8px;">
+          <div>
+            <label for="extPersonNewNama" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Nama Pegawai Baru</label>
+            <input type="text" id="extPersonNewNama" value="${esc(p.nama_peserta || '')}" style="width:100%;">
+          </div>
+          <div>
+            <label for="extPersonNewUnit" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Unit Kerja</label>
+            <input type="text" id="extPersonNewUnit" value="${esc(p.instansi || 'PT PLN Nusantara Power Services')}" style="width:100%;">
+          </div>
+          <div>
+            <label for="extPersonNewEmail" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Email Korporat</label>
+            <input type="email" id="extPersonNewEmail" value="${esc(p.email || '')}" placeholder="nama@plnnusantarapower.co.id" style="width:100%;">
+          </div>
+          <div>
+            <label for="extPersonNewJabatan" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Kode Jabatan</label>
+            <select id="extPersonNewJabatan" style="width:100%;">${buildJabatanOptionsHtml()}</select>
+          </div>
+        </div>
+      </div>
+    </div>
+  ` : '';
+
+  openModal(`
+    <div class="ext-person-modal">
+      <div class="dossier-head" style="margin-bottom:12px;">
+        <div>
+          <span class="eyebrow">Profil Peserta Eksternal &amp; Reklasifikasi</span>
+          <div class="dossier-title-row" style="margin-top:4px;">
+            <h3 style="margin:0;">${esc(p.nama_peserta || 'Peserta')}</h3>
+            ${effNid ? `<span class="badge-rc">${esc(effNid)}</span>` : '<span class="badge-non-nid">Belum Bertaut NID</span>'}
+            <span class="badge-subtle">${items.length} Sertifikat Aktif</span>
+          </div>
+          <div class="muted" style="margin-top:4px;">${esc(p.instansi || '—')}${p.email ? ` · ${esc(p.email)}` : ''}${p.no_telepon ? ` · ${esc(p.no_telepon)}` : ''}</div>
+        </div>
+        <div class="modal-actions-inline">
+          <button type="button" class="btn btn-outline btn-sm" id="btnExtPersonOpenPegawai" data-action="openPersonil" data-nid="${esc(effNid)}" ${hasOfficialNid ? '' : 'disabled title="Pilih atau isi NID pegawai resmi terlebih dahulu"'}>Buka Profil Pegawai</button>
+        </div>
+      </div>
+
+      ${bannerMessage ? `<div class="callout aktif" style="margin-bottom:12px;">${esc(bannerMessage)}</div>` : ''}
+
+      ${itemsTableHtml}
+      ${actionControlsHtml}
+
+      <div class="modal-actions" style="justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
+        ${canEdit && items.length > 0 ? `
+          <button type="button" class="btn btn-primary" id="btnExtPersonApplySelected" data-action="applyExtPersonAction" data-scope="selected">Terapkan ke Item Dipilih</button>
+          <button type="button" class="btn btn-outline" id="btnExtPersonApplyAll" data-action="applyExtPersonAction" data-scope="all">Ubah Massal Semua Sertifikat Orang Ini</button>
+        ` : ''}
+      </div>
+    </div>
+  `, {
+    wide: true,
+    label: `Profil Peserta: ${p.nama_peserta || 'Eksternal'}`,
+  });
+}
+
+function toggleExtPersonItem(el) {
+  const pm = extState.personModal;
+  if (!pm) return;
+  const id = Number(el?.dataset?.id || 0);
+  if (!id) return;
+  if (el.checked) pm.selectedIds.add(id);
+  else pm.selectedIds.delete(id);
+}
+
+function toggleExtPersonSelectAll(el) {
+  const pm = extState.personModal;
+  if (!pm) return;
+  (pm.items || []).forEach((it) => {
+    const cid = Number(it.id_sertifikat_eksternal);
+    if (el.checked) pm.selectedIds.add(cid);
+    else pm.selectedIds.delete(cid);
+  });
+  document.querySelectorAll('[data-change="toggleExtPersonItem"]').forEach((cb) => {
+    cb.checked = Boolean(el.checked);
+  });
+}
+
+function onExtPersonTargetModeChange() {
+  const mode = byId('extPersonTargetMode')?.value || 'EKSTERNAL';
+  const extBox = byId('extPersonExternalFields');
+  const intBox = byId('extPersonInternalFields');
+  const jenisWrap = byId('extPersonJenisWrap');
+  if (extBox) extBox.hidden = mode !== 'EKSTERNAL';
+  if (intBox) intBox.hidden = mode === 'EKSTERNAL';
+  if (jenisWrap) jenisWrap.hidden = mode === 'INTERNAL_PELATIHAN';
+}
+
+function onExtPersonCreatePegawaiToggle() {
+  const checked = Boolean(byId('extPersonCreatePegawai')?.checked);
+  const wrap = byId('extPersonNewPegWrap');
+  if (wrap) wrap.hidden = !checked;
+}
+
+function onExtPersonNidInput(el) {
+  const nid = (el?.value || '').trim().toUpperCase();
+  if (extState.personModal) extState.personModal.selectedNid = nid;
+  const btn = byId('btnExtPersonOpenPegawai');
+  if (btn) {
+    const valid = Boolean(nid && !isSyntheticNidValue(nid));
+    btn.dataset.nid = valid ? nid : '';
+    btn.disabled = !valid;
+  }
+}
+
+async function searchExtPersonPegawai(el) {
+  const wrap = byId('extPersonPegResults');
+  if (!wrap) return;
+  const q = (el?.value || '').trim();
+  if (!q) {
+    const fallback = extState.personModal?.matched_pegawai || [];
+    wrap.innerHTML = renderPegawaiSuggestionListHtml(fallback, 'pickExtPersonPegawai', 'Ketik NID atau Nama Pegawai...');
+    return;
+  }
+  try {
+    const rows = await fetchOfficialPegawaiSearch(q);
+    if (extState.personModal) extState.personModal.searchResults = rows;
+    wrap.innerHTML = renderPegawaiSuggestionListHtml(rows, 'pickExtPersonPegawai', 'Pegawai ber-NID resmi tidak ditemukan.');
+  } catch (e) {
+    wrap.innerHTML = `<div class="muted" style="font-size:0.8rem;">${esc(e.message)}</div>`;
+  }
+}
+
+function pickExtPersonPegawai(el) {
+  const nid = (el?.dataset?.nid || '').trim().toUpperCase();
+  const nama = (el?.dataset?.nama || '').trim();
+  const unit = (el?.dataset?.unit || '').trim();
+  const email = (el?.dataset?.email || '').trim();
+  const nidInp = byId('extPersonNid');
+  if (nidInp) nidInp.value = nid;
+  if (extState.personModal) extState.personModal.selectedNid = nid;
+  if (nama && byId('extPersonNewNama')) byId('extPersonNewNama').value = nama;
+  if (unit && byId('extPersonNewUnit')) byId('extPersonNewUnit').value = unit;
+  if (email && byId('extPersonNewEmail')) byId('extPersonNewEmail').value = email;
+  onExtPersonNidInput(nidInp);
+  toast.info(`Pegawai ${nama || nid} (${nid}) dipilih.`, 'Pegawai Terpilih');
+}
+
+async function applyExtPersonAction(el) {
+  const pm = extState.personModal;
+  if (!pm) return;
+  const scope = el?.dataset?.scope === 'all' ? 'all' : 'selected';
+  const ids = scope === 'all'
+    ? (pm.items || []).map((it) => Number(it.id_sertifikat_eksternal))
+    : [...pm.selectedIds];
+
+  if (!ids.length) {
+    toast.warn('Centang minimal satu sertifikat terlebih dahulu.', 'Belum Ada Pilihan');
+    return;
+  }
+
+  const mode = byId('extPersonTargetMode')?.value || 'EKSTERNAL';
+  const nid = (byId('extPersonNid')?.value || '').trim().toUpperCase();
+  if (nid && isSyntheticNidValue(nid)) {
+    toast.err('NID tidak boleh berformat NON-NID-*. Gunakan NID resmi.', 'NID Tidak Valid');
+    byId('extPersonNid')?.focus();
+    return;
+  }
+
+  await withBusy(el, 'Memproses...', async () => {
+    try {
+      let msg = '';
+      if (mode === 'EKSTERNAL') {
+        const body = scope === 'all'
+          ? { match_all_for_person: true, source_id: pm.person?.id_sertifikat_acuan, person_name: pm.person?.nama_peserta }
+          : { ids };
+        if (nid) body.nid = nid;
+        const bNama = (byId('extPersonBulkNama')?.value || '').trim();
+        const bInst = (byId('extPersonBulkInstansi')?.value || '').trim();
+        const bPeny = (byId('extPersonBulkPeny')?.value || '').trim();
+        const bMasa = byId('extPersonBulkMasa')?.value;
+        if (bNama) body.nama_peserta = bNama;
+        if (bInst) body.instansi = bInst;
+        if (bPeny) body.penyelenggara = bPeny;
+        if (bMasa !== undefined && bMasa !== '') body.masa_berlaku_tahun = parseInt(bMasa, 10);
+
+        const res = await api.patch('/api/sertifikat-eksternal/bulk-update', body);
+        msg = res?.message || 'Metadata sertifikat peserta berhasil diperbarui.';
+      } else {
+        if (!nid) {
+          toast.err('NID resmi pegawai wajib diisi untuk memindahkan sertifikat ke Internal.', 'NID Wajib Diisi');
+          byId('extPersonNid')?.focus();
+          return;
+        }
+        const targetTypeMap = {
+          INTERNAL_AUTO: 'auto',
+          INTERNAL_SERTIFIKASI: 'sertifikasi',
+          INTERNAL_PELATIHAN: 'pelatihan',
+        };
+        const jenisVal = byId('extPersonJenisSert')?.value;
+        const createPeg = Boolean(byId('extPersonCreatePegawai')?.checked);
+        const jabVal = byId('extPersonNewJabatan')?.value;
+
+        const body = {
+          ...(scope === 'all'
+            ? { match_all_for_person: true, source_id: pm.person?.id_sertifikat_acuan, person_name: pm.person?.nama_peserta }
+            : { ids }),
+          nid,
+          target_type: targetTypeMap[mode] || 'auto',
+          id_jenis_sertifikasi: jenisVal ? parseInt(jenisVal, 10) : null,
+          create_pegawai_if_missing: createPeg,
+          nama_lengkap: (byId('extPersonNewNama')?.value || pm.person?.nama_peserta || '').trim() || null,
+          unit_kerja: (byId('extPersonNewUnit')?.value || pm.person?.instansi || '').trim() || null,
+          email_korporat: (byId('extPersonNewEmail')?.value || pm.person?.email || '').trim() || null,
+          id_jabatan: jabVal ? parseInt(jabVal, 10) : null,
+        };
+        const res = await api.post('/api/sertifikat-eksternal/reclassify-to-internal', body);
+        ids.forEach((cid) => extState.selectedIds.delete(Number(cid)));
+        await syncData({ silent: true });
+        msg = res?.message || 'Sertifikat berhasil direklasifikasi ke Internal.';
+      }
+
+      toast.ok(msg, 'Berhasil');
+      await loadExternalCertificates();
+
+      const qParams = new URLSearchParams();
+      if (nid) qParams.set('nid', nid);
+      const latestName = (byId('extPersonBulkNama')?.value || '').trim() || pm.person?.nama_peserta || '';
+      if (latestName) qParams.set('nama', latestName);
+      try {
+        const refreshed = await api.get(`/api/sertifikat-eksternal/person?${qParams.toString()}`);
+        extState.personModal = {
+          person: refreshed?.person || { ...pm.person, nid: nid || pm.person?.nid },
+          items: refreshed?.items || [],
+          matched_pegawai: refreshed?.matched_pegawai || pm.matched_pegawai,
+          selectedIds: new Set(),
+          searchResults: refreshed?.matched_pegawai || pm.searchResults,
+          selectedNid: nid || refreshed?.person?.nid || pm.selectedNid,
+        };
+        renderExtPersonModalContent(msg);
+      } catch (_) {
+        closeModal();
+      }
+    } catch (e) {
+      toast.err(e.message, 'Gagal Memproses');
+    }
+  });
+}
+
+// ==============================================================================
+// MODAL UBAH MASSAL & REKLASIFIKASI MASSAL DARI #extBulkBar
+// ==============================================================================
+
+function openExtBulkEditModal() {
+  const ids = [...extState.selectedIds];
+  if (!ids.length) {
+    toast.warn('Centang minimal satu sertifikat di tabel terlebih dahulu.', 'Belum Ada Pilihan');
+    return;
+  }
+  openModal(`
+    <div class="cert-edit-form">
+      <div class="preview-head" style="margin-bottom:14px;">
+        <div>
+          <span class="eyebrow">Ubah Massal Metadata Sertifikat Eksternal</span>
+          <h3 style="margin:4px 0 0 0;">Perbarui ${ids.length} Sertifikat Terpilih</h3>
+          <span class="muted" style="font-size:0.84rem;">Kosongkan field yang tidak ingin diubah. Scan PDF asli tidak akan ditimpa.</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin-bottom:16px;">
+        <div>
+          <label for="bulkEditExtNid" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">NID Peserta (Opsional)</label>
+          <input type="text" id="bulkEditExtNid" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="bulkEditExtNama" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Nama Peserta (Opsional)</label>
+          <input type="text" id="bulkEditExtNama" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="bulkEditExtInstansi" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Instansi / Perusahaan (Opsional)</label>
+          <input type="text" id="bulkEditExtInstansi" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="bulkEditExtPeny" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Penyelenggara (Opsional)</label>
+          <input type="text" id="bulkEditExtPeny" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="bulkEditExtMasa" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Masa Berlaku (Opsional)</label>
+          <select id="bulkEditExtMasa" style="width:100%;">
+            <option value="">-- Tidak Diubah --</option>
+            <option value="0">Berlaku Selamanya (0 Thn)</option>
+            <option value="1">1 Tahun</option>
+            <option value="2">2 Tahun</option>
+            <option value="3">3 Tahun</option>
+            <option value="5">5 Tahun</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-actions" style="justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnSubmitExtBulkEdit" data-action="submitExtBulkEdit">Simpan Perubahan Massal</button>
+      </div>
+    </div>
+  `, { wide: true, label: 'Ubah Massal Sertifikat Eksternal' });
+}
+
+async function submitExtBulkEdit(btn) {
+  const ids = [...extState.selectedIds];
+  if (!ids.length) return;
+  const nid = (byId('bulkEditExtNid')?.value || '').trim().toUpperCase();
+  const nama = (byId('bulkEditExtNama')?.value || '').trim();
+  const inst = (byId('bulkEditExtInstansi')?.value || '').trim();
+  const peny = (byId('bulkEditExtPeny')?.value || '').trim();
+  const masa = byId('bulkEditExtMasa')?.value;
+
+  if (nid && isSyntheticNidValue(nid)) {
+    toast.err('NID tidak boleh berformat NON-NID-*.', 'NID Tidak Valid');
+    return;
+  }
+  const body = { ids };
+  if (nid) body.nid = nid;
+  if (nama) body.nama_peserta = nama;
+  if (inst) body.instansi = inst;
+  if (peny) body.penyelenggara = peny;
+  if (masa !== undefined && masa !== '') body.masa_berlaku_tahun = parseInt(masa, 10);
+
+  if (Object.keys(body).length <= 1) {
+    toast.warn('Isi minimal satu kolom metadata yang ingin diubah.', 'Belum Ada Perubahan');
+    return;
+  }
+
+  await withBusy(btn, 'Menyimpan...', async () => {
+    try {
+      const res = await api.patch('/api/sertifikat-eksternal/bulk-update', body);
+      toast.ok(res?.message || 'Metadata massal berhasil diperbarui.', 'Berhasil');
+      extState.selectedIds.clear();
+      closeModal();
+      loadExternalCertificates();
+    } catch (e) {
+      toast.err(e.message, 'Gagal Ubah Massal');
+    }
+  });
+}
+
+async function openExtBulkReclassifyModal() {
+  const ids = [...extState.selectedIds];
+  if (!ids.length) {
+    toast.warn('Centang minimal satu sertifikat di tabel terlebih dahulu.', 'Belum Ada Pilihan');
+    return;
+  }
+  await ensureMasterAndJabatanOptions();
+  openModal(`
+    <div class="cert-edit-form">
+      <div class="preview-head" style="margin-bottom:14px;">
+        <div>
+          <span class="eyebrow">Reklasifikasi Eksternal → Internal</span>
+          <h3 style="margin:4px 0 0 0;">Pindahkan ${ids.length} Sertifikat ke Pegawai Internal</h3>
+          <span class="muted" style="font-size:0.84rem;">Dokumen PDF akan dipindahkan secara utuh tanpa duplikasi dan dicatat pada audit log.</span>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-bottom:12px;">
+        <div>
+          <label for="bulkReclassNid" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">NID Resmi Pegawai Target <span style="color:var(--c-danger,#dc2626);">*</span></label>
+          <input type="text" id="bulkReclassNid" placeholder="Masukkan atau pilih NID resmi..." style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="bulkReclassType" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Target Data Internal</label>
+          <select id="bulkReclassType" data-change="onExtBulkTargetTypeChange" style="width:100%;">
+            <option value="auto">Otomatis (Sertifikasi jika berdurasi / Pelatihan jika tetap)</option>
+            <option value="sertifikasi">Data Sertifikasi Pegawai</option>
+            <option value="pelatihan">Data Pelatihan Pegawai</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label for="bulkReclassPegSearch" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Cari Pegawai PLN NPS (Autocomplete NID / Nama)</label>
+        <input type="search" id="bulkReclassPegSearch" data-input="searchExtBulkPegawai" data-debounce="250" placeholder="Ketik NID atau Nama Pegawai terdaftar..." style="width:100%;" autocomplete="off">
+      </div>
+      <div id="bulkReclassPegResults" style="max-height:150px;overflow-y:auto;margin-bottom:12px;">
+        <div class="muted" style="font-size:0.8rem;">Ketik NID atau Nama Pegawai di atas untuk memilih pegawai resmi.</div>
+      </div>
+
+      <div id="bulkReclassJenisWrap" style="margin-bottom:12px;">
+        <label for="bulkReclassJenisSert" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Master Jenis Sertifikasi (Opsional)</label>
+        <select id="bulkReclassJenisSert" style="width:100%;">${buildMasterJenisOptionsHtml()}</select>
+      </div>
+
+      <div class="cert-panel-box" style="padding:12px;">
+        <label class="adj-check-label">
+          <input type="checkbox" id="bulkReclassCreatePeg" data-change="onExtBulkCreatePegawaiToggle">
+          <span>Buat data Pegawai baru bila NID belum terdaftar</span>
+        </label>
+        <div id="bulkReclassNewPegWrap" hidden style="display:grid;grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));gap:10px;margin-top:10px;">
+          <div>
+            <label for="bulkReclassNewNama" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Nama Lengkap Pegawai</label>
+            <input type="text" id="bulkReclassNewNama" placeholder="Ikuti nama peserta bila kosong" style="width:100%;">
+          </div>
+          <div>
+            <label for="bulkReclassNewUnit" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Unit Kerja</label>
+            <input type="text" id="bulkReclassNewUnit" value="PT PLN Nusantara Power Services" style="width:100%;">
+          </div>
+          <div>
+            <label for="bulkReclassNewEmail" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Email Korporat</label>
+            <input type="email" id="bulkReclassNewEmail" placeholder="nama@plnnusantarapower.co.id" style="width:100%;">
+          </div>
+          <div>
+            <label for="bulkReclassNewJabatan" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.78rem;">Kode Jabatan</label>
+            <select id="bulkReclassNewJabatan" style="width:100%;">${buildJabatanOptionsHtml()}</select>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions" style="justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnSubmitExtBulkReclass" data-action="submitExtBulkReclassify">Pindahkan ke Internal</button>
+      </div>
+    </div>
+  `, { wide: true, label: 'Reklasifikasi Massal ke Internal' });
+}
+
+function onExtBulkTargetTypeChange() {
+  const t = byId('bulkReclassType')?.value || 'auto';
+  const wrap = byId('bulkReclassJenisWrap');
+  if (wrap) wrap.hidden = t === 'pelatihan';
+}
+
+function onExtBulkCreatePegawaiToggle() {
+  const checked = Boolean(byId('bulkReclassCreatePeg')?.checked);
+  const wrap = byId('bulkReclassNewPegWrap');
+  if (wrap) wrap.hidden = !checked;
+}
+
+async function searchExtBulkPegawai(el) {
+  const wrap = byId('bulkReclassPegResults');
+  if (!wrap) return;
+  const q = (el?.value || '').trim();
+  if (!q) {
+    wrap.innerHTML = '<div class="muted" style="font-size:0.8rem;">Ketik NID atau Nama Pegawai di atas untuk memilih pegawai resmi.</div>';
+    return;
+  }
+  try {
+    const rows = await fetchOfficialPegawaiSearch(q);
+    wrap.innerHTML = renderPegawaiSuggestionListHtml(rows, 'pickExtBulkPegawai', 'Pegawai ber-NID resmi tidak ditemukan.');
+  } catch (e) {
+    wrap.innerHTML = `<div class="muted" style="font-size:0.8rem;">${esc(e.message)}</div>`;
+  }
+}
+
+function pickExtBulkPegawai(el) {
+  const nid = (el?.dataset?.nid || '').trim().toUpperCase();
+  const nama = (el?.dataset?.nama || '').trim();
+  const unit = (el?.dataset?.unit || '').trim();
+  const email = (el?.dataset?.email || '').trim();
+  if (nid && byId('bulkReclassNid')) byId('bulkReclassNid').value = nid;
+  if (nama && byId('bulkReclassNewNama')) byId('bulkReclassNewNama').value = nama;
+  if (unit && byId('bulkReclassNewUnit')) byId('bulkReclassNewUnit').value = unit;
+  if (email && byId('bulkReclassNewEmail')) byId('bulkReclassNewEmail').value = email;
+  toast.info(`Pegawai ${nama || nid} (${nid}) dipilih.`, 'Pegawai Terpilih');
+}
+
+async function submitExtBulkReclassify(btn) {
+  const ids = [...extState.selectedIds];
+  if (!ids.length) return;
+  const nid = (byId('bulkReclassNid')?.value || '').trim().toUpperCase();
+  if (!nid || isSyntheticNidValue(nid)) {
+    toast.err('Masukkan NID resmi pegawai PLN NPS (bukan NON-NID-*).', 'NID Tidak Valid');
+    byId('bulkReclassNid')?.focus();
+    return;
+  }
+  const jenisVal = byId('bulkReclassJenisSert')?.value;
+  const createPeg = Boolean(byId('bulkReclassCreatePeg')?.checked);
+  const jabVal = byId('bulkReclassNewJabatan')?.value;
+
+  await withBusy(btn, 'Memindahkan...', async () => {
+    try {
+      const res = await api.post('/api/sertifikat-eksternal/reclassify-to-internal', {
+        ids,
+        nid,
+        target_type: byId('bulkReclassType')?.value || 'auto',
+        id_jenis_sertifikasi: jenisVal ? parseInt(jenisVal, 10) : null,
+        create_pegawai_if_missing: createPeg,
+        nama_lengkap: (byId('bulkReclassNewNama')?.value || '').trim() || null,
+        unit_kerja: (byId('bulkReclassNewUnit')?.value || '').trim() || null,
+        email_korporat: (byId('bulkReclassNewEmail')?.value || '').trim() || null,
+        id_jabatan: jabVal ? parseInt(jabVal, 10) : null,
+      });
+      (res?.items || []).forEach((it) => extState.selectedIds.delete(Number(it.id_sertifikat_eksternal)));
+      await syncData({ silent: true });
+      toast.ok(res?.message || 'Reklasifikasi selesai.', 'Reklasifikasi Berhasil');
+      closeModal();
+      loadExternalCertificates();
+    } catch (e) {
+      toast.err(e.message, 'Gagal Reklasifikasi');
+    }
+  });
+}
+
+// ==============================================================================
+// MODAL DEMOTE INTERNAL -> EKSTERNAL (TARIK DARI INTERNAL)
+// ==============================================================================
+
+function openDemoteFromInternalModal() {
+  extState.demoteModal = {
+    selectedPeg: null,
+    certs: [],
+    lats: [],
+    selectedPairs: new Set(),
+  };
+  openModal(`
+    <div class="cert-edit-form">
+      <div class="preview-head" style="margin-bottom:14px;">
+        <div>
+          <span class="eyebrow">Reklasifikasi Internal → Eksternal</span>
+          <h3 style="margin:4px 0 0 0;">Tarik Sertifikasi / Pelatihan Internal ke Eksternal</h3>
+          <span class="muted" style="font-size:0.84rem;">Memindahkan record internal yang keliru/eksternal ke Arsip Sertifikat Eksternal beserta scan PDF dan Safety Memory.</span>
+        </div>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label for="demotePegSearch" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Cari Pegawai Pemilik Sertifikat Internal</label>
+        <input type="search" id="demotePegSearch" data-input="searchDemotePegawai" data-debounce="250" placeholder="Ketik NID atau Nama Pegawai..." style="width:100%;" autocomplete="off">
+      </div>
+      <div id="demotePegResults" style="max-height:140px;overflow-y:auto;margin-bottom:12px;">
+        <div class="muted" style="font-size:0.8rem;">Ketik NID atau Nama Pegawai untuk melihat daftar sertifikat internalnya.</div>
+      </div>
+      <div id="demoteInternalItemsWrap"></div>
+      <div class="modal-actions" style="justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
+        <button type="button" class="btn btn-primary" id="btnSubmitDemote" data-action="submitDemoteFromInternal" disabled>Pindahkan ke Sertifikat Eksternal</button>
+      </div>
+    </div>
+  `, { wide: true, label: 'Tarik dari Internal ke Eksternal' });
+}
+
+async function searchDemotePegawai(el) {
+  const wrap = byId('demotePegResults');
+  if (!wrap) return;
+  const q = (el?.value || '').trim();
+  if (!q) {
+    wrap.innerHTML = '<div class="muted" style="font-size:0.8rem;">Ketik NID atau Nama Pegawai...</div>';
+    return;
+  }
+  try {
+    const res = await api.get(`/api/pegawai?search=${encodeURIComponent(q)}&limit=20`);
+    const rows = res?.data || [];
+    if (!rows.length) {
+      wrap.innerHTML = '<div class="muted" style="font-size:0.8rem;">Pegawai tidak ditemukan.</div>';
+      return;
+    }
+    wrap.innerHTML = rows.map((p) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--border-color,#e2e8f0);border-radius:6px;margin-bottom:4px;">
+        <div>
+          <code>${esc(p.nid)}</code> <b>${esc(p.nama_lengkap)}</b>
+          <small class="muted-block">${esc(p.unit_kerja || '—')}</small>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-action="pickDemotePegawai" data-id="${esc(p.id_pegawai)}" data-nid="${esc(p.nid)}" data-nama="${esc(p.nama_lengkap)}">Lihat Item</button>
+      </div>
+    `).join('');
+  } catch (e) {
+    wrap.innerHTML = `<div class="muted" style="font-size:0.8rem;">${esc(e.message)}</div>`;
+  }
+}
+
+async function pickDemotePegawai(el) {
+  const idPeg = Number(el?.dataset?.id || 0);
+  if (!idPeg) return;
+  const wrap = byId('demoteInternalItemsWrap');
+  if (wrap) wrap.innerHTML = '<div class="skeleton-line"></div>';
+
+  try {
+    const [sertRes, latRes] = await Promise.all([
+      api.get(`/api/sertifikasi?id_pegawai=${encodeURIComponent(idPeg)}&limit=200&include_archived=true`),
+      api.get(`/api/pelatihan?id_pegawai=${encodeURIComponent(idPeg)}&limit=200`),
+    ]);
+    const certs = sertRes?.data || [];
+    const lats = latRes?.data || [];
+    if (extState.demoteModal) {
+      extState.demoteModal.selectedPeg = { id_pegawai: idPeg, nid: el.dataset.nid, nama: el.dataset.nama };
+      extState.demoteModal.certs = certs;
+      extState.demoteModal.lats = lats;
+      extState.demoteModal.selectedPairs = new Set();
+    }
+
+    const rowsHtml = [
+      ...certs.map((c) => `
+        <tr>
+          <td class="sel-col"><input type="checkbox" data-change="toggleDemoteItem" data-table="sertifikasi" data-id="${esc(c.id_sertifikasi)}"></td>
+          <td><span class="badge-rc">Sertifikasi</span></td>
+          <td><b>${esc(c.judul_sertifikasi)}</b><small class="muted-block"><code>${esc(c.nomor_sertifikat)}</code></small></td>
+          <td class="nowrap">${fmtDate(c.tgl_terbit)}</td>
+        </tr>
+      `),
+      ...lats.map((l) => `
+        <tr>
+          <td class="sel-col"><input type="checkbox" data-change="toggleDemoteItem" data-table="pelatihan" data-id="${esc(l.id_pelatihan)}"></td>
+          <td><span class="badge-subtle">Pelatihan</span></td>
+          <td><b>${esc(l.judul_pelatihan)}</b><small class="muted-block">${esc(l.penyelenggara || '-')}</small></td>
+          <td class="nowrap">${esc(l.tahun_pelaksanaan || '-')}</td>
+        </tr>
+      `),
+    ].join('');
+
+    if (wrap) {
+      wrap.innerHTML = rowsHtml
+        ? `<div style="margin-bottom:8px;font-weight:600;font-size:0.85rem;">Item Internal milik ${esc(el.dataset.nama)} (${esc(el.dataset.nid)})</div>
+           <div class="table-scroll-container-sm" style="margin-bottom:10px;">
+             <table class="mini-table">
+               <thead><tr><th class="sel-col"></th><th>Jenis</th><th>Judul &amp; Nomor</th><th>Tanggal</th></tr></thead>
+               <tbody>${rowsHtml}</tbody>
+             </table>
+           </div>
+           <label class="adj-check-label">
+             <input type="checkbox" id="demoteClearNid">
+             <span>Kosongkan NID pada arsip Sertifikat Eksternal (NID asal tetap disimpan di Safety Memory)</span>
+           </label>`
+        : `<div class="muted" style="padding:10px 0;">Pegawai ini belum memiliki data sertifikasi/pelatihan internal aktif.</div>`;
+    }
+    const btn = byId('btnSubmitDemote');
+    if (btn) btn.disabled = true;
+  } catch (e) {
+    if (wrap) wrap.innerHTML = `<div class="muted">${esc(e.message)}</div>`;
+  }
+}
+
+function toggleDemoteItem(el) {
+  const dm = extState.demoteModal;
+  if (!dm) return;
+  const tbl = el?.dataset?.table;
+  const id = Number(el?.dataset?.id || 0);
+  if (!tbl || !id) return;
+  const key = `${tbl}:${id}`;
+  if (el.checked) dm.selectedPairs.add(key);
+  else dm.selectedPairs.delete(key);
+  const btn = byId('btnSubmitDemote');
+  if (btn) btn.disabled = dm.selectedPairs.size === 0;
+}
+
+async function submitDemoteFromInternal(btn) {
+  const dm = extState.demoteModal;
+  if (!dm || dm.selectedPairs.size === 0) return;
+  const items = [...dm.selectedPairs].map((k) => {
+    const [source_table, sid] = k.split(':');
+    return { source_table, source_id: Number(sid) };
+  });
+  const clearNid = Boolean(byId('demoteClearNid')?.checked);
+
+  await withBusy(btn, 'Memindahkan...', async () => {
+    try {
+      const res = await api.post('/api/sertifikat-eksternal/demote-from-internal', {
+        items,
+        clear_nid: clearNid,
+      });
+      await syncData({ silent: true });
+      toast.ok(res?.message || 'Data internal dipindahkan ke Sertifikat Eksternal.', 'Berhasil');
+      closeModal();
+      loadExternalCertificates();
+    } catch (e) {
+      toast.err(e.message, 'Gagal Memindahkan');
+    }
+  });
 }
 
 function renderExtPager() {
