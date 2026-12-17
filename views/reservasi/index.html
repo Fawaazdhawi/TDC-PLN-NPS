@@ -5738,7 +5738,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </div>
                                         <button type="button" class="hm-key hm-key--primary"
                                             @click="openServicesFromFinder">
-                                            {{ cmsHome.finder_button_label }}
+                                            {{ cmsHome.finder_button_label || 'Cari Ruangan Tersedia' }}
                                         </button>
                                     </div>
                                     <div class="hm-finder__results">
@@ -5967,11 +5967,35 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     </div>
 
                                     <ol class="hm-flow-pills">
-                                        <li class="hm-flow-pill" v-for="(st, stIdx) in cmsHome.steps" :key="'hm-step-' + stIdx">
-                                            <div class="hm-flow-pill__step">{{ st.step || ('0' + (stIdx + 1)) }}</div>
-                                            <div class="hm-flow-pill__title">{{ st.title }}</div>
-                                            <div class="hm-flow-pill__sub">{{ st.sub }}</div>
-                                        </li>
+                                        <template v-if="cmsHome.steps && cmsHome.steps.length">
+                                            <li class="hm-flow-pill" v-for="(st, stIdx) in cmsHome.steps" :key="'hm-step-' + stIdx">
+                                                <div class="hm-flow-pill__step">{{ st.step || ('0' + (stIdx + 1)) }}</div>
+                                                <div class="hm-flow-pill__title">{{ st.title }}</div>
+                                                <div class="hm-flow-pill__sub">{{ st.sub }}</div>
+                                            </li>
+                                        </template>
+                                        <template v-else>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">01</div>
+                                                <div class="hm-flow-pill__title">Pilih Ruang</div>
+                                                <div class="hm-flow-pill__sub">Sesuai kapasitas ruang</div>
+                                            </li>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">02</div>
+                                                <div class="hm-flow-pill__title">Cek Slot</div>
+                                                <div class="hm-flow-pill__sub">Tanggal &amp; durasi acara</div>
+                                            </li>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">03</div>
+                                                <div class="hm-flow-pill__title">Isi Form</div>
+                                                <div class="hm-flow-pill__sub">Acara, PIC &amp; WA</div>
+                                            </li>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">04</div>
+                                                <div class="hm-flow-pill__title">Konfirmasi</div>
+                                                <div class="hm-flow-pill__sub">Kode REV- / Email</div>
+                                            </li>
+                                        </template>
                                     </ol>
                                 </article>
                             </div>

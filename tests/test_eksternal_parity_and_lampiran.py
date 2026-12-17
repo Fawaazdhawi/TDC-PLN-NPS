@@ -66,6 +66,14 @@ class TestEksternalParityAndLampiran(unittest.TestCase):
             db.query(LampiranKegiatan).delete(synchronize_session=False)
             db.commit()
 
+    @classmethod
+    def tearDownClass(cls):
+        with SessionLocal() as db:
+            db.query(SertifikatEksternal).filter(
+                SertifikatEksternal.nomor_sertifikat.like("EXT-PARITY-%")
+            ).delete(synchronize_session=False)
+            db.commit()
+
     def test_01_eksternal_dynamic_status_kpi_warning_filter_and_tahun(self):
         today = today_wib()
         with SessionLocal() as db:
@@ -79,7 +87,7 @@ class TestEksternalParityAndLampiran(unittest.TestCase):
                     masa_berlaku_tahun=0,
                     tgl_expired=None,
                     status_masa_berlaku="ALWAYS_ACTIVE",
-                    id_dokumen=1001,
+                    id_dokumen=900001,
                     file_pdf_path="/api/sertifikat-eksternal/1/download-pdf",
                 ),
                 SertifikatEksternal(
@@ -91,7 +99,7 @@ class TestEksternalParityAndLampiran(unittest.TestCase):
                     masa_berlaku_tahun=3,
                     tgl_expired=today + timedelta(days=120),
                     status_masa_berlaku="AKTIF",
-                    id_dokumen=1002,
+                    id_dokumen=900002,
                     file_pdf_path="/api/sertifikat-eksternal/2/download-pdf",
                 ),
                 SertifikatEksternal(

@@ -90,6 +90,14 @@ class TestEksternalReklasifikasi(unittest.TestCase):
             db.commit()
             cls.id_jenis = int(mj.id_jenis_sertifikasi)
 
+    @classmethod
+    def tearDownClass(cls):
+        with SessionLocal() as db:
+            db.query(SertifikatEksternal).filter(
+                SertifikatEksternal.nomor_sertifikat.like(f"%{cls.tag}%")
+            ).delete(synchronize_session=False)
+            db.commit()
+
     def test_01_protect_original_scan_pdf_and_edit_penyelenggara(self):
         scan_pdf = _make_pdf_bytes(f"ORIGINAL-SCAN-MIGRATED-{self.tag}")
         scan_sha = hashlib.sha256(scan_pdf).hexdigest()

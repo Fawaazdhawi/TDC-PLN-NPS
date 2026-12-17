@@ -673,7 +673,18 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
             self.assertEqual(pua_sync.username_nid, "9911223B")
 
             # 2. _doc_still_referenced mengecek SertifikatEksternal
+            from sqlalchemy import func
+            from models import Sertifikasi, RiwayatSertifikasi, Pelatihan
+
+            max_used_doc_id = max(
+                int(db.query(func.coalesce(func.max(Dokumen.id_dokumen), 0)).scalar() or 0),
+                int(db.query(func.coalesce(func.max(Sertifikasi.id_dokumen), 0)).scalar() or 0),
+                int(db.query(func.coalesce(func.max(RiwayatSertifikasi.id_dokumen), 0)).scalar() or 0),
+                int(db.query(func.coalesce(func.max(Pelatihan.id_dokumen), 0)).scalar() or 0),
+                int(db.query(func.coalesce(func.max(SertifikatEksternal.id_dokumen), 0)).scalar() or 0),
+            )
             doc = Dokumen(
+                id_dokumen=max_used_doc_id + 100,
                 kategori="sertifikat_eksternal",
                 ref_id=1,
                 file_name="ext_ref.pdf",

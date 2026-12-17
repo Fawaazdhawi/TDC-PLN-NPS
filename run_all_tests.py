@@ -190,6 +190,18 @@ def main():
     # 48. Reklasifikasi Lampiran Kegiatan, Pemangkasan Bundel DJK & Guard Unggah Lampiran
     run_command("LAMPIRAN RECLASSIFICATION & GUARD: Guard Kategori/Tahun, Merge PPPA, Trim Bundel DJK, Idempotensi & Rollback", f'"{py}" -m unittest tests/test_lampiran_reclassification_and_guard.py')
 
+    # 49. Perbaikan Tampilan Riwayat & Arsip (Data Pribadi, Dossier Personil & Tab Riwayat)
+    run_command("RIWAYAT & ARSIP FIX: Bootstrap Viewer Archived, Pagination/Cache Dossier & Modal Riwayat", f'"{py}" -m unittest tests/test_riwayat_arsip_fix.py')
+
+    # 50. Kustomisasi & Reklasifikasi Sertifikat Eksternal <-> Internal + NID + Bulk
+    run_command("EKSTERNAL REKLASIFIKASI: Profil Orang, NID Binding, Edit Aman PDF, Bulk Update & Promosi/Demosi 2-Arah", f'"{py}" -m unittest tests/test_eksternal_reklasifikasi.py')
+
+    # 51. Link Publik Layar TV Jadwal Hari Ini (/tv), Default Light Mode & Live Sync
+    run_command("PUBLIC TV SIGNAGE: Rute Publik /tv, /api/public/signage/today Bebas PII, Light Default & Auth Parity", f'"{py}" -m unittest tests/test_public_tv_signage.py')
+
+    # 52. Full CMS Beranda & Tentang Kami + Optimasi Foto/Video (HTTP 206 Range)
+    run_command("PORTAL CMS & MEDIA: CMS Beranda/Tentang Kami, nh3 XSS, Upload Foto/Video & HTTP 206 Range", f'"{py}" -m unittest tests/test_portal_cms_media.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")
