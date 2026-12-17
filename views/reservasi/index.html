@@ -2688,9 +2688,11 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             overflow: hidden;
             background: #072440;
             aspect-ratio: 16 / 10;
+            position: relative;
         }
 
-        .hm-cyanotype-frame__img {
+        .hm-cyanotype-frame__img,
+        .hm-cyanotype-frame__inner video {
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -4377,11 +4379,44 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             position: relative;
         }
 
-        .hm-stage-slide img {
+        .hm-stage-slide img,
+        .hm-stage-slide video {
             width: 100%;
             height: 100%;
             object-fit: cover;
             display: block;
+        }
+
+        .hm-video-controls {
+            position: absolute;
+            right: 8px;
+            bottom: 8px;
+            z-index: 4;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .hm-video-pill-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 30px;
+            height: 30px;
+            padding: 0 8px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 210, 0, 0.55);
+            background: rgba(7, 36, 64, 0.88);
+            color: #FFFFFF;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .hm-video-pill-btn:hover {
+            background: #072440;
+            border-color: #FFD200;
         }
 
         .hm-stage__nav {
@@ -4467,7 +4502,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             border-bottom: 1px solid var(--color-rule);
         }
 
-        .hm-showcase-card__media img {
+        .hm-showcase-card__media img,
+        .hm-showcase-card__media video {
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -4627,6 +4663,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
         }
 
         .hm-cluster-card__media {
+            position: relative;
             width: 100%;
             aspect-ratio: 16 / 9;
             overflow: hidden;
@@ -4634,7 +4671,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             flex-shrink: 0;
         }
 
-        .hm-cluster-card__media img {
+        .hm-cluster-card__media img,
+        .hm-cluster-card__media video {
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -5661,20 +5699,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-hero">
                         <div class="hm-container hm-hero__grid">
                             <div>
-                                <h1 class="hm-hero__title">Ruang kelas, workshop, dan simulator dalam satu jadwal.</h1>
+                                <h1 class="hm-hero__title">{{ cmsHome.hero_title }}</h1>
                                 <p class="hm-hero__lead">
-                                    Periksa ketersediaan slot per 30 menit pada {{ dataRoom.length || 12 }} fasilitas
-                                    TDC PT PLN NPS dan ajukan reservasi dalam satu alur.
+                                    {{ cmsHome.hero_lead }}
                                 </p>
 
                                 <div class="hm-hero__cta">
                                     <button type="button" class="hm-key hm-key--primary hm-key--lg"
                                         @click="openBookingStepper(1)">
-                                        Ajukan Reservasi
+                                        {{ cmsHome.hero_cta_primary }}
                                     </button>
                                     <button type="button" class="hm-key hm-key--gold hm-key--lg"
                                         @click="modalTrackOpen">
-                                        Lacak Status
+                                        {{ cmsHome.hero_cta_secondary }}
                                     </button>
                                 </div>
 
@@ -5682,18 +5719,18 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div class="hm-finder" aria-label="Pencari Slot Ruangan Instan">
                                     <div class="hm-finder__row">
                                         <div class="hm-field">
-                                            <label for="hmFinderDate">Tanggal Kegiatan</label>
+                                            <label for="hmFinderDate">{{ cmsHome.finder_date_label }}</label>
                                             <input id="hmFinderDate" v-model="finderDate" type="date" />
                                         </div>
                                         <div class="hm-field">
-                                            <label for="hmFinderStart">Mulai (WIB)</label>
+                                            <label for="hmFinderStart">{{ cmsHome.finder_start_label }}</label>
                                             <select id="hmFinderStart" v-model="finderStart">
                                                 <option v-for="t in finderStartOptions" :key="'fs-'+t" :value="t">{{ t
                                                     }}</option>
                                             </select>
                                         </div>
                                         <div class="hm-field">
-                                            <label for="hmFinderEnd">Selesai (WIB)</label>
+                                            <label for="hmFinderEnd">{{ cmsHome.finder_end_label }}</label>
                                             <select id="hmFinderEnd" v-model="finderEnd">
                                                 <option v-for="t in finderEndOptions" :key="'fe-'+t" :value="t">{{ t }}
                                                 </option>
@@ -5701,7 +5738,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         </div>
                                         <button type="button" class="hm-key hm-key--primary"
                                             @click="openServicesFromFinder">
-                                            Cari Ruangan Tersedia
+                                            {{ cmsHome.finder_button_label || 'Cari Ruangan Tersedia' }}
                                         </button>
                                     </div>
                                     <div class="hm-finder__results">
@@ -5729,7 +5766,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 </div>
                             </div>
 
-                            <!-- Stage Kanan: Scroll-Snap Photographic Showcase Carousel -->
+                            <!-- Stage Kanan: Scroll-Snap Photographic & Video Showcase Carousel -->
                             <section class="hm-stage hm-bevel-panel" aria-roledescription="carousel"
                                 aria-label="Galeri Visual Fasilitas TDC" @mouseenter="pauseHeroAuto"
                                 @mouseleave="resumeHeroAuto">
@@ -5750,7 +5787,32 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         <div v-for="(sl, sIdx) in heroSlideList" :key="'hslide-' + (sl.slideshow_id || sIdx)"
                                             class="hm-stage-slide" role="group" aria-roledescription="slide"
                                             :aria-label="(sIdx + 1) + ' dari ' + heroSlideList.length">
-                                            <img :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
+                                            <template v-if="isVideoAsset(sl.image_slide, sl.media_type)">
+                                                <video
+                                                    :src="assetUrl(sl.image_slide)"
+                                                    :poster="sl.poster_url ? assetUrl(sl.poster_url) : ''"
+                                                    :autoplay="!prefersReducedMotion"
+                                                    loop
+                                                    :muted="!videoMuteState['slide-' + (sl.slideshow_id || sIdx)]"
+                                                    playsinline
+                                                    preload="metadata"
+                                                    :data-portal-video="'slide-' + (sl.slideshow_id || sIdx)"
+                                                    @loadeddata="initPortalVideoObserver"
+                                                ></video>
+                                                <div class="hm-video-controls">
+                                                    <button type="button" class="hm-video-pill-btn"
+                                                        @click.stop="togglePortalVideoPlay('slide-' + (sl.slideshow_id || sIdx))"
+                                                        :aria-label="videoPauseState['slide-' + (sl.slideshow_id || sIdx)] ? 'Putar video' : 'Jeda video'">
+                                                        <v-icon x-small dark>{{ videoPauseState['slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                    </button>
+                                                    <button type="button" class="hm-video-pill-btn"
+                                                        @click.stop="togglePortalVideoMute('slide-' + (sl.slideshow_id || sIdx))"
+                                                        :aria-label="videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'Bisukan video' : 'Nyalakan suara video'">
+                                                        <v-icon x-small dark>{{ videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
+                                                    </button>
+                                                </div>
+                                            </template>
+                                            <img v-else :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
                                                 :loading="sIdx === 0 ? 'eager' : 'lazy'" decoding="async"
                                                 :style="(sl.image_slide || '').includes('c0e60479ffceec077111') ? 'object-position: center 22%;' : ''" />
                                         </div>
@@ -5790,32 +5852,57 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <div class="hm-section__head">
                                 <div>
                                     <h2 class="hm-section__title" style="font-size: clamp(1.35rem, 2.3vw, 1.95rem);">
-                                        Ekosistem Fasilitas &amp; Akses Cepat
+                                        {{ cmsHome.facility_section_title }}
                                     </h2>
                                     <p class="hm-section__lead" style="font-size: 14px; margin-top: 4px;">
-                                        Empat klaster pelatihan visual di tiga lantai gedung TDC — klik kartu untuk langsung menyaring katalog atau jadwal.
+                                        {{ cmsHome.facility_section_lead }}
                                     </p>
                                 </div>
                                 <button type="button" class="hm-key hm-key--sm" @click="setView('services')">
-                                    Katalog {{ dataRoom.length || 12 }} Ruangan &rarr;
+                                    {{ cmsHome.facility_catalog_cta }} &rarr;
                                 </button>
                             </div>
 
-                            <!-- 4-Card Visual Facility Showcase (Horizontal Snap Track on Mobile) -->
-                            <div class="hm-showcase-strip" aria-label="Galeri 4 Klaster Fasilitas TDC">
-                                <article class="hm-showcase-card" v-for="(pillar, pIdx) in diptychPillars"
-                                    :key="'show-' + pillar.id">
+                            <!-- 4-Card Visual Facility Showcase (Photo / Video) -->
+                            <div class="hm-showcase-strip" aria-label="Galeri Klaster Fasilitas TDC">
+                                <article class="hm-showcase-card" v-for="(pillar, pIdx) in cmsHome.facility_cards"
+                                    :key="'show-' + (pillar.id || pIdx)">
                                     <div class="hm-showcase-card__media">
-                                        <img loading="lazy" decoding="async" :src="assetUrl(pillar.image)" :alt="pillar.title"
+                                        <template v-if="isVideoAsset(pillar.media_url, pillar.media_type)">
+                                            <video
+                                                :src="assetUrl(pillar.media_url)"
+                                                :poster="pillar.poster_url ? assetUrl(pillar.poster_url) : ''"
+                                                :autoplay="!prefersReducedMotion"
+                                                loop
+                                                :muted="!videoMuteState['home-card-' + pIdx]"
+                                                playsinline
+                                                preload="metadata"
+                                                :data-portal-video="'home-card-' + pIdx"
+                                                @loadeddata="initPortalVideoObserver"
+                                            ></video>
+                                            <div class="hm-video-controls">
+                                                <button type="button" class="hm-video-pill-btn"
+                                                    @click.stop="togglePortalVideoPlay('home-card-' + pIdx)"
+                                                    :aria-label="videoPauseState['home-card-' + pIdx] ? 'Putar video' : 'Jeda video'">
+                                                    <v-icon x-small dark>{{ videoPauseState['home-card-' + pIdx] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                </button>
+                                                <button type="button" class="hm-video-pill-btn"
+                                                    @click.stop="togglePortalVideoMute('home-card-' + pIdx)"
+                                                    :aria-label="videoMuteState['home-card-' + pIdx] ? 'Bisukan video' : 'Nyalakan suara video'">
+                                                    <v-icon x-small dark>{{ videoMuteState['home-card-' + pIdx] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
+                                                </button>
+                                            </div>
+                                        </template>
+                                        <img v-else loading="lazy" decoding="async" :src="assetUrl(pillar.media_url)" :alt="pillar.title"
                                             :style="pillar.portrait ? 'object-position: center 22%;' : ''" />
-                                        <span class="hm-showcase-card__tag">0{{ pIdx + 1 }} · KLASTER</span>
+                                        <span class="hm-showcase-card__tag">{{ pillar.tag || ('0' + (pIdx + 1) + ' · KLASTER') }}</span>
                                     </div>
                                     <div class="hm-showcase-card__body">
-                                        <h3 class="hm-showcase-card__title">{{ pillar.title.replace(/^0\d\s*·\s*/, '') }}</h3>
+                                        <h3 class="hm-showcase-card__title">{{ (pillar.title || '').replace(/^0\d\s*·\s*/, '') }}</h3>
                                         <p class="hm-showcase-card__desc">{{ pillar.desc }}</p>
                                         <button type="button" class="hm-showcase-card__action"
                                             @click="openPillarTarget(pillar)">
-                                            {{ pillar.ctaLabel }} &rarr;
+                                            {{ pillar.cta_label }} &rarr;
                                         </button>
                                     </div>
                                 </article>
@@ -5828,9 +5915,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <div>
                                         <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                             <div>
-                                                <div class="hm-mono-tag">EKSPLORASI LANTAI &middot; DETAIL RUANG</div>
+                                                <div class="hm-mono-tag">{{ cmsHome.floor_explorer_tag }}</div>
                                                 <h3 class="hm-tile__h" style="margin: 2px 0 0; font-size: 16.5px;">
-                                                    Cek Jadwal Ruangan Hari Ini
+                                                    {{ cmsHome.floor_explorer_title }}
                                                 </h3>
                                             </div>
                                             <button type="button" class="hm-dir-action" @click="setView('services')">
@@ -5869,37 +5956,46 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <article class="hm-bevel-panel hm-ops-card">
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <div>
-                                            <div class="hm-mono-tag">OPERASIONAL &amp; ALUR RESERVASI</div>
+                                            <div class="hm-mono-tag">{{ cmsHome.ops_flow_tag }}</div>
                                             <h3 class="hm-tile__h" style="margin: 2px 0 0; font-size: 16.5px;">
-                                                Status Hari Ini &amp; 4 Langkah Cepat
+                                                {{ cmsHome.ops_flow_title }}
                                             </h3>
                                         </div>
                                         <button type="button" class="hm-dir-action" @click="setView('agenda')">
-                                            Agenda &amp; Kalender &rarr;
+                                            {{ cmsHome.ops_flow_cta }} &rarr;
                                         </button>
                                     </div>
 
                                     <ol class="hm-flow-pills">
-                                        <li class="hm-flow-pill">
-                                            <div class="hm-flow-pill__step">01</div>
-                                            <div class="hm-flow-pill__title">Pilih Ruang</div>
-                                            <div class="hm-flow-pill__sub">Sesuai kapasitas ruang</div>
-                                        </li>
-                                        <li class="hm-flow-pill">
-                                            <div class="hm-flow-pill__step">02</div>
-                                            <div class="hm-flow-pill__title">Cek Slot</div>
-                                            <div class="hm-flow-pill__sub">Tanggal &amp; durasi acara</div>
-                                        </li>
-                                        <li class="hm-flow-pill">
-                                            <div class="hm-flow-pill__step">03</div>
-                                            <div class="hm-flow-pill__title">Isi Form</div>
-                                            <div class="hm-flow-pill__sub">Acara, PIC &amp; WA</div>
-                                        </li>
-                                        <li class="hm-flow-pill">
-                                            <div class="hm-flow-pill__step">04</div>
-                                            <div class="hm-flow-pill__title">Konfirmasi</div>
-                                            <div class="hm-flow-pill__sub">Kode REV- / Email</div>
-                                        </li>
+                                        <template v-if="cmsHome.steps && cmsHome.steps.length">
+                                            <li class="hm-flow-pill" v-for="(st, stIdx) in cmsHome.steps" :key="'hm-step-' + stIdx">
+                                                <div class="hm-flow-pill__step">{{ st.step || ('0' + (stIdx + 1)) }}</div>
+                                                <div class="hm-flow-pill__title">{{ st.title }}</div>
+                                                <div class="hm-flow-pill__sub">{{ st.sub }}</div>
+                                            </li>
+                                        </template>
+                                        <template v-else>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">01</div>
+                                                <div class="hm-flow-pill__title">Pilih Ruang</div>
+                                                <div class="hm-flow-pill__sub">Sesuai kapasitas ruang</div>
+                                            </li>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">02</div>
+                                                <div class="hm-flow-pill__title">Cek Slot</div>
+                                                <div class="hm-flow-pill__sub">Tanggal &amp; durasi acara</div>
+                                            </li>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">03</div>
+                                                <div class="hm-flow-pill__title">Isi Form</div>
+                                                <div class="hm-flow-pill__sub">Acara, PIC &amp; WA</div>
+                                            </li>
+                                            <li class="hm-flow-pill">
+                                                <div class="hm-flow-pill__step">04</div>
+                                                <div class="hm-flow-pill__title">Konfirmasi</div>
+                                                <div class="hm-flow-pill__sub">Kode REV- / Email</div>
+                                            </li>
+                                        </template>
                                     </ol>
                                 </article>
                             </div>
@@ -5915,38 +6011,36 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact" style="padding: 22px 0 18px;">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">PROFIL &amp; INFRASTRUKTUR DIVISI</span>
-                                <span class="hm-mono-tag">PT PLN NUSANTARA POWER SERVICES &bull; DIVISI TDC</span>
+                                <span class="hm-subhero__code">{{ cmsAbout.meta_code }}</span>
+                                <span class="hm-mono-tag">{{ cmsAbout.meta_org }}</span>
                             </div>
 
                             <div class="hm-subhero__grid">
                                 <div>
                                     <h1 class="hm-subhero__title" style="font-size: clamp(1.6rem, 2.7vw, 2.3rem);">
-                                        Training Development Center <span class="hm-subhero__title-accent">(TDC)</span>
+                                        {{ cmsAbout.hero_title }} <span v-if="cmsAbout.hero_title_accent" class="hm-subhero__title-accent">{{ cmsAbout.hero_title_accent }}</span>
                                     </h1>
                                     <p class="hm-subhero__lead mb-2">
-                                        Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power
-                                        Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium,
-                                        dan LMS berbasis AI.
+                                        {{ cmsAbout.hero_lead }}
                                     </p>
-                                    <div v-if="cmsPages.about && cmsPages.about.body"
+                                    <div v-if="cmsAbout.hero_body_html || (cmsPages.about && cmsPages.about.body)"
                                         class="pa-4 mt-3 rounded caption hm-ink-2 cms-prose"
                                         style="border: 1px solid var(--color-rule); background: var(--color-surface); line-height: 1.55;"
-                                        v-html="sanitizeCmsHtml(cmsPages.about.body)">
+                                        v-html="sanitizeCmsHtml(cmsAbout.hero_body_html || (cmsPages.about && cmsPages.about.body) || '')">
                                     </div>
                                     <div class="hm-subhero__actions" style="margin-top: 14px;">
                                         <button type="button" class="hm-key hm-key--gold hm-key--sm"
                                             @click="openBrochure('about')">
                                             <v-icon left x-small color="#072440">mdi-image-search-outline</v-icon>
-                                            Brosur Fasilitas
+                                            {{ cmsAbout.cta_brochure_label }}
                                         </button>
                                         <button type="button" class="hm-key hm-key--primary hm-key--sm"
                                             @click="setView('services')">
                                             <v-icon left x-small dark>mdi-office-building</v-icon>
-                                            Katalog {{ dataRoom.length || 12 }} Ruangan
+                                            {{ cmsAbout.cta_catalog_label }}
                                         </button>
                                         <button type="button" class="hm-key hm-key--sm" @click="setView('contact')">
-                                            Kontak Pengelola &rarr;
+                                            {{ cmsAbout.cta_contact_label }} &rarr;
                                         </button>
                                     </div>
                                 </div>
@@ -5954,14 +6048,39 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div>
                                     <div class="hm-cyanotype-frame">
                                         <div class="hm-cyanotype-frame__inner" style="aspect-ratio: 16 / 9;">
-                                            <img loading="lazy" decoding="async"
-                                                src="__BASE_PATH__/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
-                                                alt="Fasilitas Training Development Center PT PLN NPS"
+                                            <template v-if="isVideoAsset(cmsAbout.hero_media_url, cmsAbout.hero_media_type)">
+                                                <video
+                                                    :src="assetUrl(cmsAbout.hero_media_url)"
+                                                    :poster="cmsAbout.hero_media_poster_url ? assetUrl(cmsAbout.hero_media_poster_url) : ''"
+                                                    :autoplay="!prefersReducedMotion"
+                                                    loop
+                                                    :muted="!videoMuteState['about-hero']"
+                                                    playsinline
+                                                    preload="metadata"
+                                                    data-portal-video="about-hero"
+                                                    @loadeddata="initPortalVideoObserver"
+                                                ></video>
+                                                <div class="hm-video-controls">
+                                                    <button type="button" class="hm-video-pill-btn"
+                                                        @click.stop="togglePortalVideoPlay('about-hero')"
+                                                        :aria-label="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'">
+                                                        <v-icon x-small dark>{{ videoPauseState['about-hero'] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                    </button>
+                                                    <button type="button" class="hm-video-pill-btn"
+                                                        @click.stop="togglePortalVideoMute('about-hero')"
+                                                        :aria-label="videoMuteState['about-hero'] ? 'Bisukan video' : 'Nyalakan suara video'">
+                                                        <v-icon x-small dark>{{ videoMuteState['about-hero'] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
+                                                    </button>
+                                                </div>
+                                            </template>
+                                            <img v-else loading="lazy" decoding="async"
+                                                :src="assetUrl(cmsAbout.hero_media_url)"
+                                                :alt="cmsAbout.hero_media_alt"
                                                 class="hm-cyanotype-frame__img" />
                                         </div>
                                         <div class="hm-cyanotype-frame__cap">
-                                            <span>TDC HQ &middot; KOMPLEKS PELATIHAN &amp; SIMULATOR</span>
-                                            <span>SIDOARJO &bull; JATIM</span>
+                                            <span>{{ cmsAbout.hero_media_caption_left }}</span>
+                                            <span>{{ cmsAbout.hero_media_caption_right }}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -5973,42 +6092,28 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <!-- 45-deg Dimension Metrics Ruler -->
                         <section class="mb-7" aria-label="Standar Mutu dan Kapabilitas TDC">
                             <div class="hm-dim-strip">
-                                <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">INDIKATOR 01</div>
-                                    <div class="hm-dim-cell__v">100+</div>
-                                    <div class="hm-dim-cell__sub">Mitra Industri &amp; BUMN Terlayani</div>
-                                </div>
-                                <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">INDIKATOR 02</div>
-                                    <div class="hm-dim-cell__v">200+</div>
-                                    <div class="hm-dim-cell__sub">Silabus Modul Teknik &amp; Manajerial</div>
-                                </div>
-                                <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">INDIKATOR 03</div>
-                                    <div class="hm-dim-cell__v">100+</div>
-                                    <div class="hm-dim-cell__sub">Instruktur &amp; Praktisi Tersertifikasi</div>
-                                </div>
-                                <div class="hm-dim-cell" style="padding: 13px 16px;">
-                                    <div class="hm-dim-cell__k">INDIKATOR 04</div>
-                                    <div class="hm-dim-cell__v">Certified</div>
-                                    <div class="hm-dim-cell__sub">Personnel &amp; Standards — SDM Lulusan &amp; Tenaga Teknik Berkualifikasi</div>
+                                <div class="hm-dim-cell" style="padding: 13px 16px;"
+                                    v-for="(ind, iIdx) in cmsAbout.indicators" :key="'about-ind-' + iIdx">
+                                    <div class="hm-dim-cell__k">{{ ind.label }}</div>
+                                    <div class="hm-dim-cell__v">{{ ind.value }}</div>
+                                    <div class="hm-dim-cell__sub">{{ ind.sub }}</div>
                                 </div>
                             </div>
                         </section>
 
-                        <!-- Visual Facility Cluster Dossier (Photo-Backed + Container Queries) -->
+                        <!-- Visual Facility Cluster Dossier (Photo & Video Backed + Container Queries) -->
                         <section class="mb-7" aria-label="Ekosistem Fasilitas Unggulan">
                             <div class="hm-sec-head" style="margin-bottom: 14px; padding-bottom: 10px;">
                                 <div>
-                                    <div class="hm-mono-tag">INFRASTRUKTUR VISUAL</div>
+                                    <div class="hm-mono-tag">{{ cmsAbout.clusters_kicker }}</div>
                                     <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
-                                        Klaster Fasilitas Utama TDC
+                                        {{ cmsAbout.clusters_title }}
                                     </h2>
                                 </div>
                                 <div class="hm-seg-bar" role="group" aria-label="Filter Klaster Fasilitas">
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="aboutFacilityTab === 'all' ? 'true' : 'false'"
-                                        @click="aboutFacilityTab = 'all'">Semua (4)</button>
+                                        @click="aboutFacilityTab = 'all'">Semua ({{ (cmsAbout.clusters || []).length }})</button>
                                     <button type="button" class="hm-seg-btn"
                                         :aria-pressed="aboutFacilityTab === 'simulator' ? 'true' : 'false'"
                                         @click="aboutFacilityTab = 'simulator'">Simulator</button>
@@ -6022,128 +6127,56 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             </div>
 
                             <div class="hm-cluster-grid">
-                                <!-- 01 Simulator -->
                                 <div class="hm-cluster-wrap"
-                                    v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'simulator'">
+                                    v-for="(cl, cIdx) in aboutClustersFiltered"
+                                    :key="'about-cl-' + (cl.id || cIdx)">
                                     <article class="hm-cluster-card">
                                         <div class="hm-cluster-card__media">
-                                            <img loading="lazy" decoding="async"
-                                                src="__BASE_PATH__/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg"
-                                                alt="Ruang Simulator PLTU dan PLTMG TDC" />
+                                            <template v-if="isVideoAsset(cl.media_url, cl.media_type)">
+                                                <video
+                                                    :src="assetUrl(cl.media_url)"
+                                                    :poster="cl.poster_url ? assetUrl(cl.poster_url) : ''"
+                                                    :autoplay="!prefersReducedMotion"
+                                                    loop
+                                                    :muted="!videoMuteState['about-cl-' + cIdx]"
+                                                    playsinline
+                                                    preload="metadata"
+                                                    :data-portal-video="'about-cl-' + cIdx"
+                                                    @loadeddata="initPortalVideoObserver"
+                                                ></video>
+                                                <div class="hm-video-controls">
+                                                    <button type="button" class="hm-video-pill-btn"
+                                                        @click.stop="togglePortalVideoPlay('about-cl-' + cIdx)"
+                                                        :aria-label="videoPauseState['about-cl-' + cIdx] ? 'Putar video' : 'Jeda video'">
+                                                        <v-icon x-small dark>{{ videoPauseState['about-cl-' + cIdx] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                    </button>
+                                                    <button type="button" class="hm-video-pill-btn"
+                                                        @click.stop="togglePortalVideoMute('about-cl-' + cIdx)"
+                                                        :aria-label="videoMuteState['about-cl-' + cIdx] ? 'Bisukan video' : 'Nyalakan suara video'">
+                                                        <v-icon x-small dark>{{ videoMuteState['about-cl-' + cIdx] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
+                                                    </button>
+                                                </div>
+                                            </template>
+                                            <img v-else loading="lazy" decoding="async"
+                                                :src="assetUrl(cl.media_url)"
+                                                :alt="cl.title"
+                                                :style="cl.portrait ? 'object-position: center 22%;' : ''" />
                                         </div>
                                         <div class="hm-cluster-card__body">
                                             <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">SIMULATOR · LT. 3</span>
+                                                <span class="hm-mono-tag" style="color: var(--color-accent);">{{ cl.tag }}</span>
                                             </div>
-                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Ruang Simulator PLTU &amp; PLTMG</h3>
+                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">{{ cl.title }}</h3>
                                             <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
-                                                Simulasi operasi normal, start-up, shutdown, dan tanggap darurat CFB Boiler, USC, dan PLTMG.
+                                                {{ cl.desc }}
                                             </p>
-                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
-                                                <span class="hm-spec-tag">CFB BOILER</span>
-                                                <span class="hm-spec-tag">USC STEAM</span>
-                                                <span class="hm-spec-tag">PLTMG</span>
+                                            <div class="hm-dir-row__specs" style="margin-top: 2px;" v-if="cl.specs && cl.specs.length">
+                                                <span class="hm-spec-tag" v-for="(sp, sIdx) in cl.specs" :key="'clsp-' + cIdx + '-' + sIdx">{{ sp }}</span>
                                             </div>
                                             <div class="mt-auto pt-1">
                                                 <button type="button" class="hm-dir-action"
-                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'Simulator'; setView('services');">
-                                                    Cek Simulator &rarr;
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </article>
-                                </div>
-
-                                <!-- 02 Workshop -->
-                                <div class="hm-cluster-wrap"
-                                    v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'workshop'">
-                                    <article class="hm-cluster-card">
-                                        <div class="hm-cluster-card__media">
-                                            <img loading="lazy" decoding="async"
-                                                src="__BASE_PATH__/images/carousels/1767836510_c0e60479ffceec077111.jpg"
-                                                alt="Workshop Praktikum Listrik, Instrumen, dan Mekanik TDC"
-                                                style="object-position: center 22%;" />
-                                        </div>
-                                        <div class="hm-cluster-card__body">
-                                            <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">WORKSHOP · LT. 1</span>
-                                            </div>
-                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Workshop Praktikum Kejuruan</h3>
-                                            <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
-                                                Bengkel / Ruang Workshop Listrik (proteksi, motor), Instrumen (kalibrasi sensor/valve), dan Mekanik (turbin, pompa).
-                                            </p>
-                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
-                                                <span class="hm-spec-tag">LISTRIK</span>
-                                                <span class="hm-spec-tag">INSTRUMEN</span>
-                                                <span class="hm-spec-tag">MEKANIK</span>
-                                            </div>
-                                            <div class="mt-auto pt-1">
-                                                <button type="button" class="hm-dir-action"
-                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'Workshop'; setView('services');">
-                                                    Cek Workshop &rarr;
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </article>
-                                </div>
-
-                                <!-- 03 Auditorium, Kelas & VIOLA VR + AI LMS -->
-                                <div class="hm-cluster-wrap"
-                                    v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'digital'">
-                                    <article class="hm-cluster-card">
-                                        <div class="hm-cluster-card__media">
-                                            <img loading="lazy" decoding="async"
-                                                src="__BASE_PATH__/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg"
-                                                alt="Auditorium dan Ruang Kelas Pelatihan TDC" />
-                                        </div>
-                                        <div class="hm-cluster-card__body">
-                                            <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">AUDITORIUM &amp; KELAS · LT. 2–3</span>
-                                            </div>
-                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Auditorium, Kelas &amp; VIOLA VR</h3>
-                                            <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
-                                                Auditorium 58 kursi, Ruang Kelas Lantai 2–3, Lab Bahasa, Lab VR VIOLA 3D, serta AI LMS (Self Learning - Power Learning).
-                                            </p>
-                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
-                                                <span class="hm-spec-tag">58 KURSI</span>
-                                                <span class="hm-spec-tag">VIOLA VR 3D</span>
-                                                <span class="hm-spec-tag">AI LMS (POWER LEARNING)</span>
-                                            </div>
-                                            <div class="mt-auto pt-1">
-                                                <button type="button" class="hm-dir-action"
-                                                    @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'Kelas & Auditorium'; setView('services');">
-                                                    Cek Kelas &amp; Auditorium &rarr;
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </article>
-                                </div>
-
-                                <!-- 04 Perpustakaan Fisik & E-Library -->
-                                <div class="hm-cluster-wrap"
-                                    v-show="aboutFacilityTab === 'all' || aboutFacilityTab === 'digital'">
-                                    <article class="hm-cluster-card">
-                                        <div class="hm-cluster-card__media">
-                                            <img loading="lazy" decoding="async"
-                                                src="__BASE_PATH__/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg"
-                                                alt="Perpustakaan Fisik dan E-Library Training Development Center" />
-                                        </div>
-                                        <div class="hm-cluster-card__body">
-                                            <div class="d-flex align-center justify-space-between">
-                                                <span class="hm-mono-tag" style="color: var(--color-accent);">PERPUSTAKAAN · TDC HQ</span>
-                                            </div>
-                                            <h3 class="hm-dir-row__title" style="font-size: 15px;">Perpustakaan Fisik &amp; E-Library</h3>
-                                            <p class="hm-dir-row__desc" style="font-size: 12.5px; margin: 0;">
-                                                Menyediakan Perpustakaan Fisik dengan referensi teknis pembangkitan dan manual book peralatan industri, serta E-Library bagi peserta diklat.
-                                            </p>
-                                            <div class="hm-dir-row__specs" style="margin-top: 2px;">
-                                                <span class="hm-spec-tag">REFERENSI TEKNIS</span>
-                                                <span class="hm-spec-tag">MANUAL PERALATAN INDUSTRI</span>
-                                                <span class="hm-spec-tag">E-LIBRARY</span>
-                                            </div>
-                                            <div class="mt-auto pt-1">
-                                                <button type="button" class="hm-dir-action" @click="openBookingStepper(1)">
-                                                    Ajukan Reservasi &rarr;
+                                                    @click="openClusterTarget(cl)">
+                                                    {{ cl.cta_label }} &rarr;
                                                 </button>
                                             </div>
                                         </div>
@@ -6156,9 +6189,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="mb-7" aria-label="Katalog Program dan Modul Pelatihan">
                             <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 10px;">
                                 <div>
-                                    <div class="hm-mono-tag">SILABUS PROGRAM PELATIHAN</div>
+                                    <div class="hm-mono-tag">{{ cmsAbout.curriculum_kicker }}</div>
                                     <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
-                                        Kurikulum Teknis &amp; Manajerial TDC
+                                        {{ cmsAbout.curriculum_title }}
                                     </h2>
                                 </div>
                                 <span class="hm-mono-tag">
@@ -6186,7 +6219,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <div class="hm-accordion-group">
                                 <details class="hm-details" open>
                                     <summary>
-                                        <span class="hm-details__summary-main">Cluster A — Pelatihan Teknis Pembangkitan</span>
+                                        <span class="hm-details__summary-main">{{ cmsAbout.curriculum_cluster_a_title }}</span>
                                         <span class="hm-details__summary-meta">{{ filteredTechCurriculums.length }} MODUL</span>
                                     </summary>
                                     <div class="hm-details__body" style="padding: 0;">
@@ -6205,7 +6238,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <details class="hm-details" :open="Boolean(aboutCurriculumSearch && aboutCurriculumSearch.trim())">
                                     <summary>
-                                        <span class="hm-details__summary-main">Cluster B — K3, Keuangan, Administrasi &amp; SCM</span>
+                                        <span class="hm-details__summary-main">{{ cmsAbout.curriculum_cluster_b_title }}</span>
                                         <span class="hm-details__summary-meta">{{ filteredNonTechCurriculums.length }} MODUL</span>
                                     </summary>
                                     <div class="hm-details__body" style="padding: 0;">
@@ -6224,39 +6257,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             </div>
                         </section>
 
-                        <!-- Jejaring Mitra Strategis (Compact 7-Entity Strip) -->
+                        <!-- Jejaring Mitra Strategis -->
                         <section class="mb-4" aria-label="Mitra dan Entitas Industri Terpercaya">
                             <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 8px;">
                                 <div>
-                                    <div class="hm-mono-tag">MITRA &amp; CUSTOMER RESMI</div>
+                                    <div class="hm-mono-tag">{{ cmsAbout.partners_kicker }}</div>
                                     <h2 class="hm-sec-head__title" style="font-size: clamp(1.15rem, 1.8vw, 1.45rem);">
-                                        Entitas Industri Pengguna Layanan TDC
+                                        {{ cmsAbout.partners_title }}
                                     </h2>
                                 </div>
-                                <span class="hm-mono-tag">07 ENTITAS TERVERIFIKASI</span>
+                                <span class="hm-mono-tag">{{ cmsAbout.partners_badge || (String((cmsAbout.partners || []).length).padStart(2, '0') + ' ENTITAS TERVERIFIKASI') }}</span>
                             </div>
 
                             <div class="hm-partner-ledger hm-partner-ledger--compact">
-                                <div class="hm-partner-cell" title="PT Petrokimia Gresik">
-                                    <img src="__BASE_PATH__/assets/images/partners/petrokimia.png?v=2" alt="Petrokimia Gresik - Solusi Agroindustri" class="hm-partner-cell__logo" loading="lazy">
-                                </div>
-                                <div class="hm-partner-cell" title="PT PLN (Persero)">
-                                    <img src="__BASE_PATH__/assets/images/partners/pln_holding.png?v=2" alt="PT PLN (Persero)" class="hm-partner-cell__logo" loading="lazy">
-                                </div>
-                                <div class="hm-partner-cell" title="PT KPJB (Komipo Pembangkitan Jawa Bali)">
-                                    <img src="__BASE_PATH__/assets/images/partners/kpjb.png?v=2" alt="PT. KPJB" class="hm-partner-cell__logo" loading="lazy">
-                                </div>
-                                <div class="hm-partner-cell" title="Daesang Ingredients Indonesia">
-                                    <img src="__BASE_PATH__/assets/images/partners/daesang_final.png?v=2" alt="Daesang Ingredients Indonesia" class="hm-partner-cell__logo" loading="lazy">
-                                </div>
-                                <div class="hm-partner-cell" title="PT PLN Nusantara Power">
-                                    <img src="__BASE_PATH__/assets/images/partners/pln_nusantara_power.png?v=2" alt="PT PLN Nusantara Power" class="hm-partner-cell__logo" loading="lazy">
-                                </div>
-                                <div class="hm-partner-cell" title="SMK PGRI 3 Malang (Skariga - Success by Discipline)">
-                                    <img src="__BASE_PATH__/assets/images/partners/smk_pgri_3_user.png?v=2" alt="SMK PGRI 3 Malang" class="hm-partner-cell__logo" loading="lazy">
-                                </div>
-                                <div class="hm-partner-cell" title="PT Geo Dipa Energi (Persero)">
-                                    <img src="__BASE_PATH__/assets/images/partners/geodipa_final.png?v=2" alt="PT Geo Dipa Energi (Persero)" class="hm-partner-cell__logo" loading="lazy">
+                                <div class="hm-partner-cell" v-for="(pt, ptIdx) in cmsAbout.partners" :key="'partner-' + ptIdx" :title="pt.name">
+                                    <img :src="assetUrl(pt.logo_url)" :alt="pt.name" class="hm-partner-cell__logo" loading="lazy">
                                 </div>
                             </div>
                         </section>
@@ -8939,11 +8954,188 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             filteredTechCurriculums() {
                 const q = (this.aboutCurriculumSearch || '').toLowerCase().trim();
-                return (this.techCurriculums || []).filter(item => !q || item.toLowerCase().includes(q));
+                const list = (this.cmsAbout && Array.isArray(this.cmsAbout.tech_curriculums)) ? this.cmsAbout.tech_curriculums : (this.techCurriculums || []);
+                return list.filter(item => !q || String(item).toLowerCase().includes(q));
             },
             filteredNonTechCurriculums() {
                 const q = (this.aboutCurriculumSearch || '').toLowerCase().trim();
-                return (this.nonTechCurriculums || []).filter(item => !q || item.toLowerCase().includes(q));
+                const list = (this.cmsAbout && Array.isArray(this.cmsAbout.non_tech_curriculums)) ? this.cmsAbout.non_tech_curriculums : (this.nonTechCurriculums || []);
+                return list.filter(item => !q || String(item).toLowerCase().includes(q));
+            },
+            cmsHome() {
+                const rc = String((this.dataRoom && this.dataRoom.length) || 12);
+                const interp = (s) => String(s || '').replace(/\{room_count\}/g, rc);
+                const defHome = {
+                    hero_title: 'Ruang kelas, workshop, dan simulator dalam satu jadwal.',
+                    hero_lead: 'Periksa ketersediaan slot per 30 menit pada {room_count} fasilitas TDC PT PLN NPS dan ajukan reservasi dalam satu alur.',
+                    hero_cta_primary: 'Ajukan Reservasi',
+                    hero_cta_secondary: 'Lacak Status',
+                    finder_date_label: 'Tanggal Kegiatan',
+                    finder_start_label: 'Mulai (WIB)',
+                    finder_end_label: 'Selesai (WIB)',
+                    finder_button_label: 'Cari Ruangan Tersedia',
+                    facility_section_title: 'Ekosistem Fasilitas & Akses Cepat',
+                    facility_section_lead: 'Empat klaster pelatihan visual di tiga lantai gedung TDC — klik kartu untuk langsung menyaring katalog atau jadwal.',
+                    facility_catalog_cta: 'Katalog {room_count} Ruangan',
+                    facility_cards: (this.diptychPillars || []).map((p, idx) => ({
+                        id: p.id || ('ch' + (idx + 1)),
+                        tag: '0' + (idx + 1) + ' · KLASTER',
+                        title: p.title,
+                        desc: p.desc,
+                        media_type: 'image',
+                        media_url: p.image,
+                        poster_url: '',
+                        portrait: Boolean(p.portrait),
+                        cta_label: p.ctaLabel,
+                        target_view: p.targetView || 'services',
+                        target_type_filter: p.id === 'ch1' ? 'Simulator' : (p.id === 'ch2' ? 'Workshop' : (p.id === 'ch3' ? 'Kelas & Auditorium' : ''))
+                    })),
+                    floor_explorer_tag: 'EKSPLORASI LANTAI · DETAIL RUANG',
+                    floor_explorer_title: 'Cek Jadwal Ruangan Hari Ini',
+                    ops_flow_tag: 'OPERASIONAL & ALUR RESERVASI',
+                    ops_flow_title: 'Status Hari Ini & 4 Langkah Cepat',
+                    ops_flow_cta: 'Agenda & Kalender',
+                    steps: [
+                        { step: '01', title: 'Pilih Ruang', sub: 'Sesuai kapasitas ruang' },
+                        { step: '02', title: 'Cek Slot', sub: 'Tanggal & durasi acara' },
+                        { step: '03', title: 'Isi Form', sub: 'Acara, PIC & WA' },
+                        { step: '04', title: 'Konfirmasi', sub: 'Kode REV- / Email' }
+                    ]
+                };
+                const src = (this.portalCms && this.portalCms.home) || {};
+                const merged = Object.assign({}, defHome, src);
+                merged.hero_lead = interp(merged.hero_lead);
+                merged.facility_catalog_cta = interp(merged.facility_catalog_cta);
+                if (!Array.isArray(merged.facility_cards) || !merged.facility_cards.length) {
+                    merged.facility_cards = defHome.facility_cards;
+                }
+                if (!Array.isArray(merged.steps) || !merged.steps.length) {
+                    merged.steps = defHome.steps;
+                }
+                return merged;
+            },
+            cmsAbout() {
+                const rc = String((this.dataRoom && this.dataRoom.length) || 12);
+                const interp = (s) => String(s || '').replace(/\{room_count\}/g, rc);
+                const defAbout = {
+                    meta_code: 'PROFIL & INFRASTRUKTUR DIVISI',
+                    meta_org: 'PT PLN NUSANTARA POWER SERVICES • DIVISI TDC',
+                    hero_title: 'Training Development Center',
+                    hero_title_accent: '(TDC)',
+                    hero_lead: 'Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium, dan LMS berbasis AI.',
+                    hero_body_html: '',
+                    cta_brochure_label: 'Brosur Fasilitas',
+                    cta_catalog_label: 'Katalog {room_count} Ruangan',
+                    cta_contact_label: 'Kontak Pengelola',
+                    hero_media_type: 'image',
+                    hero_media_url: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
+                    hero_media_poster_url: '',
+                    hero_media_alt: 'Fasilitas Training Development Center PT PLN NPS',
+                    hero_media_caption_left: 'TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR',
+                    hero_media_caption_right: 'SIDOARJO • JATIM',
+                    brochure_url: '/assets/images/tdc_about_brochure.jpg',
+                    brochure_title: 'Brosur Resmi Fasilitas & Layanan TDC PLN NPS',
+                    indicators: [
+                        { label: 'INDIKATOR 01', value: '100+', sub: 'Mitra Industri & BUMN Terlayani' },
+                        { label: 'INDIKATOR 02', value: '200+', sub: 'Silabus Modul Teknik & Manajerial' },
+                        { label: 'INDIKATOR 03', value: '100+', sub: 'Instruktur & Praktisi Tersertifikasi' },
+                        { label: 'INDIKATOR 04', value: 'Certified', sub: 'Personnel & Standards — SDM Lulusan & Tenaga Teknik Berkualifikasi' }
+                    ],
+                    clusters_kicker: 'INFRASTRUKTUR VISUAL',
+                    clusters_title: 'Klaster Fasilitas Utama TDC',
+                    clusters: [
+                        {
+                            id: 'simulator',
+                            category: 'simulator',
+                            tag: 'SIMULATOR · LT. 3',
+                            title: 'Ruang Simulator PLTU & PLTMG',
+                            desc: 'Simulasi operasi normal, start-up, shutdown, dan tanggap darurat CFB Boiler, USC, dan PLTMG.',
+                            media_type: 'image',
+                            media_url: '/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg',
+                            poster_url: '',
+                            portrait: false,
+                            specs: ['CFB BOILER', 'USC STEAM', 'PLTMG'],
+                            cta_label: 'Cek Simulator',
+                            target_view: 'services',
+                            target_type_filter: 'Simulator'
+                        },
+                        {
+                            id: 'workshop',
+                            category: 'workshop',
+                            tag: 'WORKSHOP · LT. 1',
+                            title: 'Workshop Praktikum Kejuruan',
+                            desc: 'Bengkel / Ruang Workshop Listrik (proteksi, motor), Instrumen (kalibrasi sensor/valve), dan Mekanik (turbin, pompa).',
+                            media_type: 'image',
+                            media_url: '/images/carousels/1767836510_c0e60479ffceec077111.jpg',
+                            poster_url: '',
+                            portrait: true,
+                            specs: ['LISTRIK', 'INSTRUMEN', 'MEKANIK'],
+                            cta_label: 'Cek Workshop',
+                            target_view: 'services',
+                            target_type_filter: 'Workshop'
+                        },
+                        {
+                            id: 'digital',
+                            category: 'digital',
+                            tag: 'AUDITORIUM & KELAS · LT. 2–3',
+                            title: 'Auditorium, Kelas & VIOLA VR',
+                            desc: 'Auditorium 58 kursi, Ruang Kelas Lantai 2–3, Lab Bahasa, Lab VR VIOLA 3D, serta AI LMS (Self Learning - Power Learning).',
+                            media_type: 'image',
+                            media_url: '/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg',
+                            poster_url: '',
+                            portrait: false,
+                            specs: ['58 KURSI', 'VIOLA VR 3D', 'AI LMS (POWER LEARNING)'],
+                            cta_label: 'Cek Kelas & Auditorium',
+                            target_view: 'services',
+                            target_type_filter: 'Kelas & Auditorium'
+                        },
+                        {
+                            id: 'library',
+                            category: 'digital',
+                            tag: 'PERPUSTAKAAN · TDC HQ',
+                            title: 'Perpustakaan Fisik & E-Library',
+                            desc: 'Menyediakan Perpustakaan Fisik dengan referensi teknis pembangkitan dan manual book peralatan industri, serta E-Library bagi peserta diklat.',
+                            media_type: 'image',
+                            media_url: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
+                            poster_url: '',
+                            portrait: false,
+                            specs: ['REFERENSI TEKNIS', 'MANUAL PERALATAN INDUSTRI', 'E-LIBRARY'],
+                            cta_label: 'Ajukan Reservasi',
+                            target_view: 'booking',
+                            target_type_filter: ''
+                        }
+                    ],
+                    curriculum_kicker: 'SILABUS PROGRAM PELATIHAN',
+                    curriculum_title: 'Kurikulum Teknis & Manajerial TDC',
+                    curriculum_cluster_a_title: 'Cluster A — Pelatihan Teknis Pembangkitan',
+                    curriculum_cluster_b_title: 'Cluster B — K3, Keuangan, Administrasi & SCM',
+                    tech_curriculums: this.techCurriculums || [],
+                    non_tech_curriculums: this.nonTechCurriculums || [],
+                    partners_kicker: 'MITRA & CUSTOMER RESMI',
+                    partners_title: 'Entitas Industri Pengguna Layanan TDC',
+                    partners_badge: '07 ENTITAS TERVERIFIKASI',
+                    partners: [
+                        { name: 'PT Petrokimia Gresik', logo_url: '/assets/images/partners/petrokimia.png?v=2' },
+                        { name: 'PT PLN (Persero)', logo_url: '/assets/images/partners/pln_holding.png?v=2' },
+                        { name: 'PT KPJB (Komipo Pembangkitan Jawa Bali)', logo_url: '/assets/images/partners/kpjb.png?v=2' },
+                        { name: 'Daesang Ingredients Indonesia', logo_url: '/assets/images/partners/daesang_final.png?v=2' },
+                        { name: 'PT PLN Nusantara Power', logo_url: '/assets/images/partners/pln_nusantara_power.png?v=2' },
+                        { name: 'SMK PGRI 3 Malang (Skariga - Success by Discipline)', logo_url: '/assets/images/partners/smk_pgri_3_user.png?v=2' },
+                        { name: 'PT Geo Dipa Energi (Persero)', logo_url: '/assets/images/partners/geodipa_final.png?v=2' }
+                    ]
+                };
+                const src = (this.portalCms && this.portalCms.about) || {};
+                const merged = Object.assign({}, defAbout, src);
+                merged.cta_catalog_label = interp(merged.cta_catalog_label);
+                if (!Array.isArray(merged.indicators) || !merged.indicators.length) merged.indicators = defAbout.indicators;
+                if (!Array.isArray(merged.clusters) || !merged.clusters.length) merged.clusters = defAbout.clusters;
+                if (!Array.isArray(merged.partners) || !merged.partners.length) merged.partners = defAbout.partners;
+                return merged;
+            },
+            aboutClustersFiltered() {
+                const list = (this.cmsAbout && this.cmsAbout.clusters) || [];
+                if (this.aboutFacilityTab === 'all') return list;
+                return list.filter(cl => (cl.category || '') === this.aboutFacilityTab);
             },
             todayAgendaCounts() {
                 const list = this.todayAgendas || [];
@@ -9183,6 +9375,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             this.getEvent();
             this.getRoom();
             this.getPublicPages();
+            this.loadPortalCms();
             this.loadPublicSettings();
         };
 
@@ -9212,6 +9405,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
             // Connect Real-Time WebSocket Engine
             this.initRealtime();
+            this.$nextTick(() => this.initPortalVideoObserver());
 
             // Auto-detect route / hash for SPA view
             const hash = (window.location.hash || '').replace('#', '').trim();
@@ -9678,6 +9872,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             roomCategories: ['Workshop', 'Simulator', 'Kelas & Auditorium'],
             roomFloors: ['1', '2', '3', '4'],
             cmsPages: {},
+            portalCms: null,
+            portalCmsLoading: false,
+            videoMuteState: {},
+            videoPauseState: {},
+            _portalVideoObserver: null,
+            prefersReducedMotion: Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
             publicSettings: {},
             customPublicPages: [],
             cmsPageDialog: false,
@@ -9911,7 +10111,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             openPillarTarget(pillar) {
                 if (!pillar) return;
-                if (pillar.id === 'ch1') {
+                if (pillar.target_view === 'booking') {
+                    this.openBookingStepper(1);
+                    return;
+                }
+                if (pillar.target_type_filter) {
+                    this.serviceFloorFilter = 'all';
+                    this.serviceTypeFilter = pillar.target_type_filter;
+                } else if (pillar.id === 'ch1') {
                     this.serviceFloorFilter = 'all';
                     this.serviceTypeFilter = 'Simulator';
                 } else if (pillar.id === 'ch2') {
@@ -9921,7 +10128,66 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     this.serviceFloorFilter = 'all';
                     this.serviceTypeFilter = 'Kelas & Auditorium';
                 }
-                this.setView(pillar.targetView || 'services');
+                this.setView(pillar.target_view || pillar.targetView || 'services');
+            },
+            openClusterTarget(cl) {
+                if (!cl) return;
+                if (cl.target_view === 'booking') {
+                    this.openBookingStepper(1);
+                    return;
+                }
+                if (cl.target_type_filter) {
+                    this.serviceFloorFilter = 'all';
+                    this.serviceTypeFilter = cl.target_type_filter;
+                }
+                this.setView(cl.target_view || 'services');
+            },
+            isVideoAsset(url, explicitType) {
+                if (String(explicitType || '').toLowerCase() === 'video') return true;
+                const clean = String(url || '').trim().split('?')[0].split('#')[0].toLowerCase();
+                return /\.(mp4|mov|webm)$/.test(clean);
+            },
+            togglePortalVideoMute(key) {
+                const next = !this.videoMuteState[key];
+                this.$set(this.videoMuteState, key, next);
+                this.$nextTick(() => {
+                    const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                    if (el) el.muted = !next;
+                });
+            },
+            togglePortalVideoPlay(key) {
+                const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                if (!el) return;
+                if (el.paused) {
+                    this.$set(this.videoPauseState, key, false);
+                    const p = el.play();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                } else {
+                    this.$set(this.videoPauseState, key, true);
+                    el.pause();
+                }
+            },
+            initPortalVideoObserver() {
+                if (typeof IntersectionObserver !== 'function') return;
+                if (!this._portalVideoObserver) {
+                    this._portalVideoObserver = new IntersectionObserver((entries) => {
+                        entries.forEach(entry => {
+                            const vid = entry.target;
+                            if (!vid) return;
+                            const key = vid.getAttribute('data-portal-video') || '';
+                            if (!entry.isIntersecting) {
+                                if (!vid.paused) vid.pause();
+                            } else if (!this.prefersReducedMotion && !this.videoPauseState[key]) {
+                                const p = vid.play();
+                                if (p && typeof p.catch === 'function') p.catch(() => {});
+                            }
+                        });
+                    }, { threshold: 0.15 });
+                }
+                this.$nextTick(() => {
+                    const vids = document.querySelectorAll('video[data-portal-video]');
+                    vids.forEach(v => this._portalVideoObserver.observe(v));
+                });
             },
             syncHeroCarouselScroll(idx) {
                 const track = this.$refs && this.$refs.heroTrack;
@@ -10075,8 +10341,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             openBrochure(type) {
                 if (type === 'about') {
-                    this.brochureImage = this.assetUrl('/assets/images/tdc_about_brochure.jpg');
-                    this.brochureTitle = 'Brosur Resmi Fasilitas & Layanan TDC PLN NPS';
+                    const aboutBrochure = (this.cmsAbout && this.cmsAbout.brochure_url) || '/assets/images/tdc_about_brochure.jpg';
+                    const aboutTitle = (this.cmsAbout && this.cmsAbout.brochure_title) || 'Brosur Resmi Fasilitas & Layanan TDC PLN NPS';
+                    this.brochureImage = this.assetUrl(aboutBrochure);
+                    this.brochureTitle = aboutTitle;
                 } else {
                     this.brochureImage = this.assetUrl('/assets/images/tdc_contact_brochure.jpg');
                     this.brochureTitle = 'Brosur Resmi Kontak & Profil TDC PLN NPS';
@@ -10669,6 +10937,18 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         }
                     })
                     .catch(() => {});
+            },
+            loadPortalCms() {
+                this.portalCmsLoading = true;
+                axios.get('/api/home/portal-cms')
+                    .then(res => {
+                        this.portalCmsLoading = false;
+                        if (res.data && res.data.status && res.data.data) {
+                            this.portalCms = res.data.data;
+                            this.$nextTick(() => this.initPortalVideoObserver());
+                        }
+                    })
+                    .catch(() => { this.portalCmsLoading = false; });
             },
             // Muat konfigurasi publik CMS Kontak (01-04) dari /api/setting
             loadPublicSettings() {
@@ -11347,6 +11627,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     this.getSlideshow();
                 } else if (evt === 'pages_updated') {
                     this.getPublicPages();
+                    this.loadPortalCms();
                 } else if (evt === 'settings_updated') {
                     this.loadPublicSettings();
                 }

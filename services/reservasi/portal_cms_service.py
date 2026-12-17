@@ -1,0 +1,669 @@
+# ============================================================================
+# KATEGORI        : BACKEND SERVICE - UNIFIED PORTAL CMS (BERANDA & TENTANG KAMI)
+# FUNGSI          : Skema terpadu DEFAULT_PORTAL_CMS untuk seluruh teks, foto,
+#                   dan video di halaman Beranda & Tentang Kami; sanitasi nh3 &
+#                   validasi URL media; penyimpanan di reservasi.settings; GC
+#                   media orphan /images/portal/; audit trail; & WS broadcast.
+# CARI            : [CARI: portal cms, beranda tentang kami, DEFAULT_PORTAL_CMS, get_portal_cms, save_portal_cms]
+# TITIK UBAH UTAMA: DEFAULT_PORTAL_CMS, normalize_and_validate_portal_cms, get_portal_cms, save_portal_cms, reset_portal_cms
+# ============================================================================
+
+"""Layanan CMS Terpadu untuk halaman Beranda & Tentang Kami pada Portal TDC."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+from typing import Any, Dict, List, Optional, Set
+from urllib.parse import urlparse
+
+import nh3
+from fastapi import HTTPException, Request
+from sqlalchemy.orm import Session
+
+from models.tdc_reservasi import Room, Setting, Slideshow
+from services.audit_service import record_audit
+from services.reservasi.media_helper import cleanup_media_file, is_video_url
+from services.reservasi.realtime import broadcast_event
+from services.sertifikasi_service import escape_like
+from services.ttl_cache import cached_call, invalidate_cache
+
+PORTAL_CMS_SETTING_KEY = "portal_cms_content_json"
+PORTAL_CMS_CACHE_KEY = "portal_cms:data"
+
+_NH3_ALLOWED_TAGS = {
+    "p", "br", "strong", "b", "em", "i", "u", "s", "del",
+    "h1", "h2", "h3", "h4", "h5", "h6",
+    "ul", "ol", "li", "blockquote", "pre", "code",
+    "a", "img", "table", "thead", "tbody", "tr", "th", "td",
+    "hr", "span", "div", "figure", "figcaption", "sub", "sup",
+}
+_NH3_ALLOWED_ATTRS = {
+    "a": {"href", "title", "target"},
+    "img": {"src", "alt", "title", "width", "height"},
+    "th": {"colspan", "rowspan"},
+    "td": {"colspan", "rowspan"},
+}
+_NH3_ALLOWED_URL_SCHEMES = {"http", "https", "mailto"}
+
+DEFAULT_PORTAL_CMS: Dict[str, Any] = {
+    "home": {
+        "hero_title": "Ruang kelas, workshop, dan simulator dalam satu jadwal.",
+        "hero_lead": "Periksa ketersediaan slot per 30 menit pada {room_count} fasilitas TDC PT PLN NPS dan ajukan reservasi dalam satu alur.",
+        "hero_cta_primary": "Ajukan Reservasi",
+        "hero_cta_secondary": "Lacak Status",
+        "finder_date_label": "Tanggal Kegiatan",
+        "finder_start_label": "Mulai (WIB)",
+        "finder_end_label": "Selesai (WIB)",
+        "finder_button_label": "Cari Ruangan Tersedia",
+        "facility_section_title": "Ekosistem Fasilitas & Akses Cepat",
+        "facility_section_lead": "Empat klaster pelatihan visual di tiga lantai gedung TDC — klik kartu untuk langsung menyaring katalog atau jadwal.",
+        "facility_catalog_cta": "Katalog {room_count} Ruangan",
+        "facility_cards": [
+            {
+                "id": "ch1",
+                "tag": "01 · KLASTER",
+                "title": "Simulator Pembangkit",
+                "desc": "Simulator PLTU & PLTMG untuk simulasi gangguan sistem, manuver start-up/shut-down, dan asesmen operator unit.",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg",
+                "poster_url": "",
+                "portrait": False,
+                "cta_label": "Lihat Simulator",
+                "target_view": "services",
+                "target_type_filter": "Simulator",
+            },
+            {
+                "id": "ch2",
+                "tag": "02 · KLASTER",
+                "title": "Workshop & Praktik K3",
+                "desc": "Workshop Listrik, Mekanik, dan Instrumentasi untuk penguasaan pemeliharaan pembangkit serta simulasi prosedur keselamatan K3.",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767836510_c0e60479ffceec077111.jpg",
+                "poster_url": "",
+                "portrait": True,
+                "cta_label": "Cek Workshop",
+                "target_view": "services",
+                "target_type_filter": "Workshop",
+            },
+            {
+                "id": "ch3",
+                "tag": "03 · KLASTER",
+                "title": "Kelas, Lab Bahasa & Auditorium",
+                "desc": "Ruang kelas Lantai 2 & 3 berkapasitas 10–40 peserta, Lab Bahasa, serta Ruang Auditorium 58 kursi untuk seminar nasional.",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg",
+                "poster_url": "",
+                "portrait": False,
+                "cta_label": "Jadwal Hari Ini",
+                "target_view": "agenda",
+                "target_type_filter": "Kelas & Auditorium",
+            },
+            {
+                "id": "ch4",
+                "tag": "04 · KLASTER",
+                "title": "Sistem Reservasi & Matriks Presisi",
+                "desc": "Penjadwalan transparan dengan validasi bentrok slot hingga presisi 30 menit dan persetujuan terstruktur oleh Sekretariat TDC.",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg",
+                "poster_url": "",
+                "portrait": False,
+                "cta_label": "Buka Matriks Slot",
+                "target_view": "matrix",
+                "target_type_filter": "",
+            },
+        ],
+        "floor_explorer_tag": "EKSPLORASI LANTAI · DETAIL RUANG",
+        "floor_explorer_title": "Cek Jadwal Ruangan Hari Ini",
+        "ops_flow_tag": "OPERASIONAL & ALUR RESERVASI",
+        "ops_flow_title": "Status Hari Ini & 4 Langkah Cepat",
+        "ops_flow_cta": "Agenda & Kalender",
+        "steps": [
+            {"step": "01", "title": "Pilih Ruang", "sub": "Sesuai kapasitas ruang"},
+            {"step": "02", "title": "Cek Slot", "sub": "Tanggal & durasi acara"},
+            {"step": "03", "title": "Isi Form", "sub": "Acara, PIC & WA"},
+            {"step": "04", "title": "Konfirmasi", "sub": "Kode REV- / Email"},
+        ],
+    },
+    "about": {
+        "meta_code": "PROFIL & INFRASTRUKTUR DIVISI",
+        "meta_org": "PT PLN NUSANTARA POWER SERVICES • DIVISI TDC",
+        "hero_title": "Training Development Center",
+        "hero_title_accent": "(TDC)",
+        "hero_lead": "Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium, dan LMS berbasis AI.",
+        "hero_body_html": "",
+        "cta_brochure_label": "Brosur Fasilitas",
+        "cta_catalog_label": "Katalog {room_count} Ruangan",
+        "cta_contact_label": "Kontak Pengelola",
+        "hero_media_type": "image",
+        "hero_media_url": "/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg",
+        "hero_media_poster_url": "",
+        "hero_media_alt": "Fasilitas Training Development Center PT PLN NPS",
+        "hero_media_caption_left": "TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR",
+        "hero_media_caption_right": "SIDOARJO • JATIM",
+        "brochure_url": "/assets/images/tdc_about_brochure.jpg",
+        "brochure_title": "Brosur Resmi Fasilitas & Layanan TDC PLN NPS",
+        "indicators": [
+            {"label": "INDIKATOR 01", "value": "100+", "sub": "Mitra Industri & BUMN Terlayani"},
+            {"label": "INDIKATOR 02", "value": "200+", "sub": "Silabus Modul Teknik & Manajerial"},
+            {"label": "INDIKATOR 03", "value": "100+", "sub": "Instruktur & Praktisi Tersertifikasi"},
+            {"label": "INDIKATOR 04", "value": "Certified", "sub": "Personnel & Standards — SDM Lulusan & Tenaga Teknik Berkualifikasi"},
+        ],
+        "clusters_kicker": "INFRASTRUKTUR VISUAL",
+        "clusters_title": "Klaster Fasilitas Utama TDC",
+        "clusters": [
+            {
+                "id": "simulator",
+                "category": "simulator",
+                "tag": "SIMULATOR · LT. 3",
+                "title": "Ruang Simulator PLTU & PLTMG",
+                "desc": "Simulasi operasi normal, start-up, shutdown, dan tanggap darurat CFB Boiler, USC, dan PLTMG.",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg",
+                "poster_url": "",
+                "portrait": False,
+                "specs": ["CFB BOILER", "USC STEAM", "PLTMG"],
+                "cta_label": "Cek Simulator",
+                "target_view": "services",
+                "target_type_filter": "Simulator",
+            },
+            {
+                "id": "workshop",
+                "category": "workshop",
+                "tag": "WORKSHOP · LT. 1",
+                "title": "Workshop Praktikum Kejuruan",
+                "desc": "Bengkel / Ruang Workshop Listrik (proteksi, motor), Instrumen (kalibrasi sensor/valve), dan Mekanik (turbin, pompa).",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767836510_c0e60479ffceec077111.jpg",
+                "poster_url": "",
+                "portrait": True,
+                "specs": ["LISTRIK", "INSTRUMEN", "MEKANIK"],
+                "cta_label": "Cek Workshop",
+                "target_view": "services",
+                "target_type_filter": "Workshop",
+            },
+            {
+                "id": "digital",
+                "category": "digital",
+                "tag": "AUDITORIUM & KELAS · LT. 2–3",
+                "title": "Auditorium, Kelas & VIOLA VR",
+                "desc": "Auditorium 58 kursi, Ruang Kelas Lantai 2–3, Lab Bahasa, Lab VR VIOLA 3D, serta AI LMS (Self Learning - Power Learning).",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg",
+                "poster_url": "",
+                "portrait": False,
+                "specs": ["58 KURSI", "VIOLA VR 3D", "AI LMS (POWER LEARNING)"],
+                "cta_label": "Cek Kelas & Auditorium",
+                "target_view": "services",
+                "target_type_filter": "Kelas & Auditorium",
+            },
+            {
+                "id": "library",
+                "category": "digital",
+                "tag": "PERPUSTAKAAN · TDC HQ",
+                "title": "Perpustakaan Fisik & E-Library",
+                "desc": "Menyediakan Perpustakaan Fisik dengan referensi teknis pembangkitan dan manual book peralatan industri, serta E-Library bagi peserta diklat.",
+                "media_type": "image",
+                "media_url": "/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg",
+                "poster_url": "",
+                "portrait": False,
+                "specs": ["REFERENSI TEKNIS", "MANUAL PERALATAN INDUSTRI", "E-LIBRARY"],
+                "cta_label": "Ajukan Reservasi",
+                "target_view": "booking",
+                "target_type_filter": "",
+            },
+        ],
+        "curriculum_kicker": "SILABUS PROGRAM PELATIHAN",
+        "curriculum_title": "Kurikulum Teknis & Manajerial TDC",
+        "curriculum_cluster_a_title": "Cluster A — Pelatihan Teknis Pembangkitan",
+        "curriculum_cluster_b_title": "Cluster B — K3, Keuangan, Administrasi & SCM",
+        "tech_curriculums": [
+            "Pelatihan Simulator PLTU (CFB Boiler & Ultra Super Critical)",
+            "Pelatihan Simulator PLTMG (High Fidelity Control)",
+            "Pelatihan Operasi Pembangkit (Power Plant Operation)",
+            "Pelatihan Pemeliharaan Pembangkit (Maintenance & Overhaul)",
+            "Pelatihan Asset Management Ketenagalistrikan",
+            "Pelatihan Sistem Proteksi Tenaga Listrik",
+            "Pelatihan Spesialis: AVR, Vibration Analysis, Safety Valve & Balancing Rotating Machinery",
+        ],
+        "non_tech_curriculums": [
+            "Pelatihan K3 Pembangkitan (Keselamatan & Kesehatan Kerja)",
+            "Pelatihan Keuangan Pembangkit (Power Plant Finance)",
+            "Pelatihan Administrasi & Umum",
+            "Pelatihan Supply Chain Management (SCM)",
+        ],
+        "partners_kicker": "MITRA & CUSTOMER RESMI",
+        "partners_title": "Entitas Industri Pengguna Layanan TDC",
+        "partners_badge": "07 ENTITAS TERVERIFIKASI",
+        "partners": [
+            {"name": "PT Petrokimia Gresik", "logo_url": "/assets/images/partners/petrokimia.png?v=2"},
+            {"name": "PT PLN (Persero)", "logo_url": "/assets/images/partners/pln_holding.png?v=2"},
+            {"name": "PT KPJB (Komipo Pembangkitan Jawa Bali)", "logo_url": "/assets/images/partners/kpjb.png?v=2"},
+            {"name": "Daesang Ingredients Indonesia", "logo_url": "/assets/images/partners/daesang_final.png?v=2"},
+            {"name": "PT PLN Nusantara Power", "logo_url": "/assets/images/partners/pln_nusantara_power.png?v=2"},
+            {"name": "SMK PGRI 3 Malang (Skariga - Success by Discipline)", "logo_url": "/assets/images/partners/smk_pgri_3_user.png?v=2"},
+            {"name": "PT Geo Dipa Energi (Persero)", "logo_url": "/assets/images/partners/geodipa_final.png?v=2"},
+        ],
+    },
+}
+
+
+def sanitize_portal_cms_html(raw_html: Optional[str]) -> str:
+    """Sanitasi HTML CMS server-side memakai `nh3` allowlist ketat (blokir XSS & data: URI)."""
+    txt = str(raw_html or "")
+    if not txt.strip():
+        return ""
+    cleaned = nh3.clean(
+        txt,
+        tags=_NH3_ALLOWED_TAGS,
+        attributes=_NH3_ALLOWED_ATTRS,
+        url_schemes=_NH3_ALLOWED_URL_SCHEMES,
+        link_rel="noopener noreferrer",
+        strip_comments=True,
+    )
+    cleaned = re.sub(r"<img(?![^>]*\bsrc=)[^>]*>", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"<p>\s*(?:&nbsp;|\s|<br\s*/?>)*\s*</p>", "", cleaned, flags=re.IGNORECASE)
+    return cleaned.strip()
+
+
+def sanitize_media_url(raw_url: Optional[str], *, allow_empty: bool = True) -> str:
+    """Validasi URL media lokal/eksternal yang aman dan tolak skema berbahaya (`javascript:`, `data:`, dll.)."""
+    val = str(raw_url or "").strip()
+    if not val:
+        return "" if allow_empty else "/"
+    low = val.lower()
+    if low.startswith(("javascript:", "data:", "vbscript:", "file:")):
+        raise HTTPException(status_code=400, detail="Skema URL media tidak diizinkan.")
+    if val.startswith("//"):
+        raise HTTPException(status_code=400, detail="URL media protocol-relative (//) tidak diizinkan.")
+    if val.startswith("/"):
+        return val[:500]
+    if val.startswith(("images/", "assets/")):
+        return ("/" + val)[:500]
+    parsed = urlparse(val)
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return val[:500]
+    raise HTTPException(
+        status_code=400,
+        detail=f"URL media tidak valid: {val[:80]}. Gunakan path relatif (/images/...) atau http(s)://.",
+    )
+
+
+def _clean_text(val: Any, fallback: str, *, max_len: int = 240, allow_empty: bool = False) -> str:
+    if val is None:
+        return fallback
+    txt = re.sub(r"[\r\n\t]+", " ", str(val)).strip()
+    if not txt:
+        return "" if allow_empty else fallback
+    return txt[:max_len]
+
+
+def _resolve_media_type(explicit_type: Any, media_url: str) -> str:
+    t = str(explicit_type or "").strip().lower()
+    if is_video_url(media_url):
+        return "video"
+    if t in ("video", "image"):
+        return t
+    return "image"
+
+
+def _normalize_facility_cards(raw_cards: Any, defaults: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    if not isinstance(raw_cards, list):
+        return copy.deepcopy(defaults)
+    cleaned: List[Dict[str, Any]] = []
+    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking"}
+    for idx, item in enumerate(raw_cards[:12]):
+        if not isinstance(item, dict):
+            continue
+        fb = defaults[idx] if idx < len(defaults) else defaults[-1]
+        m_url = sanitize_media_url(item.get("media_url") or fb["media_url"])
+        p_url = sanitize_media_url(item.get("poster_url") or "")
+        m_type = _resolve_media_type(item.get("media_type"), m_url)
+        target_view = str(item.get("target_view") or fb["target_view"]).strip().lower()
+        if target_view not in valid_views:
+            target_view = "services"
+        cleaned.append(
+            {
+                "id": _clean_text(item.get("id"), f"ch{idx + 1}", max_len=32) or f"ch{idx + 1}",
+                "tag": _clean_text(item.get("tag"), f"0{idx + 1} · KLASTER", max_len=40),
+                "title": _clean_text(item.get("title"), fb["title"], max_len=120),
+                "desc": _clean_text(item.get("desc"), fb["desc"], max_len=400),
+                "media_type": m_type,
+                "media_url": m_url or fb["media_url"],
+                "poster_url": p_url,
+                "portrait": bool(item.get("portrait", False)),
+                "cta_label": _clean_text(item.get("cta_label"), fb["cta_label"], max_len=60),
+                "target_view": target_view,
+                "target_type_filter": _clean_text(item.get("target_type_filter"), "", max_len=60, allow_empty=True),
+            }
+        )
+    return cleaned if cleaned else copy.deepcopy(defaults)
+
+
+def _normalize_steps(raw_steps: Any, defaults: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    if not isinstance(raw_steps, list):
+        return copy.deepcopy(defaults)
+    cleaned: List[Dict[str, Any]] = []
+    for idx, item in enumerate(raw_steps[:8]):
+        if not isinstance(item, dict):
+            continue
+        fb = defaults[idx] if idx < len(defaults) else {"step": f"0{idx + 1}", "title": "Langkah", "sub": ""}
+        cleaned.append(
+            {
+                "step": _clean_text(item.get("step"), f"0{idx + 1}", max_len=10),
+                "title": _clean_text(item.get("title"), fb["title"], max_len=60),
+                "sub": _clean_text(item.get("sub"), fb["sub"], max_len=120, allow_empty=True),
+            }
+        )
+    return cleaned if cleaned else copy.deepcopy(defaults)
+
+
+def _normalize_indicators(raw_ind: Any, defaults: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    if not isinstance(raw_ind, list):
+        return copy.deepcopy(defaults)
+    cleaned: List[Dict[str, Any]] = []
+    for idx, item in enumerate(raw_ind[:8]):
+        if not isinstance(item, dict):
+            continue
+        fb = defaults[idx] if idx < len(defaults) else defaults[-1]
+        cleaned.append(
+            {
+                "label": _clean_text(item.get("label"), fb["label"], max_len=40),
+                "value": _clean_text(item.get("value"), fb["value"], max_len=40),
+                "sub": _clean_text(item.get("sub"), fb["sub"], max_len=160),
+            }
+        )
+    return cleaned if cleaned else copy.deepcopy(defaults)
+
+
+def _normalize_clusters(raw_clusters: Any, defaults: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    if not isinstance(raw_clusters, list):
+        return copy.deepcopy(defaults)
+    cleaned: List[Dict[str, Any]] = []
+    valid_cats = {"simulator", "workshop", "digital"}
+    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking"}
+    for idx, item in enumerate(raw_clusters[:12]):
+        if not isinstance(item, dict):
+            continue
+        fb = defaults[idx] if idx < len(defaults) else defaults[-1]
+        m_url = sanitize_media_url(item.get("media_url") or fb["media_url"])
+        p_url = sanitize_media_url(item.get("poster_url") or "")
+        cat = str(item.get("category") or fb["category"]).strip().lower()
+        if cat not in valid_cats:
+            cat = "digital"
+        target_view = str(item.get("target_view") or fb["target_view"]).strip().lower()
+        if target_view not in valid_views:
+            target_view = "services"
+        raw_specs = item.get("specs")
+        specs: List[str] = []
+        if isinstance(raw_specs, list):
+            specs = [_clean_text(s, "", max_len=48, allow_empty=True) for s in raw_specs[:8]]
+            specs = [s for s in specs if s]
+        elif isinstance(raw_specs, str):
+            specs = [s.strip()[:48] for s in raw_specs.split(",") if s.strip()][:8]
+        else:
+            specs = list(fb.get("specs") or [])
+        cleaned.append(
+            {
+                "id": _clean_text(item.get("id"), f"cluster-{idx + 1}", max_len=32),
+                "category": cat,
+                "tag": _clean_text(item.get("tag"), fb["tag"], max_len=60),
+                "title": _clean_text(item.get("title"), fb["title"], max_len=120),
+                "desc": _clean_text(item.get("desc"), fb["desc"], max_len=450),
+                "media_type": _resolve_media_type(item.get("media_type"), m_url),
+                "media_url": m_url or fb["media_url"],
+                "poster_url": p_url,
+                "portrait": bool(item.get("portrait", False)),
+                "specs": specs,
+                "cta_label": _clean_text(item.get("cta_label"), fb["cta_label"], max_len=60),
+                "target_view": target_view,
+                "target_type_filter": _clean_text(item.get("target_type_filter"), "", max_len=60, allow_empty=True),
+            }
+        )
+    return cleaned if cleaned else copy.deepcopy(defaults)
+
+
+def _normalize_string_list(raw_list: Any, defaults: List[str]) -> List[str]:
+    if not isinstance(raw_list, list):
+        return list(defaults)
+    items = [_clean_text(x, "", max_len=240, allow_empty=True) for x in raw_list[:40]]
+    return [x for x in items if x]
+
+
+def _normalize_partners(raw_partners: Any, defaults: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    if not isinstance(raw_partners, list):
+        return copy.deepcopy(defaults)
+    cleaned: List[Dict[str, str]] = []
+    for idx, item in enumerate(raw_partners[:24]):
+        if not isinstance(item, dict):
+            continue
+        name = _clean_text(item.get("name"), "", max_len=120, allow_empty=True)
+        logo = sanitize_media_url(item.get("logo_url") or "")
+        if not name and not logo:
+            continue
+        cleaned.append(
+            {
+                "name": name or f"Mitra {idx + 1}",
+                "logo_url": logo or "/assets/images/pln_logo.png",
+            }
+        )
+    return cleaned if cleaned else copy.deepcopy(defaults)
+
+
+def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
+    """Gabungkan payload CMS ke skema default, sanitasi teks/HTML (`nh3`), dan validasi seluruh URL media."""
+    data = raw_payload if isinstance(raw_payload, dict) else {}
+    def_home = DEFAULT_PORTAL_CMS["home"]
+    def_about = DEFAULT_PORTAL_CMS["about"]
+
+    in_home = data.get("home") if isinstance(data.get("home"), dict) else {}
+    in_about = data.get("about") if isinstance(data.get("about"), dict) else {}
+
+    hero_media_url = sanitize_media_url(in_about.get("hero_media_url") or def_about["hero_media_url"])
+    hero_poster_url = sanitize_media_url(in_about.get("hero_media_poster_url") or "")
+    brochure_url = sanitize_media_url(in_about.get("brochure_url") or def_about["brochure_url"])
+
+    normalized_home = {
+        "hero_title": _clean_text(in_home.get("hero_title"), def_home["hero_title"], max_len=180),
+        "hero_lead": _clean_text(in_home.get("hero_lead"), def_home["hero_lead"], max_len=400),
+        "hero_cta_primary": _clean_text(in_home.get("hero_cta_primary"), def_home["hero_cta_primary"], max_len=60),
+        "hero_cta_secondary": _clean_text(in_home.get("hero_cta_secondary"), def_home["hero_cta_secondary"], max_len=60),
+        "finder_date_label": _clean_text(in_home.get("finder_date_label"), def_home["finder_date_label"], max_len=60),
+        "finder_start_label": _clean_text(in_home.get("finder_start_label"), def_home["finder_start_label"], max_len=60),
+        "finder_end_label": _clean_text(in_home.get("finder_end_label"), def_home["finder_end_label"], max_len=60),
+        "finder_button_label": _clean_text(in_home.get("finder_button_label"), def_home["finder_button_label"], max_len=60),
+        "facility_section_title": _clean_text(in_home.get("facility_section_title"), def_home["facility_section_title"], max_len=160),
+        "facility_section_lead": _clean_text(in_home.get("facility_section_lead"), def_home["facility_section_lead"], max_len=400),
+        "facility_catalog_cta": _clean_text(in_home.get("facility_catalog_cta"), def_home["facility_catalog_cta"], max_len=80),
+        "facility_cards": _normalize_facility_cards(in_home.get("facility_cards"), def_home["facility_cards"]),
+        "floor_explorer_tag": _clean_text(in_home.get("floor_explorer_tag"), def_home["floor_explorer_tag"], max_len=80),
+        "floor_explorer_title": _clean_text(in_home.get("floor_explorer_title"), def_home["floor_explorer_title"], max_len=140),
+        "ops_flow_tag": _clean_text(in_home.get("ops_flow_tag"), def_home["ops_flow_tag"], max_len=80),
+        "ops_flow_title": _clean_text(in_home.get("ops_flow_title"), def_home["ops_flow_title"], max_len=140),
+        "ops_flow_cta": _clean_text(in_home.get("ops_flow_cta"), def_home["ops_flow_cta"], max_len=60),
+        "steps": _normalize_steps(in_home.get("steps"), def_home["steps"]),
+    }
+
+    normalized_about = {
+        "meta_code": _clean_text(in_about.get("meta_code"), def_about["meta_code"], max_len=80),
+        "meta_org": _clean_text(in_about.get("meta_org"), def_about["meta_org"], max_len=120),
+        "hero_title": _clean_text(in_about.get("hero_title"), def_about["hero_title"], max_len=140),
+        "hero_title_accent": _clean_text(in_about.get("hero_title_accent"), def_about["hero_title_accent"], max_len=60, allow_empty=True),
+        "hero_lead": _clean_text(in_about.get("hero_lead"), def_about["hero_lead"], max_len=500),
+        "hero_body_html": sanitize_portal_cms_html(in_about.get("hero_body_html")),
+        "cta_brochure_label": _clean_text(in_about.get("cta_brochure_label"), def_about["cta_brochure_label"], max_len=60),
+        "cta_catalog_label": _clean_text(in_about.get("cta_catalog_label"), def_about["cta_catalog_label"], max_len=60),
+        "cta_contact_label": _clean_text(in_about.get("cta_contact_label"), def_about["cta_contact_label"], max_len=60),
+        "hero_media_type": _resolve_media_type(in_about.get("hero_media_type"), hero_media_url),
+        "hero_media_url": hero_media_url or def_about["hero_media_url"],
+        "hero_media_poster_url": hero_poster_url,
+        "hero_media_alt": _clean_text(in_about.get("hero_media_alt"), def_about["hero_media_alt"], max_len=180),
+        "hero_media_caption_left": _clean_text(in_about.get("hero_media_caption_left"), def_about["hero_media_caption_left"], max_len=120),
+        "hero_media_caption_right": _clean_text(in_about.get("hero_media_caption_right"), def_about["hero_media_caption_right"], max_len=80),
+        "brochure_url": brochure_url or def_about["brochure_url"],
+        "brochure_title": _clean_text(in_about.get("brochure_title"), def_about["brochure_title"], max_len=140),
+        "indicators": _normalize_indicators(in_about.get("indicators"), def_about["indicators"]),
+        "clusters_kicker": _clean_text(in_about.get("clusters_kicker"), def_about["clusters_kicker"], max_len=80),
+        "clusters_title": _clean_text(in_about.get("clusters_title"), def_about["clusters_title"], max_len=140),
+        "clusters": _normalize_clusters(in_about.get("clusters"), def_about["clusters"]),
+        "curriculum_kicker": _clean_text(in_about.get("curriculum_kicker"), def_about["curriculum_kicker"], max_len=80),
+        "curriculum_title": _clean_text(in_about.get("curriculum_title"), def_about["curriculum_title"], max_len=140),
+        "curriculum_cluster_a_title": _clean_text(in_about.get("curriculum_cluster_a_title"), def_about["curriculum_cluster_a_title"], max_len=140),
+        "curriculum_cluster_b_title": _clean_text(in_about.get("curriculum_cluster_b_title"), def_about["curriculum_cluster_b_title"], max_len=140),
+        "tech_curriculums": _normalize_string_list(in_about.get("tech_curriculums"), def_about["tech_curriculums"]),
+        "non_tech_curriculums": _normalize_string_list(in_about.get("non_tech_curriculums"), def_about["non_tech_curriculums"]),
+        "partners_kicker": _clean_text(in_about.get("partners_kicker"), def_about["partners_kicker"], max_len=80),
+        "partners_title": _clean_text(in_about.get("partners_title"), def_about["partners_title"], max_len=140),
+        "partners_badge": _clean_text(in_about.get("partners_badge"), def_about["partners_badge"], max_len=80, allow_empty=True),
+        "partners": _normalize_partners(in_about.get("partners"), def_about["partners"]),
+    }
+
+    return {"home": normalized_home, "about": normalized_about}
+
+
+def _collect_portal_media_refs(cms_data: Dict[str, Any]) -> Set[str]:
+    """Kumpulkan seluruh nama file `/images/portal/<filename>` yang dirujuk oleh CMS Beranda & Tentang Kami."""
+    urls: List[str] = []
+    home = cms_data.get("home") or {}
+    for card in home.get("facility_cards") or []:
+        if isinstance(card, dict):
+            urls.append(str(card.get("media_url") or ""))
+            urls.append(str(card.get("poster_url") or ""))
+    about = cms_data.get("about") or {}
+    urls.append(str(about.get("hero_media_url") or ""))
+    urls.append(str(about.get("hero_media_poster_url") or ""))
+    urls.append(str(about.get("brochure_url") or ""))
+    for cl in about.get("clusters") or []:
+        if isinstance(cl, dict):
+            urls.append(str(cl.get("media_url") or ""))
+            urls.append(str(cl.get("poster_url") or ""))
+    for pt in about.get("partners") or []:
+        if isinstance(pt, dict):
+            urls.append(str(pt.get("logo_url") or ""))
+
+    refs: Set[str] = set()
+    for raw in urls:
+        clean = raw.strip().split("?", 1)[0].split("#", 1)[0].lstrip("/")
+        if clean.startswith("images/portal/"):
+            leaf = os.path.basename(clean)
+            if leaf:
+                refs.add(leaf)
+    return refs
+
+
+def collect_portal_cms_media_refs(db: Session) -> Set[str]:
+    """Ambil himpunan nama berkas `/images/portal/<filename>` yang aktif di CMS database."""
+    row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
+    if not row or not row.setting_value:
+        return set()
+    try:
+        parsed = json.loads(row.setting_value)
+        return _collect_portal_media_refs(parsed if isinstance(parsed, dict) else {})
+    except Exception:
+        return set()
+
+
+def _gc_orphan_portal_media(db: Session, old_refs: Set[str], new_refs: Set[str]) -> None:
+    """Bersihkan file media `/images/portal/` yang tidak lagi dirujuk oleh CMS, Slideshow, maupun Ruangan."""
+    removed = old_refs - new_refs
+    for fn in removed:
+        pattern = f"%{escape_like(fn)}"
+        used_slide = db.query(Slideshow).filter(Slideshow.image_slide.ilike(pattern, escape="\\")).count() > 0
+        used_room = db.query(Room).filter(Room.room_gambar.ilike(pattern, escape="\\")).count() > 0
+        if not used_slide and not used_room:
+            cleanup_media_file(db, f"/images/portal/{fn}", folder="portal")
+
+
+def get_portal_cms_uncached(db: Session) -> Dict[str, Any]:
+    """Muat konten CMS Beranda & Tentang Kami langsung dari DB dengan fallback ke `DEFAULT_PORTAL_CMS`."""
+    row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
+    if not row or not row.setting_value:
+        return copy.deepcopy(DEFAULT_PORTAL_CMS)
+    try:
+        parsed = json.loads(row.setting_value)
+        return normalize_and_validate_portal_cms(parsed)
+    except HTTPException:
+        return copy.deepcopy(DEFAULT_PORTAL_CMS)
+    except Exception:
+        return copy.deepcopy(DEFAULT_PORTAL_CMS)
+
+
+def get_portal_cms(db: Session) -> Dict[str, Any]:
+    """Ambil konten CMS Beranda & Tentang Kami (cached 60 detik)."""
+    return cached_call(PORTAL_CMS_CACHE_KEY, lambda: get_portal_cms_uncached(db), ttl_seconds=60.0)
+
+
+def save_portal_cms(
+    db: Session,
+    payload: Dict[str, Any],
+    *,
+    admin: Optional[Dict[str, Any]],
+    request: Optional[Request],
+) -> Dict[str, Any]:
+    """Validasi, sanitasi `nh3`, simpan ke `reservasi.settings`, GC orphan, audit log, & broadcast WS."""
+    old_refs = collect_portal_cms_media_refs(db)
+    normalized = normalize_and_validate_portal_cms(payload)
+    new_refs = _collect_portal_media_refs(normalized)
+    encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
+
+    row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
+    if row:
+        row.setting_group = "cms"
+        row.setting_value = encoded
+        row.setting_description = "Konten terstruktur CMS Beranda & Tentang Kami Portal TDC"
+    else:
+        db.add(
+            Setting(
+                setting_group="cms",
+                setting_variable=PORTAL_CMS_SETTING_KEY,
+                setting_value=encoded,
+                setting_description="Konten terstruktur CMS Beranda & Tentang Kami Portal TDC",
+            )
+        )
+    db.flush()
+    _gc_orphan_portal_media(db, old_refs, new_refs)
+    record_audit(
+        "UPDATE_PORTAL_CMS",
+        "PortalCMS",
+        None,
+        "Memperbarui konten terstruktur CMS Beranda & Tentang Kami",
+        admin,
+        request,
+        db=db,
+    )
+    db.commit()
+    invalidate_cache("portal_cms:")
+    invalidate_cache("setting:")
+    broadcast_event("pages_updated", {"scope": "portal_cms"})
+    return normalized
+
+
+def reset_portal_cms(
+    db: Session,
+    *,
+    admin: Optional[Dict[str, Any]],
+    request: Optional[Request],
+) -> Dict[str, Any]:
+    """Kembalikan konten CMS Beranda & Tentang Kami ke bawaan sistem + bersihkan media orphan."""
+    old_refs = collect_portal_cms_media_refs(db)
+    row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
+    if row:
+        db.delete(row)
+        db.flush()
+    _gc_orphan_portal_media(db, old_refs, set())
+    record_audit(
+        "RESET_PORTAL_CMS",
+        "PortalCMS",
+        None,
+        "Mengembalikan konten CMS Beranda & Tentang Kami ke konfigurasi default",
+        admin,
+        request,
+        db=db,
+    )
+    db.commit()
+    invalidate_cache("portal_cms:")
+    invalidate_cache("setting:")
+    broadcast_event("pages_updated", {"scope": "portal_cms", "reset": True})
+    return copy.deepcopy(DEFAULT_PORTAL_CMS)

@@ -1,0 +1,337 @@
+# ============================================================================
+# KATEGORI        : TESTING - CMS TERPADU BERANDA & TENTANG KAMI + MEDIA PORTAL
+# FUNGSI          : Menguji endpoint CMS publik/admin, RBAC, sanitasi HTML nh3
+#                   & URL media aman, optimasi gambar/video ffmpeg, HTTP 206
+#                   Partial Content Range streaming, slideshow video, orphan GC,
+#                   dan reset + AuditLog.
+# CARI            : [CARI: test portal cms, test video upload, test range 206, test nh3 cms]
+# TITIK UBAH UTAMA: TestPortalCmsAndMedia
+# ============================================================================
+
+"""
+Test Suite Track 4 — CMS Terpadu Beranda & Tentang Kami + Optimasi Foto/Video.
+Berjalan terisolasi penuh melalui tests/_isolated_env.py.
+"""
+
+import copy
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import tests._isolated_env  # noqa: F401,E402
+
+from fastapi.testclient import TestClient  # noqa: E402
+from main import app  # noqa: E402
+from config.database import SessionLocal  # noqa: E402
+from models import AuditLog  # noqa: E402
+from models.tdc_reservasi import SlideshowMedia  # noqa: E402
+from services.reservasi.media_helper import MAX_VIDEO_UPLOAD_BYTES  # noqa: E402
+from services.state_backend import get_state_backend  # noqa: E402
+
+client = TestClient(app)
+
+
+def _login(nid: str, pw: str = "pln12345") -> dict:
+    r = client.post("/api/auth/login", json={"username_nid": nid, "password": pw})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def _make_jpeg_bytes(size=(2000, 1200), color=(0, 90, 156)) -> bytes:
+    buf = io.BytesIO()
+    img = Image.new("RGB", size, color=color)
+    img.save(buf, format="JPEG", quality=95)
+    return buf.getvalue()
+
+
+def _make_real_mp4_bytes() -> bytes:
+    """Bangun berkas MP4 nyata berdurasi 1 detik memakai ffmpeg bila tersedia, atau fallback magic MP4."""
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        with tempfile.TemporaryDirectory(prefix="tdc_test_vid_") as tmpdir:
+            out_path = os.path.join(tmpdir, "sample.mp4")
+            cmd = [
+                ffmpeg_bin,
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=320x180:d=1",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=44100:cl=mono",
+                "-t",
+                "1",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                out_path,
+            ]
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
+            if proc.returncode == 0 and os.path.isfile(out_path):
+                with open(out_path, "rb") as fh:
+                    raw = fh.read()
+                if len(raw) > 256:
+                    return raw
+    # Fallback MP4 ISO-BMFF header sintetik untuk lingkungan tanpa ffmpeg
+    return b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + (b"\x00" * 512)
+
+
+class TestPortalCmsAndMedia(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        get_state_backend().delete_prefix("rl:")
+        cls.admin_hdr = _login("8810001A")
+        cls.viewer_hdr = _login("9510004D")
+
+    def test_01_portal_cms_rbac_sanitization_and_persistence(self):
+        # 1. Publik dapat membaca default CMS Beranda & Tentang Kami
+        r_pub = client.get("/api/home/portal-cms")
+        self.assertEqual(r_pub.status_code, 200, r_pub.text)
+        pub_data = r_pub.json()["data"]
+        self.assertIn("home", pub_data)
+        self.assertIn("about", pub_data)
+        self.assertGreaterEqual(len(pub_data["home"]["facility_cards"]), 4)
+        self.assertGreaterEqual(len(pub_data["about"]["clusters"]), 4)
+        self.assertGreaterEqual(len(pub_data["about"]["partners"]), 7)
+
+        # 2. RBAC: anonim & viewer wajib ditolak pada endpoint admin CMS
+        self.assertIn(client.get("/api/admin/portal-cms").status_code, (401, 403))
+        self.assertEqual(client.get("/api/admin/portal-cms", headers=self.viewer_hdr).status_code, 403)
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.viewer_hdr, json={}).status_code, 403)
+        self.assertEqual(client.post("/api/admin/portal-cms/reset", headers=self.viewer_hdr).status_code, 403)
+
+        # 3. Tolak URL skema berbahaya (javascript: / data:)
+        bad_payload = copy.deepcopy(pub_data)
+        bad_payload["home"]["facility_cards"][0]["media_url"] = "javascript:alert(1)"
+        r_bad_url = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=bad_payload)
+        self.assertEqual(r_bad_url.status_code, 400, r_bad_url.text)
+
+        # 4. Simpan konten custom + uji sanitasi HTML nh3 pada about.hero_body_html
+        edited = copy.deepcopy(pub_data)
+        edited["home"]["hero_title"] = "Pusat Diklat & Simulator Terpadu PLN NPS"
+        edited["about"]["hero_title"] = "TDC Sidoarjo Center"
+        edited["about"]["hero_body_html"] = (
+            '<p>Profil resmi terverifikasi.</p>'
+            '<script>alert("xss")</script>'
+            '<img src="data:image/png;base64,AAAA" onerror="alert(2)">'
+        )
+        edited["about"]["tech_curriculums"].append("Pelatihan Turbin Gas Generasi Baru")
+
+        r_save = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=edited)
+        self.assertEqual(r_save.status_code, 200, r_save.text)
+        saved = r_save.json()["data"]
+        self.assertEqual(saved["home"]["hero_title"], "Pusat Diklat & Simulator Terpadu PLN NPS")
+        self.assertEqual(saved["about"]["hero_title"], "TDC Sidoarjo Center")
+        self.assertIn("Profil resmi terverifikasi.", saved["about"]["hero_body_html"])
+        self.assertNotIn("<script", saved["about"]["hero_body_html"])
+        self.assertNotIn("onerror", saved["about"]["hero_body_html"])
+        self.assertNotIn("data:image/png;base64", saved["about"]["hero_body_html"])
+        self.assertIn("Pelatihan Turbin Gas Generasi Baru", saved["about"]["tech_curriculums"])
+
+        # 5. Publik langsung melihat perubahan & AuditLog tercatat
+        r_pub2 = client.get("/api/home/portal-cms")
+        self.assertEqual(r_pub2.status_code, 200)
+        self.assertEqual(r_pub2.json()["data"]["home"]["hero_title"], "Pusat Diklat & Simulator Terpadu PLN NPS")
+
+        db = SessionLocal()
+        try:
+            aud = (
+                db.query(AuditLog)
+                .filter(AuditLog.aksi == "UPDATE_PORTAL_CMS")
+                .order_by(AuditLog.id_audit.desc())
+                .first()
+            )
+            self.assertIsNotNone(aud)
+        finally:
+            db.close()
+
+    def test_02_portal_image_upload_resize_validation_and_413(self):
+        # 1. Non-admin ditolak upload
+        jpg = _make_jpeg_bytes(size=(2000, 1200))
+        r_forbid = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.viewer_hdr,
+            files={"file": ("hero.jpg", jpg, "image/jpeg")},
+        )
+        self.assertEqual(r_forbid.status_code, 403)
+
+        # 2. Tolak file korup / polyglot
+        for bad_name, bad_bytes in [
+            ("evil.jpg", b"<html><script>alert(1)</script></html>"),
+            ("corrupt.png", b"\x89PNG\r\n\x1a\nCORRUPT"),
+        ]:
+            r_bad = client.post(
+                "/api/admin/portal-cms/upload-media",
+                headers=self.admin_hdr,
+                files={"file": (bad_name, bad_bytes, "image/jpeg")},
+            )
+            self.assertEqual(r_bad.status_code, 400, f"{bad_name}: {r_bad.text}")
+
+        # 3. Upload gambar >5 MB ditolak HTTP 413
+        oversize_img = b"\xff\xd8\xff\xe0" + (b"\x00" * (5 * 1024 * 1024 + 1024))
+        r_413 = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.admin_hdr,
+            files={"file": ("huge.jpg", oversize_img, "image/jpeg")},
+        )
+        self.assertEqual(r_413.status_code, 413, r_413.text)
+
+        # 4. Upload gambar 2000x1200 valid -> otomatis resize <= 1600px & dapat diakses
+        r_ok = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.admin_hdr,
+            files={"file": ("banner_2k.jpg", jpg, "image/jpeg")},
+        )
+        self.assertEqual(r_ok.status_code, 200, r_ok.text)
+        data = r_ok.json()["data"]
+        self.assertEqual(data["media_type"], "image")
+        self.assertTrue(data["url"].startswith("/images/portal/"))
+        self.assertGreater(data["original_bytes"], 0)
+        self.assertGreater(data["optimized_bytes"], 0)
+
+        r_get = client.get(data["url"])
+        self.assertEqual(r_get.status_code, 200)
+        decoded = Image.open(io.BytesIO(r_get.content))
+        self.assertLessEqual(decoded.width, 1600)
+
+    def test_03_portal_video_upload_range_206_slideshow_and_reset_gc(self):
+        # 1. Tolak video palsu & video > 30 MB (413)
+        r_fake_vid = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.admin_hdr,
+            files={"file": ("fake.mp4", b"<html>not a video</html>", "video/mp4")},
+        )
+        self.assertEqual(r_fake_vid.status_code, 400, r_fake_vid.text)
+
+        oversize_vid = b"\x00\x00\x00\x18ftypmp42" + (b"\x00" * (MAX_VIDEO_UPLOAD_BYTES + 2048))
+        r_vid_413 = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.admin_hdr,
+            files={"file": ("too_big.mp4", oversize_vid, "video/mp4")},
+        )
+        self.assertEqual(r_vid_413.status_code, 413, r_vid_413.text)
+
+        # 2. Upload video MP4 valid -> simpan & sajikan dengan HTTP Range 206 Partial Content
+        mp4_bytes = _make_real_mp4_bytes()
+        r_up = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.admin_hdr,
+            files={"file": ("tour_tdc.mp4", mp4_bytes, "video/mp4")},
+        )
+        self.assertEqual(r_up.status_code, 200, r_up.text)
+        vid_data = r_up.json()["data"]
+        self.assertEqual(vid_data["media_type"], "video")
+        vid_url = vid_data["url"]
+        self.assertTrue(vid_url.startswith("/images/portal/"))
+
+        r_full = client.get(vid_url)
+        self.assertEqual(r_full.status_code, 200)
+        self.assertEqual(r_full.headers.get("accept-ranges"), "bytes")
+        self.assertTrue(r_full.headers.get("etag"))
+        total_len = len(r_full.content)
+        self.assertGreater(total_len, 100)
+
+        r_range = client.get(vid_url, headers={"Range": "bytes=0-63"})
+        self.assertEqual(r_range.status_code, 206, r_range.text)
+        self.assertEqual(r_range.headers.get("accept-ranges"), "bytes")
+        self.assertEqual(r_range.headers.get("content-range"), f"bytes 0-63/{total_len}")
+        self.assertEqual(len(r_range.content), 64)
+        self.assertEqual(r_range.content, r_full.content[:64])
+
+        r_bad_range = client.get(vid_url, headers={"Range": f"bytes={total_len + 100}-"})
+        self.assertEqual(r_bad_range.status_code, 416)
+
+        if vid_data.get("poster_url"):
+            r_poster = client.get(vid_data["poster_url"])
+            self.assertEqual(r_poster.status_code, 200)
+
+        # 3. Kaitkan video ke CMS Tentang Kami lalu Reset -> video orphan dibersihkan & AuditLog tercatat
+        cms_now = client.get("/api/admin/portal-cms", headers=self.admin_hdr).json()["data"]
+        cms_now["about"]["hero_media_type"] = "video"
+        cms_now["about"]["hero_media_url"] = vid_url
+        cms_now["about"]["hero_media_poster_url"] = vid_data.get("poster_url") or ""
+        r_put = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms_now)
+        self.assertEqual(r_put.status_code, 200, r_put.text)
+
+        r_reset = client.post("/api/admin/portal-cms/reset", headers=self.admin_hdr)
+        self.assertEqual(r_reset.status_code, 200, r_reset.text)
+        self.assertEqual(
+            r_reset.json()["data"]["home"]["hero_title"],
+            "Ruang kelas, workshop, dan simulator dalam satu jadwal.",
+        )
+        self.assertEqual(client.get(vid_url).status_code, 404)
+
+        db = SessionLocal()
+        try:
+            aud_rst = (
+                db.query(AuditLog)
+                .filter(AuditLog.aksi == "RESET_PORTAL_CMS")
+                .order_by(AuditLog.id_audit.desc())
+                .first()
+            )
+            self.assertIsNotNone(aud_rst)
+        finally:
+            db.close()
+
+        # 4. Upload video di Slideshow Beranda -> disimpan di /images/portal/ (Range 206) & cleanup saat delete
+        r_slide_up = client.post(
+            "/api/slideshow/upload",
+            headers=self.admin_hdr,
+            files={"image": ("slide_tour.mp4", mp4_bytes, "video/mp4")},
+        )
+        self.assertEqual(r_slide_up.status_code, 200, r_slide_up.text)
+        s_data = r_slide_up.json()["data"]
+        self.assertEqual(s_data["media_type"], "video")
+        self.assertTrue(s_data["url"].startswith("/images/portal/"))
+
+        r_slide_save = client.post(
+            "/api/slideshow/save",
+            headers=self.admin_hdr,
+            json={
+                "title_slide": "Video Tour TDC",
+                "deskripsi_slide": "Tur fasilitas simulator",
+                "image_slide": s_data["url"],
+                "status": 1,
+            },
+        )
+        self.assertEqual(r_slide_save.status_code, 200, r_slide_save.text)
+        sid = r_slide_save.json()["data"]["slideshow_id"]
+
+        r_home_slides = client.get("/api/home/slideshow")
+        self.assertEqual(r_home_slides.status_code, 200)
+        matched = [x for x in r_home_slides.json()["data"] if x["slideshow_id"] == sid]
+        self.assertEqual(len(matched), 1)
+        self.assertEqual(matched[0]["media_type"], "video")
+
+        r_slide_del = client.delete(f"/api/slideshow/delete/{sid}", headers=self.admin_hdr)
+        self.assertEqual(r_slide_del.status_code, 200)
+        self.assertEqual(client.get(s_data["url"]).status_code, 404)
+
+        db = SessionLocal()
+        try:
+            left = (
+                db.query(SlideshowMedia)
+                .filter(SlideshowMedia.filename == f"portal/{s_data['filename']}")
+                .count()
+            )
+            self.assertEqual(left, 0)
+        finally:
+            db.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
