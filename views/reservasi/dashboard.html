@@ -5772,6 +5772,24 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 </button>
                             </div>
                             <div class="tv-toolbar-group">
+                                <button
+                                    type="button"
+                                    class="ctrl-top-btn"
+                                    @click="copyPublicTvUrl"
+                                    title="Salin link publik Layar TV (dapat dibuka di Smart TV lobi tanpa login)"
+                                >
+                                    <v-icon small color="#005A9C">mdi-link-variant</v-icon>
+                                    <span>Salin Link Publik TV</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="ctrl-top-btn"
+                                    @click="openPublicTvPage"
+                                    title="Buka halaman publik Layar TV di tab baru"
+                                >
+                                    <v-icon small color="#005A9C">mdi-open-in-new</v-icon>
+                                    <span>Buka Layar TV Publik</span>
+                                </button>
                                 <v-btn small height="32" class="ctrl-btn-outline" @click="loadTvSignageToday(false)" :loading="tvLoading">
                                     <v-icon left x-small>mdi-refresh</v-icon> Segarkan Data
                                 </v-btn>
@@ -7522,7 +7540,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 // Mode Layar TV Signage State
                 tvLoading: false,
                 tvFullscreen: false,
-                tvTheme: 'dark',
+                tvTheme: 'light',
                 tvDisplayMode: 'scroll',
                 tvAutoScrollEnabled: true,
                 tvScrollPausedManual: false,
@@ -10908,6 +10926,27 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 this.showNotification('Gagal memuat jadwal signage TV: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                             }
                         });
+                },
+                getPublicTvUrl() {
+                    const bp = String(window.__BASE_PATH__ || '').replace(/\/+$/, '');
+                    const themeQuery = this.tvTheme === 'dark' ? '?theme=dark' : '';
+                    return window.location.origin + bp + '/tv' + themeQuery;
+                },
+                copyPublicTvUrl() {
+                    const fullUrl = this.getPublicTvUrl();
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(fullUrl).then(() => {
+                            this.showNotification('Link publik Layar TV disalin: ' + fullUrl, '#0D7A52', 'mdi-check-circle');
+                        }).catch(() => {
+                            this.showNotification('Link publik Layar TV: ' + fullUrl, '#005A9C', 'mdi-link');
+                        });
+                    } else {
+                        this.showNotification('Link publik Layar TV: ' + fullUrl, '#005A9C', 'mdi-link');
+                    }
+                },
+                openPublicTvPage() {
+                    const fullUrl = this.getPublicTvUrl();
+                    window.open(fullUrl, '_blank', 'noopener,noreferrer');
                 },
                 enterTvFullscreen() {
                     this.tvFullscreen = true;

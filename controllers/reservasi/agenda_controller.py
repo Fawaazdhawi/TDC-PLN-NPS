@@ -2092,12 +2092,8 @@ def _serialize_signage_room(room_obj: Optional[Room], agenda: Agenda) -> Dict[st
     }
 
 
-# Menyediakan jadwal agenda hari ini (WIB) untuk layar TV lobi tanpa membocorkan data kontak/PII sensitif
-@router.get("/api/reservasi/signage/today", summary="Jadwal Kegiatan Hari Ini untuk Layar TV Lobi (Tanpa PII Sensitif)")
-def get_signage_today(
-    db: Session = Depends(get_db),
-    current_user=Depends(require_reservasi_analytics),
-):
+# Menyusun payload jadwal agenda hari ini (WIB) untuk layar TV lobi tanpa PII sensitif
+def _build_signage_today_payload(db: Session, *, public_mode: bool = False) -> Dict[str, Any]:
     now_dt = now_wib()
     today_dt = now_dt.date()
     today_str = today_dt.isoformat()
@@ -2162,6 +2158,12 @@ def get_signage_today(
         if not pic_name or pic_name == "-":
             pic_name = "Sekretariat TDC"
 
+        qr_image_url = (
+            (f"/api/presensi/{token}/qr.png" if public_mode else f"/api/reservasi/presensi/{ag.agenda_id}/qr.png")
+            if has_token
+            else ""
+        )
+
         items.append({
             "agenda_id": ag.agenda_id,
             "agenda_kode": ag.agenda_kode or f"REV-{ag.agenda_id}",
@@ -2181,7 +2183,7 @@ def get_signage_today(
                 "gate_status": gate_status,
                 "gate_label": _SIGNAGE_GATE_LABELS.get(gate_status, "Tidak Aktif"),
                 "wajib_foto": bool(int(ag.presensi_wajib_foto or 0)),
-                "qr_image_url": f"/api/reservasi/presensi/{ag.agenda_id}/qr.png" if has_token else "",
+                "qr_image_url": qr_image_url,
                 "presensi_path": f"/presensi/{token}" if has_token else "",
                 "hadir_hari_ini": int(hadir_hari_ini or 0),
                 "total_hadir": int(total_hadir or 0),
@@ -2229,3 +2231,113 @@ def get_signage_today(
         "items": items,
         "next_upcoming": next_upcoming,
     }
+
+
+# Menyediakan jadwal agenda hari ini (WIB) untuk layar TV lobi tanpa membocorkan data kontak/PII sensitif
+@router.get("/api/reservasi/signage/today", summary="Jadwal Kegiatan Hari Ini untuk Layar TV Lobi (Tanpa PII Sensitif)")
+def get_signage_today(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_reservasi_analytics),
+):
+    return _build_signage_today_payload(db, public_mode=False)
+
+
+# Endpoint publik tanpa login untuk Layar TV Digital Signage lobi (anti-PII + rate-limit 120/menit/IP)
+@router.get("/api/public/signage/today", summary="Jadwal Kegiatan Hari Ini Publik untuk Layar TV Lobi (Tanpa Login & Tanpa PII)")
+def get_public_signage_today(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import JSONResponse
+
+    ip = _safe_client_ip(request) or (request.client.host if request.client else "unknown") or "unknown"
+    if ip != "testclient":
+        allowed, _, _ = get_state_backend().check_and_increment_rate_limit(
+            f"rl:public_signage:{ip}",
+            limit=120,
+            window_seconds=60,
+        )
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Terlalu banyak permintaan jadwal TV publik. Silakan coba lagi sebentar.",
+            )
+
+    payload = _build_signage_today_payload(db, public_mode=True)
+    return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
+
+
+_TV_SIGNAGE_BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_TV_SIGNAGE_TEMPLATE_PATH = os.path.join(_TV_SIGNAGE_BASE_DIR, "views", "reservasi", "tv_signage.html")
+_TV_ASSET_VER_CACHE: Dict[str, str] = {"ver": ""}
+_TV_TEMPLATE_CACHE: Dict[str, Any] = {}
+
+
+def _get_tv_asset_version() -> str:
+    if _TV_ASSET_VER_CACHE["ver"]:
+        return _TV_ASSET_VER_CACHE["ver"]
+    import hashlib
+
+    h = hashlib.sha256()
+    pub_tdc = os.path.join(_TV_SIGNAGE_BASE_DIR, "frontend_tdc_public")
+    for sub in ("assets/css", "assets/js", "assets/vendor"):
+        root = os.path.join(pub_tdc, sub)
+        if not os.path.exists(root):
+            continue
+        for dirpath, _dirs, files in sorted(os.walk(root)):
+            for name in sorted(files):
+                fpath = os.path.join(dirpath, name)
+                try:
+                    st = os.stat(fpath)
+                    h.update(f"{fpath}:{st.st_mtime_ns}:{st.st_size}".encode("utf-8"))
+                except OSError:
+                    pass
+    ver = h.hexdigest()[:10] or "v1"
+    _TV_ASSET_VER_CACHE["ver"] = ver
+    return ver
+
+
+def _resolve_tv_base_path(request: Optional[Request]) -> str:
+    from config.settings import settings
+
+    bp = settings.app_root_path
+    if not bp and request is not None:
+        bp = str(request.scope.get("root_path") or "").rstrip("/")
+    if not bp or bp == "/":
+        return ""
+    return bp if bp.startswith("/") else f"/{bp}"
+
+
+def _render_tv_signage_html(request: Request) -> str:
+    from config.settings import is_strict_env
+
+    ver = _get_tv_asset_version()
+    bp = _resolve_tv_base_path(request)
+    cache_key = f"tv_signage:{bp}"
+    cached = _TV_TEMPLATE_CACHE.get(cache_key)
+    if cached and is_strict_env() and cached[1] == ver and cached[2] == bp:
+        return cached[3]
+    try:
+        mtime_ns = os.stat(_TV_SIGNAGE_TEMPLATE_PATH).st_mtime_ns
+    except OSError:
+        mtime_ns = 0
+    if cached and cached[0] == mtime_ns and cached[1] == ver and cached[2] == bp:
+        return cached[3]
+    with open(_TV_SIGNAGE_TEMPLATE_PATH, "r", encoding="utf-8") as fh:
+        rendered = fh.read().replace("__ASSET_VERSION__", ver)
+    rendered = re.sub(r"(?<!\.)(?<!')__BASE_PATH__(?!')", lambda _m: bp, rendered)
+    _TV_TEMPLATE_CACHE[cache_key] = (mtime_ns, ver, bp, rendered)
+    return rendered
+
+
+@router.get("/tv", include_in_schema=False)
+@router.get("/tv-jadwal", include_in_schema=False)
+@router.get("/signage", include_in_schema=False)
+def serve_public_tv_signage_page(request: Request):
+    """Halaman publik mandiri Layar TV Jadwal Kegiatan Hari Ini (tanpa login & ramah subpath)."""
+    from fastapi.responses import HTMLResponse
+
+    return HTMLResponse(
+        content=_render_tv_signage_html(request),
+        headers={"Cache-Control": "no-cache"},
+    )
