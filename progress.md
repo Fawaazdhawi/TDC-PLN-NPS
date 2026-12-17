@@ -1,9 +1,24 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-15 08:35:00
-- **Current Status:** `VERIFIED` (`dev` Lokal, Belum Deploy ke VPS) — **Track A (5 Masukan Atasan: Dashboard Aktif-Sentris, Multi-Unit Checklist & Arsip Expired > 3 Tahun)** selesai diimplementasikan & terverifikasi penuh pada branch `dev` lokal (`0` perubahan *Hard-Locked Core Files*, `0` migrasi DDL, `0` perubahan pada VPS produksi).
-- **Current Objective:** Track A siap review/deploy ke `/dev` → `main` setelah ACC; Track B (Audit & perbaikan metadata/judul anomali sertifikat via Hydrogen) siap dijalankan secara terpisah menggunakan prompt Track B.
+- **Last Updated:** 2026-12-15 09:38:00
+- **Current Status:** `VERIFIED` — **Track B (Audit Forensik & Perbaikan Anomali Judul/Metadata Sertifikat)** selesai dieksekusi di DB produksi `main` (`HIGH + MEDIUM`, `0` perubahan *Hard-Locked Core Files*, `0` perubahan UI/Dashboard) + guard permanen di [`services/import_service.py`](file:///home/dapp/Projects/Program_1/services/import_service.py) terverifikasi penuh pada gate lokal.
+- **Current Objective:** Track B selesai (`1.149` sertifikasi, `754` pelatihan, `79` eksternal diperbarui, `0` kandidat dry-run ulang); item `LOW` (`275` sertifikasi, `186` pelatihan, `26` eksternal — termasuk 1 baris `Blank Page (Reverse of Certificate)`) tersimpan di manifest review untuk cek manual opsional; deploy guard `import_service.py` siap ikut rilis berikutnya ke VPS `main`.
+
+## 0.54. Track B — Audit Forensik & Perbaikan Anomali Judul/Metadata Sertifikat (`2026-12-15`)
+- **Pre-Flight Check & Backup Wajib VPS (`103.157.97.105`):**
+  - `0` proses impor/upload/rsync aktif di host maupun container `app`; [`scripts/audit_local_fs_orphans.py`](file:///home/dapp/Projects/Program_1/scripts/audit_local_fs_orphans.py): `referenced_keys_count=54849`, **`orphan_count=0`**.
+  - Backup pra-mutasi `/home/tdc/ops/backup_db.sh` → `/srv/tdc/backups/main/main_20261215_092131.sql.gz` (`12.650.339 bytes`, `gzip -t` OK).
+- **Tahap 1 & Tahap 2 Read-Only ([`scripts/audit_cert_metadata_anomalies.py`](file:///home/dapp/Projects/Program_1/scripts/audit_cert_metadata_anomalies.py), [`scripts/inspect_anomaly_pdfs.py`](file:///home/dapp/Projects/Program_1/scripts/inspect_anomaly_pdfs.py)):**
+  - Memindai `25.528` `sertifikasi`, `21.319` `pelatihan`, `5.866` `sertifikat_eksternal`, `1.615` `riwayat_sertifikasi`, & `1.941` `master_jenis_sertifikasi` + 1x Semantic Sweep seluruh judul unik.
+  - Verifikasi PDF `/mnt/tdc-docs` via `PyMuPDF` (`fitz`) + OCR lokal 0-token & inspeksi sampel halaman 1 menghasilkan Manifest Review: `sertifikasi` (`1.474`: `1.170 HIGH / 29 MEDIUM / 275 LOW`), `pelatihan` (`940`: `745 HIGH / 9 MEDIUM / 186 LOW`), `sertifikat_eksternal` (`105`: `68 HIGH / 11 MEDIUM / 26 LOW`).
+- **Tahap 3 Eksekusi Produksi `main` ([`scripts/fix_cert_metadata_anomalies.py`](file:///home/dapp/Projects/Program_1/scripts/fix_cert_metadata_anomalies.py)):**
+  - Setelah ACC eksplisit untuk `HIGH + MEDIUM`: `--dry-run` (`1.199` sertifikasi, `754` pelatihan, `79` eksternal) → `--commit --actor-nid ADMIN` (`batch_id=fix_meta_20261215_022602`, `audit_log` `id_audit=59164` `PERBAIKAN_METADATA_SERTIFIKAT`): **`1.149` sertifikasi, `754` pelatihan, `79` eksternal diperbarui, `94` master baru ter konsolidasi, `11` master sampah tak terpakai dihapus**; snapshot rollback disimpan di `/srv/tdc/staging/logs/fix_metadata_20261215_rollback.json` (`553 KB`).
+  - Re-run `--dry-run` pasca-commit: **`sertifikasi_candidates=0`, `pelatihan_candidates=0`, `eksternal_candidates=0`** (idempoten 100%).
+  - Verifikasi pasca-fix VPS `main`: `LEMBAGA boilerplate=0`, `LEMBAGA DIREKTORAT...DAN=0`, `Sebagai Peserta Pelatihan & Sertifikasi=0`, `Online Training. On=0`, `Certificate af/ok/ak=0`, `audit_local_fs_orphans.py` **`orphan_count=0`**, `/livez=200`, `/readyz=200`, `/monitoring=200`, dan backup final `/srv/tdc/backups/main/main_20261215_093342.sql.gz` (`12.651.325 bytes`, `gzip -t` OK).
+- **Guard Permanen & Gate Verifikasi Lokal (`AGENTS.md` §5 — Exit Code `0`, `0` Perubahan Hard-Locked Core Files):**
+  - Menambahkan `is_boilerplate_or_junk_title()`, `sanitize_cert_title()`, `sanitize_penyelenggara()`, dan guard nomor `'ister'` + pencegahan pembuatan `MasterJenisSertifikasi` pada baris error di [`services/import_service.py`](file:///home/dapp/Projects/Program_1/services/import_service.py) (internal & eksternal) + [`tests/test_cert_metadata_fix_and_guard.py`](file:///home/dapp/Projects/Program_1/tests/test_cert_metadata_fix_and_guard.py) (Stage #47 [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py)).
+  - Gate Lokal: `py_compile` (**PASS**), `run_all_tests.py` (**47/47 stage PASS**), `.venv/bin/python -m pytest -q tests/` (**321 passed, 32 subtests passed, 0 failed**), `node --test tests/frontend/*.test.mjs` (**19/19 PASS**), Air-gap CDN `rg` (**0**), Zero-gradient HTML/CSS `rg` (**0**).
 
 ## 0.53. Track A — Dashboard Aktif-Sentris, Checklist Multi-Unit & Arsip Kedaluwarsa > 3 Tahun (`dev` Lokal, `2026-12-15`)
 - **Backend ([`services/sertifikasi_service.py`](file:///home/dapp/Projects/Program_1/services/sertifikasi_service.py), [`controllers/sertifikasi_controller.py`](file:///home/dapp/Projects/Program_1/controllers/sertifikasi_controller.py)):**
