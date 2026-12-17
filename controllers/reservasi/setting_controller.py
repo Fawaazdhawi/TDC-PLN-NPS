@@ -58,6 +58,7 @@ from services.reservasi.media_helper import (
     read_uploaded_media,
 )
 from services.reservasi.portal_cms_service import (
+    ensure_default_pages_seeded,
     get_portal_cms,
     reset_portal_cms,
     save_portal_cms,
@@ -639,6 +640,7 @@ def list_pages(
     cache_key = "setting:pages:admin" if is_admin else "setting:pages:public"
 
     def _load() -> Dict[str, Any]:
+        ensure_default_pages_seeded(db)
         q = db.query(Page)
         if not is_admin:
             q = q.filter(Page.active == 1)
@@ -666,6 +668,7 @@ def list_pages(
 @router.get("/api/home/pages", summary="Konten Halaman Publik Aktif Terindeks Slug")
 def list_public_pages_map(db: Session = Depends(get_db)):
     def _load() -> Dict[str, Any]:
+        ensure_default_pages_seeded(db)
         pages = db.query(Page).filter(Page.active == 1).order_by(Page.page_id.asc()).all()
         by_slug: Dict[str, Any] = {}
         custom_list = []
@@ -688,6 +691,17 @@ def list_public_pages_map(db: Session = Depends(get_db)):
     return cached_call("setting:home_pages", _load, ttl_seconds=45.0)
 
 
+@router.post("/api/pages/seed-defaults", summary="Muat Ulang Halaman Legal & Info Bawaan (Admin)")
+def seed_default_pages_endpoint(request: Request, db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):
+    inserted = ensure_default_pages_seeded(db, force=True, admin=admin, request=request)
+    msg = (
+        f"{inserted} halaman bawaan portal berhasil dimuat."
+        if inserted > 0
+        else "Seluruh halaman legal dan informasi bawaan sudah tersedia."
+    )
+    return {"status": True, "message": msg, "inserted": inserted}
+
+
 @router.get("/api/page/{slug}", summary="Ambil Konten Halaman berdasarkan Slug")
 def get_page_by_slug(
     slug: str,
@@ -698,6 +712,7 @@ def get_page_by_slug(
     cache_key = f"setting:page:{'admin' if is_admin else 'public'}:{slug}"
 
     def _load() -> Dict[str, Any]:
+        ensure_default_pages_seeded(db)
         q = db.query(Page).filter(Page.slug == slug)
         if not is_admin:
             q = q.filter(Page.active == 1)

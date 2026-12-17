@@ -24,7 +24,10 @@ from services.reservasi.media_helper import (
     persist_prepared_portal_media,
     prepare_uploaded_portal_media,
 )
-from services.reservasi.portal_cms_service import collect_portal_cms_media_refs
+from services.reservasi.portal_cms_service import (
+    collect_portal_cms_media_refs,
+    ensure_default_slideshow_seeded,
+)
 from services.reservasi.realtime import broadcast_event
 from services.sertifikasi_service import escape_like
 from services.ttl_cache import cached_call, invalidate_cache
@@ -62,6 +65,7 @@ def _normalize_slide_url(raw_url: Optional[str]) -> str:
 @router.get("/api/display/slideshow", summary="Slideshow Aktif untuk Tampilan Depan (Display)")
 def list_slideshow_home(db: Session = Depends(get_db)):
     def _load() -> Dict[str, Any]:
+        ensure_default_slideshow_seeded(db)
         slides = db.query(Slideshow).filter(Slideshow.status == 1).order_by(Slideshow.slideshow_id.asc()).all()
         data = []
         for s in slides:
@@ -82,6 +86,7 @@ def list_slideshow_home(db: Session = Depends(get_db)):
 @router.get("/api/slideshow", summary="Master Semua Slideshow (Admin)")
 def list_slideshow_admin(db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):
     def _load() -> Dict[str, Any]:
+        ensure_default_slideshow_seeded(db)
         slides = db.query(Slideshow).order_by(Slideshow.slideshow_id.asc()).all()
         data = []
         for s in slides:
@@ -97,6 +102,17 @@ def list_slideshow_admin(db: Session = Depends(get_db), admin=Depends(require_re
         return {"status": True, "message": "Semua slideshow berhasil dimuat", "data": data}
 
     return cached_call("slideshow:admin", _load, ttl_seconds=20.0)
+
+
+@router.post("/api/slideshow/seed-defaults", summary="Muat Ulang 4 Slide Bawaan Beranda (Admin)")
+def seed_default_slideshows(request: Request, db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):
+    inserted = ensure_default_slideshow_seeded(db, force=True, admin=admin, request=request)
+    msg = (
+        f"{inserted} slide bawaan portal beranda berhasil dimuat."
+        if inserted > 0
+        else "Seluruh slide bawaan portal beranda sudah tersedia."
+    )
+    return {"status": True, "message": msg, "inserted": inserted}
 
 
 @router.post("/api/slideshow/upload", summary="Unggah Gambar atau Video Slideshow (DocumentStorageAdapter)")

@@ -2658,25 +2658,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         </v-list-item-content>
                     </v-list-item>
 
-                    <v-list-item link @click="setView('slideshow')" class="ctrl-nav-item" :class="currentView === 'slideshow' ? 'v-item--active v-list-item--active' : ''" title="Slideshow Beranda">
-                        <v-list-item-icon>
-                            <v-icon>mdi-image-multiple-outline</v-icon>
-                        </v-list-item-icon>
-                        <v-list-item-content>
-                            <v-list-item-title>Slideshow Beranda</v-list-item-title>
-                        </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item link @click="setView('pages')" class="ctrl-nav-item" :class="currentView === 'pages' ? 'v-item--active v-list-item--active' : ''" title="Halaman Web (Pages)">
-                        <v-list-item-icon>
-                            <v-icon>mdi-file-document-outline</v-icon>
-                        </v-list-item-icon>
-                        <v-list-item-content>
-                            <v-list-item-title>Halaman Web</v-list-item-title>
-                        </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item link @click="setView('portal_cms')" class="ctrl-nav-item" :class="currentView === 'portal_cms' ? 'v-item--active v-list-item--active' : ''" title="CMS Beranda &amp; Tentang Kami">
+                    <v-list-item link @click="setView('portal_cms')" class="ctrl-nav-item" :class="currentView === 'portal_cms' ? 'v-item--active v-list-item--active' : ''" title="CMS Beranda, Slideshow &amp; Halaman">
                         <v-list-item-icon>
                             <v-icon>mdi-web</v-icon>
                         </v-list-item-icon>
@@ -2854,16 +2836,16 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             >
                                 <v-icon left x-small>mdi-file-excel</v-icon> Unduh Laporan Ruangan (.xlsx)
                             </v-btn>
-                            <v-btn v-if="currentView === 'slideshow' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openSlideDialog()">
-                                <v-icon left x-small>mdi-image-plus</v-icon> Unggah Slide Baru
+                            <v-btn v-if="currentView === 'portal_cms' && portalCmsTab === 0 && canManageMaster" height="32" small class="ctrl-btn-outline" @click="openSlideDialog()">
+                                <v-icon left x-small>mdi-image-plus</v-icon> Tambah Slide
                             </v-btn>
-                            <v-btn v-if="currentView === 'pages' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openPageDialog()">
+                            <v-btn v-if="currentView === 'portal_cms' && portalCmsTab === 2 && canManageMaster" height="32" small class="ctrl-btn-primary" @click="openPageDialog()">
                                 <v-icon left x-small>mdi-file-plus-outline</v-icon> Tambah Halaman
                             </v-btn>
-                            <v-btn v-if="currentView === 'portal_cms' && canManageMaster" height="32" small class="ctrl-btn-outline" @click="resetPortalCms()" :loading="portalCmsResetting">
+                            <v-btn v-if="currentView === 'portal_cms' && portalCmsTab !== 2 && canManageMaster" height="32" small class="ctrl-btn-outline" @click="resetPortalCms()" :loading="portalCmsResetting">
                                 <v-icon left x-small>mdi-restore</v-icon> Reset Default
                             </v-btn>
-                            <v-btn v-if="currentView === 'portal_cms' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
+                            <v-btn v-if="currentView === 'portal_cms' && portalCmsTab !== 2 && canManageMaster" height="32" small class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
                                 <v-icon left x-small>mdi-content-save-outline</v-icon> Simpan Perubahan
                             </v-btn>
                             <v-btn v-if="currentView === 'users' && canManageMaster" height="32" small class="ctrl-btn-primary" @click="goToMonitoring('user')">
@@ -4391,154 +4373,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     </div>
 
                     <!-- ======================================================== -->
-                    <!-- TAB 5: SLIDESHOW BERANDA                                -->
-                    <!-- ======================================================== -->
-                    <div v-show="currentView === 'slideshow'">
-                        <div class="workbench-sheet mb-4">
-                            <div class="workbench-head">
-                                <div>
-                                    <div class="workbench-head-title">
-                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-image-multiple-outline</v-icon>
-                                        Banner Carousel Portal Depan
-                                    </div>
-                                    <div class="workbench-head-sub">Daftar slide aktif yang tampil di carousel beranda utama portal publik.</div>
-                                </div>
-                                <span class="ctrl-status-pill is-info ctrl-mono">
-                                    <span class="dot-indicator"></span>{{ slideshowList.length }} Slide
-                                </span>
-                            </div>
-                        </div>
-
-                        <div v-if="!slideshowList.length" class="workbench-sheet pa-10 text-center mb-4">
-                            <v-icon size="44" color="grey">mdi-image-multiple-outline</v-icon>
-                            <div class="subtitle-1 font-weight-bold mt-2" style="color: var(--text-heading);">Belum ada slide banner</div>
-                            <div class="caption" style="color: var(--text-muted);">Gunakan tombol "Unggah Slide Baru" di atas untuk menambahkan slide banner.</div>
-                        </div>
-
-                        <v-row v-else dense>
-                            <v-col cols="12" sm="6" md="4" v-for="s in slideshowList" :key="s.slideshow_id" class="pa-2">
-                                <div class="ctrl-room-card fill-height d-flex flex-column">
-                                    <div v-if="isVideoAsset(s.image_slide, s.media_type)" style="position: relative; height: 175px; background: #072440; border-bottom: 1px solid var(--border-color); overflow: hidden;">
-                                        <video
-                                            :src="assetUrl(s.image_slide)"
-                                            muted
-                                            playsinline
-                                            controls
-                                            preload="metadata"
-                                            style="width: 100%; height: 100%; object-fit: cover; display: block;"
-                                        ></video>
-                                        <span class="ctrl-status-pill is-info ctrl-mono" style="position: absolute; top: 8px; left: 8px; pointer-events: none;">VIDEO</span>
-                                    </div>
-                                    <v-img v-else :src="assetUrl(s.image_slide)" height="175" style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-color);">
-                                        <template v-slot:placeholder>
-                                            <v-row class="fill-height ma-0" align="center" justify="center">
-                                                <v-icon large color="grey">mdi-image</v-icon>
-                                            </v-row>
-                                        </template>
-                                    </v-img>
-                                    <div class="workbench-body flex-grow-1">
-                                        <div class="font-weight-bold subtitle-2 mb-1" style="color: var(--text-heading);">
-                                            {{ s.title_slide || 'Slide Tanpa Judul' }}
-                                        </div>
-                                        <div class="caption" style="color: var(--text-muted);">
-                                            {{ s.deskripsi_slide || 'Tidak ada keterangan tambahan.' }}
-                                        </div>
-                                    </div>
-                                    <div class="workbench-footer" style="gap: 8px;">
-                                        <v-switch
-                                            :input-value="s.status === 1"
-                                            @change="toggleSlideStatus(s)"
-                                            dense hide-details
-                                            :label="s.status === 1 ? 'Aktif' : 'Nonaktif'"
-                                            color="#0D7A52"
-                                            class="ma-0 pa-0 mr-auto"
-                                        ></v-switch>
-                                        <button type="button" class="ctrl-top-btn" @click="openSlideDialog(s)" title="Edit Slide">
-                                            <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-pencil</v-icon> Edit
-                                        </button>
-                                        <button type="button" class="ctrl-top-btn" style="color: var(--err-red);" @click="deleteSlide(s)" title="Hapus Slide">
-                                            <v-icon x-small color="#C81E1E">mdi-delete-outline</v-icon> Hapus
-                                        </button>
-                                    </div>
-                                </div>
-                            </v-col>
-
-                        </v-row>
-                    </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TAB 6: HALAMAN WEB (PAGES)                              -->
-                    <!-- ======================================================== -->
-                    <div v-show="currentView === 'pages'">
-                        <div class="workbench-sheet">
-                            <div class="workbench-head">
-                                <div>
-                                    <div class="workbench-head-title">
-                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-file-document-outline</v-icon>
-                                        Manajemen Konten Halaman Portal Publik
-                                    </div>
-                                    <div class="workbench-head-sub">Perubahan pada halaman <code>about</code>, <code>contact</code>, <code>today</code>, <code>terms</code>, <code>privacy</code>, atau halaman tambahan langsung tampil di portal utama secara real-time.</div>
-                                </div>
-                                <span class="ctrl-status-pill is-info ctrl-mono">{{ pagesList.length }} Halaman</span>
-                            </div>
-                            <v-data-table
-                                :headers="[
-                                    { text: 'Judul &amp; Ringkasan Konten', value: 'page_title' },
-                                    { text: 'Slug &amp; Penempatan', value: 'slug', width: '210px' },
-                                    { text: 'Status', value: 'active', width: '120px' },
-                                    { text: 'Terakhir Diperbarui', value: 'updated_at', width: '185px' },
-                                    { text: 'Aksi', value: 'actions', sortable: false, width: '150px', align: 'center' }
-                                ]"
-                                :items="pagesList"
-                                :loading="pagesLoading"
-                                class="elevation-0"
-                                no-data-text="Belum ada halaman statis"
-                            >
-                                <template v-slot:item.page_title="{ item }">
-                                    <div class="py-2">
-                                        <div class="font-weight-bold" style="color: var(--text-heading);">
-                                            <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'" class="mr-1">mdi-file-document-outline</v-icon>
-                                            {{ item.page_title }}
-                                        </div>
-                                        <div class="caption mt-1" style="color: var(--text-muted); max-width: 460px;">
-                                            {{ item.summary || 'Belum ada ringkasan teks.' }}
-                                        </div>
-                                    </div>
-                                </template>
-                                <template v-slot:item.slug="{ item }">
-                                    <div>
-                                        <span class="ctrl-status-pill is-info ctrl-mono">/{{ item.slug }}</span>
-                                        <div class="caption mt-1" style="color: var(--text-muted); font-size: 11px;">{{ getPageTargetLabel(item.slug) }}</div>
-                                    </div>
-                                </template>
-                                <template v-slot:item.active="{ item }">
-                                    <span class="ctrl-status-pill" :class="Number(item.active) === 1 ? 'is-approved' : 'is-rejected'">
-                                        <span class="dot-indicator"></span>{{ Number(item.active) === 1 ? 'Aktif' : 'Nonaktif' }}
-                                    </span>
-                                </template>
-                                <template v-slot:item.actions="{ item }">
-                                    <div class="d-flex justify-center" style="gap: 6px;">
-                                        <button type="button" class="ctrl-top-btn" @click="openPageDialog(item)" title="Edit &amp; Pratinjau Halaman">
-                                            <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-pencil</v-icon> Edit
-                                        </button>
-                                        <button
-                                            v-if="!['terms', 'privacy', 'about', 'contact', 'today'].includes(item.slug)"
-                                            type="button"
-                                            class="ctrl-top-btn"
-                                            style="color: var(--err-red);"
-                                            @click="deletePage(item)"
-                                            title="Hapus Halaman Kustom"
-                                        >
-                                            <v-icon x-small color="#C81E1E">mdi-delete-outline</v-icon>
-                                        </button>
-                                    </div>
-                                </template>
-                            </v-data-table>
-                        </div>
-                    </div>
-
-                    <!-- ======================================================== -->
-                    <!-- TAB 6B: CMS BERANDA & TENTANG KAMI (TERPADU + MEDIA)      -->
+                    <!-- TAB 5: CMS TERPADU BERANDA, SLIDESHOW, TENTANG & HALAMAN -->
                     <!-- ======================================================== -->
                     <div v-show="currentView === 'portal_cms'">
                         <input
@@ -4554,10 +4389,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 <div>
                                     <div class="workbench-head-title">
                                         <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-web</v-icon>
-                                        CMS Beranda &amp; Tentang Kami (Teks, Foto &amp; Video Teroptimasi)
+                                        CMS Terpadu Portal Publik (Beranda, Slideshow, Tentang &amp; Halaman)
                                     </div>
                                     <div class="workbench-head-sub">
-                                        Kelola 100% teks, kartu klaster, indikator mutu, kurikulum, mitra, serta unggahan foto (&le;5 MB, max 1600px) &amp; video (&le;30 MB, H.264 +faststart) portal publik.
+                                        Kelola carousel hero beranda, 100% teks &amp; media Beranda &amp; Tentang Kami (foto &le;5 MB, video &le;30 MB), serta halaman legal/footer dalam satu panel.
                                     </div>
                                 </div>
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
@@ -4575,27 +4410,115 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             </div>
                         </div>
 
-                        <div v-if="portalCmsLoading && !portalCmsForm" class="workbench-sheet pa-8 text-center mb-4">
-                            <v-progress-circular indeterminate color="primary"></v-progress-circular>
-                            <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi CMS Beranda &amp; Tentang Kami...</div>
+                        <div class="workbench-sheet mb-4">
+                            <v-tabs v-model="portalCmsTab" background-color="transparent" color="primary" grow>
+                                <v-tab class="font-weight-bold">
+                                    <v-icon left small>mdi-home-edit-outline</v-icon>
+                                    Beranda &amp; Carousel ({{ slideshowList.length }})
+                                </v-tab>
+                                <v-tab class="font-weight-bold">
+                                    <v-icon left small>mdi-office-building-cog-outline</v-icon>
+                                    Tentang Kami
+                                </v-tab>
+                                <v-tab class="font-weight-bold">
+                                    <v-icon left small>mdi-file-document-outline</v-icon>
+                                    Halaman Legal &amp; Info ({{ managedPagesList.length }})
+                                </v-tab>
+                            </v-tabs>
                         </div>
 
-                        <template v-else-if="portalCmsForm">
+                        <!-- TAB 1: BERANDA & CAROUSEL HERO -->
+                        <div v-show="portalCmsTab === 0">
                             <div class="workbench-sheet mb-4">
-                                <v-tabs v-model="portalCmsTab" background-color="transparent" color="primary" grow>
-                                    <v-tab class="font-weight-bold">
-                                        <v-icon left small>mdi-home-edit-outline</v-icon>
-                                        Tab Beranda (Home)
-                                    </v-tab>
-                                    <v-tab class="font-weight-bold">
-                                        <v-icon left small>mdi-office-building-cog-outline</v-icon>
-                                        Tab Tentang Kami (About)
-                                    </v-tab>
-                                </v-tabs>
+                                <div class="workbench-head">
+                                    <div>
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-image-multiple-outline</v-icon>
+                                            Carousel Hero Utama Beranda (Foto / Video)
+                                        </div>
+                                        <div class="workbench-head-sub">Slide yang tampil di panel kanan bagian atas halaman Beranda portal publik (langsung tersimpan per aksi).</div>
+                                    </div>
+                                    <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                        <span class="ctrl-status-pill is-info ctrl-mono">
+                                            <span class="dot-indicator"></span>{{ slideshowList.length }} Slide
+                                        </span>
+                                        <v-btn v-if="canManageMaster && slideshowList.length < 4" small height="30" class="ctrl-btn-outline" @click="seedDefaultSlideshows()" :loading="slideshowSeeding">
+                                            <v-icon left x-small>mdi-image-refresh</v-icon> Muat 4 Slide Bawaan
+                                        </v-btn>
+                                        <v-btn v-if="canManageMaster" small height="30" class="ctrl-btn-primary" @click="openSlideDialog()">
+                                            <v-icon left x-small>mdi-image-plus</v-icon> Unggah Slide Baru
+                                        </v-btn>
+                                    </div>
+                                </div>
+                                <div class="workbench-body">
+                                    <div v-if="slideshowLoading && !slideshowList.length" class="pa-6 text-center">
+                                        <v-progress-circular indeterminate size="26" color="primary"></v-progress-circular>
+                                    </div>
+                                    <div v-else-if="!slideshowList.length" class="pa-8 text-center rounded" style="border: 1px dashed var(--border-color); background: var(--bg-subtle);">
+                                        <v-icon size="40" color="grey">mdi-image-multiple-outline</v-icon>
+                                        <div class="subtitle-2 font-weight-bold mt-2" style="color: var(--text-heading);">Belum ada slide carousel tersimpan</div>
+                                        <div class="caption mb-3" style="color: var(--text-muted);">Klik "Muat 4 Slide Bawaan" untuk mengisi ulang 4 slide resmi TDC atau unggah slide foto/video baru.</div>
+                                        <v-btn v-if="canManageMaster" small height="30" class="ctrl-btn-outline" @click="seedDefaultSlideshows()" :loading="slideshowSeeding">
+                                            <v-icon left x-small>mdi-image-refresh</v-icon> Muat 4 Slide Bawaan
+                                        </v-btn>
+                                    </div>
+                                    <v-row v-else dense>
+                                        <v-col cols="12" sm="6" md="3" v-for="s in slideshowList" :key="s.slideshow_id" class="pa-2">
+                                            <div class="ctrl-room-card fill-height d-flex flex-column">
+                                                <div v-if="isVideoAsset(s.image_slide, s.media_type)" style="position: relative; height: 150px; background: #072440; border-bottom: 1px solid var(--border-color); overflow: hidden;">
+                                                    <video
+                                                        :src="assetUrl(s.image_slide)"
+                                                        muted
+                                                        playsinline
+                                                        controls
+                                                        preload="metadata"
+                                                        style="width: 100%; height: 100%; object-fit: cover; display: block;"
+                                                    ></video>
+                                                    <span class="ctrl-status-pill is-info ctrl-mono" style="position: absolute; top: 8px; left: 8px; pointer-events: none;">VIDEO</span>
+                                                </div>
+                                                <v-img v-else :src="assetUrl(s.image_slide)" height="150" style="background: var(--bg-subtle); border-bottom: 1px solid var(--border-color);">
+                                                    <template v-slot:placeholder>
+                                                        <v-row class="fill-height ma-0" align="center" justify="center">
+                                                            <v-icon large color="grey">mdi-image</v-icon>
+                                                        </v-row>
+                                                    </template>
+                                                </v-img>
+                                                <div class="workbench-body flex-grow-1 pa-3">
+                                                    <div class="font-weight-bold subtitle-2 mb-1" style="color: var(--text-heading);">
+                                                        {{ s.title_slide || 'Slide Tanpa Judul' }}
+                                                    </div>
+                                                    <div class="caption" style="color: var(--text-muted);">
+                                                        {{ s.deskripsi_slide || 'Tidak ada keterangan tambahan.' }}
+                                                    </div>
+                                                </div>
+                                                <div class="workbench-footer pa-2 px-3" style="gap: 6px;">
+                                                    <v-switch
+                                                        :input-value="s.status === 1"
+                                                        @change="toggleSlideStatus(s)"
+                                                        dense hide-details
+                                                        :label="s.status === 1 ? 'Aktif' : 'Nonaktif'"
+                                                        color="#0D7A52"
+                                                        class="ma-0 pa-0 mr-auto"
+                                                    ></v-switch>
+                                                    <button type="button" class="ctrl-top-btn" style="height: 26px; padding: 0 8px;" @click="openSlideDialog(s)" title="Edit Slide">
+                                                        <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-pencil</v-icon>
+                                                    </button>
+                                                    <button type="button" class="ctrl-top-btn" style="height: 26px; padding: 0 8px; color: var(--err-red);" @click="deleteSlide(s)" title="Hapus Slide">
+                                                        <v-icon x-small color="#C81E1E">mdi-delete-outline</v-icon>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </v-col>
+                                    </v-row>
+                                </div>
                             </div>
 
-                            <!-- TAB 1: BERANDA -->
-                            <div v-show="portalCmsTab === 0">
+                            <div v-if="portalCmsLoading && !portalCmsForm" class="workbench-sheet pa-8 text-center mb-4">
+                                <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                                <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi teks &amp; kartu Beranda...</div>
+                            </div>
+
+                            <template v-else-if="portalCmsForm">
                                 <div class="workbench-sheet mb-4">
                                     <div class="workbench-head">
                                         <div class="workbench-head-title">
@@ -4746,10 +4669,16 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         </v-row>
                                     </div>
                                 </div>
-                            </div>
+                            </template>
+                        </div>
 
                             <!-- TAB 2: TENTANG KAMI -->
                             <div v-show="portalCmsTab === 1">
+                                <div v-if="portalCmsLoading && !portalCmsForm" class="workbench-sheet pa-8 text-center mb-4">
+                                    <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                                    <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi Tentang Kami...</div>
+                                </div>
+                                <template v-else-if="portalCmsForm">
                                 <div class="workbench-sheet mb-4">
                                     <div class="workbench-head">
                                         <div class="workbench-head-title">
@@ -5027,8 +4956,87 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         </v-row>
                                     </div>
                                 </div>
+                                </template>
                             </div>
-                        </template>
+
+                        <!-- TAB 3: HALAMAN LEGAL & INFO FOOTER -->
+                        <div v-show="portalCmsTab === 2">
+                            <div class="workbench-sheet">
+                                <div class="workbench-head">
+                                    <div>
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-file-document-outline</v-icon>
+                                            Halaman Legal, Catatan Layanan &amp; Tautan Footer Portal
+                                        </div>
+                                        <div class="workbench-head-sub">
+                                            Kelola modal footer <code>terms</code> (Syarat &amp; Ketentuan), <code>privacy</code> (Kebijakan Privasi), catatan <code>contact</code>/<code>today</code>, serta halaman kustom tambahan.
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                        <span class="ctrl-status-pill is-info ctrl-mono">{{ managedPagesList.length }} Halaman</span>
+                                        <v-btn v-if="canManageMaster && managedPagesList.length < 4" small height="30" class="ctrl-btn-outline" @click="seedDefaultPages()" :loading="pagesSeeding">
+                                            <v-icon left x-small>mdi-file-restore-outline</v-icon> Muat Halaman Bawaan
+                                        </v-btn>
+                                        <v-btn v-if="canManageMaster" small height="30" class="ctrl-btn-primary" @click="openPageDialog()">
+                                            <v-icon left x-small>mdi-file-plus-outline</v-icon> Tambah Halaman
+                                        </v-btn>
+                                    </div>
+                                </div>
+                                <v-data-table
+                                    :headers="[
+                                        { text: 'Judul &amp; Ringkasan Konten', value: 'page_title' },
+                                        { text: 'Slug &amp; Penempatan', value: 'slug', width: '240px' },
+                                        { text: 'Status', value: 'active', width: '120px' },
+                                        { text: 'Terakhir Diperbarui', value: 'updated_at', width: '185px' },
+                                        { text: 'Aksi', value: 'actions', sortable: false, width: '150px', align: 'center' }
+                                    ]"
+                                    :items="managedPagesList"
+                                    :loading="pagesLoading"
+                                    class="elevation-0"
+                                    no-data-text="Belum ada halaman legal atau informasi"
+                                >
+                                    <template v-slot:item.page_title="{ item }">
+                                        <div class="py-2">
+                                            <div class="font-weight-bold" style="color: var(--text-heading);">
+                                                <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'" class="mr-1">mdi-file-document-outline</v-icon>
+                                                {{ item.page_title }}
+                                            </div>
+                                            <div class="caption mt-1" style="color: var(--text-muted); max-width: 460px;">
+                                                {{ item.summary || 'Belum ada ringkasan teks.' }}
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <template v-slot:item.slug="{ item }">
+                                        <div>
+                                            <span class="ctrl-status-pill is-info ctrl-mono">/{{ item.slug }}</span>
+                                            <div class="caption mt-1" style="color: var(--text-muted); font-size: 11px;">{{ getPageTargetLabel(item.slug) }}</div>
+                                        </div>
+                                    </template>
+                                    <template v-slot:item.active="{ item }">
+                                        <span class="ctrl-status-pill" :class="Number(item.active) === 1 ? 'is-approved' : 'is-rejected'">
+                                            <span class="dot-indicator"></span>{{ Number(item.active) === 1 ? 'Aktif' : 'Nonaktif' }}
+                                        </span>
+                                    </template>
+                                    <template v-slot:item.actions="{ item }">
+                                        <div class="d-flex justify-center" style="gap: 6px;">
+                                            <button type="button" class="ctrl-top-btn" @click="openPageDialog(item)" title="Edit &amp; Pratinjau Halaman">
+                                                <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-pencil</v-icon> Edit
+                                            </button>
+                                            <button
+                                                v-if="!['terms', 'privacy', 'about', 'contact', 'today'].includes(item.slug)"
+                                                type="button"
+                                                class="ctrl-top-btn"
+                                                style="color: var(--err-red);"
+                                                @click="deletePage(item)"
+                                                title="Hapus Halaman Kustom"
+                                            >
+                                                <v-icon x-small color="#C81E1E">mdi-delete-outline</v-icon>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </v-data-table>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- ======================================================== -->
@@ -7878,6 +7886,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 // Slideshow Master State
                 slideshowList: [],
                 slideshowLoading: false,
+                slideshowSeeding: false,
                 slideDialog: false,
                 slideSubmitting: false,
                 slideFile: null,
@@ -7890,6 +7899,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 // Pages Master State
                 pagesList: [],
                 pagesLoading: false,
+                pagesSeeding: false,
                 pageDialog: false,
                 pageDialogTab: 0,
                 pageSubmitting: false,
@@ -8320,8 +8330,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'tv_signage': { tag: 'LAYAR TV LOBBY', title: 'Layar TV Jadwal Kegiatan Hari Ini', subtitle: 'Tampilan jadwal real-time Lantai 1 Gedung TDC PLN NPS beserta detail ruangan & QR Code presensi.', icon: 'mdi-television-classic' },
                         'bridge': { tag: 'BRIDGE DUAL-PORTAL', title: 'Sinkronisasi Jadwal Pelatihan <-> Ruang TDC', subtitle: 'Hubungkan agenda pelatihan Portal Monitoring Sertifikat secara langsung ke ruangan kelas TDC bebas bentrok.', icon: 'mdi-link-variant' },
                         'rooms': { tag: 'MASTER FASILITAS', title: 'Master Data Katalog Ruangan', subtitle: 'Kelola inventaris ruangan, kapasitas peserta, dan fasilitas pendukung diklat.', icon: 'mdi-office-building' },
-                        'slideshow': { tag: 'BANNER PORTAL', title: 'Manajemen Slideshow Beranda', subtitle: 'Kelola gambar banner carousel, judul, dan urutan tampilan pada portal publik.', icon: 'mdi-image-multiple' },
-                        'pages': { tag: 'KONTEN STATIS', title: 'Manajemen Konten Halaman Web', subtitle: 'Kelola artikel, informasi profil, dan halaman informasi publik.', icon: 'mdi-file-document-outline' },
+                        'portal_cms': { tag: 'CMS PORTAL PUBLIK', title: 'Beranda, Slideshow, Tentang & Halaman', subtitle: 'Kelola carousel hero beranda, teks & media Beranda & Tentang Kami, serta halaman legal & info portal publik.', icon: 'mdi-web' },
                         'users': { tag: 'HAK AKSES DUAL-PORTAL', title: 'Manajemen Pengguna SSO & Dual-Role', subtitle: 'Kelola akun SSO NID, hak akses Portal Monitoring Sertifikat dan Manajemen TDC secara terpisah.', icon: 'mdi-account-multiple' },
                         'settings': { tag: 'INTEGRASI & SMTP', title: 'Pengaturan Sistem & Konfigurasi', subtitle: 'Kelola konfigurasi aplikasi, kontak instansi, dan integrasi notifikasi.', icon: 'mdi-cog' },
                         'backup': { tag: 'PEMULIHAN DATA', title: 'Backup & Pemulihan Basis Data', subtitle: 'Cadangkan dan unduh snapshot basis data TDC secara aman.', icon: 'mdi-database' },
@@ -8467,6 +8476,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 },
                 pagePreviewHtml() {
                     return this.sanitizeCmsHtml((this.pageForm && this.pageForm.page_body) || '');
+                },
+                managedPagesList() {
+                    return (this.pagesList || []).filter(p => String((p && p.slug) || '').toLowerCase() !== 'about');
                 },
                 filteredUserList() {
                     const q = (this.userSearch || '').toLowerCase().trim();
@@ -8710,9 +8722,15 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     if (validViews.includes(requested)) {
                         if (requested === 'ruangan') targetView = 'rooms';
                         else if (requested === 'user') targetView = 'users';
-                        else targetView = requested;
+                        else if (requested === 'slideshow') {
+                            targetView = 'portal_cms';
+                            this.portalCmsTab = 0;
+                        } else if (requested === 'pages') {
+                            targetView = 'portal_cms';
+                            this.portalCmsTab = 2;
+                        } else targetView = requested;
                     }
-                    const adminOnlyViews = ['rooms', 'slideshow', 'pages', 'portal_cms', 'users', 'settings', 'backup'];
+                    const adminOnlyViews = ['rooms', 'portal_cms', 'users', 'settings', 'backup'];
                     if (adminOnlyViews.includes(targetView) && !this.canManageMaster) {
                         targetView = 'overview';
                     }
@@ -8749,7 +8767,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }, 250);
                 },
                 setView(viewName, force = false) {
-                    const adminOnlyViews = ['rooms', 'slideshow', 'pages', 'portal_cms', 'users', 'settings', 'backup'];
+                    if (viewName === 'slideshow') {
+                        viewName = 'portal_cms';
+                        this.portalCmsTab = 0;
+                    } else if (viewName === 'pages') {
+                        viewName = 'portal_cms';
+                        this.portalCmsTab = 2;
+                    }
+                    const adminOnlyViews = ['rooms', 'portal_cms', 'users', 'settings', 'backup'];
                     if (adminOnlyViews.includes(viewName) && !this.canManageMaster) {
                         this.showNotification('Menu tersebut khusus Administrator Master TDC.', '#D97706', 'mdi-shield-lock');
                         viewName = 'overview';
@@ -8807,10 +8832,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.loadJadwalBridge();
                     } else if (viewName === 'rooms') {
                         this.loadRooms();
-                    } else if (viewName === 'slideshow') {
-                        this.loadSlideshows();
-                    } else if (viewName === 'pages') {
-                        this.loadPages();
                     } else if (viewName === 'portal_cms') {
                         this.loadPortalCms();
                     } else if (viewName === 'users') {
@@ -9771,6 +9792,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 },
                 loadPortalCms() {
                     this.portalCmsLoading = true;
+                    this.loadSlideshows();
+                    this.loadPages();
                     axios.get('/api/admin/portal-cms')
                         .then(res => {
                             this.portalCmsLoading = false;
@@ -9781,6 +9804,32 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         .catch(err => {
                             this.portalCmsLoading = false;
                             this.showNotification('Gagal memuat CMS Beranda & Tentang: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                seedDefaultSlideshows() {
+                    this.slideshowSeeding = true;
+                    axios.post('/api/slideshow/seed-defaults')
+                        .then(res => {
+                            this.slideshowSeeding = false;
+                            this.showNotification((res.data && res.data.message) || 'Slide bawaan berhasil dimuat.', '#16A34A', 'mdi-check-circle');
+                            this.loadSlideshows();
+                        })
+                        .catch(err => {
+                            this.slideshowSeeding = false;
+                            this.showNotification('Gagal memuat slide bawaan: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                        });
+                },
+                seedDefaultPages() {
+                    this.pagesSeeding = true;
+                    axios.post('/api/pages/seed-defaults')
+                        .then(res => {
+                            this.pagesSeeding = false;
+                            this.showNotification((res.data && res.data.message) || 'Halaman bawaan berhasil dimuat.', '#16A34A', 'mdi-check-circle');
+                            this.loadPages();
+                        })
+                        .catch(err => {
+                            this.pagesSeeding = false;
+                            this.showNotification('Gagal memuat halaman bawaan: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
                 savePortalCms() {
@@ -10904,8 +10953,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }
                     else if (v === 'bridge') this.loadJadwalBridge();
                     else if (v === 'rooms') this.loadRooms();
-                    else if (v === 'slideshow') this.loadSlideshows();
-                    else if (v === 'pages') this.loadPages();
                     else if (v === 'portal_cms') this.loadPortalCms();
                     else if (v === 'users') { this.loadUsers(); this.loadAccountRequests(); this.loadGroups(); }
                     else if (v === 'settings') this.loadSettings();
