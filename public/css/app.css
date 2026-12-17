@@ -1074,6 +1074,96 @@ button.sync-pill {
   align-items: start;
 }
 
+.peg-zip-panel {
+  padding: 12px 18px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.peg-zip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.peg-zip-head b {
+  display: block;
+  font-size: 13px;
+  color: var(--text-heading);
+}
+
+.peg-zip-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.peg-zip-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.peg-zip-opt:has(input:checked) {
+  border-color: var(--pln-blue, #0284c7);
+}
+
+.peg-zip-opt input[type="radio"] {
+  margin-top: 2px;
+  accent-color: var(--pln-blue, #0284c7);
+  flex-shrink: 0;
+}
+
+.peg-zip-opt span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.peg-zip-opt b {
+  font-size: 12.5px;
+  color: var(--text-heading);
+}
+
+.peg-zip-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.peg-zip-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-heading);
+  cursor: pointer;
+}
+
+.peg-zip-check input[type="checkbox"] {
+  accent-color: var(--pln-blue, #0284c7);
+}
+
+.peg-zip-check input[type="checkbox"]:disabled + span {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .dossier-split>.dossier-section {
   margin-bottom: 0;
 }
