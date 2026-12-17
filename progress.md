@@ -1,9 +1,9 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-17 12:20:00
-- **Current Status:** `VERIFIED` — **Track 1–4 Paralel (`Riwayat & Arsip`, `Reklasifikasi Eksternal ↔ Internal + NID + Bulk`, `Link Publik Layar TV /tv Light Mode`, & `Full CMS Beranda/Tentang Kami + Video`)** selesai diintegrasikan ke `dev`, lulus seluruh gate verifikasi (`0` perubahan *Hard-Locked Core Files*, `0` migrasi DB), dan siap push ke `main` + deploy VPS.
-- **Current Objective:** Rilis ke GitHub (`origin/dev` & `origin/main`) serta rebuild & deploy VPS `103.157.97.105` (beserta `ffmpeg` untuk optimasi video & backup pra-deploy).
+- **Last Updated:** 2026-12-17 12:24:00
+- **Current Status:** `VERIFIED` — **Track 1–4 Paralel (`Riwayat & Arsip`, `Reklasifikasi Eksternal ↔ Internal + NID + Bulk`, `Link Publik Layar TV /tv Light Mode`, & `Full CMS Beranda/Tentang Kami + Video`)** terintegrasi bersih ke `dev` (`5f5a2d8`) & `main` (`b8e124b`), lulus seluruh gate verifikasi (`0` perubahan *Hard-Locked Core Files*, `0` migrasi DB), serta telah di-deploy dan terverifikasi live di VPS `103.157.97.105` (`main` + `/dev`).
+- **Current Objective:** Seluruh 4 perbaikan aktif di produksi (`http://103.157.97.105`): Riwayat & Arsip Data Pribadi/Personil lengkap, Reklasifikasi Eksternal ↔ Internal + NID + Bulk, Link Publik TV `/tv` (Light Mode default & live WS), dan Full CMS Beranda/Tentang Kami + Video (`ffmpeg 7.1.6`).
 
 ## 0.58. Integrasi 4 Track Fitur Portal & Monitoring (`2026-12-17`)
 - **Track 1 — Perbaikan Tampilan Riwayat & Arsip ([`controllers/sertifikasi_controller.py`](file:///home/dapp/Projects/Program_1/controllers/sertifikasi_controller.py), [`public/js/features/pribadi.js`](file:///home/dapp/Projects/Program_1/public/js/features/pribadi.js), [`public/js/features/pegawai.js`](file:///home/dapp/Projects/Program_1/public/js/features/pegawai.js), [`public/js/features/riwayat.js`](file:///home/dapp/Projects/Program_1/public/js/features/riwayat.js), [`public/js/features/sertifikasi.js`](file:///home/dapp/Projects/Program_1/public/js/features/sertifikasi.js)):**
@@ -20,6 +20,10 @@
 - **Gate Verifikasi Lokal (`AGENTS.md` §5 — Exit Code `0`, `0` Perubahan Hard-Locked Core Files):**
   - Pengujian baru: [`tests/test_riwayat_arsip_fix.py`](file:///home/dapp/Projects/Program_1/tests/test_riwayat_arsip_fix.py), [`tests/frontend/riwayat_pribadi.test.mjs`](file:///home/dapp/Projects/Program_1/tests/frontend/riwayat_pribadi.test.mjs), [`tests/test_eksternal_reklasifikasi.py`](file:///home/dapp/Projects/Program_1/tests/test_eksternal_reklasifikasi.py), [`tests/test_public_tv_signage.py`](file:///home/dapp/Projects/Program_1/tests/test_public_tv_signage.py), [`tests/test_portal_cms_media.py`](file:///home/dapp/Projects/Program_1/tests/test_portal_cms_media.py) (Stage #49–#52 [`run_all_tests.py`](file:///home/dapp/Projects/Program_1/run_all_tests.py)).
   - Gate Lokal: `py_compile` (**PASS**), `run_all_tests.py` (**52/52 stage PASS**), `.venv/bin/python -m pytest -q tests/` (**338 passed, 32 subtests passed, 0 failed**), `node --test tests/frontend/*.test.mjs` (**24/24 PASS**), inline script syntax check (**PASS**), Air-gap CDN `rg` (**0**), Zero-gradient HTML/CSS `rg` (**0**).
+- **Deploy & Verifikasi Live VPS (`103.157.97.105`):**
+  - Backup pra-deploy `/home/tdc/ops/backup_db.sh`: `main_20261217_121855.sql.gz` (`13.461.427 bytes`) & `dev_20261217_121859.sql.gz` (`1.780.442 bytes`).
+  - Rebuild & restart `app` (`main` `b8e124b`) + `app-dev` (`/dev` `5f5a2d8`): seluruh container `healthy`, `ffmpeg 7.1.6` terpasang di container `app`.
+  - Smoke check live: `/livez` (`200`), `/readyz` (`200`: `database:true, redis:true, storage:true`), `/monitoring` (`200`), `/` (`200`), `/tv`, `/tv-jadwal`, `/signage` (`200`), `/api/public/signage/today` (`200`, `today_wib=2026-12-17`), `/api/reservasi/signage/today` (`401` unauth), `/api/home/portal-cms` (`200`, `['about', 'home']`), `/dev/livez` (`200`), `/dev/tv` (`200`), `audit_local_fs_orphans.py` (`referenced_keys_count=58191`, `0` orphan baru).
 
 ## 0.57. Pembagian 9 Kategori Sekunder 3 Orang (`50% / 25% / 25%`) & ZIP Portable Windows (`2026-12-17`)
 - **Builder & Output ([`build_paket_sekunder_3_orang.py`](file:///home/dapp/Projects/Program_1/scratch/nas_migration_tahap1/build_paket_sekunder_3_orang.py)):**
