@@ -4419,6 +4419,37 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             border-color: #FFD200;
         }
 
+        .hm-video-pill-btn--audio {
+            gap: 5px;
+            padding: 0 11px;
+            background: #FFCC00;
+            color: #072440;
+            border-color: #072440;
+            letter-spacing: 0.01em;
+        }
+
+        .hm-video-pill-btn--audio:hover {
+            background: #E6B800;
+            color: #072440;
+            border-color: #072440;
+        }
+
+        .hm-video-pill-btn--audio.is-unmuted {
+            background: #072440;
+            color: #FFFFFF;
+            border-color: #FFCC00;
+        }
+
+        .hm-video-pill-btn--audio.is-unmuted:hover {
+            background: #0B355E;
+            color: #FFFFFF;
+            border-color: #FFCC00;
+        }
+
+        .hm-video-click-surface {
+            cursor: pointer;
+        }
+
         .hm-stage__nav {
             min-width: 36px;
             min-height: 36px;
@@ -5218,9 +5249,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         :class="activeView === 'home' ? 'nav-active-link' : ''">
                         Beranda
                     </v-btn>
-                    <v-btn text @click="setView('about')" class="hm-nav-btn"
-                        :class="activeView === 'about' ? 'nav-active-link' : ''">
-                        Tentang Kami
+                    <v-btn text @click="setView('facility-booking')" class="hm-nav-btn"
+                        :class="activeView === 'facility-booking' ? 'nav-active-link' : ''">
+                        Facility Booking
                     </v-btn>
                     <v-btn text @click="setView('services')" class="hm-nav-btn"
                         :class="activeView === 'services' ? 'nav-active-link' : ''">
@@ -5395,14 +5426,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title>Beranda</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'about' }"
-                        @click="drawer = false; setView('about')">
+                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'facility-booking' }"
+                        @click="drawer = false; setView('facility-booking')">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small
-                                :color="activeView === 'about' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-information-outline</v-icon>
+                                :color="activeView === 'facility-booking' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-calendar-check-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Tentang Kami</v-list-item-title>
+                            <v-list-item-title>Facility Booking</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'services' }"
@@ -5692,9 +5723,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             <!-- MAIN CONTENT -->
             <v-main>
                 <!-- =========================================================== -->
-                <!-- VIEW 1: HOME — COMPACT BLUEPRINT + VISUAL FACILITY SHOWCASE -->
+                <!-- VIEW 2: FACILITY BOOKING — COMPACT BLUEPRINT + SLOT FINDER  -->
                 <!-- =========================================================== -->
-                <div v-show="activeView === 'home'">
+                <div v-show="activeView === 'facility-booking'">
                     <!-- BAND 1: COMPACT HERO + QUICK SLOT FINDER + SCROLL-SNAP PHOTO SHOWCASE -->
                     <section class="hm-hero">
                         <div class="hm-container hm-hero__grid">
@@ -6003,10 +6034,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     </section>
                 </div>
 
-                <!-- ========================================== -->
-                <!-- VIEW 2: TENTANG KAMI (COMPACT VISUAL DOSSIER) -->
-                <!-- ========================================== -->
-                <div v-show="activeView === 'about'">
+                <!-- =========================================================== -->
+                <!-- VIEW 1: BERANDA — PROFIL TDC & INFORMASI TRAINING           -->
+                <!-- =========================================================== -->
+                <div v-show="activeView === 'home'">
                     <!-- Compact Open-Paper Asymmetric Opener (7:5) -->
                     <section class="hm-subhero hm-subhero--compact" style="padding: 22px 0 18px;">
                         <div class="hm-container">
@@ -6047,41 +6078,106 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <div>
                                     <div class="hm-cyanotype-frame">
-                                        <div class="hm-cyanotype-frame__inner" style="aspect-ratio: 16 / 9;">
-                                            <template v-if="isVideoAsset(cmsAbout.hero_media_url, cmsAbout.hero_media_type)">
-                                                <video
-                                                    :src="assetUrl(cmsAbout.hero_media_url)"
-                                                    :poster="cmsAbout.hero_media_poster_url ? assetUrl(cmsAbout.hero_media_poster_url) : ''"
-                                                    :autoplay="!prefersReducedMotion"
-                                                    loop
-                                                    :muted="!videoMuteState['about-hero']"
-                                                    playsinline
-                                                    preload="metadata"
-                                                    data-portal-video="about-hero"
-                                                    @loadeddata="initPortalVideoObserver"
-                                                ></video>
-                                                <div class="hm-video-controls">
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoPlay('about-hero')"
-                                                        :aria-label="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'">
-                                                        <v-icon x-small dark>{{ videoPauseState['about-hero'] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
-                                                    </button>
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoMute('about-hero')"
-                                                        :aria-label="videoMuteState['about-hero'] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                        <v-icon x-small dark>{{ videoMuteState['about-hero'] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                    </button>
+                                        <template v-if="cmsAbout.hero_media_mode === 'slideshow' && heroSlideList.length">
+                                            <div class="hm-stage__frame" style="aspect-ratio: 16 / 9;"
+                                                @mouseenter="pauseHeroAuto" @mouseleave="resumeHeroAuto">
+                                                <button v-if="heroSlideList.length > 1" type="button"
+                                                    class="hm-stage__nav hm-stage__nav--prev" @click="prevHeroSlide"
+                                                    aria-label="Slide sebelumnya" title="Slide Sebelumnya">
+                                                    <v-icon small dark>mdi-chevron-left</v-icon>
+                                                </button>
+                                                <button v-if="heroSlideList.length > 1" type="button"
+                                                    class="hm-stage__nav hm-stage__nav--next" @click="nextHeroSlide(true)"
+                                                    aria-label="Slide berikutnya" title="Slide Berikutnya">
+                                                    <v-icon small dark>mdi-chevron-right</v-icon>
+                                                </button>
+                                                <div class="hm-stage-track" ref="aboutHeroTrack" tabindex="0" role="group"
+                                                    aria-label="Slideshow Beranda TDC" @scroll.passive="onHeroCarouselScroll">
+                                                    <div v-for="(sl, sIdx) in heroSlideList" :key="'ahslide-' + (sl.slideshow_id || sIdx)"
+                                                        class="hm-stage-slide" role="group" aria-roledescription="slide">
+                                                        <template v-if="isVideoAsset(sl.image_slide, sl.media_type)">
+                                                            <video
+                                                                :src="assetUrl(sl.image_slide)"
+                                                                :poster="sl.poster_url ? assetUrl(sl.poster_url) : ''"
+                                                                :autoplay="!prefersReducedMotion"
+                                                                loop
+                                                                :muted="!videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)]"
+                                                                playsinline
+                                                                preload="metadata"
+                                                                class="hm-video-click-surface"
+                                                                :data-portal-video="'about-slide-' + (sl.slideshow_id || sIdx)"
+                                                                @click="togglePortalVideoMute('about-slide-' + (sl.slideshow_id || sIdx), true)"
+                                                                @loadeddata="initPortalVideoObserver"
+                                                            ></video>
+                                                            <div class="hm-video-controls">
+                                                                <button type="button" class="hm-video-pill-btn"
+                                                                    @click.stop="togglePortalVideoPlay('about-slide-' + (sl.slideshow_id || sIdx))"
+                                                                    :aria-label="videoPauseState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Putar video' : 'Jeda video'">
+                                                                    <v-icon x-small dark>{{ videoPauseState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                                </button>
+                                                                <button type="button" class="hm-video-pill-btn hm-video-pill-btn--audio"
+                                                                    :class="{ 'is-unmuted': videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] }"
+                                                                    @click.stop="togglePortalVideoMute('about-slide-' + (sl.slideshow_id || sIdx), true)"
+                                                                    :aria-label="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Bisukan video' : 'Nyalakan suara video'">
+                                                                    <v-icon x-small :color="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? '#FFFFFF' : '#072440'">{{ videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
+                                                                    <span>{{ videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Suara Aktif' : 'Nyalakan Suara' }}</span>
+                                                                </button>
+                                                            </div>
+                                                        </template>
+                                                        <img v-else :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
+                                                            :loading="sIdx === 0 ? 'eager' : 'lazy'" decoding="async" />
+                                                    </div>
                                                 </div>
-                                            </template>
-                                            <img v-else loading="lazy" decoding="async"
-                                                :src="assetUrl(cmsAbout.hero_media_url)"
-                                                :alt="cmsAbout.hero_media_alt"
-                                                class="hm-cyanotype-frame__img" />
-                                        </div>
-                                        <div class="hm-cyanotype-frame__cap">
-                                            <span>{{ cmsAbout.hero_media_caption_left }}</span>
-                                            <span>{{ cmsAbout.hero_media_caption_right }}</span>
-                                        </div>
+                                                <span class="hm-stage__counter" v-if="activeHeroSlide">0{{ heroSlideIdx + 1 }} / 0{{ heroSlideList.length }}</span>
+                                            </div>
+                                            <div class="hm-cyanotype-frame__cap">
+                                                <span>{{ (activeHeroSlide && activeHeroSlide.title_slide) || cmsAbout.hero_media_caption_left }}</span>
+                                                <span>{{ cmsAbout.hero_media_caption_right }}</span>
+                                            </div>
+                                        </template>
+                                        <template v-else>
+                                            <div class="hm-cyanotype-frame__inner" style="aspect-ratio: 16 / 9;">
+                                                <template v-if="isVideoAsset(cmsAbout.hero_media_url, cmsAbout.hero_media_type)">
+                                                    <video
+                                                        :src="assetUrl(cmsAbout.hero_media_url)"
+                                                        :poster="cmsAbout.hero_media_poster_url ? assetUrl(cmsAbout.hero_media_poster_url) : ''"
+                                                        :autoplay="!prefersReducedMotion"
+                                                        loop
+                                                        :muted="!videoMuteState['about-hero']"
+                                                        playsinline
+                                                        preload="metadata"
+                                                        class="hm-video-click-surface"
+                                                        data-portal-video="about-hero"
+                                                        @click="togglePortalVideoMute('about-hero', true)"
+                                                        @loadeddata="initPortalVideoObserver"
+                                                    ></video>
+                                                    <div class="hm-video-controls">
+                                                        <button type="button" class="hm-video-pill-btn"
+                                                            @click.stop="togglePortalVideoPlay('about-hero')"
+                                                            :aria-label="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'"
+                                                            :title="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'">
+                                                            <v-icon x-small dark>{{ videoPauseState['about-hero'] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                        </button>
+                                                        <button type="button" class="hm-video-pill-btn hm-video-pill-btn--audio"
+                                                            :class="{ 'is-unmuted': videoMuteState['about-hero'] }"
+                                                            @click.stop="togglePortalVideoMute('about-hero', true)"
+                                                            :aria-label="videoMuteState['about-hero'] ? 'Bisukan video' : 'Nyalakan suara video'"
+                                                            :title="videoMuteState['about-hero'] ? 'Klik untuk bisukan suara' : 'Klik untuk menyalakan suara'">
+                                                            <v-icon x-small :color="videoMuteState['about-hero'] ? '#FFFFFF' : '#072440'">{{ videoMuteState['about-hero'] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
+                                                            <span>{{ videoMuteState['about-hero'] ? 'Suara Aktif' : 'Nyalakan Suara' }}</span>
+                                                        </button>
+                                                    </div>
+                                                </template>
+                                                <img v-else loading="lazy" decoding="async"
+                                                    :src="assetUrl(cmsAbout.hero_media_url)"
+                                                    :alt="cmsAbout.hero_media_alt"
+                                                    class="hm-cyanotype-frame__img" />
+                                            </div>
+                                            <div class="hm-cyanotype-frame__cap">
+                                                <span>{{ cmsAbout.hero_media_caption_left }}</span>
+                                                <span>{{ cmsAbout.hero_media_caption_right }}</span>
+                                            </div>
+                                        </template>
                                     </div>
                                 </div>
                             </div>
@@ -9027,9 +9123,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     cta_brochure_label: 'Brosur Fasilitas',
                     cta_catalog_label: 'Katalog {room_count} Ruangan',
                     cta_contact_label: 'Kontak Pengelola',
-                    hero_media_type: 'image',
-                    hero_media_url: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
-                    hero_media_poster_url: '',
+                    hero_media_mode: 'media',
+                    hero_media_type: 'video',
+                    hero_media_url: '/assets/media/demo_cat_meow.mp4',
+                    hero_media_poster_url: '/assets/media/demo_cat_meow_poster.jpg',
                     hero_media_alt: 'Fasilitas Training Development Center PT PLN NPS',
                     hero_media_caption_left: 'TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR',
                     hero_media_caption_right: 'SIDOARJO • JATIM',
@@ -9408,9 +9505,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             this.$nextTick(() => this.initPortalVideoObserver());
 
             // Auto-detect route / hash for SPA view
-            const hash = (window.location.hash || '').replace('#', '').trim();
-            const path = (window.location.pathname || '').replace(/^\/|\/$/g, '').trim();
-            const validViews = ['home', 'about', 'services', 'agenda', 'matrix', 'contact'];
+            const hash = (window.location.hash || '').replace('#', '').trim().toLowerCase();
+            const path = (window.location.pathname || '').replace(/^\/|\/$/g, '').trim().toLowerCase();
+            const validViews = ['home', 'facility-booking', 'services', 'agenda', 'matrix', 'contact'];
+            const normalizeViewAlias = (v) => {
+                if (v === 'about') return 'home';
+                if (v === 'booking' || v === 'facility-booking') return 'facility-booking';
+                return validViews.includes(v) ? v : '';
+            };
 
             const urlParams = new URLSearchParams(window.location.search);
             const qpView = (urlParams.get('view') || '').trim().toLowerCase();
@@ -9425,12 +9527,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.finderDate = qpDate;
             }
 
-            if (validViews.includes(qpView)) {
-                this.activeView = qpView;
-            } else if (validViews.includes(hash)) {
-                this.activeView = hash;
+            if (normalizeViewAlias(qpView)) {
+                this.activeView = normalizeViewAlias(qpView);
+            } else if (normalizeViewAlias(hash)) {
+                this.activeView = normalizeViewAlias(hash);
             } else if (path === 'about') {
-                this.activeView = 'about';
+                this.activeView = 'home';
+            } else if (path === 'facility-booking' || path === 'booking') {
+                this.activeView = 'facility-booking';
             } else if (path === 'contact') {
                 this.activeView = 'contact';
             } else if (path === 'today' || path === 'agenda') {
@@ -9471,12 +9575,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             });
 
             window.addEventListener('popstate', () => {
-                const h = (window.location.hash || '').replace('#', '').trim();
-                if (validViews.includes(h)) {
-                    this.activeView = h;
-                } else {
-                    this.activeView = 'home';
-                }
+                const h = (window.location.hash || '').replace('#', '').trim().toLowerCase();
+                this.activeView = normalizeViewAlias(h) || 'home';
             });
 
             this.$nextTick(() => {
@@ -9793,8 +9893,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 varchar: v => (v || '').length <= 255 || 'Maks 255 Karakter'
             },
             links: [{
-                text: 'Tentang Kami',
-                link: '/about'
+                text: 'Facility Booking',
+                link: '#facility-booking'
             }, {
                 text: 'Syarat & Ketentuan',
                 link: '/terms'
@@ -9943,6 +10043,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             setView(view) {
                 this.roomDrawer = false;
+                if (view === 'about') view = 'home';
+                if (view === 'booking') view = 'facility-booking';
                 if (this.activeView === view) {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
@@ -9958,9 +10060,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     window.history.pushState(null, '', targetUrl);
                 }
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+                // Pause videos in hidden views so unmuted audio stops when switching tabs
+                this.$nextTick(() => {
+                    document.querySelectorAll('video[data-portal-video]').forEach(vid => {
+                        if (!vid.offsetParent && !vid.paused) {
+                            vid.pause();
+                        }
+                    });
+                });
                 if (view === 'matrix') {
                     this.loadRoomMatrix();
-                } else if (view === 'agenda' || view === 'home') {
+                } else if (view === 'agenda' || view === 'facility-booking') {
                     this.$nextTick(() => {
                         if (this.$refs.calendar) {
                             const cals = Array.isArray(this.$refs.calendar) ? this.$refs.calendar : [this.$refs.calendar];
@@ -10046,7 +10156,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this._setHeroProgressDom(0);
                 this._heroAutoTimer = setInterval(() => {
                     const len = (this.heroSlideList || []).length;
-                    if (len <= 1 || this.heroAutoPaused || document.hidden || this.activeView !== 'home') {
+                    const showingSlideshow = this.activeView === 'facility-booking'
+                        || (this.activeView === 'home' && this.cmsAbout && this.cmsAbout.hero_media_mode === 'slideshow');
+                    if (len <= 1 || this.heroAutoPaused || document.hidden || !showingSlideshow) {
                         return;
                     }
                     this._heroSlideElapsed = (this._heroSlideElapsed || 0) + 100;
@@ -10147,12 +10259,29 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const clean = String(url || '').trim().split('?')[0].split('#')[0].toLowerCase();
                 return /\.(mp4|mov|webm)$/.test(clean);
             },
-            togglePortalVideoMute(key) {
+            togglePortalVideoMute(key, ensurePlay = false) {
                 const next = !this.videoMuteState[key];
                 this.$set(this.videoMuteState, key, next);
+                const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                if (el) {
+                    el.muted = !next;
+                    if (next) {
+                        try { el.volume = 1.0; } catch (_e) {}
+                        if (ensurePlay || el.paused) {
+                            this.$set(this.videoPauseState, key, false);
+                            const p = el.play();
+                            if (p && typeof p.catch === 'function') p.catch(() => {});
+                        }
+                    }
+                }
                 this.$nextTick(() => {
-                    const el = document.querySelector(`video[data-portal-video="${key}"]`);
-                    if (el) el.muted = !next;
+                    const refEl = document.querySelector(`video[data-portal-video="${key}"]`);
+                    if (refEl) {
+                        refEl.muted = !next;
+                        if (next) {
+                            try { refEl.volume = 1.0; } catch (_e) {}
+                        }
+                    }
                 });
             },
             togglePortalVideoPlay(key) {
@@ -10190,16 +10319,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 });
             },
             syncHeroCarouselScroll(idx) {
-                const track = this.$refs && this.$refs.heroTrack;
-                if (!track) return;
-                const targetX = Math.max(0, Number(idx) || 0) * track.clientWidth;
+                const tracks = [this.$refs && this.$refs.heroTrack, this.$refs && this.$refs.aboutHeroTrack].filter(Boolean);
+                if (!tracks.length) return;
                 const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
                 this._heroScrollLockUntil = performance.now() + 550;
-                if (typeof track.scrollTo === 'function') {
-                    track.scrollTo({ left: targetX, behavior: reduced ? 'auto' : 'smooth' });
-                } else {
-                    track.scrollLeft = targetX;
-                }
+                tracks.forEach(track => {
+                    if (!track.clientWidth) return;
+                    const targetX = Math.max(0, Number(idx) || 0) * track.clientWidth;
+                    if (typeof track.scrollTo === 'function') {
+                        track.scrollTo({ left: targetX, behavior: reduced ? 'auto' : 'smooth' });
+                    } else {
+                        track.scrollLeft = targetX;
+                    }
+                });
             },
             onHeroCarouselScroll() {
                 const track = this.$refs && this.$refs.heroTrack;

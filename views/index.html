@@ -1228,16 +1228,16 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     <div>
                       <label for="genSingleSignerNama"
                         style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nama
-                        Penandatangan</label>
-                      <input type="text" id="genSingleSignerNama" value="WILLY SISKA" placeholder="WILLY SISKA"
-                        style="width:100%;" autocomplete="off">
+                        Penandatangan *</label>
+                      <input type="text" id="genSingleSignerNama" value="" placeholder="Masukkan nama penandatangan"
+                        style="width:100%;" autocomplete="off" required>
                     </div>
                     <div>
                       <label for="genSingleSignerJabatan"
                         style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Jabatan
-                        Penandatangan</label>
-                      <input type="text" id="genSingleSignerJabatan" value="Director Human Capital"
-                        placeholder="Director Human Capital" style="width:100%;" autocomplete="off">
+                        Penandatangan *</label>
+                      <input type="text" id="genSingleSignerJabatan" value=""
+                        placeholder="Masukkan jabatan penandatangan" style="width:100%;" autocomplete="off" required>
                     </div>
                   </div>
                   <div class="sig-upload-strip"
@@ -1394,16 +1394,16 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <div>
                     <label for="bulkDefaultSignerNama"
                       style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Nama Penandatangan
-                      (Default)</label>
-                    <input type="text" id="bulkDefaultSignerNama" value="WILLY SISKA" placeholder="WILLY SISKA"
-                      style="width:100%;" autocomplete="off">
+                      (Default) *</label>
+                    <input type="text" id="bulkDefaultSignerNama" value="" placeholder="Masukkan nama penandatangan"
+                      style="width:100%;" autocomplete="off" required>
                   </div>
                   <div>
                     <label for="bulkDefaultSignerJabatan"
                       style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Jabatan Penandatangan
-                      (Default)</label>
-                    <input type="text" id="bulkDefaultSignerJabatan" value="Director Human Capital"
-                      placeholder="Director Human Capital" style="width:100%;" autocomplete="off">
+                      (Default) *</label>
+                    <input type="text" id="bulkDefaultSignerJabatan" value=""
+                      placeholder="Masukkan jabatan penandatangan" style="width:100%;" autocomplete="off" required>
                   </div>
                 </div>
 
@@ -1437,14 +1437,14 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 </div>
 
                 <!-- Upload Area -->
-                <label class="upload-box full" for="bulkCertFileInput" style="margin-bottom:16px;cursor:pointer;">
+                <label class="upload-box full dropzone" id="bulkCertDropZone" for="bulkCertFileInput" style="margin-bottom:16px;cursor:pointer;">
                   <span class="upload-ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"
                       stroke="currentColor" stroke-width="2">
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                       <polyline points="17 8 12 3 7 8"></polyline>
                       <line x1="12" y1="3" x2="12" y2="15"></line>
                     </svg></span>
-                  <b>Pilih Berkas Excel (.xlsx) atau CSV</b>
+                  <b>Tarik &amp; Letakkan atau Pilih Berkas Excel (.xlsx) / CSV</b>
                   <small>Format .xlsx (disarankan) atau .csv. Kolom [WAJIB] vs [OPSIONAL] dapat dipetakan ulang setelah
                     berkas dimuat.</small>
                   <input type="file" id="bulkCertFileInput"
@@ -1964,12 +1964,15 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               </div>
               <div class="workbench-body">
                 <label class="upload-box dropzone" id="dropZone" for="fileInput">
-                  <b>Tarik &amp; letakkan berkas Excel / CSV di sini, atau klik untuk memilih</b>
-                  <small id="importDropSub">Mendukung format .xlsx, .xls, .xlsm, atau .csv (bebas mulai dari tahun berapa saja).</small>
+                  <b>Tarik &amp; letakkan berkas atau folder Excel / CSV di sini, atau klik untuk memilih</b>
+                  <small id="importDropSub">Mendukung format .xlsx, .xls, .xlsm, atau .csv serta drag &amp; drop folder (bebas mulai dari tahun berapa saja).</small>
                   <input type="file" id="fileInput" class="visually-hidden" multiple accept=".xlsx,.xls,.xlsm,.csv"
                     data-change="pickImportFiles">
                 </label>
                 <div class="toolbar import-filter flush">
+                  <label class="btn btn-outline btn-sm" for="fileFolderInput">+ Pilih Folder Excel<input type="file"
+                      id="fileFolderInput" class="visually-hidden" webkitdirectory directory multiple
+                      data-change="pickImportFiles"></label>
                   <label for="importRowFilter">Filter pratinjau baris:</label>
                   <select id="importRowFilter" data-change="rerenderImport">
                     <option value="">Semua baris</option>
@@ -2001,9 +2004,16 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 </div>
               </div>
               <div class="workbench-body">
+                <label class="upload-box dropzone" id="pdfDropZone" for="pdfFiles" style="margin-bottom:10px;">
+                  <b>Tarik &amp; letakkan berkas PDF atau folder berisi PDF di sini, atau klik untuk memilih</b>
+                  <small>Mendukung drag &amp; drop folder bersarang maupun banyak berkas .pdf sekaligus (otomatis melewati berkas non-PDF).</small>
+                </label>
                 <div class="toolbar flush" style="margin-bottom:10px;">
                   <label class="btn btn-outline btn-sm" for="pdfFiles">+ Pilih berkas PDF<input type="file"
                       id="pdfFiles" class="visually-hidden" multiple accept="application/pdf,.pdf"
+                      data-change="pickPdfs"></label>
+                  <label class="btn btn-outline btn-sm" for="pdfFolderInput">+ Pilih Folder PDF<input type="file"
+                      id="pdfFolderInput" class="visually-hidden" webkitdirectory directory multiple
                       data-change="pickPdfs"></label>
                   <label for="pdfTargetYear" class="muted" style="font-weight:600;">Tahun PDF:</label>
                   <input type="number" id="pdfTargetYear" min="1980" max="2035" placeholder="Otomatis"

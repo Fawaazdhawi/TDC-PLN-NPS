@@ -228,9 +228,10 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         "cta_brochure_label": "Brosur Fasilitas",
         "cta_catalog_label": "Katalog {room_count} Ruangan",
         "cta_contact_label": "Kontak Pengelola",
-        "hero_media_type": "image",
-        "hero_media_url": "/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg",
-        "hero_media_poster_url": "",
+        "hero_media_mode": "media",
+        "hero_media_type": "video",
+        "hero_media_url": "/assets/media/demo_cat_meow.mp4",
+        "hero_media_poster_url": "/assets/media/demo_cat_meow_poster.jpg",
         "hero_media_alt": "Fasilitas Training Development Center PT PLN NPS",
         "hero_media_caption_left": "TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR",
         "hero_media_caption_right": "SIDOARJO • JATIM",
@@ -404,7 +405,7 @@ def _normalize_facility_cards(raw_cards: Any, defaults: List[Dict[str, Any]]) ->
     if not isinstance(raw_cards, list):
         return copy.deepcopy(defaults)
     cleaned: List[Dict[str, Any]] = []
-    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking"}
+    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking", "facility-booking"}
     for idx, item in enumerate(raw_cards[:12]):
         if not isinstance(item, dict):
             continue
@@ -474,7 +475,7 @@ def _normalize_clusters(raw_clusters: Any, defaults: List[Dict[str, Any]]) -> Li
         return copy.deepcopy(defaults)
     cleaned: List[Dict[str, Any]] = []
     valid_cats = {"simulator", "workshop", "digital"}
-    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking"}
+    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking", "facility-booking"}
     for idx, item in enumerate(raw_clusters[:12]):
         if not isinstance(item, dict):
             continue
@@ -577,6 +578,8 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "steps": _normalize_steps(in_home.get("steps"), def_home["steps"]),
     }
 
+    raw_mode = str(in_about.get("hero_media_mode") or def_about.get("hero_media_mode") or "media").strip().lower()
+    hero_media_mode = "slideshow" if raw_mode == "slideshow" else "media"
     normalized_about = {
         "meta_code": _clean_text(in_about.get("meta_code"), def_about["meta_code"], max_len=80),
         "meta_org": _clean_text(in_about.get("meta_org"), def_about["meta_org"], max_len=120),
@@ -587,6 +590,7 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "cta_brochure_label": _clean_text(in_about.get("cta_brochure_label"), def_about["cta_brochure_label"], max_len=60),
         "cta_catalog_label": _clean_text(in_about.get("cta_catalog_label"), def_about["cta_catalog_label"], max_len=60),
         "cta_contact_label": _clean_text(in_about.get("cta_contact_label"), def_about["cta_contact_label"], max_len=60),
+        "hero_media_mode": hero_media_mode,
         "hero_media_type": _resolve_media_type(in_about.get("hero_media_type"), hero_media_url),
         "hero_media_url": hero_media_url or def_about["hero_media_url"],
         "hero_media_poster_url": hero_poster_url,

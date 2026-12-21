@@ -309,6 +309,24 @@ function switchExtSubMenu(target) {
   }
 }
 
+function installBulkCertDropzone() {
+  const bdz = byId('bulkCertDropZone');
+  if (!bdz || bdz.dataset.ready) return;
+  bdz.dataset.ready = '1';
+  ['dragover', 'dragleave', 'drop'].forEach((ev) => bdz.addEventListener(ev, (e) => {
+    e.preventDefault();
+    bdz.classList.toggle('drag', ev === 'dragover');
+    if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      const dropped = Array.from(e.dataTransfer.files).find((f) => /\.(xlsx|csv)$/i.test(f.name));
+      if (!dropped) {
+        toast.warn('Pilih berkas Excel (.xlsx) atau CSV (.csv).', 'Format Tidak Didukung');
+        return;
+      }
+      parseUploadedBulkFile(dropped);
+    }
+  }));
+}
+
 function switchGenTab(el) {
   const tab = el.dataset.tab || 'single';
   $$('.gen-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
@@ -316,6 +334,7 @@ function switchGenTab(el) {
   const pBulk = byId('panelGenBulk');
   if (pSingle) pSingle.hidden = tab !== 'single';
   if (pBulk) pBulk.hidden = tab !== 'bulk';
+  if (tab === 'bulk') installBulkCertDropzone();
 }
 
 function autoGenNomor() {
@@ -593,6 +612,7 @@ export function initSertifikatEksternal() {
     onGenSingleKategoriChange();
     switchGenMenu(currentGenMenu || 'penerbitan');
     loadTemplateOptions();
+    installBulkCertDropzone();
   });
 
   const singleTplSel = byId('genSingleTemplateId');
@@ -1378,10 +1398,10 @@ function initGenerateFormDefaults(force = false) {
   if (predikatInput && force) predikatInput.value = 'Lulus Kompeten';
 
   const signerNamaInput = byId('genSingleSignerNama');
-  if (signerNamaInput && (!signerNamaInput.value || force)) signerNamaInput.value = 'WILLY SISKA';
+  if (signerNamaInput && force) signerNamaInput.value = '';
 
   const signerJabatanInput = byId('genSingleSignerJabatan');
-  if (signerJabatanInput && (!signerJabatanInput.value || force)) signerJabatanInput.value = 'Director Human Capital';
+  if (signerJabatanInput && force) signerJabatanInput.value = '';
 
   if (force) {
     const fields = ['genSingleNama', 'genSingleNid', 'genSingleInstansi', 'genSingleEmail', 'genSingleTelp', 'genSingleJudul', 'genSinglePelaksanaan', 'genSingleNomor'];
@@ -1406,8 +1426,8 @@ async function handleSingleGenerate() {
   const predikat = (byId('genSinglePredikat')?.value || 'Lulus Kompeten').trim();
   const email = (byId('genSingleEmail')?.value || '').trim();
   const telp = (byId('genSingleTelp')?.value || '').trim();
-  const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
-  const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
+  const signerNama = (byId('genSingleSignerNama')?.value || '').trim();
+  const signerJabatan = (byId('genSingleSignerJabatan')?.value || '').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
   const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
   const singleSigVal = byId('genSingleSigId')?.value;
@@ -1436,6 +1456,16 @@ async function handleSingleGenerate() {
   if (!judul) {
     toast.err('Judul program pelatihan wajib diisi.', 'Form Belum Lengkap');
     byId('genSingleJudul')?.focus();
+    return;
+  }
+  if (!signerNama) {
+    toast.err('Nama penandatangan wajib diisi.', 'Form Belum Lengkap');
+    byId('genSingleSignerNama')?.focus();
+    return;
+  }
+  if (!signerJabatan) {
+    toast.err('Jabatan penandatangan wajib diisi.', 'Form Belum Lengkap');
+    byId('genSingleSignerJabatan')?.focus();
     return;
   }
 
@@ -1557,8 +1587,8 @@ async function handlePreviewLive() {
   const kota = (byId('genSingleKota')?.value || 'Surabaya').trim();
   const nomor = (byId('genSingleNomor')?.value || '273/TDC/PLN-NPS/V/2026').trim();
   const masa = parseInt(byId('genSingleMasa')?.value || '0', 10);
-  const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
-  const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
+  const signerNama = (byId('genSingleSignerNama')?.value || 'NAMA PENANDATANGAN').trim();
+  const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Jabatan Penandatangan').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
   const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
   const singleSigVal = byId('genSingleSigId')?.value;
@@ -1832,6 +1862,21 @@ async function handleBulkGenerate() {
   const bulkSigVal = byId('genBulkSigId')?.value;
   const bulkSigId = (bulkSigVal !== undefined && bulkSigVal !== null && bulkSigVal !== '') ? parseInt(bulkSigVal, 10) : (extState.bulkSigId || null);
 
+  const bulkSignerNama = (byId('bulkDefaultSignerNama')?.value || '').trim();
+  const bulkSignerJabatan = (byId('bulkDefaultSignerJabatan')?.value || '').trim();
+  const missingSignerNama = !bulkSignerNama && rows.some((r) => !String(r?.nama_penandatangan || '').trim());
+  const missingSignerJabatan = !bulkSignerJabatan && rows.some((r) => !String(r?.jabatan_penandatangan || '').trim());
+  if (missingSignerNama) {
+    toast.err('Nama penandatangan (default) wajib diisi karena tidak semua baris memiliki kolom penandatangan.', 'Form Belum Lengkap');
+    byId('bulkDefaultSignerNama')?.focus();
+    return;
+  }
+  if (missingSignerJabatan) {
+    toast.err('Jabatan penandatangan (default) wajib diisi karena tidak semua baris memiliki kolom jabatan penandatangan.', 'Form Belum Lengkap');
+    byId('bulkDefaultSignerJabatan')?.focus();
+    return;
+  }
+
   const defaultMeta = {
     judul_pelatihan: (byId('bulkDefaultJudul')?.value || '').trim(),
     tgl_pelaksanaan: (byId('bulkDefaultPelaksanaan')?.value || '').trim(),
@@ -1839,8 +1884,8 @@ async function handleBulkGenerate() {
     instansi: (byId('bulkDefaultInstansi')?.value || '').trim(),
     masa_berlaku_tahun: parseInt(byId('bulkDefaultMasa')?.value || '0', 10),
     kota_terbit: 'Surabaya',
-    nama_penandatangan: (byId('bulkDefaultSignerNama')?.value || 'WILLY SISKA').trim() || 'WILLY SISKA',
-    jabatan_penandatangan: (byId('bulkDefaultSignerJabatan')?.value || 'Director Human Capital').trim() || 'Director Human Capital',
+    nama_penandatangan: bulkSignerNama,
+    jabatan_penandatangan: bulkSignerJabatan,
     id_template: bulkIdTpl,
     id_dokumen_ttd: bulkSigId,
     base_url: window.location.origin,
@@ -2590,6 +2635,14 @@ function openExtBulkEditModal() {
           <input type="text" id="bulkEditExtPeny" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
         </div>
         <div>
+          <label for="bulkEditExtSignerNama" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Nama Penandatangan / Atasan (Opsional)</label>
+          <input type="text" id="bulkEditExtSignerNama" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="bulkEditExtSignerJabatan" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Jabatan Penandatangan (Opsional)</label>
+          <input type="text" id="bulkEditExtSignerJabatan" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
           <label for="bulkEditExtMasa" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Masa Berlaku (Opsional)</label>
           <select id="bulkEditExtMasa" style="width:100%;">
             <option value="">-- Tidak Diubah --</option>
@@ -2601,6 +2654,10 @@ function openExtBulkEditModal() {
           </select>
         </div>
       </div>
+      <label class="adj-check-label" style="margin-bottom:14px;display:flex;align-items:flex-start;gap:8px;">
+        <input type="checkbox" id="bulkEditExtRegenStudioPdf" checked style="margin-top:2px;">
+        <span>Regenerate ulang PDF untuk sertifikat hasil <b>Studio Eksternal</b> agar nama/jabatan atasan baru ikut tercetak di PDF. <small class="muted">(Scan PDF arsip asli tidak akan ditimpa.)</small></span>
+      </label>
       <div class="modal-actions" style="justify-content:flex-end;gap:8px;">
         <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
         <button type="button" class="btn btn-primary" id="btnSubmitExtBulkEdit" data-action="submitExtBulkEdit">Simpan Perubahan Massal</button>
@@ -2616,7 +2673,10 @@ async function submitExtBulkEdit(btn) {
   const nama = (byId('bulkEditExtNama')?.value || '').trim();
   const inst = (byId('bulkEditExtInstansi')?.value || '').trim();
   const peny = (byId('bulkEditExtPeny')?.value || '').trim();
+  const signerNama = (byId('bulkEditExtSignerNama')?.value || '').trim();
+  const signerJabatan = (byId('bulkEditExtSignerJabatan')?.value || '').trim();
   const masa = byId('bulkEditExtMasa')?.value;
+  const regenStudioPdf = Boolean(byId('bulkEditExtRegenStudioPdf')?.checked);
 
   if (nid && isSyntheticNidValue(nid)) {
     toast.err('NID tidak boleh berformat NON-NID-*.', 'NID Tidak Valid');
@@ -2627,12 +2687,16 @@ async function submitExtBulkEdit(btn) {
   if (nama) body.nama_peserta = nama;
   if (inst) body.instansi = inst;
   if (peny) body.penyelenggara = peny;
+  if (signerNama) body.nama_penandatangan = signerNama;
+  if (signerJabatan) body.jabatan_penandatangan = signerJabatan;
   if (masa !== undefined && masa !== '') body.masa_berlaku_tahun = parseInt(masa, 10);
 
   if (Object.keys(body).length <= 1) {
     toast.warn('Isi minimal satu kolom metadata yang ingin diubah.', 'Belum Ada Perubahan');
     return;
   }
+  body.regenerate_studio_pdf = regenStudioPdf;
+  body.base_url = window.location.origin;
 
   await withBusy(btn, 'Menyimpan...', async () => {
     try {

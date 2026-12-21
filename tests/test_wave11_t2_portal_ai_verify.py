@@ -394,9 +394,9 @@ class TestWave11Track2PortalAiVerify(unittest.TestCase):
         ):
             self.assertNotIn(removed, home_html)
 
-        # Pastikan elemen Poin 7 & 8 tidak ada di v-show="activeView === 'home'"
-        home_start = home_html.find("v-show=\"activeView === 'home'\"")
-        home_end = home_html.find("v-show=\"activeView === 'about'\"", home_start)
+        # Pastikan elemen Poin 7 & 8 tidak ada di view Facility Booking (ex-Beranda)
+        home_start = home_html.find("v-show=\"activeView === 'facility-booking'\"")
+        home_end = home_html.find("v-show=\"activeView === 'home'\"", home_start)
         self.assertGreater(home_start, 0)
         self.assertGreater(home_end, home_start)
         home_section = home_html[home_start:home_end]

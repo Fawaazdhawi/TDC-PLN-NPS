@@ -380,10 +380,44 @@ class TestPortalCmsAndMedia(unittest.TestCase):
             dash_src = fh.read()
         self.assertNotIn("@click=\"setView('slideshow')\"", dash_src)
         self.assertNotIn("@click=\"setView('pages')\"", dash_src)
-        self.assertIn("Beranda &amp; Carousel", dash_src)
+        self.assertIn("Facility Booking &amp; Carousel", dash_src)
+        self.assertIn("Beranda (Profil TDC)", dash_src)
+        self.assertIn("hero_media_mode", dash_src)
         self.assertIn("Halaman Legal &amp; Info", dash_src)
         self.assertIn("managedPagesList", dash_src)
         self.assertIn("seedDefaultSlideshows", dash_src)
+
+    def test_05_beranda_swap_demo_video_and_slideshow_mode(self):
+        # 1. Verifikasi aset video demo lokal tersedia & tidak bergantung CDN
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        demo_vid = os.path.join(repo_root, "frontend_tdc_public", "assets", "media", "demo_cat_meow.mp4")
+        demo_poster = os.path.join(repo_root, "frontend_tdc_public", "assets", "media", "demo_cat_meow_poster.jpg")
+        self.assertTrue(os.path.isfile(demo_vid))
+        self.assertTrue(os.path.isfile(demo_poster))
+        self.assertGreater(os.path.getsize(demo_vid), 100_000)
+
+        # 2. Verifikasi hero_media_mode validasi & persistensi (media | slideshow)
+        cms = client.get("/api/admin/portal-cms", headers=self.admin_hdr).json()["data"]
+        cms["about"]["hero_media_mode"] = "slideshow"
+        r_save = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms)
+        self.assertEqual(r_save.status_code, 200, r_save.text)
+        self.assertEqual(r_save.json()["data"]["about"]["hero_media_mode"], "slideshow")
+
+        cms["about"]["hero_media_mode"] = "invalid_mode"
+        r_save2 = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms)
+        self.assertEqual(r_save2.status_code, 200, r_save2.text)
+        self.assertEqual(r_save2.json()["data"]["about"]["hero_media_mode"], "media")
+
+        # 3. Verifikasi portal publik sudah swap Beranda <-> Facility Booking + Opsi A video bersuara
+        idx_path = os.path.join(repo_root, "views", "reservasi", "index.html")
+        with open(idx_path, "r", encoding="utf-8") as fh:
+            idx_src = fh.read()
+        self.assertIn("Facility Booking", idx_src)
+        self.assertIn("setView('facility-booking')", idx_src)
+        self.assertIn("Nyalakan Suara", idx_src)
+        self.assertIn("Suara Aktif", idx_src)
+        self.assertIn("hero_media_mode === 'slideshow'", idx_src)
+        self.assertIn("demo_cat_meow.mp4", idx_src)
 
 
 if __name__ == "__main__":

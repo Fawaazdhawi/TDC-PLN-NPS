@@ -4399,7 +4399,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     <span class="ctrl-status-pill is-info ctrl-mono">
                                         {{ portalCmsLoading ? 'Memuat...' : 'Sinkron Real-Time' }}
                                     </span>
-                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview(portalCmsTab === 1 ? 'about' : 'home')">
+                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview(portalCmsTab === 1 ? 'home' : 'facility-booking')">
                                         <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-open-in-new</v-icon> Lihat Portal
                                     </button>
                                 </div>
@@ -4413,12 +4413,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         <div class="workbench-sheet mb-4">
                             <v-tabs v-model="portalCmsTab" background-color="transparent" color="primary" grow>
                                 <v-tab class="font-weight-bold">
-                                    <v-icon left small>mdi-home-edit-outline</v-icon>
-                                    Beranda &amp; Carousel ({{ slideshowList.length }})
+                                    <v-icon left small>mdi-calendar-check-outline</v-icon>
+                                    Facility Booking &amp; Carousel ({{ slideshowList.length }})
                                 </v-tab>
                                 <v-tab class="font-weight-bold">
-                                    <v-icon left small>mdi-office-building-cog-outline</v-icon>
-                                    Tentang Kami
+                                    <v-icon left small>mdi-home-edit-outline</v-icon>
+                                    Beranda (Profil TDC)
                                 </v-tab>
                                 <v-tab class="font-weight-bold">
                                     <v-icon left small>mdi-file-document-outline</v-icon>
@@ -4683,7 +4683,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     <div class="workbench-head">
                                         <div class="workbench-head-title">
                                             <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-domain</v-icon>
-                                            Header Tentang Kami, Media Utama (Foto/Video) &amp; Brosur
+                                            Header Beranda (Profil TDC), Media Utama (Foto/Video) &amp; Brosur
                                         </div>
                                     </div>
                                     <div class="workbench-body">
@@ -4736,6 +4736,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <v-icon left x-small>mdi-cloud-upload-outline</v-icon> Unggah Foto / Video Utama
                                                     </v-btn>
                                                     <v-row dense>
+                                                        <v-col cols="12">
+                                                            <v-select v-model="portalCmsForm.about.hero_media_mode" :items="[{text:'Foto / Video Utama',value:'media'},{text:'Ikuti Slideshow Carousel',value:'slideshow'}]" label="Mode Tampilan Media Beranda" outlined dense></v-select>
+                                                        </v-col>
                                                         <v-col cols="12" sm="8">
                                                             <v-text-field v-model="portalCmsForm.about.hero_media_url" label="URL Media Utama" outlined dense></v-text-field>
                                                         </v-col>
@@ -7918,7 +7921,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     { text: 'Layanan & Katalog Ruangan', value: 'services' },
                     { text: 'Agenda & Kalender', value: 'agenda' },
                     { text: 'Matriks Slot', value: 'matrix' },
-                    { text: 'Tentang Kami', value: 'about' },
+                    { text: 'Beranda (Profil TDC)', value: 'home' },
+                    { text: 'Facility Booking', value: 'facility-booking' },
                     { text: 'Kontak Kami', value: 'contact' },
                     { text: 'Buka Form Reservasi', value: 'booking' }
                 ],
@@ -8330,7 +8334,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'tv_signage': { tag: 'LAYAR TV LOBBY', title: 'Layar TV Jadwal Kegiatan Hari Ini', subtitle: 'Tampilan jadwal real-time Lantai 1 Gedung TDC PLN NPS beserta detail ruangan & QR Code presensi.', icon: 'mdi-television-classic' },
                         'bridge': { tag: 'BRIDGE DUAL-PORTAL', title: 'Sinkronisasi Jadwal Pelatihan <-> Ruang TDC', subtitle: 'Hubungkan agenda pelatihan Portal Monitoring Sertifikat secara langsung ke ruangan kelas TDC bebas bentrok.', icon: 'mdi-link-variant' },
                         'rooms': { tag: 'MASTER FASILITAS', title: 'Master Data Katalog Ruangan', subtitle: 'Kelola inventaris ruangan, kapasitas peserta, dan fasilitas pendukung diklat.', icon: 'mdi-office-building' },
-                        'portal_cms': { tag: 'CMS PORTAL PUBLIK', title: 'Beranda, Slideshow, Tentang & Halaman', subtitle: 'Kelola carousel hero beranda, teks & media Beranda & Tentang Kami, serta halaman legal & info portal publik.', icon: 'mdi-web' },
+                        'portal_cms': { tag: 'CMS PORTAL PUBLIK', title: 'Beranda, Facility Booking, Carousel & Halaman', subtitle: 'Kelola profil Beranda (Profil TDC), halaman Facility Booking, carousel foto/video, serta halaman legal & info portal publik.', icon: 'mdi-web' },
                         'users': { tag: 'HAK AKSES DUAL-PORTAL', title: 'Manajemen Pengguna SSO & Dual-Role', subtitle: 'Kelola akun SSO NID, hak akses Portal Monitoring Sertifikat dan Manajemen TDC secara terpisah.', icon: 'mdi-account-multiple' },
                         'settings': { tag: 'INTEGRASI & SMTP', title: 'Pengaturan Sistem & Konfigurasi', subtitle: 'Kelola konfigurasi aplikasi, kontak instansi, dan integrasi notifikasi.', icon: 'mdi-cog' },
                         'backup': { tag: 'PEMULIHAN DATA', title: 'Backup & Pemulihan Basis Data', subtitle: 'Cadangkan dan unduh snapshot basis data TDC secara aman.', icon: 'mdi-database' },
@@ -9786,7 +9790,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                 // --- UNIFIED PORTAL CMS (BERANDA & TENTANG KAMI) METHODS ---
                 openPublicPortalPreview(tabName) {
-                    const hash = tabName === 'about' ? '#about' : '';
+                    const hash = tabName === 'facility-booking' ? '#facility-booking' : (tabName === 'about' ? '#about' : '');
                     const url = this.assetUrl('/') + hash;
                     window.open(url, '_blank', 'noopener,noreferrer');
                 },

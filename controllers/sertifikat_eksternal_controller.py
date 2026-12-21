@@ -150,6 +150,10 @@ class BulkUpdateExternalRequest(BaseModel):
     instansi: Optional[str] = Field(default=None, description="Instansi / perusahaan asal baru")
     penyelenggara: Optional[str] = Field(default=None, description="Penyelenggara baru")
     masa_berlaku_tahun: Optional[int] = Field(default=None, description="Masa berlaku tahun (0 = Selamanya)")
+    nama_penandatangan: Optional[str] = Field(default=None, description="Nama atasan / penandatangan baru")
+    jabatan_penandatangan: Optional[str] = Field(default=None, description="Jabatan penandatangan baru")
+    regenerate_studio_pdf: bool = Field(default=False, description="Regenerate PDF khusus sertifikat hasil Studio Eksternal")
+    base_url: Optional[str] = Field(default=None, description="Base URL aplikasi untuk link QR Code")
 
 
 class DemoteFromInternalRequest(BaseModel):
@@ -226,9 +230,12 @@ def bulk_update_external_certificates(
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
+    data = payload.model_dump(exclude_unset=True)
+    if not data.get("base_url"):
+        data["base_url"] = str(request.base_url).rstrip("/")
     return svc.bulk_update_certificates(
         db=db,
-        payload=payload.model_dump(exclude_unset=True),
+        payload=data,
         current_user=current_user,
         request=request,
     )
