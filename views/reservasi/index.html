@@ -6420,7 +6420,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             </div>
                         </section>
 
-                        <!-- Katalog Kurikulum & Dokumen Resmi Pelatihan TDC (Searchable <details> Disclosure Panels) -->
+                        <!-- Katalog Kurikulum (Searchable <details> Disclosure Panels) -->
                         <section class="mb-7" id="katalog-pelatihan-tdc" aria-label="Katalog Program dan Modul Pelatihan">
                             <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 10px;">
                                 <div>
@@ -6429,19 +6429,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         {{ cmsAbout.curriculum_title }}
                                     </h2>
                                 </div>
-                                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
-                                    <span class="hm-mono-tag">
-                                        {{ trainingCatalogTotal || 41 }} PROGRAM &bull; {{ (trainingCatalogCategories || []).length || 7 }} KATEGORI
-                                    </span>
-                                    <button type="button" class="hm-key hm-key--primary hm-key--sm"
-                                        @click="openTrainingCatalogDoc()">
-                                        <v-icon left x-small dark>mdi-file-pdf-box</v-icon>
-                                        Baca Dokumen Asli (PDF)
-                                    </button>
-                                </div>
+                                <span class="hm-mono-tag">
+                                    {{ filteredTechCurriculums.length + filteredNonTechCurriculums.length }} MODUL AKTIF
+                                </span>
                             </div>
 
-                            <!-- Flat Document Access Bar (Direct PDF Viewer, Download PDF/DOCX, & Ask AI Copilot) -->
+                            <!-- Panel Ringkas Akses Baca Dokumen Asli Katalog Pelatihan TDC (PDF) -->
                             <div class="hm-doc-banner">
                                 <div class="hm-doc-banner__info">
                                     <v-icon color="#005A9C" class="mt-1">mdi-file-document-check-outline</v-icon>
@@ -6457,25 +6450,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div class="hm-doc-banner__actions">
                                     <button type="button" class="hm-key hm-key--gold hm-key--sm"
                                         @click="openTrainingCatalogDoc()">
-                                        <v-icon left x-small color="#072440">mdi-eye-outline</v-icon>
-                                        Lihat Dokumen Asli
-                                    </button>
-                                    <a class="hm-key hm-key--sm" style="text-decoration: none;"
-                                        :href="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
-                                        download="Katalog_Pelatihan_TDC_PLN_NPS.pdf">
-                                        <v-icon left x-small>mdi-download</v-icon>
-                                        Unduh PDF
-                                    </a>
-                                    <a class="hm-key hm-key--sm" style="text-decoration: none;"
-                                        :href="assetUrl(cmsAbout.catalog_doc_docx_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx')"
-                                        download="Katalog_Pelatihan_TDC_PLN_NPS.docx">
-                                        <v-icon left x-small>mdi-file-word-outline</v-icon>
-                                        Unduh Word (.docx)
-                                    </a>
-                                    <button type="button" class="hm-key hm-key--sm"
-                                        @click="askCopilotAboutTraining()">
-                                        <v-icon left x-small>mdi-robot-outline</v-icon>
-                                        Tanya TDC Copilot AI
+                                        <v-icon left x-small color="#072440">mdi-file-pdf-box</v-icon>
+                                        Lihat Dokumen Asli (PDF)
                                     </button>
                                 </div>
                             </div>
@@ -6484,105 +6460,54 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div class="hm-console-input-wrap">
                                     <v-icon small class="hm-console-input-wrap__icon">mdi-magnify</v-icon>
                                     <input type="text" class="hm-console-input" v-model="aboutCurriculumSearch"
-                                        placeholder="Saring program katalog, durasi, atau materi (mis. PLTMG, Yokogawa, AVR, Solar, Fire Rescue, Reliability)..."
-                                        aria-label="Cari program katalog pelatihan TDC" />
+                                        placeholder="Saring silabus modul (mis. PLTU, PLTMG, K3, Proteksi, SCM, AVR)..."
+                                        aria-label="Cari modul pelatihan TDC" />
                                     <button v-if="aboutCurriculumSearch" type="button" class="hm-console-clear"
-                                        @click="aboutCurriculumSearch = ''" aria-label="Bersihkan pencarian katalog">
+                                        @click="aboutCurriculumSearch = ''" aria-label="Bersihkan pencarian kurikulum">
                                         <v-icon x-small>mdi-close</v-icon>
                                     </button>
                                 </div>
                                 <div class="hm-mono-tag">
-                                    HASIL: {{ filteredTrainingCatalogCount }} PROGRAM
+                                    TEKNIS: {{ filteredTechCurriculums.length }} &bull; NON-TEKNIS: {{
+                                    filteredNonTechCurriculums.length }}
                                 </div>
                             </div>
 
                             <div class="hm-accordion-group">
-                                <template v-if="filteredTrainingCatalogCategories.length">
-                                    <details class="hm-details"
-                                        v-for="(cat, catIdx) in filteredTrainingCatalogCategories"
-                                        :key="'tcat-' + cat.name"
-                                        :open="catIdx === 0 || Boolean(aboutCurriculumSearch && aboutCurriculumSearch.trim())">
-                                        <summary>
-                                            <span class="hm-details__summary-main">
-                                                {{ cat.name }}
-                                                <span v-if="cat.durasi_ringkas" class="caption hm-muted ml-2">({{ cat.durasi_ringkas }})</span>
-                                            </span>
-                                            <span class="hm-details__summary-meta">{{ cat.items.length }} PROGRAM</span>
-                                        </summary>
-                                        <div class="hm-details__body" style="padding: 0;">
-                                            <div v-if="cat.fokus || cat.deskripsi" class="px-4 py-3 caption hm-ink-2" style="border-bottom: 1px solid var(--color-rule); line-height: 1.5;">
-                                                <strong>{{ cat.fokus }}</strong>
-                                                <span v-if="cat.deskripsi"> &mdash; {{ cat.deskripsi }}</span>
-                                            </div>
-                                            <div class="hm-cat-table-wrap">
-                                                <table class="hm-cat-table">
-                                                    <thead>
-                                                        <tr>
-                                                            <th>Jenis Pelatihan</th>
-                                                            <th>Durasi</th>
-                                                            <th>Materi yang Dipelajari</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                        <tr v-for="prog in cat.items" :key="'prog-' + (prog.catalog_id || prog.nama_pelatihan)">
-                                                            <td class="hm-cat-table__name">{{ prog.nama_pelatihan }}</td>
-                                                            <td class="hm-cat-table__dur">{{ prog.durasi }}</td>
-                                                            <td>{{ prog.materi || '-' }}</td>
-                                                        </tr>
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                            <div v-if="cat.catatan" class="px-4 py-2 caption hm-muted" style="border-top: 1px solid var(--color-rule); font-style: italic;">
-                                                Catatan: {{ cat.catatan }}
-                                            </div>
-                                        </div>
-                                    </details>
-                                </template>
-                                <div v-else-if="!trainingCatalogLoading && aboutCurriculumSearch && aboutCurriculumSearch.trim()"
-                                    class="pa-4 caption hm-muted"
-                                    style="border: 1px solid var(--color-rule); border-radius: 6px; background: var(--color-surface);">
-                                    Tidak ada program pada katalog resmi yang cocok dengan kata kunci "{{ aboutCurriculumSearch }}".
-                                </div>
-
-                                <details class="hm-details" v-if="(trainingCatalogTerms && trainingCatalogTerms.length) || trainingCatalogCustomNote">
-                                    <summary>
-                                        <span class="hm-details__summary-main">Ketentuan Pelaksanaan &amp; Custom Training</span>
-                                        <span class="hm-details__summary-meta">{{ (trainingCatalogTerms || []).length }} POIN</span>
-                                    </summary>
-                                    <div class="hm-details__body" style="padding: 12px 18px;">
-                                        <ul class="mb-2 pl-4" style="font-size: 13px; line-height: 1.6; color: var(--color-ink-2);">
-                                            <li v-for="(term, tIdx) in trainingCatalogTerms" :key="'term-' + tIdx">{{ term }}</li>
-                                        </ul>
-                                        <div v-if="trainingCatalogCustomNote" class="pt-2 caption font-weight-bold" style="border-top: 1px solid var(--color-rule); color: var(--color-ink);">
-                                            {{ trainingCatalogCustomNote }}
-                                        </div>
-                                    </div>
-                                </details>
-
-                                <details class="hm-details" v-if="filteredTechCurriculums.length && aboutCurriculumSearch && aboutCurriculumSearch.trim()">
+                                <details class="hm-details" open>
                                     <summary>
                                         <span class="hm-details__summary-main">{{ cmsAbout.curriculum_cluster_a_title }}</span>
                                         <span class="hm-details__summary-meta">{{ filteredTechCurriculums.length }} MODUL</span>
                                     </summary>
                                     <div class="hm-details__body" style="padding: 0;">
-                                        <div class="hm-register-item" v-for="(item, idx) in filteredTechCurriculums"
-                                            :key="'ctec-'+idx">
-                                            <span class="hm-register-item__code">T-{{ String(idx + 1).padStart(2, '0') }}</span>
-                                            <span>{{ item }}</span>
+                                        <div v-if="filteredTechCurriculums.length">
+                                            <div class="hm-register-item" v-for="(item, idx) in filteredTechCurriculums"
+                                                :key="'ctec-'+idx">
+                                                <span class="hm-register-item__code">T-{{ String(idx + 1).padStart(2, '0') }}</span>
+                                                <span>{{ item }}</span>
+                                            </div>
+                                        </div>
+                                        <div v-else class="pa-4 caption hm-muted">
+                                            Tidak ada modul teknis yang cocok dengan kata kunci pencarian.
                                         </div>
                                     </div>
                                 </details>
 
-                                <details class="hm-details" v-if="filteredNonTechCurriculums.length && aboutCurriculumSearch && aboutCurriculumSearch.trim()">
+                                <details class="hm-details" :open="Boolean(aboutCurriculumSearch && aboutCurriculumSearch.trim())">
                                     <summary>
                                         <span class="hm-details__summary-main">{{ cmsAbout.curriculum_cluster_b_title }}</span>
                                         <span class="hm-details__summary-meta">{{ filteredNonTechCurriculums.length }} MODUL</span>
                                     </summary>
                                     <div class="hm-details__body" style="padding: 0;">
-                                        <div class="hm-register-item" v-for="(item, idx) in filteredNonTechCurriculums"
-                                            :key="'cntec-'+idx">
-                                            <span class="hm-register-item__code">M-{{ String(idx + 1).padStart(2, '0') }}</span>
-                                            <span>{{ item }}</span>
+                                        <div v-if="filteredNonTechCurriculums.length">
+                                            <div class="hm-register-item" v-for="(item, idx) in filteredNonTechCurriculums"
+                                                :key="'cntec-'+idx">
+                                                <span class="hm-register-item__code">M-{{ String(idx + 1).padStart(2, '0') }}</span>
+                                                <span>{{ item }}</span>
+                                            </div>
+                                        </div>
+                                        <div v-else class="pa-4 caption hm-muted">
+                                            Tidak ada modul manajerial yang cocok dengan kata kunci pencarian.
                                         </div>
                                     </div>
                                 </details>
@@ -8809,21 +8734,6 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             </div>
                         </v-card-text>
                         <v-card-actions class="py-3 px-4 d-flex flex-wrap align-center" style="background: #F8FAFC; gap: 6px;">
-                            <v-btn text color="#005A9C" class="font-weight-bold"
-                                :href="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
-                                target="_blank" rel="noopener noreferrer">
-                                <v-icon left small>mdi-open-in-new</v-icon> Buka Tab Baru
-                            </v-btn>
-                            <v-btn text color="#0D7A52" class="font-weight-bold"
-                                :href="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
-                                download="Katalog_Pelatihan_TDC_PLN_NPS.pdf">
-                                <v-icon left small>mdi-download</v-icon> Unduh PDF
-                            </v-btn>
-                            <v-btn text color="#072440" class="font-weight-bold"
-                                :href="assetUrl(cmsAbout.catalog_doc_docx_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx')"
-                                download="Katalog_Pelatihan_TDC_PLN_NPS.docx">
-                                <v-icon left small>mdi-file-word-outline</v-icon> Unduh DOCX Asli
-                            </v-btn>
                             <v-spacer></v-spacer>
                             <v-btn color="#005A9C" dark class="px-5 font-weight-bold" @click="trainingCatalogDialog = false">
                                 Tutup

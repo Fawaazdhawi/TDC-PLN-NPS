@@ -1,8 +1,8 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-22 10:17:00
-- **Current Status:** `VERIFIED` — **Video Hero Beranda Baru (`tdc_beranda_hero.mp4`), Katalog Resmi Pelatihan TDC (Alembic `0009`, 41 Program / 7 Kategori + Viewer PDF/DOCX), Kontrol Ganti Video Manual CMS, & Dual-Source Knowledge TDC Copilot AI (Tamu + Semua Tier)** lulus seluruh gate lokal (`run_all_tests.py` 53/53 stage, `pytest` `353 passed, 32 subtests passed`, `node --test` `29/29`, Alembic `0009` round-trip PASS, `0` CDN, `0` CSS gradient, `0` sentuhan *Hard-Locked Core Files*).
+- **Last Updated:** 2026-12-22 10:38:00
+- **Current Status:** `VERIFIED` — Rollback accordion kurikulum Beranda ke tampilan ringkas Pak Faishol (Cluster A & B) + penyederhanaan banner Katalog Resmi Pelatihan TDC menjadi **1 tombol tunggal `Lihat Dokumen Asli (PDF)`** (tanpa unduh PDF/Word/Tanya Copilot/duplikat), sementara DB `41 program / 7 kategori` dan dual-source knowledge **TDC Copilot AI** tetap aktif penuh.
 - **Current Objective:** Push langsung ke `main`, deploy ke VPS produksi `http://tdc-npservices.com` (`103.157.97.105`), seed 41 program `reservasi.tdc_training_catalog` & pasang video hero baru tanpa menyentuh teks editan Pak Faishol, lalu verifikasi live smoke check.
 
 ## 0.60. Video Beranda Baru, Katalog Resmi Pelatihan TDC (Alembic `0009` + Viewer PDF/DOCX) & Dual-Source Knowledge TDC Copilot (`2026-12-22`)
