@@ -4553,31 +4553,92 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             border-color: #FFD200;
         }
 
-        .hm-video-pill-btn--audio {
-            gap: 5px;
-            padding: 0 11px;
-            background: #FFCC00;
-            color: #072440;
-            border-color: #072440;
-            letter-spacing: 0.01em;
+        .hm-vol-control {
+            display: inline-flex;
+            align-items: center;
+            height: 30px;
+            padding: 0 4px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            background: rgba(7, 36, 64, 0.88);
+            transition: padding 0.18s ease, border-color 0.18s ease;
         }
 
-        .hm-video-pill-btn--audio:hover {
-            background: #E6B800;
-            color: #072440;
-            border-color: #072440;
+        .hm-vol-control.is-open {
+            padding: 0 10px 0 4px;
+            border-color: rgba(255, 210, 0, 0.72);
+            background: rgba(7, 36, 64, 0.94);
         }
 
-        .hm-video-pill-btn--audio.is-unmuted {
-            background: #072440;
+        .hm-vol-control__btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            padding: 0;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
             color: #FFFFFF;
-            border-color: #FFCC00;
+            cursor: pointer;
+            flex-shrink: 0;
         }
 
-        .hm-video-pill-btn--audio.is-unmuted:hover {
-            background: #0B355E;
+        .hm-vol-control__btn:focus-visible {
+            outline: 2px solid #FFD200;
+            outline-offset: 1px;
+        }
+
+        .hm-vol-slider-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: 4px;
+        }
+
+        .hm-vol-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 72px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.32);
+            accent-color: #FFD200;
+            outline: none;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .hm-vol-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #FFD200;
+            border: 1.5px solid #072440;
+            cursor: pointer;
+        }
+
+        .hm-vol-slider::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #FFD200;
+            border: 1.5px solid #072440;
+            cursor: pointer;
+        }
+
+        .hm-vol-pct {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
             color: #FFFFFF;
-            border-color: #FFCC00;
+            min-width: 26px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            user-select: none;
         }
 
         .hm-video-click-surface {
@@ -5970,11 +6031,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                         :aria-label="videoPauseState['slide-' + (sl.slideshow_id || sIdx)] ? 'Putar video' : 'Jeda video'">
                                                         <v-icon x-small dark>{{ videoPauseState['slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                     </button>
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoMute('slide-' + (sl.slideshow_id || sIdx))"
-                                                        :aria-label="videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                        <v-icon x-small dark>{{ videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                    </button>
+                                                    <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('slide-' + (sl.slideshow_id || sIdx)) }" @click.stop>
+                                                        <button type="button" class="hm-vol-control__btn"
+                                                            @click.stop="togglePortalVolumeControl('slide-' + (sl.slideshow_id || sIdx))"
+                                                            :aria-label="videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                            :title="videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                            <v-icon x-small dark>{{ portalVideoVolumeIcon('slide-' + (sl.slideshow_id || sIdx)) }}</v-icon>
+                                                        </button>
+                                                        <div v-if="activeVolumeControl === ('slide-' + (sl.slideshow_id || sIdx))" class="hm-vol-slider-wrap">
+                                                            <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                :value="getPortalVideoEffectiveVolume('slide-' + (sl.slideshow_id || sIdx))"
+                                                                @input="setPortalVideoVolume('slide-' + (sl.slideshow_id || sIdx), $event.target.value)"
+                                                                aria-label="Volume video" />
+                                                            <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('slide-' + (sl.slideshow_id || sIdx)) * 100) }}%</span>
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             </template>
                                             <img v-else :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
@@ -6051,11 +6122,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                     :aria-label="videoPauseState['home-card-' + pIdx] ? 'Putar video' : 'Jeda video'">
                                                     <v-icon x-small dark>{{ videoPauseState['home-card-' + pIdx] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                 </button>
-                                                <button type="button" class="hm-video-pill-btn"
-                                                    @click.stop="togglePortalVideoMute('home-card-' + pIdx)"
-                                                    :aria-label="videoMuteState['home-card-' + pIdx] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                    <v-icon x-small dark>{{ videoMuteState['home-card-' + pIdx] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                </button>
+                                                <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('home-card-' + pIdx) }" @click.stop>
+                                                    <button type="button" class="hm-vol-control__btn"
+                                                        @click.stop="togglePortalVolumeControl('home-card-' + pIdx)"
+                                                        :aria-label="videoMuteState['home-card-' + pIdx] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                        :title="videoMuteState['home-card-' + pIdx] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                        <v-icon x-small dark>{{ portalVideoVolumeIcon('home-card-' + pIdx) }}</v-icon>
+                                                    </button>
+                                                    <div v-if="activeVolumeControl === ('home-card-' + pIdx)" class="hm-vol-slider-wrap">
+                                                        <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                            :value="getPortalVideoEffectiveVolume('home-card-' + pIdx)"
+                                                            @input="setPortalVideoVolume('home-card-' + pIdx, $event.target.value)"
+                                                            aria-label="Volume video" />
+                                                        <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('home-card-' + pIdx) * 100) }}%</span>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </template>
                                         <img v-else loading="lazy" decoding="async" :src="assetUrl(pillar.media_url)" :alt="pillar.title"
@@ -6240,7 +6321,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                                 preload="metadata"
                                                                 class="hm-video-click-surface"
                                                                 :data-portal-video="'about-slide-' + (sl.slideshow_id || sIdx)"
-                                                                @click="togglePortalVideoMute('about-slide-' + (sl.slideshow_id || sIdx), true)"
+                                                                @click="togglePortalVolumeControl('about-slide-' + (sl.slideshow_id || sIdx), true)"
                                                                 @loadeddata="initPortalVideoObserver"
                                                             ></video>
                                                             <div class="hm-video-controls">
@@ -6249,13 +6330,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                                     :aria-label="videoPauseState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Putar video' : 'Jeda video'">
                                                                     <v-icon x-small dark>{{ videoPauseState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                                 </button>
-                                                                <button type="button" class="hm-video-pill-btn hm-video-pill-btn--audio"
-                                                                    :class="{ 'is-unmuted': videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] }"
-                                                                    @click.stop="togglePortalVideoMute('about-slide-' + (sl.slideshow_id || sIdx), true)"
-                                                                    :aria-label="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                                    <v-icon x-small :color="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? '#FFFFFF' : '#072440'">{{ videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                                    <span>{{ videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Suara Aktif' : 'Nyalakan Suara' }}</span>
-                                                                </button>
+                                                                <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('about-slide-' + (sl.slideshow_id || sIdx)) }" @click.stop>
+                                                                    <button type="button" class="hm-vol-control__btn"
+                                                                        @click.stop="togglePortalVolumeControl('about-slide-' + (sl.slideshow_id || sIdx), true)"
+                                                                        :aria-label="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                                        :title="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                                        <v-icon x-small dark>{{ portalVideoVolumeIcon('about-slide-' + (sl.slideshow_id || sIdx)) }}</v-icon>
+                                                                    </button>
+                                                                    <div v-if="activeVolumeControl === ('about-slide-' + (sl.slideshow_id || sIdx))" class="hm-vol-slider-wrap">
+                                                                        <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                            :value="getPortalVideoEffectiveVolume('about-slide-' + (sl.slideshow_id || sIdx))"
+                                                                            @input="setPortalVideoVolume('about-slide-' + (sl.slideshow_id || sIdx), $event.target.value)"
+                                                                            aria-label="Volume video" />
+                                                                        <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('about-slide-' + (sl.slideshow_id || sIdx)) * 100) }}%</span>
+                                                                    </div>
+                                                                </div>
                                                             </div>
                                                         </template>
                                                         <img v-else :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
@@ -6282,7 +6371,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                         preload="metadata"
                                                         class="hm-video-click-surface"
                                                         data-portal-video="about-hero"
-                                                        @click="togglePortalVideoMute('about-hero', true)"
+                                                        @click="togglePortalVolumeControl('about-hero', true)"
                                                         @loadeddata="initPortalVideoObserver"
                                                     ></video>
                                                     <div class="hm-video-controls">
@@ -6292,14 +6381,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                             :title="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'">
                                                             <v-icon x-small dark>{{ videoPauseState['about-hero'] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                         </button>
-                                                        <button type="button" class="hm-video-pill-btn hm-video-pill-btn--audio"
-                                                            :class="{ 'is-unmuted': videoMuteState['about-hero'] }"
-                                                            @click.stop="togglePortalVideoMute('about-hero', true)"
-                                                            :aria-label="videoMuteState['about-hero'] ? 'Bisukan video' : 'Nyalakan suara video'"
-                                                            :title="videoMuteState['about-hero'] ? 'Klik untuk bisukan suara' : 'Klik untuk menyalakan suara'">
-                                                            <v-icon x-small :color="videoMuteState['about-hero'] ? '#FFFFFF' : '#072440'">{{ videoMuteState['about-hero'] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                            <span>{{ videoMuteState['about-hero'] ? 'Suara Aktif' : 'Nyalakan Suara' }}</span>
-                                                        </button>
+                                                        <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === 'about-hero' }" @click.stop>
+                                                            <button type="button" class="hm-vol-control__btn"
+                                                                @click.stop="togglePortalVolumeControl('about-hero', true)"
+                                                                :aria-label="videoMuteState['about-hero'] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                                :title="videoMuteState['about-hero'] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                                <v-icon x-small dark>{{ portalVideoVolumeIcon('about-hero') }}</v-icon>
+                                                            </button>
+                                                            <div v-if="activeVolumeControl === 'about-hero'" class="hm-vol-slider-wrap">
+                                                                <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                    :value="getPortalVideoEffectiveVolume('about-hero')"
+                                                                    @input="setPortalVideoVolume('about-hero', $event.target.value)"
+                                                                    aria-label="Volume video" />
+                                                                <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('about-hero') * 100) }}%</span>
+                                                            </div>
+                                                        </div>
                                                     </div>
                                                 </template>
                                                 <img v-else loading="lazy" decoding="async"
@@ -6380,11 +6476,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                         :aria-label="videoPauseState['about-cl-' + cIdx] ? 'Putar video' : 'Jeda video'">
                                                         <v-icon x-small dark>{{ videoPauseState['about-cl-' + cIdx] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                     </button>
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoMute('about-cl-' + cIdx)"
-                                                        :aria-label="videoMuteState['about-cl-' + cIdx] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                        <v-icon x-small dark>{{ videoMuteState['about-cl-' + cIdx] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                    </button>
+                                                    <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('about-cl-' + cIdx) }" @click.stop>
+                                                        <button type="button" class="hm-vol-control__btn"
+                                                            @click.stop="togglePortalVolumeControl('about-cl-' + cIdx)"
+                                                            :aria-label="videoMuteState['about-cl-' + cIdx] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                            :title="videoMuteState['about-cl-' + cIdx] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                            <v-icon x-small dark>{{ portalVideoVolumeIcon('about-cl-' + cIdx) }}</v-icon>
+                                                        </button>
+                                                        <div v-if="activeVolumeControl === ('about-cl-' + cIdx)" class="hm-vol-slider-wrap">
+                                                            <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                :value="getPortalVideoEffectiveVolume('about-cl-' + cIdx)"
+                                                                @input="setPortalVideoVolume('about-cl-' + cIdx, $event.target.value)"
+                                                                aria-label="Volume video" />
+                                                            <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('about-cl-' + cIdx) * 100) }}%</span>
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             </template>
                                             <img v-else loading="lazy" decoding="async"
@@ -9820,6 +9926,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 }
             });
 
+            document.addEventListener('click', (evt) => {
+                if (!this.activeVolumeControl) return;
+                if (evt.target && typeof evt.target.closest === 'function' && evt.target.closest('.hm-vol-control')) return;
+                this.activeVolumeControl = '';
+            });
+
             window.addEventListener('pagehide', () => {
                 this.stopWsHeartbeat();
                 if (this._wsPollTimer) clearInterval(this._wsPollTimer);
@@ -10215,6 +10327,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             portalCms: null,
             portalCmsLoading: false,
             videoMuteState: {},
+            videoVolumeState: {},
+            videoLastVolume: {},
+            activeVolumeControl: '',
             videoPauseState: {},
             _portalVideoObserver: null,
             prefersReducedMotion: Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
@@ -10499,28 +10614,74 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const clean = String(url || '').trim().split('?')[0].split('#')[0].toLowerCase();
                 return /\.(mp4|mov|webm)$/.test(clean);
             },
+            getPortalVideoEffectiveVolume(key) {
+                if (!this.videoMuteState[key]) return 0;
+                const v = this.videoVolumeState[key];
+                return (typeof v === 'number' && !isNaN(v)) ? Math.max(0, Math.min(1, v)) : 0.7;
+            },
+            portalVideoVolumeIcon(key) {
+                const vol = this.getPortalVideoEffectiveVolume(key);
+                if (!this.videoMuteState[key] || vol <= 0) return 'mdi-volume-off';
+                if (vol < 0.5) return 'mdi-volume-low';
+                return 'mdi-volume-high';
+            },
+            setPortalVideoVolume(key, rawVal) {
+                const vol = Math.max(0, Math.min(1, parseFloat(rawVal)));
+                if (isNaN(vol)) return;
+                const unmuted = vol > 0;
+                this.$set(this.videoVolumeState, key, vol);
+                if (unmuted) this.$set(this.videoLastVolume, key, vol);
+                this.$set(this.videoMuteState, key, unmuted);
+                const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                if (el) {
+                    el.muted = !unmuted;
+                    try { el.volume = vol; } catch (_e) {}
+                    if (unmuted && el.paused) {
+                        this.$set(this.videoPauseState, key, false);
+                        const p = el.play();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
+                    }
+                }
+            },
+            togglePortalVolumeControl(key, ensurePlay = false) {
+                if (this.activeVolumeControl !== key) {
+                    this.activeVolumeControl = key;
+                    if (!this.videoMuteState[key]) {
+                        const targetVol = this.videoLastVolume[key] || 0.7;
+                        this.setPortalVideoVolume(key, targetVol);
+                        if (ensurePlay) {
+                            const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                            if (el && el.paused) {
+                                this.$set(this.videoPauseState, key, false);
+                                const p = el.play();
+                                if (p && typeof p.catch === 'function') p.catch(() => {});
+                            }
+                        }
+                    }
+                    return;
+                }
+                this.togglePortalVideoMute(key, ensurePlay);
+            },
             togglePortalVideoMute(key, ensurePlay = false) {
                 const next = !this.videoMuteState[key];
+                const targetVol = next ? (this.videoLastVolume[key] || 0.7) : 0;
                 this.$set(this.videoMuteState, key, next);
+                this.$set(this.videoVolumeState, key, targetVol);
                 const el = document.querySelector(`video[data-portal-video="${key}"]`);
                 if (el) {
                     el.muted = !next;
-                    if (next) {
-                        try { el.volume = 1.0; } catch (_e) {}
-                        if (ensurePlay || el.paused) {
-                            this.$set(this.videoPauseState, key, false);
-                            const p = el.play();
-                            if (p && typeof p.catch === 'function') p.catch(() => {});
-                        }
+                    try { el.volume = next ? targetVol : 0; } catch (_e) {}
+                    if (next && (ensurePlay || el.paused)) {
+                        this.$set(this.videoPauseState, key, false);
+                        const p = el.play();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
                     }
                 }
                 this.$nextTick(() => {
                     const refEl = document.querySelector(`video[data-portal-video="${key}"]`);
                     if (refEl) {
                         refEl.muted = !next;
-                        if (next) {
-                            try { refEl.volume = 1.0; } catch (_e) {}
-                        }
+                        try { refEl.volume = next ? targetVol : 0; } catch (_e) {}
                     }
                 });
             },
