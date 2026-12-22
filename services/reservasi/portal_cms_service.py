@@ -227,7 +227,7 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         "hero_body_html": "",
         "cta_brochure_label": "Brosur Fasilitas",
         "cta_training_catalog_label": "Katalog Pelatihan TDC",
-        "cta_catalog_label": "Katalog {room_count} Ruangan",
+        "cta_catalog_label": "Fasilitas Ruangan",
         "cta_contact_label": "Kontak Pengelola",
         "hero_media_mode": "media",
         "hero_media_type": "video",
