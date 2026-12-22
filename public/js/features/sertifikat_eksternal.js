@@ -451,11 +451,22 @@ function resetExtFilter() {
   loadExternalCertificates();
 }
 
+let lastCertSummaryModal = null;
+
+function backToCertSummary() {
+  if (lastCertSummaryModal) {
+    openModal(lastCertSummaryModal.html, { label: lastCertSummaryModal.label });
+  } else {
+    closeModal();
+  }
+}
+
 async function previewExtPdf(el) {
   const id = el.dataset.id;
   const cat = el.dataset.cat || 'EKSTERNAL';
+  const fromSummary = el.dataset.fromSummary === '1';
   if (!id) return;
-  await showCertificatePdfModal(id, cat);
+  await showCertificatePdfModal(id, cat, fromSummary);
 }
 
 async function downloadExtPdf(el) {
@@ -673,9 +684,13 @@ export function initSertifikatEksternal() {
     filterExtCertificates,
     resetExtFilter,
     previewExtPdf,
+    backToCertSummary,
     downloadExtPdf,
     revokeExtCert,
     submitRevokeExtCert,
+    openExtBulkRevokeModal,
+    submitExtBulkRevoke,
+    confirmExtBulkDelete,
     restoreExtCert,
     triggerQrBackfill,
     deleteExtCert,
@@ -1498,7 +1513,7 @@ async function handleSingleGenerate() {
 
       toast.ok(`Sertifikat pelatihan internal untuk ${created.nama_lengkap || nama} berhasil diterbitkan!`, 'Berhasil Diterbitkan');
 
-      openModal(`
+      const summaryHtml = `
         <div class="empty-state" style="padding:10px 0;">
           <div class="cert-success-hero-icon">${svgIcon('award', 28)}</div>
           <h3>Sertifikat Pelatihan Internal Berhasil Diterbitkan!</h3>
@@ -1512,13 +1527,15 @@ async function handleSingleGenerate() {
           </div>
           <div class="modal-actions" style="justify-content:center;gap:10px;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
-            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_pelatihan)}" data-cat="INTERNAL_PELATIHAN">${ICON.eye}<span>Pratinjau PDF</span></button>
+            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_pelatihan)}" data-cat="INTERNAL_PELATIHAN" data-from-summary="1">${ICON.eye}<span>Pratinjau PDF</span></button>
             <button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(created.id_pelatihan)}" data-cat="INTERNAL_PELATIHAN">${ICON.download}<span>Unduh PDF</span></button>
             ${created.qr_token ? `<button type="button" class="btn btn-outline inline-svg-gap" data-action="openVerifyPage" data-token="${esc(created.qr_token)}">${ICON.qr}<span>Buka Verifikasi QR</span></button>` : ''}
             <button type="button" class="btn btn-outline" data-action="gotoPelatihanFromCert">Buka Data Pelatihan →</button>
           </div>
         </div>
-      `, { label: 'Sertifikat Pelatihan Internal' });
+      `;
+      lastCertSummaryModal = { html: summaryHtml, label: 'Sertifikat Pelatihan Internal' };
+      openModal(summaryHtml, { label: lastCertSummaryModal.label });
     } else {
       const payload = {
         nama_peserta: nama,
@@ -1544,7 +1561,7 @@ async function handleSingleGenerate() {
 
       toast.ok(`Sertifikat untuk ${created.nama_peserta} berhasil digenerate!`, 'Berhasil Diterbitkan');
 
-      openModal(`
+      const summaryHtml = `
         <div class="empty-state" style="padding:10px 0;">
           <div class="cert-success-hero-icon">${svgIcon('award', 28)}</div>
           <h3>Sertifikat Berhasil Diterbitkan!</h3>
@@ -1558,13 +1575,15 @@ async function handleSingleGenerate() {
           </div>
           <div class="modal-actions" style="justify-content:center;gap:10px;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
-            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}">${ICON.eye}<span>Pratinjau PDF</span></button>
+            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}" data-from-summary="1">${ICON.eye}<span>Pratinjau PDF</span></button>
             <button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}">${ICON.download}<span>Unduh PDF</span></button>
             ${created.qr_token ? `<button type="button" class="btn btn-outline inline-svg-gap" data-action="openVerifyPage" data-token="${esc(created.qr_token)}">${ICON.qr}<span>Buka Verifikasi QR</span></button>` : ''}
             <button type="button" class="btn btn-outline" data-action="openExtDataSubMenu">Buka Data Sertifikat →</button>
           </div>
         </div>
-      `, { label: 'Sertifikat Diterbitkan' });
+      `;
+      lastCertSummaryModal = { html: summaryHtml, label: 'Sertifikat Diterbitkan' };
+      openModal(summaryHtml, { label: lastCertSummaryModal.label });
     }
 
     initGenerateFormDefaults(true);
@@ -2064,10 +2083,15 @@ function renderExtSourceBadge(origin) {
 function syncExtBulkBar() {
   const bar = byId('extBulkBar');
   const cntEl = byId('extBulkCount');
+  const revokeBtn = byId('extBulkRevokeBtn');
+  const deleteBtn = byId('extBulkDeleteBtn');
   const canEdit = canManage();
+  const adminOnly = isAdmin();
   const n = extState.selectedIds ? extState.selectedIds.size : 0;
   if (bar) bar.hidden = !canEdit || n === 0;
   if (cntEl) cntEl.textContent = `${n} dipilih`;
+  if (revokeBtn) revokeBtn.hidden = !adminOnly;
+  if (deleteBtn) deleteBtn.hidden = !adminOnly;
 }
 
 function toggleExtRowSelect(el) {
@@ -2599,8 +2623,87 @@ async function applyExtPersonAction(el) {
 }
 
 // ==============================================================================
-// MODAL UBAH MASSAL & REKLASIFIKASI MASSAL DARI #extBulkBar
+// MODAL UBAH MASSAL, REKLASIFIKASI, REVOKE & HAPUS MASSAL DARI #extBulkBar
 // ==============================================================================
+
+function openExtBulkRevokeModal() {
+  if (!isAdmin()) {
+    toast.err('Aksi revoke massal hanya dapat dilakukan oleh Admin TDC.', 'Akses Ditolak');
+    return;
+  }
+  const ids = [...extState.selectedIds];
+  if (!ids.length) {
+    toast.warn('Pilih minimal satu sertifikat terlebih dahulu.', 'Belum Ada Pilihan');
+    return;
+  }
+  openModal(`
+    <div class="cert-edit-form">
+      <div class="preview-head" style="margin-bottom:14px;">
+        <div>
+          <span class="eyebrow">Cabut Status Keaslian Massal (Admin)</span>
+          <h3 style="margin:4px 0 0 0;">Revoke ${ids.length} Sertifikat Terpilih</h3>
+          <span class="muted" style="font-size:0.84rem;">Sertifikat yang dicabut akan ditandai tidak berlaku pada portal verifikasi QR. Status dapat dipulihkan satu per satu bila diperlukan.</span>
+        </div>
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="bulkRevokeReason" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Alasan Pencabutan</label>
+        <textarea id="bulkRevokeReason" rows="3" style="width:100%;" placeholder="Contoh: Salah penerbitan / digantikan versi baru">Dicabut massal oleh administrator TDC</textarea>
+      </div>
+      <div class="modal-actions" style="justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+        <button type="button" class="btn btn-danger" id="btnSubmitExtBulkRevoke" data-action="submitExtBulkRevoke">Cabut ${ids.length} Sertifikat</button>
+      </div>
+    </div>
+  `, { label: 'Revoke Massal Sertifikat Eksternal' });
+}
+
+async function submitExtBulkRevoke() {
+  if (!isAdmin()) return;
+  const ids = [...extState.selectedIds];
+  if (!ids.length) return;
+  const reason = (byId('bulkRevokeReason')?.value || '').trim() || 'Dicabut massal oleh administrator TDC';
+  const btn = byId('btnSubmitExtBulkRevoke');
+  await withBusy(btn, 'Mencabut...', async () => {
+    try {
+      const res = await api.post('/api/sertifikat-eksternal/bulk-revoke', { ids, reason });
+      toast.ok(res.message || `${ids.length} sertifikat berhasil dicabut.`, 'Revoke Massal Selesai');
+      closeModal();
+      extState.selectedIds.clear();
+      syncExtBulkBar();
+      await loadExternalCertificates();
+    } catch (e) {
+      toast.err(e.message || 'Gagal melakukan revoke massal.', 'Revoke Massal Gagal');
+    }
+  });
+}
+
+async function confirmExtBulkDelete() {
+  if (!isAdmin()) {
+    toast.err('Aksi hapus massal hanya dapat dilakukan oleh Admin TDC.', 'Akses Ditolak');
+    return;
+  }
+  const ids = [...extState.selectedIds];
+  if (!ids.length) {
+    toast.warn('Pilih minimal satu sertifikat terlebih dahulu.', 'Belum Ada Pilihan');
+    return;
+  }
+  const ok = await confirmDialog({
+    title: `Hapus ${ids.length} Sertifikat Eksternal?`,
+    message: `Sebanyak ${ids.length} sertifikat eksternal terpilih akan dinonaktifkan dari daftar aktif (soft-delete). Jejak audit tetap tersimpan.`,
+    okText: `Hapus ${ids.length} Data`,
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    const res = await api.post('/api/sertifikat-eksternal/bulk-delete', { ids });
+    toast.ok(res.message || `${ids.length} sertifikat eksternal berhasil dihapus.`, 'Hapus Massal Selesai');
+    extState.selectedIds.clear();
+    syncExtBulkBar();
+    await loadExternalCertificates();
+  } catch (e) {
+    toast.err(e.message || 'Gagal melakukan hapus massal.', 'Hapus Massal Gagal');
+  }
+}
 
 function openExtBulkEditModal() {
   const ids = [...extState.selectedIds];
@@ -3054,7 +3157,7 @@ function renderExtPager() {
   `;
 }
 
-async function showCertificatePdfModal(id, category = 'EKSTERNAL') {
+async function showCertificatePdfModal(id, category = 'EKSTERNAL', fromSummary = false) {
   const isInternal = category === 'INTERNAL_PELATIHAN';
   const item = !isInternal
     ? (extState.items || []).find((x) => String(x.id_sertifikat_eksternal) === String(id))
@@ -3080,6 +3183,7 @@ async function showCertificatePdfModal(id, category = 'EKSTERNAL') {
         <h3>${esc(titleText)}</h3>
       </div>
       <div class="modal-actions-inline">
+        <button type="button" class="btn btn-outline" data-action="${fromSummary && lastCertSummaryModal ? 'backToCertSummary' : 'closeModal'}">← Kembali</button>
         ${(!item || item.has_pdf) ? `<button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(id)}" data-cat="${esc(category)}">${ICON.download}<span>Unduh PDF</span></button>` : ''}
       </div>
     </div>${detailHtml}`;

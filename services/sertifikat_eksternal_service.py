@@ -4223,6 +4223,113 @@ def set_certificate_revocation(
     return cert.to_dict()
 
 
+def bulk_revoke_certificates(
+    db: Session,
+    ids: List[int],
+    reason: str = "",
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Cabut status keaslian (soft-revocation) banyak sertifikat eksternal sekaligus (Admin Only)."""
+    clean_ids = sorted({int(x) for x in (ids or []) if isinstance(x, (int, str)) and str(x).isdigit() and int(x) > 0})
+    if not clean_ids:
+        raise HTTPException(status_code=400, detail="Pilih minimal satu sertifikat eksternal untuk di-revoke.")
+    if len(clean_ids) > 200:
+        raise HTTPException(status_code=400, detail="Maksimal 200 sertifikat per aksi massal.")
+
+    clean_reason = (reason or "").strip() or "Dicabut massal oleh administrator TDC"
+    certs = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal.in_(clean_ids),
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .all()
+    )
+    now_ts = now_utc_naive()
+    revoked_count = 0
+    skipped_count = 0
+    for cert in certs:
+        if cert.is_revoked:
+            skipped_count += 1
+            continue
+        cert.is_revoked = True
+        cert.revoked_at = now_ts
+        cert.revoked_reason = clean_reason
+        revoked_count += 1
+
+    not_found_count = max(0, len(clean_ids) - len(certs))
+    record_audit(
+        aksi="BULK_REVOKE_EXTERNAL",
+        entitas="sertifikat_eksternal",
+        entitas_id=",".join(str(x) for x in clean_ids[:20]),
+        rincian=(
+            f"Revoke massal sertifikat eksternal: {revoked_count} dicabut, "
+            f"{skipped_count} sudah berstatus dicabut, {not_found_count} tidak ditemukan. Alasan: {clean_reason}"
+        ),
+        user=current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    return {
+        "status": "ok",
+        "revoked_count": revoked_count,
+        "skipped_count": skipped_count,
+        "not_found_count": not_found_count,
+        "message": f"{revoked_count} sertifikat eksternal berhasil dicabut"
+        + (f" ({skipped_count} sudah dicabut sebelumnya)." if skipped_count else "."),
+    }
+
+
+def bulk_delete_certificates(
+    db: Session,
+    ids: List[int],
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Soft-delete banyak sertifikat eksternal sekaligus (Admin Only, menjaga jejak audit)."""
+    clean_ids = sorted({int(x) for x in (ids or []) if isinstance(x, (int, str)) and str(x).isdigit() and int(x) > 0})
+    if not clean_ids:
+        raise HTTPException(status_code=400, detail="Pilih minimal satu sertifikat eksternal untuk dihapus.")
+    if len(clean_ids) > 200:
+        raise HTTPException(status_code=400, detail="Maksimal 200 sertifikat per aksi massal.")
+
+    certs = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal.in_(clean_ids),
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .all()
+    )
+    now_ts = now_utc_naive()
+    for cert in certs:
+        cert.deleted_at = now_ts
+
+    deleted_count = len(certs)
+    not_found_count = max(0, len(clean_ids) - deleted_count)
+    record_audit(
+        aksi="BULK_DELETE_EXTERNAL",
+        entitas="sertifikat_eksternal",
+        entitas_id=",".join(str(x) for x in clean_ids[:20]),
+        rincian=(
+            f"Hapus massal (soft-delete) sertifikat eksternal: {deleted_count} dihapus, "
+            f"{not_found_count} tidak ditemukan."
+        ),
+        user=current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    return {
+        "status": "ok",
+        "deleted_count": deleted_count,
+        "not_found_count": not_found_count,
+        "message": f"{deleted_count} sertifikat eksternal berhasil dihapus.",
+    }
+
+
 _SPREADSHEET_FIELD_ALIASES: Dict[str, Tuple[str, ...]] = {
     "nama_peserta": ("nama_peserta", "nama_lengkap", "nama", "peserta", "nama_pegawai", "participant_name", "full_name"),
     "nid": ("nid", "nip", "id_pegawai", "nomor_induk"),
