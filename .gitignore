@@ -50,6 +50,8 @@ Dokumentasi_Uji/
 *.zip
 *.pdf
 *.docx
+!frontend_tdc_public/assets/docs/
+!frontend_tdc_public/assets/docs/**
 *.pptx
 *.drawio
 /synology_ftp_catalog.json

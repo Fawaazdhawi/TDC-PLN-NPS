@@ -41,6 +41,7 @@ from models.tdc_reservasi import (
     Page,
     PortalUserAccess,
     EmailLogReservasi,
+    TdcTrainingCatalog,
 )
 
 __all__ = [
@@ -74,4 +75,5 @@ __all__ = [
     "Page",
     "PortalUserAccess",
     "EmailLogReservasi",
+    "TdcTrainingCatalog",
 ]

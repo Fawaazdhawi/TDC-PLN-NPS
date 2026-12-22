@@ -63,6 +63,7 @@ from services.reservasi.portal_cms_service import (
     reset_portal_cms,
     save_portal_cms,
 )
+from services.reservasi.training_catalog_service import get_training_catalog_public
 from services.reservasi.realtime import broadcast_event
 from services.state_backend import get_state_backend
 from services.task_queue_backend import get_task_queue_backend
@@ -412,6 +413,12 @@ def save_settings(
     db.commit()
     invalidate_cache("setting:")
     invalidate_ai_settings_cache()
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("settings_updated", {})
     return {"status": True, "message": "Pengaturan aplikasi berhasil disimpan"}
 
@@ -755,6 +762,12 @@ def create_page(payload: PageCreateRequest, db: Session = Depends(get_db), admin
     db.refresh(new_page)
     invalidate_cache("setting:page")
     invalidate_cache("setting:home_pages")
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("pages_updated", {"page_id": new_page.page_id, "slug": new_page.slug})
     return {"status": True, "message": f"Halaman '/{new_page.slug}' berhasil ditambahkan", "data": {"page_id": new_page.page_id, "slug": new_page.slug}}
 
@@ -777,6 +790,12 @@ def update_page(id: int, payload: PageUpdateRequest, db: Session = Depends(get_d
     db.commit()
     invalidate_cache("setting:page")
     invalidate_cache("setting:home_pages")
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("pages_updated", {"page_id": p.page_id, "slug": p.slug})
     return {"status": True, "message": "Halaman berhasil diperbarui"}
 
@@ -793,6 +812,12 @@ def delete_page(id: int, db: Session = Depends(get_db), admin=Depends(require_re
     db.commit()
     invalidate_cache("setting:page")
     invalidate_cache("setting:home_pages")
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("pages_updated", {"page_id": id, "slug": slug, "deleted": True})
     return {"status": True, "message": f"Halaman '/{slug}' berhasil dihapus"}
 
@@ -876,6 +901,16 @@ def send_contact_message(
 def get_public_portal_cms(db: Session = Depends(get_db)):
     data = get_portal_cms(db)
     return {"status": True, "message": "Konten CMS portal berhasil dimuat", "data": data}
+
+
+@router.get("/api/home/training-catalog", summary="Katalog Program Pelatihan TDC dari Database (Publik)")
+def get_public_training_catalog(
+    category: Optional[str] = Query(default=""),
+    q: Optional[str] = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    data = get_training_catalog_public(db, category=category or "", query=q or "")
+    return {"status": True, "message": "Katalog program pelatihan TDC berhasil dimuat", "data": data}
 
 
 @router.get("/api/admin/portal-cms", summary="Konten CMS Terpadu Beranda & Tentang Kami (Admin)")

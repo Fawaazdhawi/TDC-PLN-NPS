@@ -43,6 +43,8 @@ transkrip_diskusi_lengkap.txt
 *.zip
 *.pdf
 *.docx
+!frontend_tdc_public/assets/docs/
+!frontend_tdc_public/assets/docs/**
 *.pptx
 *.drawio
 *.xlsx

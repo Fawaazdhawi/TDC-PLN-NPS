@@ -4727,14 +4727,25 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             </v-col>
                                             <v-col cols="12" md="5">
                                                 <div class="pa-3 rounded mb-3" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
-                                                    <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Media Utama Tentang Kami (Foto / Video)</div>
+                                                    <div class="font-weight-bold caption mb-1" style="color: var(--text-heading);">Video / Foto Utama Beranda (Hero)</div>
+                                                    <div class="caption mb-2" style="color: var(--text-muted); line-height: 1.4;">
+                                                        Ganti video/foto utama yang tampil di sisi kanan Beranda. Video MP4/MOV/WebM (maks. 30 MB) otomatis dioptimasi + dibuatkan thumbnail poster.
+                                                    </div>
                                                     <div class="mb-2 rounded" style="height: 185px; overflow: hidden; border: 1px solid var(--border-color); background: #072440;">
                                                         <video v-if="isVideoAsset(portalCmsForm.about.hero_media_url, portalCmsForm.about.hero_media_type)" :src="assetUrl(portalCmsForm.about.hero_media_url)" :poster="portalCmsForm.about.hero_media_poster_url ? assetUrl(portalCmsForm.about.hero_media_poster_url) : ''" controls muted playsinline preload="metadata" style="width: 100%; height: 100%; object-fit: cover; display: block;"></video>
                                                         <img v-else :src="assetUrl(portalCmsForm.about.hero_media_url)" :alt="portalCmsForm.about.hero_media_alt" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
                                                     </div>
-                                                    <v-btn small height="30" class="ctrl-btn-primary mb-3" :loading="portalCmsUploadingKey === 'about_hero'" @click="triggerPortalMediaUpload('about_hero')">
-                                                        <v-icon left x-small>mdi-cloud-upload-outline</v-icon> Unggah Foto / Video Utama
-                                                    </v-btn>
+                                                    <div class="d-flex align-center flex-wrap mb-3" style="gap: 6px;">
+                                                        <v-btn small height="30" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === 'about_hero'" @click="triggerPortalMediaUpload('about_hero', null, 'video/mp4,video/quicktime,video/webm')">
+                                                            <v-icon left x-small>mdi-video-plus-outline</v-icon> Ganti Video (.mp4/.mov/.webm)
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="portalCmsUploadingKey === 'about_hero'" @click="triggerPortalMediaUpload('about_hero', null, 'image/jpeg,image/png,image/webp,image/gif')">
+                                                            <v-icon left x-small>mdi-image-outline</v-icon> Ganti Foto
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="portalCmsUploadingKey === 'about_hero'" @click="restoreDefaultHeroVideo()">
+                                                            <v-icon left x-small>mdi-restore</v-icon> Video Default TDC
+                                                        </v-btn>
+                                                    </div>
                                                     <v-row dense>
                                                         <v-col cols="12">
                                                             <v-select v-model="portalCmsForm.about.hero_media_mode" :items="[{text:'Foto / Video Utama',value:'media'},{text:'Ikuti Slideshow Carousel',value:'slideshow'}]" label="Mode Tampilan Media Beranda" outlined dense></v-select>
@@ -4745,6 +4756,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <v-col cols="12" sm="4">
                                                             <v-select v-model="portalCmsForm.about.hero_media_type" :items="[{text:'Foto',value:'image'},{text:'Video',value:'video'}]" label="Tipe" outlined dense></v-select>
                                                         </v-col>
+                                                        <v-col cols="12">
+                                                            <v-text-field v-model="portalCmsForm.about.hero_media_poster_url" label="URL Poster Thumbnail Video (Opsional)" outlined dense></v-text-field>
+                                                        </v-col>
                                                         <v-col cols="12" sm="6">
                                                             <v-text-field v-model="portalCmsForm.about.hero_media_caption_left" label="Caption Kiri" outlined dense></v-text-field>
                                                         </v-col>
@@ -4754,13 +4768,20 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     </v-row>
                                                 </div>
 
-                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                <div class="pa-3 rounded mb-3" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
                                                     <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Brosur Fasilitas</div>
                                                     <v-text-field v-model="portalCmsForm.about.brochure_title" label="Judul Modal Brosur" outlined dense></v-text-field>
                                                     <v-text-field v-model="portalCmsForm.about.brochure_url" label="URL Gambar Brosur" outlined dense></v-text-field>
                                                     <v-btn small height="30" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === 'about_brochure'" @click="triggerPortalMediaUpload('about_brochure')">
                                                         <v-icon left x-small>mdi-image-plus</v-icon> Unggah Gambar Brosur Baru
                                                     </v-btn>
+                                                </div>
+
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Dokumen Katalog Pelatihan TDC</div>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_title" label="Judul Dokumen Katalog" outlined dense></v-text-field>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_pdf_url" label="URL PDF Katalog Pelatihan" outlined dense></v-text-field>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_docx_url" label="URL DOCX Katalog Pelatihan" outlined dense hide-details></v-text-field>
                                                 </div>
                                             </v-col>
                                         </v-row>
@@ -9869,13 +9890,22 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             this.showNotification('Gagal mereset CMS Portal: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
-                triggerPortalMediaUpload(slotKind, idx = null) {
+                triggerPortalMediaUpload(slotKind, idx = null, acceptOverride = null) {
                     this.portalCmsUploadTarget = { slotKind, idx };
                     const inp = this.$refs && this.$refs.portalCmsFileInput;
                     if (inp) {
+                        inp.accept = acceptOverride || 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm';
                         inp.value = '';
                         inp.click();
                     }
+                },
+                restoreDefaultHeroVideo() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    this.$set(this.portalCmsForm.about, 'hero_media_mode', 'media');
+                    this.$set(this.portalCmsForm.about, 'hero_media_type', 'video');
+                    this.$set(this.portalCmsForm.about, 'hero_media_url', '/assets/media/tdc_beranda_hero.mp4');
+                    this.$set(this.portalCmsForm.about, 'hero_media_poster_url', '/assets/media/tdc_beranda_hero_poster.jpg');
+                    this.showNotification('Video hero Beranda dikembalikan ke default TDC. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
                 },
                 async onPortalCmsMediaPicked(evt) {
                     const file = evt && evt.target && evt.target.files && evt.target.files[0];
@@ -9908,6 +9938,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 this.$set(card, 'poster_url', data.poster_url || '');
                             }
                         } else if (target.slotKind === 'about_hero') {
+                            this.$set(this.portalCmsForm.about, 'hero_media_mode', 'media');
                             this.$set(this.portalCmsForm.about, 'hero_media_url', data.url);
                             this.$set(this.portalCmsForm.about, 'hero_media_type', data.media_type || 'image');
                             this.$set(this.portalCmsForm.about, 'hero_media_poster_url', data.poster_url || '');

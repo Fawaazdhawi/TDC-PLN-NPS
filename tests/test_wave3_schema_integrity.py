@@ -82,7 +82,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 cfg.attributes["connection"] = conn
                 command.upgrade(cfg, "head")
                 ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver, "0008_eksternal_source_memory")
+                self.assertEqual(ver, "0009_tdc_training_catalog")
 
                 insp = sa_inspect(conn)
                 tables = set(insp.get_table_names())
@@ -98,7 +98,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                     # 9 reservasi tables + email_log_reservasi
                     "room", "agenda", "presensi_peserta", "presensi_media",
                     "slideshow", "slideshow_media", "pages", "settings",
-                    "portal_user_access", "email_log_reservasi",
+                    "portal_user_access", "email_log_reservasi", "tdc_training_catalog",
                 }
                 missing = expected_tables - tables
                 self.assertEqual(missing, set(), f"Tabel hilang setelah upgrade 0004: {missing}")
@@ -168,6 +168,12 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 ext_cols = {c["name"] for c in insp.get_columns("sertifikat_eksternal")}
                 self.assertTrue({"source_origin", "source_meta_json", "deleted_at"}.issubset(ext_cols))
 
+                # Downgrade -1 -> 0008_eksternal_source_memory
+                command.downgrade(cfg, "-1")
+                ver_down_0008 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                self.assertEqual(ver_down_0008, "0008_eksternal_source_memory")
+                self.assertNotIn("tdc_training_catalog", set(sa_inspect(conn).get_table_names()))
+
                 # Downgrade -1 -> 0007_lampiran_kegiatan
                 command.downgrade(cfg, "-1")
                 ver_down_0007 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -200,10 +206,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertNotIn("email_log_reservasi", tables_down)
                 self.assertNotIn("jadwal_pelatihan_mingguan", tables_down)
 
-                # Upgrade kembali ke head -> 0008_eksternal_source_memory
+                # Upgrade kembali ke head -> 0009_tdc_training_catalog
                 command.upgrade(cfg, "head")
                 ver_up2 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver_up2, "0008_eksternal_source_memory")
+                self.assertEqual(ver_up2, "0009_tdc_training_catalog")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 

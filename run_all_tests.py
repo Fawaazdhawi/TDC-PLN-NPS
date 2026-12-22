@@ -202,6 +202,9 @@ def main():
     # 52. Full CMS Beranda & Tentang Kami + Optimasi Foto/Video (HTTP 206 Range)
     run_command("PORTAL CMS & MEDIA: CMS Beranda/Tentang Kami, nh3 XSS, Upload Foto/Video & HTTP 206 Range", f'"{py}" -m unittest tests/test_portal_cms_media.py')
 
+    # 53. Katalog Resmi Pelatihan TDC (Alembic 0009) & Dual-Source Knowledge TDC Copilot
+    run_command("TRAINING CATALOG & COPILOT KNOWLEDGE: Alembic 0009, 41 Program/7 Kategori, Guest+All Tiers, Live Website Info & Secret Guard", f'"{py}" -m unittest tests/test_training_catalog_and_copilot_knowledge.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

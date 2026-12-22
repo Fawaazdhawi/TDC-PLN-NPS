@@ -282,3 +282,27 @@ class EmailLogReservasi(Base):
     pesan_error = Column(Text, nullable=True)
     created_at = Column(DateTime, default=now_utc_naive, nullable=False)
     sent_at = Column(DateTime, nullable=True)
+
+
+class TdcTrainingCatalog(Base):
+    """Katalog resmi program pelatihan TDC (durasi, materi/silabus, & catatan per kategori)."""
+    __tablename__ = "tdc_training_catalog"
+    __table_args__ = (
+        Index("ix_tdc_training_catalog_kategori_active", "kategori", "is_active"),
+        _RESERVASI_TABLE_ARGS,
+    )
+
+    catalog_id = Column(Integer, primary_key=True, autoincrement=True)
+    kategori = Column(String(80), nullable=False, index=True)
+    kategori_fokus = Column(String(255), nullable=True)
+    kategori_durasi_ringkas = Column(String(60), nullable=True)
+    kategori_deskripsi = Column(Text, nullable=True)
+    nama_pelatihan = Column(String(255), nullable=False, index=True)
+    durasi = Column(String(60), nullable=False)
+    durasi_hari = Column(Integer, nullable=True)
+    materi = Column(Text, nullable=True)
+    catatan = Column(Text, nullable=True)
+    urutan = Column(Integer, nullable=False, default=0, server_default="0")
+    is_active = Column(SmallInteger, nullable=False, default=1, server_default="1")
+    created_at = Column(DateTime, default=now_utc_naive)
+    updated_at = Column(DateTime, default=now_utc_naive, onupdate=now_utc_naive)

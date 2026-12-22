@@ -3063,6 +3063,140 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             padding-top: 2px;
         }
 
+        /* Katalog Resmi Pelatihan TDC — Flat Document Bar & Responsive Program List (Zero Gradients) */
+        .hm-doc-banner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px 18px;
+            margin-bottom: 14px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-rule);
+            border-radius: 8px;
+        }
+
+        .hm-doc-banner__info {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            min-width: 0;
+            flex: 1 1 320px;
+        }
+
+        .hm-doc-banner__title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--color-ink);
+            line-height: 1.3;
+        }
+
+        .hm-doc-banner__sub {
+            font-size: 12.5px;
+            color: var(--color-ink-2);
+            margin-top: 3px;
+            line-height: 1.45;
+        }
+
+        .hm-doc-banner__actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .hm-cat-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .hm-cat-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            color: var(--color-ink-2);
+        }
+
+        .hm-cat-table th {
+            text-align: left;
+            padding: 9px 14px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--color-ink);
+            background: var(--color-paper-2, rgba(7, 36, 64, 0.04));
+            border-bottom: 1px solid var(--color-rule);
+        }
+
+        .hm-cat-table td {
+            padding: 10px 14px;
+            vertical-align: top;
+            border-bottom: 1px solid var(--color-rule);
+            line-height: 1.45;
+        }
+
+        .hm-cat-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .hm-cat-table__name {
+            font-weight: 700;
+            color: var(--color-ink);
+            min-width: 170px;
+        }
+
+        .hm-cat-table__dur {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--color-accent);
+            white-space: nowrap;
+        }
+
+        .hm-pdf-stage {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            padding: 18px 12px;
+            min-height: 360px;
+        }
+
+        .hm-pdf-page-canvas {
+            max-width: 100%;
+            height: auto !important;
+            background: #FFFFFF;
+            border-radius: 4px;
+            display: block;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+        }
+
+        @media (max-width: 640px) {
+            .hm-cat-table thead {
+                display: none;
+            }
+            .hm-cat-table,
+            .hm-cat-table tbody,
+            .hm-cat-table tr,
+            .hm-cat-table td {
+                display: block;
+                width: 100%;
+            }
+            .hm-cat-table tr {
+                padding: 10px 14px;
+                border-bottom: 1px solid var(--color-rule);
+            }
+            .hm-cat-table td {
+                padding: 2px 0;
+                border-bottom: none;
+            }
+            .hm-cat-table__name {
+                min-width: 0;
+            }
+        }
+
         .hm-partner-ledger {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -6066,8 +6200,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             {{ cmsAbout.cta_brochure_label }}
                                         </button>
                                         <button type="button" class="hm-key hm-key--primary hm-key--sm"
+                                            @click="openTrainingCatalogDoc()">
+                                            <v-icon left x-small dark>mdi-book-open-page-variant-outline</v-icon>
+                                            {{ cmsAbout.cta_training_catalog_label || 'Katalog Pelatihan TDC' }}
+                                        </button>
+                                        <button type="button" class="hm-key hm-key--sm"
                                             @click="setView('services')">
-                                            <v-icon left x-small dark>mdi-office-building</v-icon>
+                                            <v-icon left x-small>mdi-office-building</v-icon>
                                             {{ cmsAbout.cta_catalog_label }}
                                         </button>
                                         <button type="button" class="hm-key hm-key--sm" @click="setView('contact')">
@@ -6281,8 +6420,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             </div>
                         </section>
 
-                        <!-- Katalog Kurikulum (Searchable <details> Disclosure Panels) -->
-                        <section class="mb-7" aria-label="Katalog Program dan Modul Pelatihan">
+                        <!-- Katalog Kurikulum & Dokumen Resmi Pelatihan TDC (Searchable <details> Disclosure Panels) -->
+                        <section class="mb-7" id="katalog-pelatihan-tdc" aria-label="Katalog Program dan Modul Pelatihan">
                             <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 10px;">
                                 <div>
                                     <div class="hm-mono-tag">{{ cmsAbout.curriculum_kicker }}</div>
@@ -6290,63 +6429,160 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         {{ cmsAbout.curriculum_title }}
                                     </h2>
                                 </div>
-                                <span class="hm-mono-tag">
-                                    {{ filteredTechCurriculums.length + filteredNonTechCurriculums.length }} MODUL AKTIF
-                                </span>
+                                <div class="d-flex align-center flex-wrap" style="gap: 10px;">
+                                    <span class="hm-mono-tag">
+                                        {{ trainingCatalogTotal || 41 }} PROGRAM &bull; {{ (trainingCatalogCategories || []).length || 7 }} KATEGORI
+                                    </span>
+                                    <button type="button" class="hm-key hm-key--primary hm-key--sm"
+                                        @click="openTrainingCatalogDoc()">
+                                        <v-icon left x-small dark>mdi-file-pdf-box</v-icon>
+                                        Baca Dokumen Asli (PDF)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Flat Document Access Bar (Direct PDF Viewer, Download PDF/DOCX, & Ask AI Copilot) -->
+                            <div class="hm-doc-banner">
+                                <div class="hm-doc-banner__info">
+                                    <v-icon color="#005A9C" class="mt-1">mdi-file-document-check-outline</v-icon>
+                                    <div style="min-width: 0;">
+                                        <div class="hm-doc-banner__title">
+                                            {{ cmsAbout.catalog_doc_title || 'Dokumen Resmi Katalog Pelatihan TDC PT PLN Nusantara Power Services' }}
+                                        </div>
+                                        <div class="hm-doc-banner__sub">
+                                            41 program dalam 7 kategori (Simulator, Workshop, Control, Maintenance, Operation, O&amp;M, Training Lainnya) &bull; In-Class, In-House, Blended &amp; Custom Training.
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="hm-doc-banner__actions">
+                                    <button type="button" class="hm-key hm-key--gold hm-key--sm"
+                                        @click="openTrainingCatalogDoc()">
+                                        <v-icon left x-small color="#072440">mdi-eye-outline</v-icon>
+                                        Lihat Dokumen Asli
+                                    </button>
+                                    <a class="hm-key hm-key--sm" style="text-decoration: none;"
+                                        :href="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
+                                        download="Katalog_Pelatihan_TDC_PLN_NPS.pdf">
+                                        <v-icon left x-small>mdi-download</v-icon>
+                                        Unduh PDF
+                                    </a>
+                                    <a class="hm-key hm-key--sm" style="text-decoration: none;"
+                                        :href="assetUrl(cmsAbout.catalog_doc_docx_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx')"
+                                        download="Katalog_Pelatihan_TDC_PLN_NPS.docx">
+                                        <v-icon left x-small>mdi-file-word-outline</v-icon>
+                                        Unduh Word (.docx)
+                                    </a>
+                                    <button type="button" class="hm-key hm-key--sm"
+                                        @click="askCopilotAboutTraining()">
+                                        <v-icon left x-small>mdi-robot-outline</v-icon>
+                                        Tanya TDC Copilot AI
+                                    </button>
+                                </div>
                             </div>
 
                             <div class="hm-console-bar" style="padding: 10px 12px; margin-bottom: 12px;">
                                 <div class="hm-console-input-wrap">
                                     <v-icon small class="hm-console-input-wrap__icon">mdi-magnify</v-icon>
                                     <input type="text" class="hm-console-input" v-model="aboutCurriculumSearch"
-                                        placeholder="Saring silabus modul (mis. PLTU, PLTMG, K3, Proteksi, SCM, AVR)..."
-                                        aria-label="Cari modul pelatihan TDC" />
+                                        placeholder="Saring program katalog, durasi, atau materi (mis. PLTMG, Yokogawa, AVR, Solar, Fire Rescue, Reliability)..."
+                                        aria-label="Cari program katalog pelatihan TDC" />
                                     <button v-if="aboutCurriculumSearch" type="button" class="hm-console-clear"
-                                        @click="aboutCurriculumSearch = ''" aria-label="Bersihkan pencarian kurikulum">
+                                        @click="aboutCurriculumSearch = ''" aria-label="Bersihkan pencarian katalog">
                                         <v-icon x-small>mdi-close</v-icon>
                                     </button>
                                 </div>
                                 <div class="hm-mono-tag">
-                                    TEKNIS: {{ filteredTechCurriculums.length }} &bull; NON-TEKNIS: {{
-                                    filteredNonTechCurriculums.length }}
+                                    HASIL: {{ filteredTrainingCatalogCount }} PROGRAM
                                 </div>
                             </div>
 
                             <div class="hm-accordion-group">
-                                <details class="hm-details" open>
+                                <template v-if="filteredTrainingCatalogCategories.length">
+                                    <details class="hm-details"
+                                        v-for="(cat, catIdx) in filteredTrainingCatalogCategories"
+                                        :key="'tcat-' + cat.name"
+                                        :open="catIdx === 0 || Boolean(aboutCurriculumSearch && aboutCurriculumSearch.trim())">
+                                        <summary>
+                                            <span class="hm-details__summary-main">
+                                                {{ cat.name }}
+                                                <span v-if="cat.durasi_ringkas" class="caption hm-muted ml-2">({{ cat.durasi_ringkas }})</span>
+                                            </span>
+                                            <span class="hm-details__summary-meta">{{ cat.items.length }} PROGRAM</span>
+                                        </summary>
+                                        <div class="hm-details__body" style="padding: 0;">
+                                            <div v-if="cat.fokus || cat.deskripsi" class="px-4 py-3 caption hm-ink-2" style="border-bottom: 1px solid var(--color-rule); line-height: 1.5;">
+                                                <strong>{{ cat.fokus }}</strong>
+                                                <span v-if="cat.deskripsi"> &mdash; {{ cat.deskripsi }}</span>
+                                            </div>
+                                            <div class="hm-cat-table-wrap">
+                                                <table class="hm-cat-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Jenis Pelatihan</th>
+                                                            <th>Durasi</th>
+                                                            <th>Materi yang Dipelajari</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        <tr v-for="prog in cat.items" :key="'prog-' + (prog.catalog_id || prog.nama_pelatihan)">
+                                                            <td class="hm-cat-table__name">{{ prog.nama_pelatihan }}</td>
+                                                            <td class="hm-cat-table__dur">{{ prog.durasi }}</td>
+                                                            <td>{{ prog.materi || '-' }}</td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            <div v-if="cat.catatan" class="px-4 py-2 caption hm-muted" style="border-top: 1px solid var(--color-rule); font-style: italic;">
+                                                Catatan: {{ cat.catatan }}
+                                            </div>
+                                        </div>
+                                    </details>
+                                </template>
+                                <div v-else-if="!trainingCatalogLoading && aboutCurriculumSearch && aboutCurriculumSearch.trim()"
+                                    class="pa-4 caption hm-muted"
+                                    style="border: 1px solid var(--color-rule); border-radius: 6px; background: var(--color-surface);">
+                                    Tidak ada program pada katalog resmi yang cocok dengan kata kunci "{{ aboutCurriculumSearch }}".
+                                </div>
+
+                                <details class="hm-details" v-if="(trainingCatalogTerms && trainingCatalogTerms.length) || trainingCatalogCustomNote">
+                                    <summary>
+                                        <span class="hm-details__summary-main">Ketentuan Pelaksanaan &amp; Custom Training</span>
+                                        <span class="hm-details__summary-meta">{{ (trainingCatalogTerms || []).length }} POIN</span>
+                                    </summary>
+                                    <div class="hm-details__body" style="padding: 12px 18px;">
+                                        <ul class="mb-2 pl-4" style="font-size: 13px; line-height: 1.6; color: var(--color-ink-2);">
+                                            <li v-for="(term, tIdx) in trainingCatalogTerms" :key="'term-' + tIdx">{{ term }}</li>
+                                        </ul>
+                                        <div v-if="trainingCatalogCustomNote" class="pt-2 caption font-weight-bold" style="border-top: 1px solid var(--color-rule); color: var(--color-ink);">
+                                            {{ trainingCatalogCustomNote }}
+                                        </div>
+                                    </div>
+                                </details>
+
+                                <details class="hm-details" v-if="filteredTechCurriculums.length && aboutCurriculumSearch && aboutCurriculumSearch.trim()">
                                     <summary>
                                         <span class="hm-details__summary-main">{{ cmsAbout.curriculum_cluster_a_title }}</span>
                                         <span class="hm-details__summary-meta">{{ filteredTechCurriculums.length }} MODUL</span>
                                     </summary>
                                     <div class="hm-details__body" style="padding: 0;">
-                                        <div v-if="filteredTechCurriculums.length">
-                                            <div class="hm-register-item" v-for="(item, idx) in filteredTechCurriculums"
-                                                :key="'ctec-'+idx">
-                                                <span class="hm-register-item__code">T-{{ String(idx + 1).padStart(2, '0') }}</span>
-                                                <span>{{ item }}</span>
-                                            </div>
-                                        </div>
-                                        <div v-else class="pa-4 caption hm-muted">
-                                            Tidak ada modul teknis yang cocok dengan kata kunci pencarian.
+                                        <div class="hm-register-item" v-for="(item, idx) in filteredTechCurriculums"
+                                            :key="'ctec-'+idx">
+                                            <span class="hm-register-item__code">T-{{ String(idx + 1).padStart(2, '0') }}</span>
+                                            <span>{{ item }}</span>
                                         </div>
                                     </div>
                                 </details>
 
-                                <details class="hm-details" :open="Boolean(aboutCurriculumSearch && aboutCurriculumSearch.trim())">
+                                <details class="hm-details" v-if="filteredNonTechCurriculums.length && aboutCurriculumSearch && aboutCurriculumSearch.trim()">
                                     <summary>
                                         <span class="hm-details__summary-main">{{ cmsAbout.curriculum_cluster_b_title }}</span>
                                         <span class="hm-details__summary-meta">{{ filteredNonTechCurriculums.length }} MODUL</span>
                                     </summary>
                                     <div class="hm-details__body" style="padding: 0;">
-                                        <div v-if="filteredNonTechCurriculums.length">
-                                            <div class="hm-register-item" v-for="(item, idx) in filteredNonTechCurriculums"
-                                                :key="'cntec-'+idx">
-                                                <span class="hm-register-item__code">M-{{ String(idx + 1).padStart(2, '0') }}</span>
-                                                <span>{{ item }}</span>
-                                            </div>
-                                        </div>
-                                        <div v-else class="pa-4 caption hm-muted">
-                                            Tidak ada modul manajerial yang cocok dengan kata kunci pencarian.
+                                        <div class="hm-register-item" v-for="(item, idx) in filteredNonTechCurriculums"
+                                            :key="'cntec-'+idx">
+                                            <span class="hm-register-item__code">M-{{ String(idx + 1).padStart(2, '0') }}</span>
+                                            <span>{{ item }}</span>
                                         </div>
                                     </div>
                                 </details>
@@ -8533,6 +8769,69 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     </v-card>
                 </v-dialog>
 
+                <!-- Modal Preview Dokumen Asli Katalog Pelatihan TDC (PDF.js Canvas + Fallback Iframe) -->
+                <v-dialog v-model="trainingCatalogDialog" max-width="960" scrollable transition="dialog-bottom-transition">
+                    <v-card class="rounded-lg">
+                        <v-card-title style="background: #072440; color: #FFFFFF;"
+                            class="py-3 px-4 d-flex justify-space-between align-center flex-wrap">
+                            <div class="d-flex align-center mr-2" style="min-width: 0;">
+                                <v-icon color="#FFD200" class="mr-2">mdi-book-open-page-variant-outline</v-icon>
+                                <span class="font-weight-bold subtitle-2 text-truncate">{{ cmsAbout.catalog_doc_title || 'Katalog Resmi Program Pelatihan TDC' }}</span>
+                            </div>
+                            <div class="d-flex align-center" style="gap: 4px;">
+                                <v-btn icon dark x-small @click="adjustCatalogZoom(-0.2)" aria-label="Perkecil zoom" title="Perkecil">
+                                    <v-icon small>mdi-magnify-minus-outline</v-icon>
+                                </v-btn>
+                                <span class="caption font-weight-bold px-1" style="font-variant-numeric: tabular-nums; min-width: 42px; text-align: center;">{{ Math.round(catalogPdfScale * 100) }}%</span>
+                                <v-btn icon dark x-small @click="adjustCatalogZoom(0.2)" aria-label="Perbesar zoom" title="Perbesar">
+                                    <v-icon small>mdi-magnify-plus-outline</v-icon>
+                                </v-btn>
+                                <span v-if="catalogPdfPages > 0" class="caption ml-2 px-2 py-1 rounded" style="background: rgba(255,255,255,0.14); white-space: nowrap;">
+                                    {{ catalogPdfPages }} Halaman
+                                </span>
+                                <v-btn icon dark small class="ml-1" @click="trainingCatalogDialog = false" aria-label="Tutup dokumen katalog">
+                                    <v-icon>mdi-close</v-icon>
+                                </v-btn>
+                            </div>
+                        </v-card-title>
+                        <v-card-text class="pa-0" style="background-color: #0F172A; max-height: 74vh; overflow-y: auto;">
+                            <div v-if="catalogPdfLoading" class="py-12 text-center" style="color: #E2E8F0;">
+                                <v-progress-circular indeterminate color="#FFD200" size="36" class="mb-3"></v-progress-circular>
+                                <div class="caption">Memuat dokumen asli Katalog Pelatihan TDC...</div>
+                            </div>
+                            <div v-show="!catalogPdfLoading && !catalogPdfError" ref="catalogPdfContainer" class="hm-pdf-stage"></div>
+                            <div v-if="catalogPdfError && !catalogPdfLoading" style="width: 100%; height: 70vh; background: #1E293B;">
+                                <iframe
+                                    :src="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
+                                    title="Dokumen Katalog Pelatihan TDC"
+                                    style="width: 100%; height: 100%; border: none; background: #FFFFFF;"
+                                ></iframe>
+                            </div>
+                        </v-card-text>
+                        <v-card-actions class="py-3 px-4 d-flex flex-wrap align-center" style="background: #F8FAFC; gap: 6px;">
+                            <v-btn text color="#005A9C" class="font-weight-bold"
+                                :href="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
+                                target="_blank" rel="noopener noreferrer">
+                                <v-icon left small>mdi-open-in-new</v-icon> Buka Tab Baru
+                            </v-btn>
+                            <v-btn text color="#0D7A52" class="font-weight-bold"
+                                :href="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
+                                download="Katalog_Pelatihan_TDC_PLN_NPS.pdf">
+                                <v-icon left small>mdi-download</v-icon> Unduh PDF
+                            </v-btn>
+                            <v-btn text color="#072440" class="font-weight-bold"
+                                :href="assetUrl(cmsAbout.catalog_doc_docx_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx')"
+                                download="Katalog_Pelatihan_TDC_PLN_NPS.docx">
+                                <v-icon left small>mdi-file-word-outline</v-icon> Unduh DOCX Asli
+                            </v-btn>
+                            <v-spacer></v-spacer>
+                            <v-btn color="#005A9C" dark class="px-5 font-weight-bold" @click="trainingCatalogDialog = false">
+                                Tutup
+                            </v-btn>
+                        </v-card-actions>
+                    </v-card>
+                </v-dialog>
+
                 <!-- Modal Preview Brosur Resmi TDC -->
                 <v-dialog v-model="brochureDialog" max-width="850" scrollable transition="dialog-bottom-transition">
                     <v-card class="rounded-lg">
@@ -9058,6 +9357,24 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const list = (this.cmsAbout && Array.isArray(this.cmsAbout.non_tech_curriculums)) ? this.cmsAbout.non_tech_curriculums : (this.nonTechCurriculums || []);
                 return list.filter(item => !q || String(item).toLowerCase().includes(q));
             },
+            filteredTrainingCatalogCategories() {
+                const q = (this.aboutCurriculumSearch || '').toLowerCase().trim();
+                const cats = Array.isArray(this.trainingCatalogCategories) ? this.trainingCatalogCategories : [];
+                if (!q) return cats;
+                return cats.map(cat => {
+                    const catMatch = String(cat.name || '').toLowerCase().includes(q)
+                        || String(cat.fokus || '').toLowerCase().includes(q);
+                    const items = (cat.items || []).filter(it => {
+                        if (catMatch) return true;
+                        const hay = [it.nama_pelatihan, it.durasi, it.materi, it.catatan, it.kategori].join(' ').toLowerCase();
+                        return hay.includes(q);
+                    });
+                    return Object.assign({}, cat, { items });
+                }).filter(cat => cat.items && cat.items.length > 0);
+            },
+            filteredTrainingCatalogCount() {
+                return this.filteredTrainingCatalogCategories.reduce((acc, c) => acc + ((c.items && c.items.length) || 0), 0);
+            },
             cmsHome() {
                 const rc = String((this.dataRoom && this.dataRoom.length) || 12);
                 const interp = (s) => String(s || '').replace(/\{room_count\}/g, rc);
@@ -9121,17 +9438,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     hero_lead: 'Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium, dan LMS berbasis AI.',
                     hero_body_html: '',
                     cta_brochure_label: 'Brosur Fasilitas',
+                    cta_training_catalog_label: 'Katalog Pelatihan TDC',
                     cta_catalog_label: 'Katalog {room_count} Ruangan',
                     cta_contact_label: 'Kontak Pengelola',
                     hero_media_mode: 'media',
                     hero_media_type: 'video',
-                    hero_media_url: '/assets/media/demo_cat_meow.mp4',
-                    hero_media_poster_url: '/assets/media/demo_cat_meow_poster.jpg',
+                    hero_media_url: '/assets/media/tdc_beranda_hero.mp4',
+                    hero_media_poster_url: '/assets/media/tdc_beranda_hero_poster.jpg',
                     hero_media_alt: 'Fasilitas Training Development Center PT PLN NPS',
                     hero_media_caption_left: 'TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR',
                     hero_media_caption_right: 'SIDOARJO • JATIM',
                     brochure_url: '/assets/images/tdc_about_brochure.jpg',
                     brochure_title: 'Brosur Resmi Fasilitas & Layanan TDC PLN NPS',
+                    catalog_doc_title: 'Katalog Resmi Program Pelatihan TDC PT PLN Nusantara Power Services',
+                    catalog_doc_pdf_url: '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf',
+                    catalog_doc_docx_url: '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx',
                     indicators: [
                         { label: 'INDIKATOR 01', value: '100+', sub: 'Mitra Industri & BUMN Terlayani' },
                         { label: 'INDIKATOR 02', value: '200+', sub: 'Silabus Modul Teknik & Manajerial' },
@@ -9473,6 +9794,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             this.getRoom();
             this.getPublicPages();
             this.loadPortalCms();
+            this.loadTrainingCatalog();
             this.loadPublicSettings();
         };
 
@@ -9556,6 +9878,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.modalAddOpen();
             } else if (urlParams.get('open_track') === '1') {
                 this.modalTrackOpen();
+            } else if (urlParams.get('open_catalog') === '1') {
+                this.openTrainingCatalogDoc();
             } else if (urlParams.get('auth') === 'login') {
                 this.modalAuthOpen();
             } else if (urlParams.get('denied') === 'admin') {
@@ -9826,6 +10150,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             brochureDialog: false,
             brochureImage: '',
             brochureTitle: '',
+            trainingCatalogDialog: false,
+            trainingCatalogLoading: false,
+            trainingCatalogCategories: [],
+            trainingCatalogTotal: 0,
+            trainingCatalogTerms: [],
+            trainingCatalogCustomNote: '',
+            catalogPdfLoading: false,
+            catalogPdfError: false,
+            catalogPdfPages: 0,
+            catalogPdfScale: 1.0,
+            _catalogPdfDoc: null,
             contactForm: {
                 nama: '',
                 email: '',
@@ -11082,6 +11417,118 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     })
                     .catch(() => { this.portalCmsLoading = false; });
             },
+            loadTrainingCatalog() {
+                this.trainingCatalogLoading = true;
+                axios.get('/api/home/training-catalog')
+                    .then(res => {
+                        this.trainingCatalogLoading = false;
+                        if (res.data && res.data.status && res.data.data) {
+                            const d = res.data.data;
+                            this.trainingCatalogCategories = Array.isArray(d.categories) ? d.categories : [];
+                            this.trainingCatalogTotal = Number(d.total_catalog_programs || d.total_programs || 0);
+                            this.trainingCatalogTerms = Array.isArray(d.terms_and_conditions) ? d.terms_and_conditions : [];
+                            this.trainingCatalogCustomNote = String(d.custom_training_note || '');
+                        }
+                    })
+                    .catch(() => { this.trainingCatalogLoading = false; });
+            },
+            askCopilotAboutTraining() {
+                if (window.TdcCopilot && typeof window.TdcCopilot.open === 'function') {
+                    window.TdcCopilot.open();
+                    return;
+                }
+                const fab = document.querySelector('.tdc-cop-fab');
+                if (fab && typeof fab.click === 'function') fab.click();
+            },
+            _ensureLocalPdfJsLoaded() {
+                if (window.pdfjsLib) {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = this.assetUrl('/assets/vendor/pdf.worker.min.js');
+                    return Promise.resolve(window.pdfjsLib);
+                }
+                return new Promise((resolve, reject) => {
+                    const existing = document.querySelector('script[data-tdc-pdfjs="1"]');
+                    if (existing) {
+                        existing.addEventListener('load', () => {
+                            if (window.pdfjsLib) {
+                                window.pdfjsLib.GlobalWorkerOptions.workerSrc = this.assetUrl('/assets/vendor/pdf.worker.min.js');
+                                resolve(window.pdfjsLib);
+                            } else reject(new Error('pdfjsLib unavailable'));
+                        });
+                        existing.addEventListener('error', () => reject(new Error('pdf.min.js failed')));
+                        return;
+                    }
+                    const s = document.createElement('script');
+                    s.src = this.assetUrl('/assets/vendor/pdf.min.js');
+                    s.async = true;
+                    s.setAttribute('data-tdc-pdfjs', '1');
+                    s.onload = () => {
+                        if (window.pdfjsLib) {
+                            window.pdfjsLib.GlobalWorkerOptions.workerSrc = this.assetUrl('/assets/vendor/pdf.worker.min.js');
+                            resolve(window.pdfjsLib);
+                        } else {
+                            reject(new Error('pdfjsLib unavailable after load'));
+                        }
+                    };
+                    s.onerror = () => reject(new Error('Failed to load local pdf.min.js'));
+                    document.head.appendChild(s);
+                });
+            },
+            async _renderCatalogPdfPages() {
+                const pdfDoc = this._catalogPdfDoc;
+                const container = this.$refs && this.$refs.catalogPdfContainer;
+                if (!pdfDoc || !container) return;
+                container.innerHTML = '';
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const availW = Math.max(280, (container.clientWidth || 860) - 24);
+                for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+                    const page = await pdfDoc.getPage(pageNum);
+                    const baseVp = page.getViewport({ scale: 1 });
+                    const fitScale = Math.min(1.5, availW / (baseVp.width || 600));
+                    const effScale = Math.max(0.5, fitScale * this.catalogPdfScale);
+                    const vp = page.getViewport({ scale: effScale * dpr });
+                    const canvas = document.createElement('canvas');
+                    canvas.className = 'hm-pdf-page-canvas';
+                    canvas.width = Math.floor(vp.width);
+                    canvas.height = Math.floor(vp.height);
+                    canvas.style.width = Math.floor(vp.width / dpr) + 'px';
+                    canvas.setAttribute('aria-label', `Halaman ${pageNum} dari ${pdfDoc.numPages}`);
+                    const ctx = canvas.getContext('2d');
+                    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+                    container.appendChild(canvas);
+                }
+            },
+            async openTrainingCatalogDoc() {
+                this.trainingCatalogDialog = true;
+                this.catalogPdfError = false;
+                this.catalogPdfLoading = true;
+                const pdfUrl = this.assetUrl((this.cmsAbout && this.cmsAbout.catalog_doc_pdf_url) || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf');
+                await this.$nextTick();
+                try {
+                    const pdfjs = await this._ensureLocalPdfJsLoaded();
+                    if (!this._catalogPdfDoc || this._catalogPdfLoadedUrl !== pdfUrl) {
+                        const resp = await fetch(pdfUrl, { credentials: 'same-origin' });
+                        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                        const buf = await resp.arrayBuffer();
+                        this._catalogPdfDoc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+                        this._catalogPdfLoadedUrl = pdfUrl;
+                    }
+                    this.catalogPdfPages = this._catalogPdfDoc.numPages || 0;
+                    this.catalogPdfLoading = false;
+                    await this.$nextTick();
+                    await this._renderCatalogPdfPages();
+                } catch (_err) {
+                    this.catalogPdfLoading = false;
+                    this.catalogPdfError = true;
+                }
+            },
+            adjustCatalogZoom(delta) {
+                const next = Math.max(0.6, Math.min(2.0, Math.round((this.catalogPdfScale + delta) * 10) / 10));
+                if (next === this.catalogPdfScale) return;
+                this.catalogPdfScale = next;
+                if (this._catalogPdfDoc && !this.catalogPdfError) {
+                    this._renderCatalogPdfPages().catch(() => {});
+                }
+            },
             // Muat konfigurasi publik CMS Kontak (01-04) dari /api/setting
             loadPublicSettings() {
                 axios.get('/api/setting')
@@ -11760,6 +12207,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 } else if (evt === 'pages_updated') {
                     this.getPublicPages();
                     this.loadPortalCms();
+                    this.loadTrainingCatalog();
                 } else if (evt === 'settings_updated') {
                     this.loadPublicSettings();
                 }

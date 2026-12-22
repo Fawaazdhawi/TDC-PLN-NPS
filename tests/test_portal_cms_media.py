@@ -387,17 +387,20 @@ class TestPortalCmsAndMedia(unittest.TestCase):
         self.assertIn("managedPagesList", dash_src)
         self.assertIn("seedDefaultSlideshows", dash_src)
 
-    def test_05_beranda_swap_demo_video_and_slideshow_mode(self):
-        # 1. Verifikasi aset video demo lokal tersedia & tidak bergantung CDN
+    def test_05_beranda_swap_hero_video_and_slideshow_mode(self):
+        # 1. Verifikasi aset video hero Beranda lokal tersedia & tidak bergantung CDN
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        demo_vid = os.path.join(repo_root, "frontend_tdc_public", "assets", "media", "demo_cat_meow.mp4")
-        demo_poster = os.path.join(repo_root, "frontend_tdc_public", "assets", "media", "demo_cat_meow_poster.jpg")
-        self.assertTrue(os.path.isfile(demo_vid))
-        self.assertTrue(os.path.isfile(demo_poster))
-        self.assertGreater(os.path.getsize(demo_vid), 100_000)
+        hero_vid = os.path.join(repo_root, "frontend_tdc_public", "assets", "media", "tdc_beranda_hero.mp4")
+        hero_poster = os.path.join(repo_root, "frontend_tdc_public", "assets", "media", "tdc_beranda_hero_poster.jpg")
+        old_cat_vid = os.path.join(repo_root, "frontend_tdc_public", "assets", "media", "demo_cat_meow.mp4")
+        self.assertTrue(os.path.isfile(hero_vid))
+        self.assertTrue(os.path.isfile(hero_poster))
+        self.assertFalse(os.path.exists(old_cat_vid))
+        self.assertGreater(os.path.getsize(hero_vid), 100_000)
 
         # 2. Verifikasi hero_media_mode validasi & persistensi (media | slideshow)
         cms = client.get("/api/admin/portal-cms", headers=self.admin_hdr).json()["data"]
+        self.assertEqual(cms["about"]["hero_media_url"], "/assets/media/tdc_beranda_hero.mp4")
         cms["about"]["hero_media_mode"] = "slideshow"
         r_save = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms)
         self.assertEqual(r_save.status_code, 200, r_save.text)
@@ -408,7 +411,7 @@ class TestPortalCmsAndMedia(unittest.TestCase):
         self.assertEqual(r_save2.status_code, 200, r_save2.text)
         self.assertEqual(r_save2.json()["data"]["about"]["hero_media_mode"], "media")
 
-        # 3. Verifikasi portal publik sudah swap Beranda <-> Facility Booking + Opsi A video bersuara
+        # 3. Verifikasi portal publik sudah swap Beranda <-> Facility Booking + video baru + dokumen katalog
         idx_path = os.path.join(repo_root, "views", "reservasi", "index.html")
         with open(idx_path, "r", encoding="utf-8") as fh:
             idx_src = fh.read()
@@ -417,7 +420,17 @@ class TestPortalCmsAndMedia(unittest.TestCase):
         self.assertIn("Nyalakan Suara", idx_src)
         self.assertIn("Suara Aktif", idx_src)
         self.assertIn("hero_media_mode === 'slideshow'", idx_src)
-        self.assertIn("demo_cat_meow.mp4", idx_src)
+        self.assertIn("tdc_beranda_hero.mp4", idx_src)
+        self.assertNotIn("demo_cat_meow.mp4", idx_src)
+        self.assertIn("openTrainingCatalogDoc", idx_src)
+
+        # 4. Verifikasi kontrol ganti video manual di dashboard CMS
+        dash_path = os.path.join(repo_root, "views", "reservasi", "dashboard.html")
+        with open(dash_path, "r", encoding="utf-8") as fh:
+            dash_src = fh.read()
+        self.assertIn("Ganti Video (.mp4/.mov/.webm)", dash_src)
+        self.assertIn("restoreDefaultHeroVideo", dash_src)
+        self.assertIn("catalog_doc_pdf_url", dash_src)
 
 
 if __name__ == "__main__":

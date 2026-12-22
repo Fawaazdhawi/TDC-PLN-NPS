@@ -583,6 +583,28 @@ CREATE TABLE reservasi.presensi_media (
 CREATE INDEX ix_reservasi_presensi_media_agenda_id ON reservasi.presensi_media (agenda_id);
 CREATE INDEX ix_presensi_media_presensi_id ON reservasi.presensi_media (presensi_id);
 
+-- Table: reservasi.tdc_training_catalog
+CREATE TABLE reservasi.tdc_training_catalog (
+	catalog_id SERIAL NOT NULL,
+	kategori VARCHAR(80) NOT NULL,
+	kategori_fokus VARCHAR(255),
+	kategori_durasi_ringkas VARCHAR(60),
+	kategori_deskripsi TEXT,
+	nama_pelatihan VARCHAR(255) NOT NULL,
+	durasi VARCHAR(60) NOT NULL,
+	durasi_hari INTEGER,
+	materi TEXT,
+	catatan TEXT,
+	urutan INTEGER DEFAULT 0 NOT NULL,
+	is_active SMALLINT DEFAULT 1 NOT NULL,
+	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(),
+	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(),
+	PRIMARY KEY (catalog_id)
+);
+CREATE INDEX ix_tdc_training_catalog_kategori ON reservasi.tdc_training_catalog (kategori);
+CREATE INDEX ix_tdc_training_catalog_nama_pelatihan ON reservasi.tdc_training_catalog (nama_pelatihan);
+CREATE INDEX ix_tdc_training_catalog_kategori_active ON reservasi.tdc_training_catalog (kategori, is_active);
+
 -- Table: public.riwayat_sertifikasi
 CREATE TABLE riwayat_sertifikasi (
 	id_riwayat SERIAL NOT NULL, 

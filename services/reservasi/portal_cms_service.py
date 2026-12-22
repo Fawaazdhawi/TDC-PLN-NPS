@@ -226,17 +226,21 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         "hero_lead": "Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium, dan LMS berbasis AI.",
         "hero_body_html": "",
         "cta_brochure_label": "Brosur Fasilitas",
+        "cta_training_catalog_label": "Katalog Pelatihan TDC",
         "cta_catalog_label": "Katalog {room_count} Ruangan",
         "cta_contact_label": "Kontak Pengelola",
         "hero_media_mode": "media",
         "hero_media_type": "video",
-        "hero_media_url": "/assets/media/demo_cat_meow.mp4",
-        "hero_media_poster_url": "/assets/media/demo_cat_meow_poster.jpg",
+        "hero_media_url": "/assets/media/tdc_beranda_hero.mp4",
+        "hero_media_poster_url": "/assets/media/tdc_beranda_hero_poster.jpg",
         "hero_media_alt": "Fasilitas Training Development Center PT PLN NPS",
         "hero_media_caption_left": "TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR",
         "hero_media_caption_right": "SIDOARJO • JATIM",
         "brochure_url": "/assets/images/tdc_about_brochure.jpg",
         "brochure_title": "Brosur Resmi Fasilitas & Layanan TDC PLN NPS",
+        "catalog_doc_title": "Katalog Resmi Program Pelatihan TDC PT PLN Nusantara Power Services",
+        "catalog_doc_pdf_url": "/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf",
+        "catalog_doc_docx_url": "/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx",
         "indicators": [
             {"label": "INDIKATOR 01", "value": "100+", "sub": "Mitra Industri & BUMN Terlayani"},
             {"label": "INDIKATOR 02", "value": "200+", "sub": "Silabus Modul Teknik & Manajerial"},
@@ -556,6 +560,8 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
     hero_media_url = sanitize_media_url(in_about.get("hero_media_url") or def_about["hero_media_url"])
     hero_poster_url = sanitize_media_url(in_about.get("hero_media_poster_url") or "")
     brochure_url = sanitize_media_url(in_about.get("brochure_url") or def_about["brochure_url"])
+    catalog_doc_pdf_url = sanitize_media_url(in_about.get("catalog_doc_pdf_url") or def_about["catalog_doc_pdf_url"])
+    catalog_doc_docx_url = sanitize_media_url(in_about.get("catalog_doc_docx_url") or def_about["catalog_doc_docx_url"])
 
     normalized_home = {
         "hero_title": _clean_text(in_home.get("hero_title"), def_home["hero_title"], max_len=180),
@@ -588,6 +594,7 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "hero_lead": _clean_text(in_about.get("hero_lead"), def_about["hero_lead"], max_len=500),
         "hero_body_html": sanitize_portal_cms_html(in_about.get("hero_body_html")),
         "cta_brochure_label": _clean_text(in_about.get("cta_brochure_label"), def_about["cta_brochure_label"], max_len=60),
+        "cta_training_catalog_label": _clean_text(in_about.get("cta_training_catalog_label"), def_about["cta_training_catalog_label"], max_len=60),
         "cta_catalog_label": _clean_text(in_about.get("cta_catalog_label"), def_about["cta_catalog_label"], max_len=60),
         "cta_contact_label": _clean_text(in_about.get("cta_contact_label"), def_about["cta_contact_label"], max_len=60),
         "hero_media_mode": hero_media_mode,
@@ -599,6 +606,9 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "hero_media_caption_right": _clean_text(in_about.get("hero_media_caption_right"), def_about["hero_media_caption_right"], max_len=80),
         "brochure_url": brochure_url or def_about["brochure_url"],
         "brochure_title": _clean_text(in_about.get("brochure_title"), def_about["brochure_title"], max_len=140),
+        "catalog_doc_title": _clean_text(in_about.get("catalog_doc_title"), def_about["catalog_doc_title"], max_len=160),
+        "catalog_doc_pdf_url": catalog_doc_pdf_url or def_about["catalog_doc_pdf_url"],
+        "catalog_doc_docx_url": catalog_doc_docx_url or def_about["catalog_doc_docx_url"],
         "indicators": _normalize_indicators(in_about.get("indicators"), def_about["indicators"]),
         "clusters_kicker": _clean_text(in_about.get("clusters_kicker"), def_about["clusters_kicker"], max_len=80),
         "clusters_title": _clean_text(in_about.get("clusters_title"), def_about["clusters_title"], max_len=140),
@@ -630,6 +640,8 @@ def _collect_portal_media_refs(cms_data: Dict[str, Any]) -> Set[str]:
     urls.append(str(about.get("hero_media_url") or ""))
     urls.append(str(about.get("hero_media_poster_url") or ""))
     urls.append(str(about.get("brochure_url") or ""))
+    urls.append(str(about.get("catalog_doc_pdf_url") or ""))
+    urls.append(str(about.get("catalog_doc_docx_url") or ""))
     for cl in about.get("clusters") or []:
         if isinstance(cl, dict):
             urls.append(str(cl.get("media_url") or ""))
@@ -731,6 +743,13 @@ def save_portal_cms(
     db.commit()
     invalidate_cache("portal_cms:")
     invalidate_cache("setting:")
+    invalidate_cache("training_catalog:")
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("pages_updated", {"scope": "portal_cms"})
     return normalized
 
@@ -760,6 +779,13 @@ def reset_portal_cms(
     db.commit()
     invalidate_cache("portal_cms:")
     invalidate_cache("setting:")
+    invalidate_cache("training_catalog:")
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("pages_updated", {"scope": "portal_cms", "reset": True})
     return copy.deepcopy(DEFAULT_PORTAL_CMS)
 
