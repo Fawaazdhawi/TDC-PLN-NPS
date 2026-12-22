@@ -4383,6 +4383,13 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             @change="onPortalCmsMediaPicked"
                             style="display: none;"
                         />
+                        <input
+                            type="file"
+                            ref="portalCmsDocInput"
+                            accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx"
+                            @change="onPortalCmsDocPicked"
+                            style="display: none;"
+                        />
 
                         <div class="workbench-sheet mb-4">
                             <div class="workbench-head">
@@ -4392,7 +4399,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         CMS Terpadu Portal Publik (Beranda, Slideshow, Tentang &amp; Halaman)
                                     </div>
                                     <div class="workbench-head-sub">
-                                        Kelola carousel hero beranda, 100% teks &amp; media Beranda &amp; Tentang Kami (foto &le;5 MB, video &le;30 MB), serta halaman legal/footer dalam satu panel.
+                                        Kelola carousel hero beranda, 100% teks &amp; media Beranda &amp; Tentang Kami (foto &le;5 MB, video &le;30 MB, dokumen katalog PDF/DOCX &le;15 MB), serta halaman legal/footer dalam satu panel.
                                     </div>
                                 </div>
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
@@ -4778,10 +4785,29 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 </div>
 
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
-                                                    <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Dokumen Katalog Pelatihan TDC</div>
+                                                    <div class="font-weight-bold caption mb-1" style="color: var(--text-heading);">Dokumen Katalog Pelatihan TDC (PDF / Word)</div>
+                                                    <div class="caption mb-2" style="color: var(--text-muted); line-height: 1.4;">
+                                                        Ganti berkas PDF yang dibuka pengunjung saat mengklik &ldquo;Katalog Pelatihan TDC&rdquo; atau &ldquo;Lihat Dokumen Asli (PDF)&rdquo;. Maks. 15 MB per berkas.
+                                                    </div>
                                                     <v-text-field v-model="portalCmsForm.about.catalog_doc_title" label="Judul Dokumen Katalog" outlined dense></v-text-field>
                                                     <v-text-field v-model="portalCmsForm.about.catalog_doc_pdf_url" label="URL PDF Katalog Pelatihan" outlined dense></v-text-field>
-                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_docx_url" label="URL DOCX Katalog Pelatihan" outlined dense hide-details></v-text-field>
+                                                    <div class="d-flex align-center flex-wrap mb-3" style="gap: 6px; margin-top: -12px;">
+                                                        <v-btn small height="30" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === 'catalog_pdf'" @click="triggerPortalDocUpload('pdf')">
+                                                            <v-icon left x-small>mdi-file-pdf-box</v-icon> Unggah PDF (.pdf)
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="!portalCmsForm.about.catalog_doc_pdf_url" :href="assetUrl(portalCmsForm.about.catalog_doc_pdf_url || '')" target="_blank" rel="noopener noreferrer">
+                                                            <v-icon left x-small>mdi-open-in-new</v-icon> Pratinjau PDF
+                                                        </v-btn>
+                                                    </div>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_docx_url" label="URL DOCX Katalog Pelatihan (Opsional)" outlined dense></v-text-field>
+                                                    <div class="d-flex align-center flex-wrap" style="gap: 6px; margin-top: -12px;">
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === 'catalog_docx'" @click="triggerPortalDocUpload('docx')">
+                                                            <v-icon left x-small>mdi-file-word-box</v-icon> Unggah Word (.docx)
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="portalCmsUploadingKey === 'catalog_pdf' || portalCmsUploadingKey === 'catalog_docx'" @click="restoreDefaultCatalogDocs()">
+                                                            <v-icon left x-small>mdi-restore</v-icon> Dokumen Default TDC
+                                                        </v-btn>
+                                                    </div>
                                                 </div>
                                             </v-col>
                                         </v-row>
@@ -7937,6 +7963,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 portalCmsTab: 0,
                 portalCmsUploadingKey: '',
                 portalCmsUploadTarget: null,
+                portalCmsDocUploadTarget: null,
                 portalCmsLastUploadStat: '',
                 portalTargetViewItems: [
                     { text: 'Layanan & Katalog Ruangan', value: 'services' },
@@ -9906,6 +9933,69 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     this.$set(this.portalCmsForm.about, 'hero_media_url', '/assets/media/tdc_beranda_hero.mp4');
                     this.$set(this.portalCmsForm.about, 'hero_media_poster_url', '/assets/media/tdc_beranda_hero_poster.jpg');
                     this.showNotification('Video hero Beranda dikembalikan ke default TDC. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                triggerPortalDocUpload(docKind) {
+                    this.portalCmsDocUploadTarget = docKind === 'docx' ? 'docx' : 'pdf';
+                    const inp = this.$refs && this.$refs.portalCmsDocInput;
+                    if (inp) {
+                        inp.accept = this.portalCmsDocUploadTarget === 'docx'
+                            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx'
+                            : 'application/pdf,.pdf';
+                        inp.value = '';
+                        inp.click();
+                    }
+                },
+                restoreDefaultCatalogDocs() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    this.$set(this.portalCmsForm.about, 'catalog_doc_pdf_url', '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf');
+                    this.$set(this.portalCmsForm.about, 'catalog_doc_docx_url', '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx');
+                    this.showNotification('Dokumen katalog dikembalikan ke default TDC. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                async onPortalCmsDocPicked(evt) {
+                    const file = evt && evt.target && evt.target.files && evt.target.files[0];
+                    const docKind = this.portalCmsDocUploadTarget;
+                    if (!file || !docKind || !this.portalCmsForm || !this.portalCmsForm.about) return;
+                    const maxBytes = 15 * 1024 * 1024;
+                    if (file.size > maxBytes) {
+                        this.showNotification('Ukuran dokumen katalog maksimal 15 MB.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    const nameLow = String(file.name || '').toLowerCase();
+                    if (docKind === 'pdf' && !nameLow.endsWith('.pdf')) {
+                        this.showNotification('Pilih berkas berekstensi .pdf untuk slot PDF Katalog.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    if (docKind === 'docx' && !nameLow.endsWith('.docx')) {
+                        this.showNotification('Pilih berkas berekstensi .docx untuk slot Word Katalog.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    const opKey = docKind === 'docx' ? 'catalog_docx' : 'catalog_pdf';
+                    this.portalCmsUploadingKey = opKey;
+                    try {
+                        const fd = new FormData();
+                        fd.append('file', file);
+                        fd.append('doc_kind', docKind);
+                        const res = await axios.post('/api/admin/portal-cms/upload-document', fd, {
+                            headers: { 'Content-Type': 'multipart/form-data' }
+                        });
+                        const data = res.data && res.data.data;
+                        if (!data || !data.url) {
+                            throw new Error('Server gagal menyimpan berkas dokumen katalog.');
+                        }
+                        if (docKind === 'docx') {
+                            this.$set(this.portalCmsForm.about, 'catalog_doc_docx_url', data.url);
+                        } else {
+                            this.$set(this.portalCmsForm.about, 'catalog_doc_pdf_url', data.url);
+                        }
+                        const sizeKb = (Number(data.original_bytes || 0) / 1024).toFixed(1);
+                        this.portalCmsLastUploadStat = `Unggahan Dokumen ${docKind.toUpperCase()} (${data.original_filename || file.name}, ${sizeKb} KB) berhasil. Klik "Simpan Perubahan" untuk menerapkan ke portal publik.`;
+                        this.showNotification(this.portalCmsLastUploadStat, '#16A34A', 'mdi-check-circle');
+                    } catch (err) {
+                        this.showNotification('Gagal mengunggah dokumen katalog: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    } finally {
+                        this.portalCmsUploadingKey = '';
+                        this.portalCmsDocUploadTarget = null;
+                    }
                 },
                 async onPortalCmsMediaPicked(evt) {
                     const file = evt && evt.target && evt.target.files && evt.target.files[0];

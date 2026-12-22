@@ -31,7 +31,7 @@ from main import app  # noqa: E402
 from config.database import SessionLocal  # noqa: E402
 from models import AuditLog  # noqa: E402
 from models.tdc_reservasi import Page, Slideshow, SlideshowMedia  # noqa: E402
-from services.reservasi.media_helper import MAX_VIDEO_UPLOAD_BYTES  # noqa: E402
+from services.reservasi.media_helper import MAX_DOC_UPLOAD_BYTES, MAX_VIDEO_UPLOAD_BYTES  # noqa: E402
 from services.state_backend import get_state_backend  # noqa: E402
 
 client = TestClient(app)
@@ -432,6 +432,167 @@ class TestPortalCmsAndMedia(unittest.TestCase):
         self.assertIn("Ganti Video (.mp4/.mov/.webm)", dash_src)
         self.assertIn("restoreDefaultHeroVideo", dash_src)
         self.assertIn("catalog_doc_pdf_url", dash_src)
+        self.assertIn("Unggah PDF (.pdf)", dash_src)
+        self.assertIn("triggerPortalDocUpload", dash_src)
+        self.assertIn("restoreDefaultCatalogDocs", dash_src)
+
+    def test_06_portal_catalog_document_upload_range_and_gc(self):
+        import zipfile
+
+        def _make_pdf_bytes() -> bytes:
+            return b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" + (b"%" * 128)
+
+        def _make_docx_bytes() -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>')
+                zf.writestr("word/document.xml", '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>')
+            return buf.getvalue()
+
+        def _make_plain_zip_bytes() -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                zf.writestr("hello.txt", "bukan docx")
+            return buf.getvalue()
+
+        pdf_bytes = _make_pdf_bytes()
+        docx_bytes = _make_docx_bytes()
+
+        # 1. RBAC: anonim & viewer ditolak
+        self.assertIn(
+            client.post(
+                "/api/admin/portal-cms/upload-document",
+                files={"file": ("katalog.pdf", pdf_bytes, "application/pdf")},
+            ).status_code,
+            (401, 403),
+        )
+        self.assertEqual(
+            client.post(
+                "/api/admin/portal-cms/upload-document",
+                headers=self.viewer_hdr,
+                files={"file": ("katalog.pdf", pdf_bytes, "application/pdf")},
+            ).status_code,
+            403,
+        )
+
+        # 2. Tolak magic bytes palsu, ZIP non-DOCX, ekstensi salah, mismatch slot & >15 MB (413)
+        self.assertEqual(
+            client.post(
+                "/api/admin/portal-cms/upload-document",
+                headers=self.admin_hdr,
+                data={"doc_kind": "pdf"},
+                files={"file": ("fake.pdf", b"<html>xss</html>", "application/pdf")},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            client.post(
+                "/api/admin/portal-cms/upload-document",
+                headers=self.admin_hdr,
+                data={"doc_kind": "docx"},
+                files={"file": ("fake.docx", _make_plain_zip_bytes(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            client.post(
+                "/api/admin/portal-cms/upload-document",
+                headers=self.admin_hdr,
+                data={"doc_kind": "pdf"},
+                files={"file": ("wrong.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            client.post(
+                "/api/admin/portal-cms/upload-document",
+                headers=self.admin_hdr,
+                data={"doc_kind": "pdf"},
+                files={"file": ("evil.html", b"<script>alert(1)</script>", "text/html")},
+            ).status_code,
+            400,
+        )
+        oversize_pdf = b"%PDF-1.4\n" + (b"0" * (MAX_DOC_UPLOAD_BYTES + 1024))
+        self.assertEqual(
+            client.post(
+                "/api/admin/portal-cms/upload-document",
+                headers=self.admin_hdr,
+                data={"doc_kind": "pdf"},
+                files={"file": ("big.pdf", oversize_pdf, "application/pdf")},
+            ).status_code,
+            413,
+        )
+
+        # 3. Upload PDF & DOCX valid -> header aman, Range 206, & path traversal ditolak
+        r_pdf = client.post(
+            "/api/admin/portal-cms/upload-document",
+            headers=self.admin_hdr,
+            data={"doc_kind": "pdf"},
+            files={"file": ("Katalog_Baru_2027.pdf", pdf_bytes, "application/pdf")},
+        )
+        self.assertEqual(r_pdf.status_code, 200, r_pdf.text)
+        pdf_url = r_pdf.json()["data"]["url"]
+        self.assertTrue(pdf_url.startswith("/docs/portal/") and pdf_url.endswith(".pdf"))
+
+        r_get_pdf = client.get(pdf_url)
+        self.assertEqual(r_get_pdf.status_code, 200)
+        self.assertEqual(r_get_pdf.headers.get("content-type"), "application/pdf")
+        self.assertEqual(r_get_pdf.headers.get("x-content-type-options"), "nosniff")
+        self.assertIn("inline;", r_get_pdf.headers.get("content-disposition", ""))
+        self.assertEqual(r_get_pdf.content, pdf_bytes)
+
+        r_pdf_range = client.get(pdf_url, headers={"Range": "bytes=0-7"})
+        self.assertEqual(r_pdf_range.status_code, 206)
+        self.assertEqual(r_pdf_range.content, b"%PDF-1.4")
+
+        r_docx = client.post(
+            "/api/admin/portal-cms/upload-document",
+            headers=self.admin_hdr,
+            data={"doc_kind": "docx"},
+            files={"file": ("Katalog_Baru_2027.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        )
+        self.assertEqual(r_docx.status_code, 200, r_docx.text)
+        docx_url = r_docx.json()["data"]["url"]
+        self.assertTrue(docx_url.startswith("/docs/portal/") and docx_url.endswith(".docx"))
+
+        r_get_docx = client.get(docx_url)
+        self.assertEqual(r_get_docx.status_code, 200)
+        self.assertEqual(r_get_docx.headers.get("x-content-type-options"), "nosniff")
+        self.assertIn("attachment;", r_get_docx.headers.get("content-disposition", ""))
+
+        # Path traversal & ekstensi non-dokumen wajib 404
+        self.assertEqual(client.get("/docs/portal/..%2Fmain.py").status_code, 404)
+        self.assertEqual(client.get("/docs/portal/evil.html").status_code, 404)
+
+        # 4. Kaitkan ke CMS -> sinkron ke /api/home/training-catalog -> AuditLog tercatat -> Reset GC membersihkan berkas lama
+        cms = client.get("/api/admin/portal-cms", headers=self.admin_hdr).json()["data"]
+        cms["about"]["catalog_doc_pdf_url"] = pdf_url
+        cms["about"]["catalog_doc_docx_url"] = docx_url
+        r_save = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms)
+        self.assertEqual(r_save.status_code, 200, r_save.text)
+
+        r_cat = client.get("/api/home/training-catalog")
+        self.assertEqual(r_cat.status_code, 200, r_cat.text)
+        self.assertEqual(r_cat.json()["data"]["document"]["pdf_url"], pdf_url)
+        self.assertEqual(r_cat.json()["data"]["document"]["docx_url"], docx_url)
+
+        db = SessionLocal()
+        try:
+            aud = (
+                db.query(AuditLog)
+                .filter(AuditLog.aksi == "UPLOAD_PORTAL_DOCUMENT")
+                .order_by(AuditLog.id_audit.desc())
+                .first()
+            )
+            self.assertIsNotNone(aud)
+        finally:
+            db.close()
+
+        # Reset CMS -> PDF & DOCX lama di /docs/portal/ otomatis dibersihkan (404)
+        r_reset = client.post("/api/admin/portal-cms/reset", headers=self.admin_hdr)
+        self.assertEqual(r_reset.status_code, 200, r_reset.text)
+        self.assertEqual(client.get(pdf_url).status_code, 404)
+        self.assertEqual(client.get(docx_url).status_code, 404)
 
 
 if __name__ == "__main__":

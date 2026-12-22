@@ -1,9 +1,20 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-22 10:38:00
-- **Current Status:** `VERIFIED` — Rollback accordion kurikulum Beranda ke tampilan ringkas Pak Faishol (Cluster A & B) + penyederhanaan banner Katalog Resmi Pelatihan TDC menjadi **1 tombol tunggal `Lihat Dokumen Asli (PDF)`** (tanpa unduh PDF/Word/Tanya Copilot/duplikat), sementara DB `41 program / 7 kategori` dan dual-source knowledge **TDC Copilot AI** tetap aktif penuh.
-- **Current Objective:** Push langsung ke `main`, deploy ke VPS produksi `http://tdc-npservices.com` (`103.157.97.105`), seed 41 program `reservasi.tdc_training_catalog` & pasang video hero baru tanpa menyentuh teks editan Pak Faishol, lalu verifikasi live smoke check.
+- **Last Updated:** 2026-12-22 12:04:00
+- **Current Status:** `VERIFIED` — Fitur unggah & ganti dokumen **Katalog Pelatihan TDC (PDF / DOCX)** langsung dari konsol **CMS Beranda, Slideshow & Halaman → Beranda (Profil TDC)** (`POST /api/admin/portal-cms/upload-document`, `GET /docs/portal/{filename}`, HTTP Range 206, validasi magic bytes + anti-ZIP-bomb, GC otomatis saat ganti/reset, & `AuditLog`).
+- **Current Objective:** Push ke `main`, deploy penuh ke VPS produksi `http://tdc-npservices.com` (`103.157.97.105`), dan verifikasi live smoke check.
+
+## 0.61. Upload & Ganti Dokumen Katalog Pelatihan TDC (PDF/DOCX) di Konsol CMS (`2026-12-22`)
+- **Backend & Keamanan ([`services/reservasi/media_helper.py`](file:///home/dapp/Projects/Program_1/services/reservasi/media_helper.py), [`services/reservasi/portal_cms_service.py`](file:///home/dapp/Projects/Program_1/services/reservasi/portal_cms_service.py), [`controllers/reservasi/setting_controller.py`](file:///home/dapp/Projects/Program_1/controllers/reservasi/setting_controller.py)):**
+  - Menambahkan `prepare_uploaded_portal_document()` & `persist_prepared_portal_document()` (chunked 64 KB, cap `15 MB` / HTTP `413`, validasi magic bytes `%PDF-` via `validate_pdf_upload_bytes`, guard anti-ZIP-bomb + verifikasi struktur OOXML `[Content_Types].xml` + `word/` untuk `.docx`, disimpan via `DocumentStorageAdapter` + `SlideshowMedia` `folder="portal_docs"` tanpa tulis disk lokal).
+  - Menambahkan endpoint admin `POST /api/admin/portal-cms/upload-document` (RBAC `require_reservasi_admin`, atomik `record_audit("UPLOAD_PORTAL_DOCUMENT")`) dan endpoint publik `GET /docs/portal/{filename}` (validasi regex anti-traversal, `X-Content-Type-Options: nosniff`, `Content-Disposition` `inline` untuk PDF / `attachment` untuk DOCX via `build_content_disposition()`, HTTP Range `206`).
+  - Menambahkan `_collect_portal_doc_refs()` / `_gc_orphan_portal_docs()` sehingga dokumen `/docs/portal/...` lama otomatis dibersihkan saat diganti atau di-reset (tanpa mengubah return value `collect_portal_cms_media_refs` yang dipakai Slideshow).
+- **Konsol Admin ([`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html)):**
+  - Memperbarui kartu **Dokumen Katalog Pelatihan TDC (PDF / Word)** di tab **CMS Beranda, Slideshow & Halaman → Beranda (Profil TDC)** dengan tombol **`Unggah PDF (.pdf)`**, **`Pratinjau PDF`**, **`Unggah Word (.docx)`**, dan **`Dokumen Default TDC`**, terhubung ke hidden input `portalCmsDocInput`.
+- **Verifikasi Gate (`AGENTS.md` §5 — Exit Code `0`, `0` Hard-Locked Core Files Diubah):**
+  - Menambahkan `test_06_portal_catalog_document_upload_range_and_gc` di [`tests/test_portal_cms_media.py`](file:///home/dapp/Projects/Program_1/tests/test_portal_cms_media.py) & mengecualikan aset resmi air-gap `frontend_tdc_public/assets/docs/` di [`tests/test_wave8_deploy_observability_cli.py`](file:///home/dapp/Projects/Program_1/tests/test_wave8_deploy_observability_cli.py).
+  - `py_compile` (**PASS**), inline `<script>` (`5/5` dashboard, `4/4` index **OK**), `node --test tests/frontend/*.test.mjs` (**29/29 PASS**), `pytest -q tests/` (mengecualikan 3 draft untracked lokal: **352 passed + 1 hygiene fixed → 5/5 passed, 32 subtests passed**), CDN (**0**), CSS gradient riil (**0**).
 
 ## 0.60. Video Beranda Baru, Katalog Resmi Pelatihan TDC (Alembic `0009` + Viewer PDF/DOCX) & Dual-Source Knowledge TDC Copilot (`2026-12-22`)
 - **Aset Media & Dokumen Air-Gap ([`.gitignore`](file:///home/dapp/Projects/Program_1/.gitignore), [`.dockerignore`](file:///home/dapp/Projects/Program_1/.dockerignore)):**

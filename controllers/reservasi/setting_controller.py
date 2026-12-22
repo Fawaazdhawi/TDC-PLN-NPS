@@ -15,7 +15,7 @@ import urllib.parse
 from datetime import timedelta
 from typing import Any, Dict, Optional
 import nh3
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
@@ -28,6 +28,7 @@ from models.tdc_reservasi import EmailLogReservasi, Page, Setting
 from services.ai_copilot_service import invalidate_ai_settings_cache
 from services.audit_service import _client_ip as _safe_client_ip, record_audit
 from services.crypto_service import encrypt_secret
+from services.export_security import build_content_disposition
 from services.rbac_middleware import get_tdc_user_optional, require_reservasi_admin
 from services.reservasi.email_service import (
     get_smtp_config,
@@ -52,8 +53,11 @@ from services.reservasi.google_oauth_email import (
     start_google_oauth_flow,
 )
 from services.reservasi.media_helper import (
+    PORTAL_DOC_FOLDER,
     build_range_media_response,
+    persist_prepared_portal_document,
     persist_prepared_portal_media,
+    prepare_uploaded_portal_document,
     prepare_uploaded_portal_media,
     read_uploaded_media,
 )
@@ -982,6 +986,73 @@ async def upload_portal_cms_media(
         "message": "Media berhasil diunggah & dioptimasi.",
         "data": result,
     }
+
+
+_SAFE_PORTAL_DOC_RE = re.compile(r"^[A-Za-z0-9._-]+\.(?:pdf|docx)$", re.IGNORECASE)
+
+
+@router.post("/api/admin/portal-cms/upload-document", summary="Unggah Dokumen Katalog Pelatihan PDF/DOCX (Admin)")
+async def upload_portal_cms_document(
+    request: Request,
+    file: Optional[UploadFile] = File(None),
+    doc_kind: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+    admin=Depends(require_reservasi_admin),
+):
+    if file is None:
+        raise HTTPException(status_code=400, detail="Berkas dokumen katalog (.pdf atau .docx) wajib diunggah.")
+    prepared = await run_in_threadpool(
+        prepare_uploaded_portal_document,
+        file,
+        doc_kind=doc_kind,
+    )
+    result = persist_prepared_portal_document(
+        prepared,
+        db,
+        original_filename=str(file.filename or prepared.filename),
+    )
+    record_audit(
+        "UPLOAD_PORTAL_DOCUMENT",
+        "PortalCMS",
+        None,
+        f"Mengunggah dokumen katalog {result['doc_type'].upper()} ({result['filename']}, {result['original_bytes']} bytes)",
+        admin,
+        request,
+        db=db,
+    )
+    db.commit()
+    return {
+        "status": True,
+        "message": f"Dokumen katalog {result['doc_type'].upper()} berhasil diunggah. Klik 'Simpan Perubahan' untuk menerapkan.",
+        "data": result,
+    }
+
+
+@router.get("/docs/portal/{filename}", include_in_schema=False)
+def serve_portal_document(filename: str, request: Request, db: Session = Depends(get_db)):
+    """Sajikan dokumen katalog PDF/DOCX dari `DocumentStorageAdapter`/`SlideshowMedia` dengan header aman & Range 206."""
+    safe_name = os.path.basename(filename or "")
+    if (
+        not safe_name
+        or safe_name != filename
+        or not _SAFE_PORTAL_DOC_RE.fullmatch(safe_name)
+    ):
+        raise HTTPException(status_code=404, detail="Dokumen portal tidak ditemukan.")
+    loaded = read_uploaded_media(PORTAL_DOC_FOLDER, safe_name, db, prefer_presigned=True)
+    if loaded is None:
+        raise HTTPException(status_code=404, detail="Dokumen portal tidak ditemukan.")
+    content, mime_type, presigned_url = loaded
+    resp = build_range_media_response(request, content, mime_type, presigned_url)
+    if presigned_url is None:
+        is_pdf = safe_name.lower().endswith(".pdf")
+        disp = "inline" if is_pdf else "attachment"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Content-Disposition"] = build_content_disposition(
+            safe_name,
+            disposition=disp,
+            fallback="katalog.pdf" if is_pdf else "katalog.docx",
+        )
+    return resp
 
 
 @router.get("/images/portal/{filename}", include_in_schema=False)

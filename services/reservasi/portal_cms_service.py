@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from models.tdc_reservasi import Page, Room, Setting, Slideshow
 from services.audit_service import record_audit
-from services.reservasi.media_helper import cleanup_media_file, is_video_url
+from services.reservasi.media_helper import PORTAL_DOC_FOLDER, cleanup_media_file, is_video_url
 from services.reservasi.realtime import broadcast_event
 from services.sertifikasi_service import escape_like
 from services.ttl_cache import cached_call, invalidate_cache
@@ -672,6 +672,46 @@ def collect_portal_cms_media_refs(db: Session) -> Set[str]:
         return set()
 
 
+def _collect_portal_doc_refs(cms_data: Dict[str, Any]) -> Set[str]:
+    """Kumpulkan seluruh nama file `/docs/portal/<filename>` yang dirujuk oleh dokumen katalog CMS."""
+    about = cms_data.get("about") or {}
+    urls = [
+        str(about.get("catalog_doc_pdf_url") or ""),
+        str(about.get("catalog_doc_docx_url") or ""),
+    ]
+    refs: Set[str] = set()
+    for raw in urls:
+        clean = raw.strip().split("?", 1)[0].split("#", 1)[0].lstrip("/")
+        if clean.startswith("docs/portal/"):
+            leaf = os.path.basename(clean)
+            if leaf:
+                refs.add(leaf)
+    return refs
+
+
+def collect_portal_cms_doc_refs(db: Session) -> Set[str]:
+    """Ambil himpunan nama berkas `/docs/portal/<filename>` yang aktif di CMS database."""
+    row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
+    if not row or not row.setting_value:
+        return set()
+    try:
+        parsed = json.loads(row.setting_value)
+        return _collect_portal_doc_refs(parsed if isinstance(parsed, dict) else {})
+    except Exception:
+        return set()
+
+
+def _gc_orphan_portal_docs(db: Session, old_refs: Set[str], new_refs: Set[str]) -> None:
+    """Bersihkan dokumen `/docs/portal/` yang sudah tidak lagi dirujuk oleh CMS."""
+    for fn in old_refs - new_refs:
+        cleanup_media_file(
+            db,
+            f"/docs/portal/{fn}",
+            folder=PORTAL_DOC_FOLDER,
+            url_path_prefix="docs/portal/",
+        )
+
+
 def _gc_orphan_portal_media(db: Session, old_refs: Set[str], new_refs: Set[str]) -> None:
     """Bersihkan file media `/images/portal/` yang tidak lagi dirujuk oleh CMS, Slideshow, maupun Ruangan."""
     removed = old_refs - new_refs
@@ -711,8 +751,10 @@ def save_portal_cms(
 ) -> Dict[str, Any]:
     """Validasi, sanitasi `nh3`, simpan ke `reservasi.settings`, GC orphan, audit log, & broadcast WS."""
     old_refs = collect_portal_cms_media_refs(db)
+    old_doc_refs = collect_portal_cms_doc_refs(db)
     normalized = normalize_and_validate_portal_cms(payload)
     new_refs = _collect_portal_media_refs(normalized)
+    new_doc_refs = _collect_portal_doc_refs(normalized)
     encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
 
     row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
@@ -731,6 +773,7 @@ def save_portal_cms(
         )
     db.flush()
     _gc_orphan_portal_media(db, old_refs, new_refs)
+    _gc_orphan_portal_docs(db, old_doc_refs, new_doc_refs)
     record_audit(
         "UPDATE_PORTAL_CMS",
         "PortalCMS",
@@ -762,11 +805,13 @@ def reset_portal_cms(
 ) -> Dict[str, Any]:
     """Kembalikan konten CMS Beranda & Tentang Kami ke bawaan sistem + bersihkan media orphan."""
     old_refs = collect_portal_cms_media_refs(db)
+    old_doc_refs = collect_portal_cms_doc_refs(db)
     row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
     if row:
         db.delete(row)
         db.flush()
     _gc_orphan_portal_media(db, old_refs, set())
+    _gc_orphan_portal_docs(db, old_doc_refs, set())
     record_audit(
         "RESET_PORTAL_CMS",
         "PortalCMS",
