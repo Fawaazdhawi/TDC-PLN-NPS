@@ -14,7 +14,7 @@ import { api, apiUrl, getCsrfToken, setToken, setUnauthorizedHandler } from './a
 import { state, resetData, isAdmin, isStaff, isManajemen, isViewer } from './store.js';
 import { syncData } from './data.js';
 import { registerActions } from './actions.js';
-import { openModal, closeModal, setBusy } from '../ui/modal.js';
+import { openModal, closeModal, popModal, setBusy } from '../ui/modal.js';
 import { showToast, toast } from '../ui/toast.js';
 import { esc, byId, $$ } from '../utils/html.js';
 import { fmtDate, todayWib } from '../utils/date.js';
@@ -419,6 +419,7 @@ export function initSession() {
     toggleMobileNav: () => toggleMobileNav(),
     closeMobileNav: () => toggleMobileNav(false),
     closeModal: () => closeModal(),
+    modalBack: () => popModal(),
     openChangePassword,
     submitChangePassword,
     syncNow: async () => { try { await syncData(); toast.ok('Data terbaru sudah dimuat dari database cloud.', 'Sinkronisasi'); } catch (e) { toast.err(e.message, 'Sinkronisasi Gagal'); } },

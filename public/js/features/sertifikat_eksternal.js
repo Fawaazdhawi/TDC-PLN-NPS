@@ -20,7 +20,7 @@ import { syncData } from '../core/data.js';
 import { state, canManage, isAdmin } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
-import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
+import { openModal, closeModal, isModalOpen, confirmDialog, withBusy } from '../ui/modal.js';
 import { openCertLayoutStudio } from './cert_layout_editor.js';
 import { downscaleSignatureFile } from './cert_layout_math.js';
 import { toast } from '../ui/toast.js';
@@ -1629,11 +1629,15 @@ async function handlePreviewLive() {
     id_dokumen_ttd: idDokumenTtd,
   };
 
+  const shouldPush = isModalOpen();
   const headerHtml = `
     <div class="preview-head">
       <div>
         <span class="eyebrow">Pratinjau Desain Sertifikat (Live Sample)</span>
         <h3>${esc(judul)}</h3>
+      </div>
+      <div class="modal-actions-inline">
+        <button type="button" class="btn btn-outline" data-action="modalBack">← Kembali</button>
       </div>
     </div>`;
   await openPdfCanvasModal({
@@ -1644,6 +1648,7 @@ async function handlePreviewLive() {
     fileName: `preview_${judul.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`,
     headerHtml,
     label: 'Pratinjau Sertifikat',
+    push: shouldPush,
   });
 }
 
@@ -3158,6 +3163,7 @@ function renderExtPager() {
 }
 
 async function showCertificatePdfModal(id, category = 'EKSTERNAL', fromSummary = false) {
+  const shouldPush = !fromSummary && isModalOpen();
   const isInternal = category === 'INTERNAL_PELATIHAN';
   const item = !isInternal
     ? (extState.items || []).find((x) => String(x.id_sertifikat_eksternal) === String(id))
@@ -3183,7 +3189,7 @@ async function showCertificatePdfModal(id, category = 'EKSTERNAL', fromSummary =
         <h3>${esc(titleText)}</h3>
       </div>
       <div class="modal-actions-inline">
-        <button type="button" class="btn btn-outline" data-action="${fromSummary && lastCertSummaryModal ? 'backToCertSummary' : 'closeModal'}">← Kembali</button>
+        <button type="button" class="btn btn-outline" data-action="${fromSummary && lastCertSummaryModal ? 'backToCertSummary' : 'modalBack'}">← Kembali</button>
         ${(!item || item.has_pdf) ? `<button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(id)}" data-cat="${esc(category)}">${ICON.download}<span>Unduh PDF</span></button>` : ''}
       </div>
     </div>${detailHtml}`;
@@ -3192,6 +3198,7 @@ async function showCertificatePdfModal(id, category = 'EKSTERNAL', fromSummary =
     openModal(`${headerHtml}<div class="empty-state big">Scan PDF untuk arsip migrasi Tanpa NID ini belum tersedia.</div>`, {
       wide: true,
       label: 'Pratinjau PDF Sertifikat',
+      push: shouldPush,
     });
     return;
   }
@@ -3201,6 +3208,7 @@ async function showCertificatePdfModal(id, category = 'EKSTERNAL', fromSummary =
     fileName,
     headerHtml,
     label: 'Pratinjau PDF Sertifikat',
+    push: shouldPush,
   });
 }
 
