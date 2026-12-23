@@ -348,6 +348,10 @@ _RESERVASI_READ_RE = re.compile(
     r"\b(kosong|tersedia|availability|slot|ruangan|ruang|jadwal|agenda|lacak|tracking|kode\s+booking|reservasi\s+saya|status\s+pengajuan|jam\s+operasional|kapasitas|fasilitas)\b",
     re.IGNORECASE,
 )
+_TRAINING_INFO_RE = re.compile(
+    r"\b(training|pelatihan|katalog|silabus|kurikulum|materi|durasi|simulator|workshop|control|maintenance|operation|plc|scada|dcs|avr|boiler|turbin|vibration|balancing|switchgear|solar|wind|hydro|gas\s+engine|fire\s+rescue|asset\s+management|outage|reliability|realiability|supply\s+chain|in-?house|in-?class|blended|custom\s+training|biaya\s+training|ketentuan\s+pelatihan|tentang\s+tdc|tentang\s+kami|profil\s+tdc|viola|perpustakaan|mitra|brosur|alamat|kontak|whatsapp)\b",
+    re.IGNORECASE,
+)
 _CLOSING_THANKS_RE = re.compile(
     r"^(terima\s*kasih|makasih|thanks|thank\s*you|ok\s+makasih)[!.\s]*$",
     re.IGNORECASE,
@@ -467,10 +471,16 @@ def classify_auto_intent(
             return "agent", "admin_ops"
         return "agent", "reservasi_action"
 
-    if is_how_to and not _RESERVASI_READ_RE.search(msg) and not _MONITORING_READ_RE.search(msg):
+    if is_how_to and not _RESERVASI_READ_RE.search(msg) and not _MONITORING_READ_RE.search(msg) and not _TRAINING_INFO_RE.search(msg):
         return "chat", "guidance"
     if _ADMIN_OPS_RE.search(msg) and caps.get("can_view_audit"):
         return "chat", "admin_ops"
+    if (
+        _TRAINING_INFO_RE.search(msg)
+        and not _MONITORING_READ_RE.search(msg)
+        and "pelatihan saya" not in msg.lower()
+    ):
+        return "chat", "training_info"
     if _MONITORING_READ_RE.search(msg) or (portal == "monitoring" and not _RESERVASI_READ_RE.search(msg)):
         return "chat", "monitoring_read"
     if _RESERVASI_READ_RE.search(msg):
@@ -505,9 +515,12 @@ def _build_system_prompt(portal: str, mode: str, caps: Dict[str, Any], has_tools
         f"Peran tervalidasi server: {caps['tier_label']} (NID: {caps['nid'] or 'Tamu'}).\n"
         f"{mode_rule}\n"
         f"Panduan navigasi UI resmi (untuk tombol pintas interaktif, WAJIB panggil tool `generate_ui_navigation_action`, JANGAN membuat link/tombol sendiri di teks):\n"
-        f"- Portal /: menu 'Ajukan Reservasi' (target_portal='reservasi', view='book'), 'Lacak Status Pengajuan' (view='track'), 'Matriks Slot Harian' (view='matrix'), & 'Katalog Ruangan' (view='services').\n"
+        f"- Portal /: menu 'Ajukan Reservasi' (target_portal='reservasi', view='book'), 'Lacak Status Pengajuan' (view='track'), 'Dokumen Katalog Pelatihan TDC' (view='training_catalog'), 'Matriks Slot Harian' (view='matrix'), & 'Katalog Ruangan' (view='services').\n"
         f"- /dashboard: tab 'Persetujuan & Antrean' (target_portal='dashboard', view='approvals'), 'Kelola Agenda' (view='agenda'), 'Jadwal Bridge' (view='bridge').\n"
         f"- /monitoring: 'Ringkasan Eksekutif' (target_portal='monitoring', view='dashboard'), 'Sertifikat Internal' (view='sertifikasi'), 'Sertifikat Eksternal' (view='sertifikatEksternal'), 'Direktori Pegawai' (view='pegawai').\n"
+        f"Dua sumber pengetahuan resmi publik (TERSEDIA UNTUK TAMU DAN SEMUA PERAN — gunakan tool sebelum menjawab!):\n"
+        f"A) `search_tdc_training_catalog`: Katalog Resmi Pelatihan TDC dari database (41 program dalam 7 kategori: Simulator, Workshop, Control, Maintenance, Operation, Operation & Maintenance, Training Lainnya — lengkap dengan durasi, materi/silabus, ketentuan pelaksanaan/biaya/In-Class/In-House/Blended, & opsi custom training). Jika user ingin melihat dokumen aslinya, panggil juga `generate_ui_navigation_action(target_portal='reservasi', view='training_catalog')`.\n"
+        f"B) `get_tdc_website_info`: Isi live website Portal TDC (Beranda/Profil TDC, indikator, klaster fasilitas Simulator/Workshop/Auditorium/VIOLA VR/Perpustakaan, kurikulum beranda, mitra industri, kontak/alamat/WhatsApp, & halaman CMS aktif).\n"
         f"Aturan wajib:\n"
         f"1) Bahasa Indonesia padat & murni Markdown. DILARANG KERAS menulis tag HTML (<div>, <button>, <a>, onclick=, style=) atau blok JSON parameter/navigasi di teks balasan — tombol dan kartu konfirmasi dirender otomatis oleh antarmuka dari hasil tool.\n"
         f"2) Jangan mengarang data ruangan/agenda/sertifikat dan selalu baca seluruh riwayat percakapan (termasuk catatan `[Info Sistem: ...]`) agar tidak menanyakan ulang data yang sudah diberikan user atau membuat ulang kartu yang sudah dieksekusi.\n"
@@ -880,7 +893,8 @@ async def _run_gemini_turn(
                     pending_actions.append(res["pending_action"])
                 if res.get("ui_action"):
                     ui_actions.append(res["ui_action"])
-            trimmed_json = json.loads(prune_tool_output_for_llm(res))
+            prune_cap = 4500 if tname in ("search_tdc_training_catalog", "get_tdc_website_info") else 2400
+            trimmed_json = json.loads(prune_tool_output_for_llm(res, max_chars=prune_cap))
             resp_parts.append({"functionResponse": {"name": tname, "response": {"result": trimmed_json}}})
         contents.append({"role": "user", "parts": resp_parts})
 

@@ -997,15 +997,6 @@ TITIK UBAH UTAMA: tvTheme, initRealtime, loadTvSignageToday, startTvSignageTimer
                                         <span>PIC: {{ item.agenda_pic_nama }}</span>
                                     </div>
                                 </div>
-
-                                <div class="tv-card-foot">
-                                    <span class="tv-attend-pill">
-                                        {{ item.presensi.hadir_hari_ini }}<span v-if="item.estimasi_peserta || item.room.room_kapasitas"> / {{ item.estimasi_peserta || item.room.room_kapasitas }}</span> hadir
-                                    </span>
-                                    <span :style="{ color: tvTheme === 'dark' ? '#93C5FD' : '#005A9C', fontWeight: 600 }">
-                                        Detail &amp; QR Presensi &rarr;
-                                    </span>
-                                </div>
                             </div>
                         </div>
                     </div>

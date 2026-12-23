@@ -3,7 +3,7 @@
  * FUNGSI          : Kartu antrean Perlu Tindakan, tren KPI kepatuhan, grafik
  *                   bar/donut berfilter periode, tabel unit, dan tabel detail.
  * CARI            : [CARI: dashboard monitoring, perlu tindakan, filter tahun dashboard, dashboard manajemen]
- * TITIK UBAH UTAMA: getPeriodFilter, renderActionQueue, renderDashboard, renderManajemen, initDashboard
+ * TITIK UBAH UTAMA: getPeriodFilter, renderDashboard, renderManajemen, initDashboard
  * ============================================================================ */
 
 /** Dashboard Admin/Staff ("Perlu Tindakan") & Dashboard Eksekutif Manajemen. */
@@ -268,29 +268,6 @@ export function onManajemenYearModeChange() {
   renderManajemen();
 }
 
-/** Render 3 kartu Top Panel kiri -> kanan (psikologi baca: Aktif -> Segera Berakhir -> Kedaluwarsa). */
-function renderActionQueue(prefix = 'mainDash', summaryData = null) {
-  const el = byId('actionGrid');
-  if (!el) return;
-  let aktifCnt = 0; let warnCnt = 0; let expCnt = 0;
-  if (summaryData?.status_counts) {
-    aktifCnt = Number(summaryData.status_counts.AKTIF || 0);
-    warnCnt = Number(summaryData.status_counts.WARNING || 0);
-    expCnt = Number(summaryData.status_counts.EXPIRED || 0);
-  } else {
-    const c = countStatus(getPeriodFilter(prefix).certs);
-    aktifCnt = c.AKTIF;
-    warnCnt = c.WARNING;
-    expCnt = c.EXPIRED;
-  }
-  const card = (cls, kind, label, num, hint) => `<button type="button" class="action-card ${cls}" data-action="openActionQueue" data-kind="${kind}">
-      <span class="ac-top"><span class="ac-label">${label}</span><span class="ac-go">Lihat daftar →</span></span>
-      <span class="ac-body-row"><span class="ac-num">${num}</span><span class="ac-hint">${hint}</span></span></button>`;
-  el.innerHTML = card('ok', 'aktif', 'Sertifikat Aktif', aktifCnt, 'Berlaku > 60 hari & Tetap')
-    + card('warn', 'warning', 'Segera Berakhir ≤ 60 hari', warnCnt, 'Dalam jendela pengingat TDC')
-    + card('bad', 'expired', 'Sudah Kedaluwarsa', expCnt, '≤ 3 thn · butuh perpanjangan');
-}
-
 function renderArchiveNotice(prefix, summaryData = null) {
   const box = byId(`${prefix}ArchiveNotice`);
   if (!box) return;
@@ -325,14 +302,14 @@ function renderStatusCharts(prefix, summaryData = null, periodLabel = '') {
       WARNING: Number(sc.WARNING || 0),
       EXPIRED: Number(sc.EXPIRED || 0),
     };
-    byId(`${prefix}KpiGrid`).innerHTML = kpiCards(c, periodLabel || 'Semua Tahun');
+    byId(`${prefix}KpiGrid`).innerHTML = kpiCards(c, periodLabel || 'Semua Tahun', prefix);
     byId(`${prefix}BarChartWrap`).innerHTML = barChart(c);
     byId(`${prefix}DonutChartWrap`).innerHTML = donutChart(c);
     return null;
   }
   const { certs, label } = getPeriodFilter(prefix);
   const c = countStatus(certs);
-  byId(`${prefix}KpiGrid`).innerHTML = kpiCards(c, label);
+  byId(`${prefix}KpiGrid`).innerHTML = kpiCards(c, label, prefix);
   byId(`${prefix}BarChartWrap`).innerHTML = barChart(c);
   byId(`${prefix}DonutChartWrap`).innerHTML = donutChart(c);
   return certs;
@@ -520,7 +497,6 @@ export async function renderDashboard() {
     const p = getPeriodParams('mainDash');
     if (p.mode === 'all' && !p.units.length) {
       renderArchiveNotice('mainDash', state.dashboard);
-      renderActionQueue('mainDash', state.dashboard);
       renderStatusCharts('mainDash', state.dashboard, p.label);
       renderUnitTable('unitTableMain', null, 'mainDash', state.dashboard);
     } else {
@@ -528,12 +504,10 @@ export async function renderDashboard() {
         const { summary, params, stale } = await fetchDashboardSummary('mainDash');
         if (stale) return;
         renderArchiveNotice('mainDash', summary);
-        renderActionQueue('mainDash', summary);
         renderStatusCharts('mainDash', summary, params.label);
         renderUnitTable('unitTableMain', null, 'mainDash', summary);
       } catch (_err) {
         renderArchiveNotice('mainDash');
-        renderActionQueue('mainDash');
         const certs = renderStatusCharts('mainDash');
         renderUnitTable('unitTableMain', certs, 'mainDash');
       }
@@ -547,7 +521,6 @@ export async function renderDashboard() {
     return;
   }
   renderArchiveNotice('mainDash');
-  renderActionQueue('mainDash');
   const certs = renderStatusCharts('mainDash');
   renderUnitTable('unitTableMain', certs, 'mainDash');
   detailTable('mainDetailTable', 'mainDash', 'mainTableSearch', 'mainTableStatusFilter', true);
@@ -690,7 +663,8 @@ export function initDashboard() {
       } else {
         state.sertRange = { status: 'EXPIRED', label: 'Kedaluwarsa (≤ 3 thn)' };
       }
-      const units = selectedUnits('mainDash');
+      const prefix = el.dataset.prefix || 'mainDash';
+      const units = selectedUnits(prefix);
       const sertUnitEl = byId('sertUnitFilter');
       if (sertUnitEl) sertUnitEl.value = units.length === 1 ? units[0] : '';
       state.page.sert = 1;

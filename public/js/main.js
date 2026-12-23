@@ -12,6 +12,7 @@
  * Modul fitur dimuat lazy via dynamic import() per view/role/aksi aktif (F-52).
  */
 import { installDelegation, registerActions, setMissingActionLoader } from './core/actions.js';
+import { api, apiUrl } from './core/api.js';
 import { installModal } from './ui/modal.js';
 import { initSession, restoreSession, renderCurrent, setViewLoader } from './core/session.js';
 import { onDataChanged, state } from './core/store.js';
@@ -159,8 +160,60 @@ async function handleGotoPage(el) {
   if (tbl) tbl.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
+/** Terapkan logo & nama header dinamis dari CMS Portal ke sidebar Monitoring. */
+function applyMonitoringBranding(branding) {
+  if (!branding || typeof branding !== 'object') return;
+  const resolveUrl = (u) => {
+    const s = String(u || '').trim();
+    if (!s) return '';
+    if (/^(https?:|data:|blob:)/i.test(s)) return s;
+    return apiUrl(s.startsWith('/') ? s : `/${s}`);
+  };
+  const logoEl = byId('brandLogoImg');
+  const titleEl = byId('brandTitleText');
+  const subEl = byId('brandSubtitleText');
+  const logoUrl = resolveUrl(branding.primary_logo_url || '/assets/images/pln_logo.png');
+  const monTitle = String(branding.monitoring_name || '').trim() || 'Monitoring TDC';
+  const orgSub = String(branding.org_subtitle || '').trim() || 'PT PLN NPS · DIVISI TDC';
+  if (logoEl && logoUrl) {
+    logoEl.src = logoUrl;
+    logoEl.alt = monTitle;
+  }
+  if (titleEl) titleEl.textContent = monTitle;
+  if (subEl) subEl.textContent = orgSub;
+  try {
+    const fav = document.querySelector('link[rel="icon"], link[rel="shortcut icon"]');
+    if (fav && logoUrl) fav.setAttribute('href', logoUrl);
+  } catch { /* abaikan */ }
+}
+
+/** Muat identitas header & logo dari localStorage (instan) lalu sinkronkan dari /api/home/portal-cms. */
+function initMonitoringBranding() {
+  try {
+    const cached = JSON.parse(localStorage.getItem('tdc_portal_branding_v1') || 'null');
+    if (cached && typeof cached === 'object') applyMonitoringBranding(cached);
+  } catch { /* abaikan */ }
+  api.get('/api/home/portal-cms')
+    .then((res) => {
+      const b = res && res.data && res.data.branding;
+      if (b && typeof b === 'object') {
+        applyMonitoringBranding(b);
+        try { localStorage.setItem('tdc_portal_branding_v1', JSON.stringify(b)); } catch { /* abaikan */ }
+      }
+    })
+    .catch(() => { /* gunakan fallback bawaan */ });
+  window.addEventListener('storage', (ev) => {
+    if (ev.key !== 'tdc_portal_branding_v1' || !ev.newValue) return;
+    try {
+      const updated = JSON.parse(ev.newValue);
+      if (updated && typeof updated === 'object') applyMonitoringBranding(updated);
+    } catch { /* abaikan */ }
+  });
+}
+
 /** Titik inisialisasi awal delegasi event, modal, sesi, dan sinkronisasi data. */
 function boot() {
+  initMonitoringBranding();
   setViewLoader(ensureViewModule);
   setMissingActionLoader(ensureActionModule);
   installDelegation(document);

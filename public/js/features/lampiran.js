@@ -11,7 +11,7 @@ import { api, filenameFromDisposition } from '../core/api.js';
 import { canManage } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
-import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
+import { openModal, closeModal, isModalOpen, hasModalHistory, confirmDialog, withBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { emptyRow } from '../ui/table.js';
 import { ICON } from '../ui/icons.js';
@@ -271,6 +271,7 @@ async function submitUploadLampiran(btn) {
 async function previewLampiranPdf(el) {
   const id = el?.dataset?.id;
   if (!id) return;
+  const shouldPush = isModalOpen();
   const item = lampiranState.items.find((x) => String(x.id_lampiran) === String(id)) || {
     id_lampiran: id,
     nama_file_asli: el?.dataset?.nama || `lampiran_${id}.pdf`,
@@ -279,6 +280,7 @@ async function previewLampiranPdf(el) {
   };
   const header = `<div class="preview-head"><div><span class="eyebrow">Pratinjau Lampiran Kegiatan</span>
       <h3>${esc(item.nama_file_asli)}</h3></div><div class="modal-actions-inline">
+      <button type="button" class="btn btn-outline" data-action="modalBack">← Kembali</button>
       <button type="button" class="btn btn-primary" data-action="downloadLampiranPdf" data-id="${esc(item.id_lampiran)}">Unduh PDF</button></div></div>
     <div class="detail-grid detail-3">
       <div><span>Folder Kegiatan</span><code class="wrap">${esc(item.subfolder_ftp || '-')}</code></div>
@@ -290,6 +292,7 @@ async function previewLampiranPdf(el) {
     fileName: item.nama_file_asli,
     headerHtml: header,
     label: 'Pratinjau Lampiran Kegiatan',
+    push: shouldPush,
   });
 }
 
@@ -337,12 +340,13 @@ async function deleteLampiran(el) {
 async function openLampiranBySubfolder(el) {
   const sub = (el?.dataset?.subfolder || '').trim();
   if (!sub) return;
-  openModal(`<h3>Lampiran Kegiatan Terkait</h3>
+  const shouldPush = isModalOpen();
+  openModal(`<div class="preview-head"><div><h3>Lampiran Kegiatan Terkait</h3></div>${shouldPush ? '<div class="modal-actions-inline"><button type="button" class="btn btn-outline" data-action="modalBack">← Kembali</button></div>' : ''}</div>
     <div class="detail-grid detail-2">
       <div><span>Folder Kegiatan (<code>subfolder_ftp</code>)</span><code class="wrap">${esc(sub)}</code></div>
       <div><span>Aksi Cepat</span><button type="button" class="btn btn-outline btn-sm" data-action="gotoLampiranSubfolder" data-subfolder="${esc(sub)}">Buka di Menu Lampiran Kegiatan →</button></div>
     </div>
-    <div class="skeleton-line tall" style="margin-top:12px;"></div>`, { wide: true, label: 'Lampiran Kegiatan Terkait' });
+    <div class="skeleton-line tall" style="margin-top:12px;"></div>`, { wide: true, label: 'Lampiran Kegiatan Terkait', push: shouldPush });
 
   try {
     const res = await api.get(`/api/lampiran/by-subfolder?subfolder_ftp=${encodeURIComponent(sub)}`);
@@ -363,7 +367,10 @@ async function openLampiranBySubfolder(el) {
         </tr>`).join('')
       : emptyRow(6, 'Tidak ada lampiran kegiatan pada folder ini.');
 
-    openModal(`<h3>Lampiran Kegiatan Terkait (${rows.length})</h3>
+    const backBtn = hasModalHistory()
+      ? '<div class="modal-actions-inline"><button type="button" class="btn btn-outline" data-action="modalBack">← Kembali</button></div>'
+      : '';
+    openModal(`<div class="preview-head"><div><h3>Lampiran Kegiatan Terkait (${rows.length})</h3></div>${backBtn}</div>
       <div class="detail-grid detail-2" style="margin-bottom:12px;">
         <div><span>Folder Kegiatan (<code>subfolder_ftp</code>)</span><code class="wrap">${esc(sub)}</code></div>
         <div><span>Navigasi</span><button type="button" class="btn btn-outline btn-sm" data-action="gotoLampiranSubfolder" data-subfolder="${esc(sub)}">Buka di Menu Lampiran Kegiatan →</button></div>
@@ -373,7 +380,7 @@ async function openLampiranBySubfolder(el) {
           <thead><tr><th>No</th><th>Nama File Asli</th><th>Kategori</th><th>Tahun</th><th>Hal.</th><th>Aksi</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
         </table>
-      </div>`, { wide: true, label: 'Lampiran Kegiatan Terkait' });
+      </div>`, { wide: true, label: 'Lampiran Kegiatan Terkait', preserveStack: true });
   } catch (e) {
     toast.err(e?.message || 'Gagal memuat daftar lampiran.');
     closeModal();

@@ -46,7 +46,7 @@ git commit -m "deskripsi perubahan"
 git push origin dev
 ```
 
-### B. Terapkan di VPS `/dev` (`http://103.157.97.105/dev`)
+### B. Terapkan di VPS `/dev` (`https://tdc-npservices.com/dev`)
 ```bash
 cd ~/pln-nps-monitoring-tdc-dev
 git pull origin dev
@@ -66,7 +66,7 @@ git push origin main
 git checkout dev
 ```
 
-### D. Terapkan di VPS `main` (`http://103.157.97.105`)
+### D. Terapkan di VPS `main` (`https://tdc-npservices.com`)
 ```bash
 cd ~/pln-nps-monitoring-tdc
 git pull origin main
@@ -124,7 +124,7 @@ docker builder prune -f             # hapus cache build lama
 
 ---
 
-## 7. Kontrol & Log Environment `/dev` (`http://103.157.97.105/dev`)
+## 7. Kontrol & Log Environment `/dev` (`https://tdc-npservices.com/dev`)
 
 Folder di VPS: `~/pln-nps-monitoring-tdc-dev` (branch `dev`, memakai `docker-compose.dev.yml` + database terpisah `pg_data_dev`).
 

@@ -20,7 +20,7 @@ import { syncData } from '../core/data.js';
 import { state, canManage, isAdmin } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView, activateView } from '../core/session.js';
-import { openModal, closeModal, confirmDialog, withBusy } from '../ui/modal.js';
+import { openModal, closeModal, isModalOpen, confirmDialog, withBusy } from '../ui/modal.js';
 import { openCertLayoutStudio } from './cert_layout_editor.js';
 import { downscaleSignatureFile } from './cert_layout_math.js';
 import { toast } from '../ui/toast.js';
@@ -68,6 +68,7 @@ let extState = {
   bulkRawRows: [],
   bulkMapping: {},
   bulkFilename: '',
+  bulkSubmitting: false,
   singleSigId: null,
   singleSigBlobUrl: null,
   bulkSigId: null,
@@ -309,6 +310,24 @@ function switchExtSubMenu(target) {
   }
 }
 
+function installBulkCertDropzone() {
+  const bdz = byId('bulkCertDropZone');
+  if (!bdz || bdz.dataset.ready) return;
+  bdz.dataset.ready = '1';
+  ['dragover', 'dragleave', 'drop'].forEach((ev) => bdz.addEventListener(ev, (e) => {
+    e.preventDefault();
+    bdz.classList.toggle('drag', ev === 'dragover');
+    if (ev === 'drop' && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      const dropped = Array.from(e.dataTransfer.files).find((f) => /\.(xlsx|csv)$/i.test(f.name));
+      if (!dropped) {
+        toast.warn('Pilih berkas Excel (.xlsx) atau CSV (.csv).', 'Format Tidak Didukung');
+        return;
+      }
+      parseUploadedBulkFile(dropped);
+    }
+  }));
+}
+
 function switchGenTab(el) {
   const tab = el.dataset.tab || 'single';
   $$('.gen-tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
@@ -316,6 +335,7 @@ function switchGenTab(el) {
   const pBulk = byId('panelGenBulk');
   if (pSingle) pSingle.hidden = tab !== 'single';
   if (pBulk) pBulk.hidden = tab !== 'bulk';
+  if (tab === 'bulk') installBulkCertDropzone();
 }
 
 function autoGenNomor() {
@@ -432,11 +452,22 @@ function resetExtFilter() {
   loadExternalCertificates();
 }
 
+let lastCertSummaryModal = null;
+
+function backToCertSummary() {
+  if (lastCertSummaryModal) {
+    openModal(lastCertSummaryModal.html, { label: lastCertSummaryModal.label });
+  } else {
+    closeModal();
+  }
+}
+
 async function previewExtPdf(el) {
   const id = el.dataset.id;
   const cat = el.dataset.cat || 'EKSTERNAL';
+  const fromSummary = el.dataset.fromSummary === '1';
   if (!id) return;
-  await showCertificatePdfModal(id, cat);
+  await showCertificatePdfModal(id, cat, fromSummary);
 }
 
 async function downloadExtPdf(el) {
@@ -593,6 +624,7 @@ export function initSertifikatEksternal() {
     onGenSingleKategoriChange();
     switchGenMenu(currentGenMenu || 'penerbitan');
     loadTemplateOptions();
+    installBulkCertDropzone();
   });
 
   const singleTplSel = byId('genSingleTemplateId');
@@ -630,6 +662,7 @@ export function initSertifikatEksternal() {
     switchExtSubMenu,
     openExtDataSubMenu,
     onGenSingleKategoriChange,
+    onToggleSingleIncludeInstansi,
     onPickInternalPegawai,
     gotoPelatihanFromCert,
     openEditExtModal,
@@ -653,9 +686,13 @@ export function initSertifikatEksternal() {
     filterExtCertificates,
     resetExtFilter,
     previewExtPdf,
+    backToCertSummary,
     downloadExtPdf,
     revokeExtCert,
     submitRevokeExtCert,
+    openExtBulkRevokeModal,
+    submitExtBulkRevoke,
+    confirmExtBulkDelete,
     restoreExtCert,
     triggerQrBackfill,
     deleteExtCert,
@@ -760,9 +797,36 @@ function onGenSingleKategoriChange() {
       : 'Eksternal masuk ke Arsip Sertifikat Eksternal. Internal langsung masuk ke Data Pelatihan Pegawai (Non-Expired).';
   }
 
+  const includeInst = Boolean(byId('genSingleIncludeInstansi')?.checked);
   const instInput = byId('genSingleInstansi');
-  if (isInternal && instInput && (!instInput.value || instInput.value === 'Eksternal')) {
-    instInput.value = 'PT PLN Nusantara Power Services';
+  if (instInput) {
+    instInput.disabled = !includeInst;
+    if (isInternal && includeInst && (!instInput.value || instInput.value === 'Eksternal')) {
+      instInput.value = 'PT PLN Nusantara Power Services';
+    }
+  }
+}
+
+function onToggleSingleIncludeInstansi(el) {
+  const checked = Boolean(el?.checked);
+  const instInput = byId('genSingleInstansi');
+  if (!instInput) return;
+  instInput.disabled = !checked;
+  if (!checked) {
+    instInput.value = '';
+    instInput.placeholder = 'Nonaktif — centang di atas jika ingin dicetak';
+  } else {
+    instInput.placeholder = 'Contoh: PT PLN Nusantara Power Services (OM)';
+    const kat = byId('genSingleKategori')?.value || 'EKSTERNAL';
+    if (kat === 'INTERNAL_PELATIHAN' && !instInput.value.trim()) {
+      const matched = findMatchedPegawai(byId('genSingleNid')?.value || byId('genSinglePegawaiSearch')?.value || '');
+      if (matched) {
+        instInput.value = matched.unit
+          ? `PT PLN Nusantara Power Services (${matched.unit})`
+          : 'PT PLN Nusantara Power Services';
+      }
+    }
+    instInput.focus();
   }
 }
 
@@ -772,7 +836,7 @@ function onPickInternalPegawai(el) {
   if (!matched) return;
   if (byId('genSingleNid')) byId('genSingleNid').value = matched.nid || '';
   if (byId('genSingleNama')) byId('genSingleNama').value = matched.nama || '';
-  if (byId('genSingleInstansi')) {
+  if (byId('genSingleInstansi') && byId('genSingleIncludeInstansi')?.checked) {
     byId('genSingleInstansi').value = matched.unit
       ? `PT PLN Nusantara Power Services (${matched.unit})`
       : 'PT PLN Nusantara Power Services';
@@ -1357,6 +1421,7 @@ async function submitEditExtCert() {
   } catch (e) {
     toast.err(e.message, 'Gagal Menyimpan Perubahan');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -1378,14 +1443,21 @@ function initGenerateFormDefaults(force = false) {
   if (predikatInput && force) predikatInput.value = 'Lulus Kompeten';
 
   const signerNamaInput = byId('genSingleSignerNama');
-  if (signerNamaInput && (!signerNamaInput.value || force)) signerNamaInput.value = 'WILLY SISKA';
+  if (signerNamaInput && force) signerNamaInput.value = '';
 
   const signerJabatanInput = byId('genSingleSignerJabatan');
-  if (signerJabatanInput && (!signerJabatanInput.value || force)) signerJabatanInput.value = 'Director Human Capital';
+  if (signerJabatanInput && force) signerJabatanInput.value = '';
 
   if (force) {
     const fields = ['genSingleNama', 'genSingleNid', 'genSingleInstansi', 'genSingleEmail', 'genSingleTelp', 'genSingleJudul', 'genSinglePelaksanaan', 'genSingleNomor'];
     fields.forEach((id) => { const el = byId(id); if (el) el.value = ''; });
+    const incInstEl = byId('genSingleIncludeInstansi');
+    if (incInstEl) incInstEl.checked = false;
+    const instEl = byId('genSingleInstansi');
+    if (instEl) {
+      instEl.disabled = true;
+      instEl.placeholder = 'Nonaktif — centang di atas jika ingin dicetak';
+    }
     clearSingleSig();
   }
 }
@@ -1396,7 +1468,8 @@ async function handleSingleGenerate() {
   const isInternal = kategori === 'INTERNAL_PELATIHAN';
   let nama = (byId('genSingleNama')?.value || '').trim();
   let nid = (byId('genSingleNid')?.value || '').trim();
-  let instansi = (byId('genSingleInstansi')?.value || '').trim();
+  const includeInstansi = Boolean(byId('genSingleIncludeInstansi')?.checked);
+  let instansi = includeInstansi ? (byId('genSingleInstansi')?.value || '').trim() : '';
   const judul = (byId('genSingleJudul')?.value || '').trim();
   const tglTerbit = byId('genSingleTglTerbit')?.value || toIsoDate(todayWib());
   const tglPelaksanaan = (byId('genSinglePelaksanaan')?.value || '').trim();
@@ -1406,8 +1479,8 @@ async function handleSingleGenerate() {
   const predikat = (byId('genSinglePredikat')?.value || 'Lulus Kompeten').trim();
   const email = (byId('genSingleEmail')?.value || '').trim();
   const telp = (byId('genSingleTelp')?.value || '').trim();
-  const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
-  const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
+  const signerNama = (byId('genSingleSignerNama')?.value || '').trim();
+  const signerJabatan = (byId('genSingleSignerJabatan')?.value || '').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
   const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
   const singleSigVal = byId('genSingleSigId')?.value;
@@ -1424,7 +1497,7 @@ async function handleSingleGenerate() {
     if (matchedPeg) {
       if (!nid) nid = matchedPeg.nid || '';
       if (!nama) nama = matchedPeg.nama || '';
-      if (!instansi) instansi = 'PT PLN Nusantara Power Services (TDC)';
+      if (includeInstansi && !instansi) instansi = matchedPeg.unit ? `PT PLN Nusantara Power Services (${matchedPeg.unit})` : 'PT PLN Nusantara Power Services';
     }
   }
 
@@ -1436,6 +1509,16 @@ async function handleSingleGenerate() {
   if (!judul) {
     toast.err('Judul program pelatihan wajib diisi.', 'Form Belum Lengkap');
     byId('genSingleJudul')?.focus();
+    return;
+  }
+  if (!signerNama) {
+    toast.err('Nama penandatangan wajib diisi.', 'Form Belum Lengkap');
+    byId('genSingleSignerNama')?.focus();
+    return;
+  }
+  if (!signerJabatan) {
+    toast.err('Jabatan penandatangan wajib diisi.', 'Form Belum Lengkap');
+    byId('genSingleSignerJabatan')?.focus();
     return;
   }
 
@@ -1450,6 +1533,8 @@ async function handleSingleGenerate() {
         nid: nid,
         judul_pelatihan: judul,
         penyelenggara: instansi || 'PT PLN Nusantara Power Services (TDC)',
+        include_instansi: includeInstansi,
+        instansi: instansi,
         tgl_pelaksanaan: tglPelaksanaan,
         tgl_terbit: tglTerbit,
         kota_terbit: kota,
@@ -1468,7 +1553,7 @@ async function handleSingleGenerate() {
 
       toast.ok(`Sertifikat pelatihan internal untuk ${created.nama_lengkap || nama} berhasil diterbitkan!`, 'Berhasil Diterbitkan');
 
-      openModal(`
+      const summaryHtml = `
         <div class="empty-state" style="padding:10px 0;">
           <div class="cert-success-hero-icon">${svgIcon('award', 28)}</div>
           <h3>Sertifikat Pelatihan Internal Berhasil Diterbitkan!</h3>
@@ -1482,13 +1567,15 @@ async function handleSingleGenerate() {
           </div>
           <div class="modal-actions" style="justify-content:center;gap:10px;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
-            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_pelatihan)}" data-cat="INTERNAL_PELATIHAN">${ICON.eye}<span>Pratinjau PDF</span></button>
+            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_pelatihan)}" data-cat="INTERNAL_PELATIHAN" data-from-summary="1">${ICON.eye}<span>Pratinjau PDF</span></button>
             <button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(created.id_pelatihan)}" data-cat="INTERNAL_PELATIHAN">${ICON.download}<span>Unduh PDF</span></button>
             ${created.qr_token ? `<button type="button" class="btn btn-outline inline-svg-gap" data-action="openVerifyPage" data-token="${esc(created.qr_token)}">${ICON.qr}<span>Buka Verifikasi QR</span></button>` : ''}
             <button type="button" class="btn btn-outline" data-action="gotoPelatihanFromCert">Buka Data Pelatihan →</button>
           </div>
         </div>
-      `, { label: 'Sertifikat Pelatihan Internal' });
+      `;
+      lastCertSummaryModal = { html: summaryHtml, label: 'Sertifikat Pelatihan Internal' };
+      openModal(summaryHtml, { label: lastCertSummaryModal.label });
     } else {
       const payload = {
         nama_peserta: nama,
@@ -1514,7 +1601,7 @@ async function handleSingleGenerate() {
 
       toast.ok(`Sertifikat untuk ${created.nama_peserta} berhasil digenerate!`, 'Berhasil Diterbitkan');
 
-      openModal(`
+      const summaryHtml = `
         <div class="empty-state" style="padding:10px 0;">
           <div class="cert-success-hero-icon">${svgIcon('award', 28)}</div>
           <h3>Sertifikat Berhasil Diterbitkan!</h3>
@@ -1528,13 +1615,15 @@ async function handleSingleGenerate() {
           </div>
           <div class="modal-actions" style="justify-content:center;gap:10px;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline" data-action="closeModal">Tutup</button>
-            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}">${ICON.eye}<span>Pratinjau PDF</span></button>
+            <button type="button" class="btn btn-outline inline-svg-gap" data-action="previewExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}" data-from-summary="1">${ICON.eye}<span>Pratinjau PDF</span></button>
             <button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(created.id_sertifikat_eksternal)}">${ICON.download}<span>Unduh PDF</span></button>
             ${created.qr_token ? `<button type="button" class="btn btn-outline inline-svg-gap" data-action="openVerifyPage" data-token="${esc(created.qr_token)}">${ICON.qr}<span>Buka Verifikasi QR</span></button>` : ''}
             <button type="button" class="btn btn-outline" data-action="openExtDataSubMenu">Buka Data Sertifikat →</button>
           </div>
         </div>
-      `, { label: 'Sertifikat Diterbitkan' });
+      `;
+      lastCertSummaryModal = { html: summaryHtml, label: 'Sertifikat Diterbitkan' };
+      openModal(summaryHtml, { label: lastCertSummaryModal.label });
     }
 
     initGenerateFormDefaults(true);
@@ -1543,6 +1632,7 @@ async function handleSingleGenerate() {
   } catch (e) {
     toast.err(e.message, 'Gagal Generate');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -1550,15 +1640,16 @@ async function handleSingleGenerate() {
 async function handlePreviewLive() {
   const nama = (byId('genSingleNama')?.value || 'NAMA PESERTA CONTOH').trim();
   const nid = (byId('genSingleNid')?.value || '').trim();
-  const instansi = (byId('genSingleInstansi')?.value || '').trim();
+  const includeInstansi = Boolean(byId('genSingleIncludeInstansi')?.checked);
+  const instansi = includeInstansi ? (byId('genSingleInstansi')?.value || '').trim() : '';
   const judul = (byId('genSingleJudul')?.value || 'ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING').trim();
   const tglTerbit = byId('genSingleTglTerbit')?.value || toIsoDate(todayWib());
   const tglPelaksanaan = (byId('genSinglePelaksanaan')?.value || '4–7 Mei 2026').trim();
   const kota = (byId('genSingleKota')?.value || 'Surabaya').trim();
   const nomor = (byId('genSingleNomor')?.value || '273/TDC/PLN-NPS/V/2026').trim();
   const masa = parseInt(byId('genSingleMasa')?.value || '0', 10);
-  const signerNama = (byId('genSingleSignerNama')?.value || 'WILLY SISKA').trim();
-  const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Director Human Capital').trim();
+  const signerNama = (byId('genSingleSignerNama')?.value || 'NAMA PENANDATANGAN').trim();
+  const signerJabatan = (byId('genSingleSignerJabatan')?.value || 'Jabatan Penandatangan').trim();
   const tplIdVal = byId('genSingleTemplateId')?.value;
   const idTemplate = (tplIdVal !== undefined && tplIdVal !== null && tplIdVal !== '') ? parseInt(tplIdVal, 10) : null;
   const singleSigVal = byId('genSingleSigId')?.value;
@@ -1580,11 +1671,15 @@ async function handlePreviewLive() {
     id_dokumen_ttd: idDokumenTtd,
   };
 
+  const shouldPush = isModalOpen();
   const headerHtml = `
     <div class="preview-head">
       <div>
         <span class="eyebrow">Pratinjau Desain Sertifikat (Live Sample)</span>
         <h3>${esc(judul)}</h3>
+      </div>
+      <div class="modal-actions-inline">
+        <button type="button" class="btn btn-outline" data-action="modalBack">← Kembali</button>
       </div>
     </div>`;
   await openPdfCanvasModal({
@@ -1595,6 +1690,7 @@ async function handlePreviewLive() {
     fileName: `preview_${judul.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`,
     headerHtml,
     label: 'Pratinjau Sertifikat',
+    push: shouldPush,
   });
 }
 
@@ -1667,7 +1763,17 @@ function rebuildBulkRowsFromMapping() {
   if (!rawRows.length) return;
   const map = extState.bulkMapping || {};
   const incNid = byId('bulkOptIncludeNid')?.checked ?? true;
-  const incInst = byId('bulkOptIncludeInstansi')?.checked ?? true;
+  const incInst = Boolean(byId('bulkOptIncludeInstansi')?.checked);
+  const bulkDefInstEl = byId('bulkDefaultInstansi');
+  if (bulkDefInstEl) {
+    bulkDefInstEl.disabled = !incInst;
+    if (!incInst) {
+      bulkDefInstEl.value = '';
+      bulkDefInstEl.placeholder = 'Nonaktif — centang Instansi di bawah jika ingin dicetak';
+    } else {
+      bulkDefInstEl.placeholder = 'Contoh: PT PLN Nusantara Power Services (kosongkan jika per baris)';
+    }
+  }
   const incPel = byId('bulkOptIncludePelaksanaan')?.checked ?? true;
   const incPred = byId('bulkOptIncludePredikat')?.checked ?? true;
   const kat = byId('genBulkKategori')?.value || 'EKSTERNAL';
@@ -1714,6 +1820,17 @@ function rebuildBulkRowsFromMapping() {
 }
 
 function onBulkMappingChange(el) {
+  const incInst = Boolean(byId('bulkOptIncludeInstansi')?.checked);
+  const bulkDefInstEl = byId('bulkDefaultInstansi');
+  if (bulkDefInstEl) {
+    bulkDefInstEl.disabled = !incInst;
+    if (!incInst) {
+      bulkDefInstEl.value = '';
+      bulkDefInstEl.placeholder = 'Nonaktif — centang Instansi di bawah jika ingin dicetak';
+    } else {
+      bulkDefInstEl.placeholder = 'Contoh: PT PLN Nusantara Power Services (kosongkan jika per baris)';
+    }
+  }
   const fieldKey = el?.dataset?.mapField;
   if (fieldKey) {
     extState.bulkMapping[fieldKey] = el.value || '';
@@ -1821,6 +1938,9 @@ function renderBulkPreviewBox() {
 
 /** Eksekusi penerbitan massal seluruh baris peserta terpilih ke server. */
 async function handleBulkGenerate() {
+  if (extState.bulkSubmitting) {
+    return;
+  }
   const rows = extState.parsedBulkRows;
   if (!rows || rows.length === 0) {
     toast.err('Pilih dan unggah berkas CSV/Excel peserta terlebih dahulu.', 'Data Kosong');
@@ -1832,15 +1952,32 @@ async function handleBulkGenerate() {
   const bulkSigVal = byId('genBulkSigId')?.value;
   const bulkSigId = (bulkSigVal !== undefined && bulkSigVal !== null && bulkSigVal !== '') ? parseInt(bulkSigVal, 10) : (extState.bulkSigId || null);
 
+  const bulkSignerNama = (byId('bulkDefaultSignerNama')?.value || '').trim();
+  const bulkSignerJabatan = (byId('bulkDefaultSignerJabatan')?.value || '').trim();
+  const missingSignerNama = !bulkSignerNama && rows.some((r) => !String(r?.nama_penandatangan || '').trim());
+  const missingSignerJabatan = !bulkSignerJabatan && rows.some((r) => !String(r?.jabatan_penandatangan || '').trim());
+  if (missingSignerNama) {
+    toast.err('Nama penandatangan (default) wajib diisi karena tidak semua baris memiliki kolom penandatangan.', 'Form Belum Lengkap');
+    byId('bulkDefaultSignerNama')?.focus();
+    return;
+  }
+  if (missingSignerJabatan) {
+    toast.err('Jabatan penandatangan (default) wajib diisi karena tidak semua baris memiliki kolom jabatan penandatangan.', 'Form Belum Lengkap');
+    byId('bulkDefaultSignerJabatan')?.focus();
+    return;
+  }
+
+  const bulkIncludeInst = Boolean(byId('bulkOptIncludeInstansi')?.checked);
   const defaultMeta = {
     judul_pelatihan: (byId('bulkDefaultJudul')?.value || '').trim(),
     tgl_pelaksanaan: (byId('bulkDefaultPelaksanaan')?.value || '').trim(),
     tgl_terbit: byId('bulkDefaultTglTerbit')?.value || toIsoDate(todayWib()),
-    instansi: (byId('bulkDefaultInstansi')?.value || '').trim(),
+    include_instansi: bulkIncludeInst,
+    instansi: bulkIncludeInst ? (byId('bulkDefaultInstansi')?.value || '').trim() : '',
     masa_berlaku_tahun: parseInt(byId('bulkDefaultMasa')?.value || '0', 10),
     kota_terbit: 'Surabaya',
-    nama_penandatangan: (byId('bulkDefaultSignerNama')?.value || 'WILLY SISKA').trim() || 'WILLY SISKA',
-    jabatan_penandatangan: (byId('bulkDefaultSignerJabatan')?.value || 'Director Human Capital').trim() || 'Director Human Capital',
+    nama_penandatangan: bulkSignerNama,
+    jabatan_penandatangan: bulkSignerJabatan,
     id_template: bulkIdTpl,
     id_dokumen_ttd: bulkSigId,
     base_url: window.location.origin,
@@ -1849,6 +1986,7 @@ async function handleBulkGenerate() {
   const bulkKategori = byId('genBulkKategori')?.value || 'EKSTERNAL';
   const isInternalBulk = bulkKategori === 'INTERNAL_PELATIHAN';
   const btn = byId('btnSubmitBulkGen');
+  extState.bulkSubmitting = true;
   if (btn) btn.disabled = true;
 
   try {
@@ -1903,6 +2041,7 @@ async function handleBulkGenerate() {
   } catch (e) {
     toast.err(e.message, 'Gagal Generate Massal');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -2019,10 +2158,15 @@ function renderExtSourceBadge(origin) {
 function syncExtBulkBar() {
   const bar = byId('extBulkBar');
   const cntEl = byId('extBulkCount');
+  const revokeBtn = byId('extBulkRevokeBtn');
+  const deleteBtn = byId('extBulkDeleteBtn');
   const canEdit = canManage();
+  const adminOnly = isAdmin();
   const n = extState.selectedIds ? extState.selectedIds.size : 0;
   if (bar) bar.hidden = !canEdit || n === 0;
   if (cntEl) cntEl.textContent = `${n} dipilih`;
+  if (revokeBtn) revokeBtn.hidden = !adminOnly;
+  if (deleteBtn) deleteBtn.hidden = !adminOnly;
 }
 
 function toggleExtRowSelect(el) {
@@ -2554,8 +2698,87 @@ async function applyExtPersonAction(el) {
 }
 
 // ==============================================================================
-// MODAL UBAH MASSAL & REKLASIFIKASI MASSAL DARI #extBulkBar
+// MODAL UBAH MASSAL, REKLASIFIKASI, REVOKE & HAPUS MASSAL DARI #extBulkBar
 // ==============================================================================
+
+function openExtBulkRevokeModal() {
+  if (!isAdmin()) {
+    toast.err('Aksi revoke massal hanya dapat dilakukan oleh Admin TDC.', 'Akses Ditolak');
+    return;
+  }
+  const ids = [...extState.selectedIds];
+  if (!ids.length) {
+    toast.warn('Pilih minimal satu sertifikat terlebih dahulu.', 'Belum Ada Pilihan');
+    return;
+  }
+  openModal(`
+    <div class="cert-edit-form">
+      <div class="preview-head" style="margin-bottom:14px;">
+        <div>
+          <span class="eyebrow">Cabut Status Keaslian Massal (Admin)</span>
+          <h3 style="margin:4px 0 0 0;">Revoke ${ids.length} Sertifikat Terpilih</h3>
+          <span class="muted" style="font-size:0.84rem;">Sertifikat yang dicabut akan ditandai tidak berlaku pada portal verifikasi QR. Status dapat dipulihkan satu per satu bila diperlukan.</span>
+        </div>
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="bulkRevokeReason" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Alasan Pencabutan</label>
+        <textarea id="bulkRevokeReason" rows="3" style="width:100%;" placeholder="Contoh: Salah penerbitan / digantikan versi baru">Dicabut massal oleh administrator TDC</textarea>
+      </div>
+      <div class="modal-actions" style="justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
+        <button type="button" class="btn btn-danger" id="btnSubmitExtBulkRevoke" data-action="submitExtBulkRevoke">Cabut ${ids.length} Sertifikat</button>
+      </div>
+    </div>
+  `, { label: 'Revoke Massal Sertifikat Eksternal' });
+}
+
+async function submitExtBulkRevoke() {
+  if (!isAdmin()) return;
+  const ids = [...extState.selectedIds];
+  if (!ids.length) return;
+  const reason = (byId('bulkRevokeReason')?.value || '').trim() || 'Dicabut massal oleh administrator TDC';
+  const btn = byId('btnSubmitExtBulkRevoke');
+  await withBusy(btn, 'Mencabut...', async () => {
+    try {
+      const res = await api.post('/api/sertifikat-eksternal/bulk-revoke', { ids, reason });
+      toast.ok(res.message || `${ids.length} sertifikat berhasil dicabut.`, 'Revoke Massal Selesai');
+      closeModal();
+      extState.selectedIds.clear();
+      syncExtBulkBar();
+      await loadExternalCertificates();
+    } catch (e) {
+      toast.err(e.message || 'Gagal melakukan revoke massal.', 'Revoke Massal Gagal');
+    }
+  });
+}
+
+async function confirmExtBulkDelete() {
+  if (!isAdmin()) {
+    toast.err('Aksi hapus massal hanya dapat dilakukan oleh Admin TDC.', 'Akses Ditolak');
+    return;
+  }
+  const ids = [...extState.selectedIds];
+  if (!ids.length) {
+    toast.warn('Pilih minimal satu sertifikat terlebih dahulu.', 'Belum Ada Pilihan');
+    return;
+  }
+  const ok = await confirmDialog({
+    title: `Hapus ${ids.length} Sertifikat Eksternal?`,
+    message: `Sebanyak ${ids.length} sertifikat eksternal terpilih akan dinonaktifkan dari daftar aktif (soft-delete). Jejak audit tetap tersimpan.`,
+    okText: `Hapus ${ids.length} Data`,
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    const res = await api.post('/api/sertifikat-eksternal/bulk-delete', { ids });
+    toast.ok(res.message || `${ids.length} sertifikat eksternal berhasil dihapus.`, 'Hapus Massal Selesai');
+    extState.selectedIds.clear();
+    syncExtBulkBar();
+    await loadExternalCertificates();
+  } catch (e) {
+    toast.err(e.message || 'Gagal melakukan hapus massal.', 'Hapus Massal Gagal');
+  }
+}
 
 function openExtBulkEditModal() {
   const ids = [...extState.selectedIds];
@@ -2590,6 +2813,14 @@ function openExtBulkEditModal() {
           <input type="text" id="bulkEditExtPeny" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
         </div>
         <div>
+          <label for="bulkEditExtSignerNama" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Nama Penandatangan / Atasan (Opsional)</label>
+          <input type="text" id="bulkEditExtSignerNama" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
+          <label for="bulkEditExtSignerJabatan" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Jabatan Penandatangan (Opsional)</label>
+          <input type="text" id="bulkEditExtSignerJabatan" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
+        </div>
+        <div>
           <label for="bulkEditExtMasa" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Masa Berlaku (Opsional)</label>
           <select id="bulkEditExtMasa" style="width:100%;">
             <option value="">-- Tidak Diubah --</option>
@@ -2601,6 +2832,10 @@ function openExtBulkEditModal() {
           </select>
         </div>
       </div>
+      <label class="adj-check-label" style="margin-bottom:14px;display:flex;align-items:flex-start;gap:8px;">
+        <input type="checkbox" id="bulkEditExtRegenStudioPdf" checked style="margin-top:2px;">
+        <span>Regenerate ulang PDF untuk sertifikat hasil <b>Studio Eksternal</b> agar nama/jabatan atasan baru ikut tercetak di PDF. <small class="muted">(Scan PDF arsip asli tidak akan ditimpa.)</small></span>
+      </label>
       <div class="modal-actions" style="justify-content:flex-end;gap:8px;">
         <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
         <button type="button" class="btn btn-primary" id="btnSubmitExtBulkEdit" data-action="submitExtBulkEdit">Simpan Perubahan Massal</button>
@@ -2616,7 +2851,10 @@ async function submitExtBulkEdit(btn) {
   const nama = (byId('bulkEditExtNama')?.value || '').trim();
   const inst = (byId('bulkEditExtInstansi')?.value || '').trim();
   const peny = (byId('bulkEditExtPeny')?.value || '').trim();
+  const signerNama = (byId('bulkEditExtSignerNama')?.value || '').trim();
+  const signerJabatan = (byId('bulkEditExtSignerJabatan')?.value || '').trim();
   const masa = byId('bulkEditExtMasa')?.value;
+  const regenStudioPdf = Boolean(byId('bulkEditExtRegenStudioPdf')?.checked);
 
   if (nid && isSyntheticNidValue(nid)) {
     toast.err('NID tidak boleh berformat NON-NID-*.', 'NID Tidak Valid');
@@ -2627,12 +2865,16 @@ async function submitExtBulkEdit(btn) {
   if (nama) body.nama_peserta = nama;
   if (inst) body.instansi = inst;
   if (peny) body.penyelenggara = peny;
+  if (signerNama) body.nama_penandatangan = signerNama;
+  if (signerJabatan) body.jabatan_penandatangan = signerJabatan;
   if (masa !== undefined && masa !== '') body.masa_berlaku_tahun = parseInt(masa, 10);
 
   if (Object.keys(body).length <= 1) {
     toast.warn('Isi minimal satu kolom metadata yang ingin diubah.', 'Belum Ada Perubahan');
     return;
   }
+  body.regenerate_studio_pdf = regenStudioPdf;
+  body.base_url = window.location.origin;
 
   await withBusy(btn, 'Menyimpan...', async () => {
     try {
@@ -2990,7 +3232,8 @@ function renderExtPager() {
   `;
 }
 
-async function showCertificatePdfModal(id, category = 'EKSTERNAL') {
+async function showCertificatePdfModal(id, category = 'EKSTERNAL', fromSummary = false) {
+  const shouldPush = !fromSummary && isModalOpen();
   const isInternal = category === 'INTERNAL_PELATIHAN';
   const item = !isInternal
     ? (extState.items || []).find((x) => String(x.id_sertifikat_eksternal) === String(id))
@@ -3016,6 +3259,7 @@ async function showCertificatePdfModal(id, category = 'EKSTERNAL') {
         <h3>${esc(titleText)}</h3>
       </div>
       <div class="modal-actions-inline">
+        <button type="button" class="btn btn-outline" data-action="${fromSummary && lastCertSummaryModal ? 'backToCertSummary' : 'modalBack'}">← Kembali</button>
         ${(!item || item.has_pdf) ? `<button type="button" class="btn btn-primary inline-svg-gap" data-action="downloadExtPdf" data-id="${esc(id)}" data-cat="${esc(category)}">${ICON.download}<span>Unduh PDF</span></button>` : ''}
       </div>
     </div>${detailHtml}`;
@@ -3024,6 +3268,7 @@ async function showCertificatePdfModal(id, category = 'EKSTERNAL') {
     openModal(`${headerHtml}<div class="empty-state big">Scan PDF untuk arsip migrasi Tanpa NID ini belum tersedia.</div>`, {
       wide: true,
       label: 'Pratinjau PDF Sertifikat',
+      push: shouldPush,
     });
     return;
   }
@@ -3033,6 +3278,7 @@ async function showCertificatePdfModal(id, category = 'EKSTERNAL') {
     fileName,
     headerHtml,
     label: 'Pratinjau PDF Sertifikat',
+    push: shouldPush,
   });
 }
 
@@ -3823,6 +4069,7 @@ async function submitEditTemplateMeta() {
   } catch (err) {
     toast.err(err.message, 'Gagal Memperbarui Template');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }

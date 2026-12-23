@@ -32,9 +32,9 @@
 
     const QUICK_PROMPTS = {
         reservasi: [
-            'Bagaimana cara mengajukan reservasi manual?',
+            'Apa saja program pelatihan di Katalog TDC beserta durasinya?',
             'Ruangan mana yang kosong besok jam 09:00-12:00?',
-            'Buatkan draft reservasi Ruang 301 besok jam 09:00-12:00',
+            'Bagaimana cara mengajukan reservasi manual?',
         ],
         dashboard: [
             'Berapa reservasi pending dan ringkasan KPI bulan ini?',
@@ -864,6 +864,8 @@
                     window.app.openBookingStepper(1);
                 } else if (action.view === 'track' && typeof window.app.modalTrackOpen === 'function') {
                     window.app.modalTrackOpen();
+                } else if ((action.view === 'training_catalog' || action.view === 'katalog_pelatihan') && typeof window.app.openTrainingCatalogDoc === 'function') {
+                    window.app.openTrainingCatalogDoc();
                 } else if (typeof window.app.setView === 'function') {
                     window.app.setView(action.view || 'home');
                 }

@@ -2558,10 +2558,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             <v-navigation-drawer v-model="sidebarMenu" app :mini-variant="toggleMini" mini-variant-width="64" width="236" class="ctrl-sidebar" dark>
                 <div class="ctrl-brand">
                     <div class="ctrl-brand-left">
-                        <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" class="ctrl-brand-logo" />
+                        <img :src="assetUrl(portalBranding.primary_logo_url || '/assets/images/pln_logo.png')" :alt="portalBranding.console_name || 'Logo'" class="ctrl-brand-logo" />
                         <div class="ctrl-brand-text" v-if="!toggleMini">
-                            <div class="ctrl-brand-title">Manajemen TDC</div>
-                            <div class="ctrl-brand-sub">PT PLN NPS &middot; DIVISI TDC</div>
+                            <div class="ctrl-brand-title">{{ portalBranding.console_name || 'Manajemen TDC' }}</div>
+                            <div class="ctrl-brand-sub">{{ portalBranding.org_subtitle || 'PT PLN NPS · DIVISI TDC' }}</div>
                         </div>
                     </div>
                     <button type="button" class="ctrl-collapse-btn d-none d-lg-inline-flex" @click.stop="toggleSidebar" title="Kecilkan / lebarkan sidebar" aria-label="Kecilkan atau lebarkan sidebar">
@@ -4383,6 +4383,13 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             @change="onPortalCmsMediaPicked"
                             style="display: none;"
                         />
+                        <input
+                            type="file"
+                            ref="portalCmsDocInput"
+                            accept="application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx"
+                            @change="onPortalCmsDocPicked"
+                            style="display: none;"
+                        />
 
                         <div class="workbench-sheet mb-4">
                             <div class="workbench-head">
@@ -4392,14 +4399,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         CMS Terpadu Portal Publik (Beranda, Slideshow, Tentang &amp; Halaman)
                                     </div>
                                     <div class="workbench-head-sub">
-                                        Kelola carousel hero beranda, 100% teks &amp; media Beranda &amp; Tentang Kami (foto &le;5 MB, video &le;30 MB), serta halaman legal/footer dalam satu panel.
+                                        Kelola carousel hero beranda, 100% teks &amp; media Beranda &amp; Tentang Kami (foto &le;5 MB, video &le;30 MB, dokumen katalog PDF/DOCX &le;15 MB), serta halaman legal/footer dalam satu panel.
                                     </div>
                                 </div>
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
                                     <span class="ctrl-status-pill is-info ctrl-mono">
                                         {{ portalCmsLoading ? 'Memuat...' : 'Sinkron Real-Time' }}
                                     </span>
-                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview(portalCmsTab === 1 ? 'about' : 'home')">
+                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview((portalCmsTab === 1 || portalCmsTab === 3) ? 'home' : 'facility-booking')">
                                         <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-open-in-new</v-icon> Lihat Portal
                                     </button>
                                 </div>
@@ -4413,16 +4420,20 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         <div class="workbench-sheet mb-4">
                             <v-tabs v-model="portalCmsTab" background-color="transparent" color="primary" grow>
                                 <v-tab class="font-weight-bold">
-                                    <v-icon left small>mdi-home-edit-outline</v-icon>
-                                    Beranda &amp; Carousel ({{ slideshowList.length }})
+                                    <v-icon left small>mdi-calendar-check-outline</v-icon>
+                                    Facility Booking &amp; Carousel ({{ slideshowList.length }})
                                 </v-tab>
                                 <v-tab class="font-weight-bold">
-                                    <v-icon left small>mdi-office-building-cog-outline</v-icon>
-                                    Tentang Kami
+                                    <v-icon left small>mdi-home-edit-outline</v-icon>
+                                    Beranda (Profil TDC)
                                 </v-tab>
                                 <v-tab class="font-weight-bold">
                                     <v-icon left small>mdi-file-document-outline</v-icon>
                                     Halaman Legal &amp; Info ({{ managedPagesList.length }})
+                                </v-tab>
+                                <v-tab class="font-weight-bold">
+                                    <v-icon left small>mdi-image-edit-outline</v-icon>
+                                    Logo &amp; Header
                                 </v-tab>
                             </v-tabs>
                         </div>
@@ -4683,7 +4694,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     <div class="workbench-head">
                                         <div class="workbench-head-title">
                                             <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-domain</v-icon>
-                                            Header Tentang Kami, Media Utama (Foto/Video) &amp; Brosur
+                                            Header Beranda (Profil TDC), Media Utama (Foto/Video) &amp; Brosur
                                         </div>
                                     </div>
                                     <div class="workbench-body">
@@ -4727,20 +4738,37 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             </v-col>
                                             <v-col cols="12" md="5">
                                                 <div class="pa-3 rounded mb-3" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
-                                                    <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Media Utama Tentang Kami (Foto / Video)</div>
+                                                    <div class="font-weight-bold caption mb-1" style="color: var(--text-heading);">Video / Foto Utama Beranda (Hero)</div>
+                                                    <div class="caption mb-2" style="color: var(--text-muted); line-height: 1.4;">
+                                                        Ganti video/foto utama yang tampil di sisi kanan Beranda. Video MP4/MOV/WebM (maks. 30 MB) otomatis dioptimasi + dibuatkan thumbnail poster.
+                                                    </div>
                                                     <div class="mb-2 rounded" style="height: 185px; overflow: hidden; border: 1px solid var(--border-color); background: #072440;">
                                                         <video v-if="isVideoAsset(portalCmsForm.about.hero_media_url, portalCmsForm.about.hero_media_type)" :src="assetUrl(portalCmsForm.about.hero_media_url)" :poster="portalCmsForm.about.hero_media_poster_url ? assetUrl(portalCmsForm.about.hero_media_poster_url) : ''" controls muted playsinline preload="metadata" style="width: 100%; height: 100%; object-fit: cover; display: block;"></video>
                                                         <img v-else :src="assetUrl(portalCmsForm.about.hero_media_url)" :alt="portalCmsForm.about.hero_media_alt" style="width: 100%; height: 100%; object-fit: cover; display: block;" />
                                                     </div>
-                                                    <v-btn small height="30" class="ctrl-btn-primary mb-3" :loading="portalCmsUploadingKey === 'about_hero'" @click="triggerPortalMediaUpload('about_hero')">
-                                                        <v-icon left x-small>mdi-cloud-upload-outline</v-icon> Unggah Foto / Video Utama
-                                                    </v-btn>
+                                                    <div class="d-flex align-center flex-wrap mb-3" style="gap: 6px;">
+                                                        <v-btn small height="30" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === 'about_hero'" @click="triggerPortalMediaUpload('about_hero', null, 'video/mp4,video/quicktime,video/webm')">
+                                                            <v-icon left x-small>mdi-video-plus-outline</v-icon> Ganti Video (.mp4/.mov/.webm)
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="portalCmsUploadingKey === 'about_hero'" @click="triggerPortalMediaUpload('about_hero', null, 'image/jpeg,image/png,image/webp,image/gif')">
+                                                            <v-icon left x-small>mdi-image-outline</v-icon> Ganti Foto
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="portalCmsUploadingKey === 'about_hero'" @click="restoreDefaultHeroVideo()">
+                                                            <v-icon left x-small>mdi-restore</v-icon> Video Default TDC
+                                                        </v-btn>
+                                                    </div>
                                                     <v-row dense>
+                                                        <v-col cols="12">
+                                                            <v-select v-model="portalCmsForm.about.hero_media_mode" :items="[{text:'Foto / Video Utama',value:'media'},{text:'Ikuti Slideshow Carousel',value:'slideshow'}]" label="Mode Tampilan Media Beranda" outlined dense></v-select>
+                                                        </v-col>
                                                         <v-col cols="12" sm="8">
                                                             <v-text-field v-model="portalCmsForm.about.hero_media_url" label="URL Media Utama" outlined dense></v-text-field>
                                                         </v-col>
                                                         <v-col cols="12" sm="4">
                                                             <v-select v-model="portalCmsForm.about.hero_media_type" :items="[{text:'Foto',value:'image'},{text:'Video',value:'video'}]" label="Tipe" outlined dense></v-select>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-text-field v-model="portalCmsForm.about.hero_media_poster_url" label="URL Poster Thumbnail Video (Opsional)" outlined dense></v-text-field>
                                                         </v-col>
                                                         <v-col cols="12" sm="6">
                                                             <v-text-field v-model="portalCmsForm.about.hero_media_caption_left" label="Caption Kiri" outlined dense></v-text-field>
@@ -4751,13 +4779,39 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     </v-row>
                                                 </div>
 
-                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                <div class="pa-3 rounded mb-3" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
                                                     <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Brosur Fasilitas</div>
                                                     <v-text-field v-model="portalCmsForm.about.brochure_title" label="Judul Modal Brosur" outlined dense></v-text-field>
                                                     <v-text-field v-model="portalCmsForm.about.brochure_url" label="URL Gambar Brosur" outlined dense></v-text-field>
                                                     <v-btn small height="30" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === 'about_brochure'" @click="triggerPortalMediaUpload('about_brochure')">
                                                         <v-icon left x-small>mdi-image-plus</v-icon> Unggah Gambar Brosur Baru
                                                     </v-btn>
+                                                </div>
+
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <div class="font-weight-bold caption mb-1" style="color: var(--text-heading);">Dokumen Katalog Pelatihan TDC (PDF / Word)</div>
+                                                    <div class="caption mb-2" style="color: var(--text-muted); line-height: 1.4;">
+                                                        Ganti berkas PDF yang dibuka pengunjung saat mengklik &ldquo;Katalog Pelatihan TDC&rdquo; atau &ldquo;Lihat Dokumen Asli (PDF)&rdquo;. Maks. 15 MB per berkas.
+                                                    </div>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_title" label="Judul Dokumen Katalog" outlined dense></v-text-field>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_pdf_url" label="URL PDF Katalog Pelatihan" outlined dense></v-text-field>
+                                                    <div class="d-flex align-center flex-wrap mb-3" style="gap: 6px; margin-top: -12px;">
+                                                        <v-btn small height="30" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === 'catalog_pdf'" @click="triggerPortalDocUpload('pdf')">
+                                                            <v-icon left x-small>mdi-file-pdf-box</v-icon> Unggah PDF (.pdf)
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="!portalCmsForm.about.catalog_doc_pdf_url" :href="assetUrl(portalCmsForm.about.catalog_doc_pdf_url || '')" target="_blank" rel="noopener noreferrer">
+                                                            <v-icon left x-small>mdi-open-in-new</v-icon> Pratinjau PDF
+                                                        </v-btn>
+                                                    </div>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_docx_url" label="URL DOCX Katalog Pelatihan (Opsional)" outlined dense></v-text-field>
+                                                    <div class="d-flex align-center flex-wrap" style="gap: 6px; margin-top: -12px;">
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === 'catalog_docx'" @click="triggerPortalDocUpload('docx')">
+                                                            <v-icon left x-small>mdi-file-word-box</v-icon> Unggah Word (.docx)
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :disabled="portalCmsUploadingKey === 'catalog_pdf' || portalCmsUploadingKey === 'catalog_docx'" @click="restoreDefaultCatalogDocs()">
+                                                            <v-icon left x-small>mdi-restore</v-icon> Dokumen Default TDC
+                                                        </v-btn>
+                                                    </div>
                                                 </div>
                                             </v-col>
                                         </v-row>
@@ -5036,6 +5090,212 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     </template>
                                 </v-data-table>
                             </div>
+                        </div>
+
+                        <!-- TAB 4: LOGO & IDENTITAS HEADER LINTAS PORTAL -->
+                        <div v-show="portalCmsTab === 3">
+                            <div v-if="!portalCmsForm || !portalCmsForm.branding" class="workbench-sheet pa-6 text-center">
+                                <v-progress-circular indeterminate color="primary" size="28"></v-progress-circular>
+                                <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi Logo &amp; Header...</div>
+                            </div>
+                            <template v-else>
+                                <!-- LIVE PREVIEW 3 HEADER (UTAMA, CONSOLE, SERTIFIKAT) -->
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-eye-outline</v-icon>
+                                                Pratinjau Langsung Header (Halaman Utama, Console &amp; Sertifikat)
+                                            </div>
+                                            <div class="workbench-head-sub">
+                                                Perubahan logo dan nama di bawah ini akan otomatis diterapkan ke Portal Publik, Sidebar Console, dan Sidebar Monitoring Sertifikat setelah disimpan.
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" md="4">
+                                                <div class="caption font-weight-bold mb-1" style="color: var(--text-muted);">1. Header Halaman Utama (Portal Publik)</div>
+                                                <div class="d-flex align-center px-3 py-2 rounded" style="background: #E2EEF9; border: 1px solid #C2D4E8; min-height: 54px; gap: 10px;">
+                                                    <div class="d-inline-flex align-center px-2 py-1 rounded" style="background: #FFFFFF; border: 1px solid #CBD5E1; gap: 6px; flex-shrink: 0;">
+                                                        <img :src="assetUrl(portalCmsForm.branding.primary_logo_url)" alt="Logo Utama" style="height: 24px; max-width: 72px; object-fit: contain; display: block;" />
+                                                        <template v-if="portalCmsForm.branding.show_secondary_logo && portalCmsForm.branding.secondary_logo_url">
+                                                            <span style="width: 1px; height: 16px; background: #CBD5E1; display: inline-block;"></span>
+                                                            <img :src="assetUrl(portalCmsForm.branding.secondary_logo_url)" alt="Logo Sekunder" style="height: 20px; max-width: 72px; object-fit: contain; display: block;" />
+                                                        </template>
+                                                    </div>
+                                                    <span class="font-weight-bold text-truncate" style="color: #072440; font-size: 14px;">{{ portalCmsForm.branding.portal_name || 'Manajemen TDC' }}</span>
+                                                </div>
+                                            </v-col>
+                                            <v-col cols="12" md="4">
+                                                <div class="caption font-weight-bold mb-1" style="color: var(--text-muted);">2. Header Sidebar Console</div>
+                                                <div class="d-flex align-center px-3 py-2 rounded" style="background: #072440; border: 1px solid rgba(255,255,255,0.12); min-height: 54px; gap: 10px;">
+                                                    <img :src="assetUrl(portalCmsForm.branding.primary_logo_url)" alt="Logo Console" style="width: 28px; height: 28px; border-radius: 5px; background: #FFFFFF; padding: 3px; object-fit: contain; flex-shrink: 0;" />
+                                                    <div style="min-width: 0; line-height: 1.2;">
+                                                        <div class="font-weight-bold text-truncate" style="color: #FFFFFF; font-size: 12.5px;">{{ portalCmsForm.branding.console_name || 'Manajemen TDC' }}</div>
+                                                        <div class="text-truncate" style="color: #8FB4D8; font-size: 9.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; margin-top: 2px;">{{ portalCmsForm.branding.org_subtitle || 'PT PLN NPS · DIVISI TDC' }}</div>
+                                                    </div>
+                                                </div>
+                                            </v-col>
+                                            <v-col cols="12" md="4">
+                                                <div class="caption font-weight-bold mb-1" style="color: var(--text-muted);">3. Header Sidebar Monitoring Sertifikat</div>
+                                                <div class="d-flex align-center px-3 py-2 rounded" style="background: #072440; border: 1px solid rgba(255,255,255,0.12); min-height: 54px; gap: 10px;">
+                                                    <img :src="assetUrl(portalCmsForm.branding.primary_logo_url)" alt="Logo Monitoring" style="width: 28px; height: 28px; border-radius: 5px; background: #FFFFFF; padding: 3px; object-fit: contain; flex-shrink: 0;" />
+                                                    <div style="min-width: 0; line-height: 1.2;">
+                                                        <div class="font-weight-bold text-truncate" style="color: #FFFFFF; font-size: 12.5px;">{{ portalCmsForm.branding.monitoring_name || 'Monitoring TDC' }}</div>
+                                                        <div class="text-truncate" style="color: #8FB4D8; font-size: 9.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; margin-top: 2px;">{{ portalCmsForm.branding.org_subtitle || 'PT PLN NPS · DIVISI TDC' }}</div>
+                                                    </div>
+                                                </div>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <!-- FORM UPLOAD LOGO & NAMA HEADER -->
+                                <v-row dense>
+                                    <v-col cols="12" lg="5" class="pa-1">
+                                        <div class="workbench-sheet fill-height">
+                                            <div class="workbench-head">
+                                                <div>
+                                                    <div class="workbench-head-title">
+                                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-image-area</v-icon>
+                                                        Pengaturan Logo Header
+                                                    </div>
+                                                    <div class="workbench-head-sub">Format PNG (disarankan transparan), JPG, WEBP, atau GIF maks. 5 MB.</div>
+                                                </div>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <!-- LOGO UTAMA -->
+                                                <div class="pa-3 rounded mb-3" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <div class="d-flex align-center justify-space-between mb-2">
+                                                        <span class="font-weight-bold caption" style="color: var(--text-heading);">Logo Utama (Halaman Utama, Console &amp; Sertifikat)</span>
+                                                        <button type="button" class="ctrl-top-btn" style="height: 24px; font-size: 10.5px;" @click="restoreDefaultBrandLogo('primary')" title="Kembalikan Logo Utama Bawaan">
+                                                            <v-icon x-small>mdi-restore</v-icon> Default
+                                                        </button>
+                                                    </div>
+                                                    <div class="d-flex align-center" style="gap: 12px;">
+                                                        <div class="d-flex align-center justify-center rounded" style="width: 64px; height: 64px; background: #FFFFFF; border: 1px solid var(--border-color); padding: 6px; flex-shrink: 0;">
+                                                            <img :src="assetUrl(portalCmsForm.branding.primary_logo_url)" alt="Preview Logo Utama" style="max-width: 100%; max-height: 100%; object-fit: contain;" />
+                                                        </div>
+                                                        <div class="flex-grow-1" style="min-width: 0;">
+                                                            <v-btn
+                                                                small
+                                                                height="32"
+                                                                class="ctrl-btn-primary mb-1"
+                                                                :loading="portalCmsUploadingKey === 'brand_primary_logo'"
+                                                                @click="triggerPortalMediaUpload('brand_primary_logo', null, 'image/png,image/jpeg,image/webp,image/gif')"
+                                                            >
+                                                                <v-icon left x-small>mdi-upload</v-icon> Unggah Logo Utama
+                                                            </v-btn>
+                                                            <div class="caption ctrl-mono text-truncate" style="color: var(--text-muted); font-size: 10.5px;">{{ portalCmsForm.branding.primary_logo_url }}</div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- LOGO SEKUNDER -->
+                                                <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <div class="d-flex align-center justify-space-between mb-2">
+                                                        <span class="font-weight-bold caption" style="color: var(--text-heading);">Logo Sekunder (Samping Logo Utama di Portal Publik)</span>
+                                                        <button type="button" class="ctrl-top-btn" style="height: 24px; font-size: 10.5px;" @click="restoreDefaultBrandLogo('secondary')" title="Kembalikan Logo Sekunder Bawaan">
+                                                            <v-icon x-small>mdi-restore</v-icon> Default
+                                                        </button>
+                                                    </div>
+                                                    <v-switch
+                                                        v-model="portalCmsForm.branding.show_secondary_logo"
+                                                        label="Tampilkan logo sekunder di header halaman utama"
+                                                        color="#005A9C"
+                                                        inset
+                                                        dense
+                                                        hide-details
+                                                        class="mt-0 mb-3"
+                                                    ></v-switch>
+                                                    <div v-if="portalCmsForm.branding.show_secondary_logo" class="d-flex align-center" style="gap: 12px;">
+                                                        <div class="d-flex align-center justify-center rounded" style="width: 64px; height: 64px; background: #FFFFFF; border: 1px solid var(--border-color); padding: 6px; flex-shrink: 0;">
+                                                            <img :src="assetUrl(portalCmsForm.branding.secondary_logo_url)" alt="Preview Logo Sekunder" style="max-width: 100%; max-height: 100%; object-fit: contain;" />
+                                                        </div>
+                                                        <div class="flex-grow-1" style="min-width: 0;">
+                                                            <v-btn
+                                                                small
+                                                                height="32"
+                                                                class="ctrl-btn-outline mb-1"
+                                                                :loading="portalCmsUploadingKey === 'brand_secondary_logo'"
+                                                                @click="triggerPortalMediaUpload('brand_secondary_logo', null, 'image/png,image/jpeg,image/webp,image/gif')"
+                                                            >
+                                                                <v-icon left x-small>mdi-upload</v-icon> Unggah Logo Sekunder
+                                                            </v-btn>
+                                                            <div class="caption ctrl-mono text-truncate" style="color: var(--text-muted); font-size: 10.5px;">{{ portalCmsForm.branding.secondary_logo_url }}</div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </v-col>
+
+                                    <v-col cols="12" lg="7" class="pa-1">
+                                        <div class="workbench-sheet fill-height">
+                                            <div class="workbench-head">
+                                                <div>
+                                                    <div class="workbench-head-title">
+                                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-format-title</v-icon>
+                                                        Pengaturan Nama &amp; Subjudul Header
+                                                    </div>
+                                                    <div class="workbench-head-sub">Atur judul aplikasi pada header halaman utama, sidebar Console, dan sidebar Monitoring Sertifikat.</div>
+                                                </div>
+                                                <button type="button" class="ctrl-top-btn" @click="applyPortalNameToAllHeaders()" title="Salin Nama Header Halaman Utama ke Console dan Sertifikat">
+                                                    <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-content-copy</v-icon> Samakan Semua Nama
+                                                </button>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <v-text-field
+                                                    v-model="portalCmsForm.branding.portal_name"
+                                                    label="Nama Header Halaman Utama (Portal Publik)"
+                                                    placeholder="Manajemen TDC"
+                                                    outlined dense maxlength="80"
+                                                    class="mb-2"
+                                                ></v-text-field>
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field
+                                                            v-model="portalCmsForm.branding.console_name"
+                                                            label="Nama Header Sidebar Console"
+                                                            placeholder="Manajemen TDC"
+                                                            outlined dense maxlength="80"
+                                                            class="mb-2"
+                                                        ></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field
+                                                            v-model="portalCmsForm.branding.monitoring_name"
+                                                            label="Nama Header Sidebar Sertifikat"
+                                                            placeholder="Monitoring TDC"
+                                                            outlined dense maxlength="80"
+                                                            class="mb-2"
+                                                        ></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                                <v-text-field
+                                                    v-model="portalCmsForm.branding.org_subtitle"
+                                                    label="Subjudul Instansi Sidebar (Console &amp; Sertifikat)"
+                                                    placeholder="PT PLN NPS · DIVISI TDC"
+                                                    outlined dense maxlength="100"
+                                                    hint="Tampil di bawah nama header pada sidebar kiri Console dan Monitoring Sertifikat."
+                                                    persistent-hint
+                                                    class="mb-4"
+                                                ></v-text-field>
+
+                                                <div class="d-flex align-center justify-end flex-wrap pt-2" style="gap: 8px; border-top: 1px solid var(--border-color);">
+                                                    <v-btn small height="32" class="ctrl-btn-outline" @click="restoreDefaultBranding()">
+                                                        <v-icon left x-small>mdi-restore</v-icon> Reset Logo &amp; Nama
+                                                    </v-btn>
+                                                    <v-btn small height="32" class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
+                                                        <v-icon left x-small>mdi-content-save-outline</v-icon> Simpan Logo &amp; Header
+                                                    </v-btn>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </v-col>
+                                </v-row>
+                            </template>
                         </div>
                     </div>
 
@@ -6487,15 +6747,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 <span>PIC: {{ item.agenda_pic_nama }}</span>
                                             </div>
                                         </div>
-
-                                        <div class="tv-card-foot">
-                                            <span class="tv-attend-pill">
-                                                {{ item.presensi.hadir_hari_ini }}<span v-if="item.estimasi_peserta || item.room.room_kapasitas"> / {{ item.estimasi_peserta || item.room.room_kapasitas }}</span> hadir
-                                            </span>
-                                            <span :style="{ color: tvTheme === 'dark' ? '#93C5FD' : '#005A9C', fontWeight: 600 }">
-                                                Klik untuk Detail &amp; QR &rarr;
-                                            </span>
-                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -7905,7 +8156,23 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 pageSubmitting: false,
                 pageForm: { page_id: null, page_title: '', page_body: '', slug: '', active: 1 },
 
-                // CMS Terpadu Beranda & Tentang Kami State
+                // CMS Terpadu Beranda, Tentang Kami & Branding Header State
+                portalBranding: (() => {
+                    const fallback = {
+                        primary_logo_url: '/assets/images/pln_logo.png',
+                        secondary_logo_url: '/assets/images/tdc_logo.png',
+                        show_secondary_logo: true,
+                        portal_name: 'Manajemen TDC',
+                        console_name: 'Manajemen TDC',
+                        monitoring_name: 'Monitoring TDC',
+                        org_subtitle: 'PT PLN NPS · DIVISI TDC'
+                    };
+                    try {
+                        const cached = JSON.parse(localStorage.getItem('tdc_portal_branding_v1') || 'null');
+                        if (cached && typeof cached === 'object') return Object.assign({}, fallback, cached);
+                    } catch (_e) {}
+                    return fallback;
+                })(),
                 portalCmsForm: null,
                 portalCmsLoading: false,
                 portalCmsSaving: false,
@@ -7913,12 +8180,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 portalCmsTab: 0,
                 portalCmsUploadingKey: '',
                 portalCmsUploadTarget: null,
+                portalCmsDocUploadTarget: null,
                 portalCmsLastUploadStat: '',
                 portalTargetViewItems: [
                     { text: 'Layanan & Katalog Ruangan', value: 'services' },
                     { text: 'Agenda & Kalender', value: 'agenda' },
                     { text: 'Matriks Slot', value: 'matrix' },
-                    { text: 'Tentang Kami', value: 'about' },
+                    { text: 'Beranda (Profil TDC)', value: 'home' },
+                    { text: 'Facility Booking', value: 'facility-booking' },
                     { text: 'Kontak Kami', value: 'contact' },
                     { text: 'Buka Form Reservasi', value: 'booking' }
                 ],
@@ -8330,7 +8599,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'tv_signage': { tag: 'LAYAR TV LOBBY', title: 'Layar TV Jadwal Kegiatan Hari Ini', subtitle: 'Tampilan jadwal real-time Lantai 1 Gedung TDC PLN NPS beserta detail ruangan & QR Code presensi.', icon: 'mdi-television-classic' },
                         'bridge': { tag: 'BRIDGE DUAL-PORTAL', title: 'Sinkronisasi Jadwal Pelatihan <-> Ruang TDC', subtitle: 'Hubungkan agenda pelatihan Portal Monitoring Sertifikat secara langsung ke ruangan kelas TDC bebas bentrok.', icon: 'mdi-link-variant' },
                         'rooms': { tag: 'MASTER FASILITAS', title: 'Master Data Katalog Ruangan', subtitle: 'Kelola inventaris ruangan, kapasitas peserta, dan fasilitas pendukung diklat.', icon: 'mdi-office-building' },
-                        'portal_cms': { tag: 'CMS PORTAL PUBLIK', title: 'Beranda, Slideshow, Tentang & Halaman', subtitle: 'Kelola carousel hero beranda, teks & media Beranda & Tentang Kami, serta halaman legal & info portal publik.', icon: 'mdi-web' },
+                        'portal_cms': { tag: 'CMS PORTAL PUBLIK', title: 'Beranda, Facility Booking, Carousel & Halaman', subtitle: 'Kelola profil Beranda (Profil TDC), halaman Facility Booking, carousel foto/video, serta halaman legal & info portal publik.', icon: 'mdi-web' },
                         'users': { tag: 'HAK AKSES DUAL-PORTAL', title: 'Manajemen Pengguna SSO & Dual-Role', subtitle: 'Kelola akun SSO NID, hak akses Portal Monitoring Sertifikat dan Manajemen TDC secara terpisah.', icon: 'mdi-account-multiple' },
                         'settings': { tag: 'INTEGRASI & SMTP', title: 'Pengaturan Sistem & Konfigurasi', subtitle: 'Kelola konfigurasi aplikasi, kontak instansi, dan integrasi notifikasi.', icon: 'mdi-cog' },
                         'backup': { tag: 'PEMULIHAN DATA', title: 'Backup & Pemulihan Basis Data', subtitle: 'Cadangkan dan unduh snapshot basis data TDC secara aman.', icon: 'mdi-database' },
@@ -8629,6 +8898,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
             },
             mounted() {
                 this.syncThemeFromStorage();
+                this.loadPortalBranding();
                 this.updateSyncStatusText();
                 this._syncStatusTimer = setInterval(() => {
                     if (!document.hidden) this.updateSyncStatusText();
@@ -9784,9 +10054,71 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         });
                 },
 
-                // --- UNIFIED PORTAL CMS (BERANDA & TENTANG KAMI) METHODS ---
+                // --- UNIFIED PORTAL CMS (BERANDA, TENTANG KAMI & BRANDING HEADER) METHODS ---
+                applyPortalBranding(branding) {
+                    if (!branding || typeof branding !== 'object') return;
+                    const merged = {
+                        primary_logo_url: branding.primary_logo_url || '/assets/images/pln_logo.png',
+                        secondary_logo_url: branding.secondary_logo_url || '/assets/images/tdc_logo.png',
+                        show_secondary_logo: branding.show_secondary_logo !== false,
+                        portal_name: branding.portal_name || 'Manajemen TDC',
+                        console_name: branding.console_name || 'Manajemen TDC',
+                        monitoring_name: branding.monitoring_name || 'Monitoring TDC',
+                        org_subtitle: branding.org_subtitle || 'PT PLN NPS · DIVISI TDC'
+                    };
+                    this.portalBranding = merged;
+                    try {
+                        localStorage.setItem('tdc_portal_branding_v1', JSON.stringify(merged));
+                    } catch (_e) {}
+                    try {
+                        const fav = document.querySelector('link[rel="shortcut icon"], link[rel="icon"]');
+                        if (fav && merged.primary_logo_url) {
+                            fav.setAttribute('href', this.assetUrl(merged.primary_logo_url));
+                        }
+                    } catch (_e) {}
+                },
+                loadPortalBranding() {
+                    axios.get('/api/home/portal-cms')
+                        .then(res => {
+                            if (res.data && res.data.status && res.data.data && res.data.data.branding) {
+                                this.applyPortalBranding(res.data.data.branding);
+                            }
+                        })
+                        .catch(() => {});
+                },
+                applyPortalNameToAllHeaders() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.branding) return;
+                    const name = String(this.portalCmsForm.branding.portal_name || '').trim();
+                    if (!name) return;
+                    this.$set(this.portalCmsForm.branding, 'console_name', name);
+                    this.$set(this.portalCmsForm.branding, 'monitoring_name', name);
+                    this.showNotification('Nama header disamakan untuk Portal, Console, dan Sertifikat. Klik "Simpan Logo & Header" untuk menerapkan.', '#005A9C', 'mdi-check');
+                },
+                restoreDefaultBrandLogo(slot) {
+                    if (!this.portalCmsForm || !this.portalCmsForm.branding) return;
+                    if (slot === 'secondary') {
+                        this.$set(this.portalCmsForm.branding, 'secondary_logo_url', '/assets/images/tdc_logo.png');
+                        this.$set(this.portalCmsForm.branding, 'show_secondary_logo', true);
+                    } else {
+                        this.$set(this.portalCmsForm.branding, 'primary_logo_url', '/assets/images/pln_logo.png');
+                    }
+                    this.showNotification('Logo dikembalikan ke bawaan. Klik "Simpan Logo & Header" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                restoreDefaultBranding() {
+                    if (!this.portalCmsForm) return;
+                    this.$set(this.portalCmsForm, 'branding', {
+                        primary_logo_url: '/assets/images/pln_logo.png',
+                        secondary_logo_url: '/assets/images/tdc_logo.png',
+                        show_secondary_logo: true,
+                        portal_name: 'Manajemen TDC',
+                        console_name: 'Manajemen TDC',
+                        monitoring_name: 'Monitoring TDC',
+                        org_subtitle: 'PT PLN NPS · DIVISI TDC'
+                    });
+                    this.showNotification('Logo & nama header dikembalikan ke bawaan. Klik "Simpan Logo & Header" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
                 openPublicPortalPreview(tabName) {
-                    const hash = tabName === 'about' ? '#about' : '';
+                    const hash = tabName === 'facility-booking' ? '#facility-booking' : (tabName === 'about' ? '#about' : '');
                     const url = this.assetUrl('/') + hash;
                     window.open(url, '_blank', 'noopener,noreferrer');
                 },
@@ -9799,6 +10131,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             this.portalCmsLoading = false;
                             if (res.data && res.data.status && res.data.data) {
                                 this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                                if (res.data.data.branding) {
+                                    this.applyPortalBranding(res.data.data.branding);
+                                }
                             }
                         })
                         .catch(err => {
@@ -9840,8 +10175,11 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             this.portalCmsSaving = false;
                             if (res.data && res.data.data) {
                                 this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                                if (res.data.data.branding) {
+                                    this.applyPortalBranding(res.data.data.branding);
+                                }
                             }
-                            this.showNotification('Konten Beranda & Tentang Kami berhasil disimpan dan disinkronkan ke portal publik.', '#16A34A', 'mdi-check-circle');
+                            this.showNotification('Perubahan CMS & Identitas Header berhasil disimpan dan disinkronkan ke seluruh halaman.', '#16A34A', 'mdi-check-circle');
                         })
                         .catch(err => {
                             this.portalCmsSaving = false;
@@ -9849,28 +10187,103 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         });
                 },
                 resetPortalCms() {
-                    if (!confirm('Kembalikan seluruh teks, foto, video, kurikulum, dan mitra Beranda & Tentang Kami ke pengaturan bawaan sistem?')) return;
+                    if (!confirm('Kembalikan seluruh teks, logo header, foto, video, kurikulum, dan mitra Beranda & Tentang Kami ke pengaturan bawaan sistem?')) return;
                     this.portalCmsResetting = true;
                     axios.post('/api/admin/portal-cms/reset')
                         .then(res => {
                             this.portalCmsResetting = false;
                             if (res.data && res.data.data) {
                                 this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                                if (res.data.data.branding) {
+                                    this.applyPortalBranding(res.data.data.branding);
+                                }
                             }
                             this.portalCmsLastUploadStat = '';
-                            this.showNotification('Konten Beranda & Tentang Kami dikembalikan ke default sistem.', '#005A9C', 'mdi-restore');
+                            this.showNotification('Konten CMS & Logo Header dikembalikan ke default sistem.', '#005A9C', 'mdi-restore');
                         })
                         .catch(err => {
                             this.portalCmsResetting = false;
                             this.showNotification('Gagal mereset CMS Portal: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
-                triggerPortalMediaUpload(slotKind, idx = null) {
+                triggerPortalMediaUpload(slotKind, idx = null, acceptOverride = null) {
                     this.portalCmsUploadTarget = { slotKind, idx };
                     const inp = this.$refs && this.$refs.portalCmsFileInput;
                     if (inp) {
+                        inp.accept = acceptOverride || 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm';
                         inp.value = '';
                         inp.click();
+                    }
+                },
+                restoreDefaultHeroVideo() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    this.$set(this.portalCmsForm.about, 'hero_media_mode', 'media');
+                    this.$set(this.portalCmsForm.about, 'hero_media_type', 'video');
+                    this.$set(this.portalCmsForm.about, 'hero_media_url', '/assets/media/tdc_beranda_hero.mp4');
+                    this.$set(this.portalCmsForm.about, 'hero_media_poster_url', '/assets/media/tdc_beranda_hero_poster.jpg');
+                    this.showNotification('Video hero Beranda dikembalikan ke default TDC. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                triggerPortalDocUpload(docKind) {
+                    this.portalCmsDocUploadTarget = docKind === 'docx' ? 'docx' : 'pdf';
+                    const inp = this.$refs && this.$refs.portalCmsDocInput;
+                    if (inp) {
+                        inp.accept = this.portalCmsDocUploadTarget === 'docx'
+                            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx'
+                            : 'application/pdf,.pdf';
+                        inp.value = '';
+                        inp.click();
+                    }
+                },
+                restoreDefaultCatalogDocs() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.about) return;
+                    this.$set(this.portalCmsForm.about, 'catalog_doc_pdf_url', '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf');
+                    this.$set(this.portalCmsForm.about, 'catalog_doc_docx_url', '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx');
+                    this.showNotification('Dokumen katalog dikembalikan ke default TDC. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                async onPortalCmsDocPicked(evt) {
+                    const file = evt && evt.target && evt.target.files && evt.target.files[0];
+                    const docKind = this.portalCmsDocUploadTarget;
+                    if (!file || !docKind || !this.portalCmsForm || !this.portalCmsForm.about) return;
+                    const maxBytes = 15 * 1024 * 1024;
+                    if (file.size > maxBytes) {
+                        this.showNotification('Ukuran dokumen katalog maksimal 15 MB.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    const nameLow = String(file.name || '').toLowerCase();
+                    if (docKind === 'pdf' && !nameLow.endsWith('.pdf')) {
+                        this.showNotification('Pilih berkas berekstensi .pdf untuk slot PDF Katalog.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    if (docKind === 'docx' && !nameLow.endsWith('.docx')) {
+                        this.showNotification('Pilih berkas berekstensi .docx untuk slot Word Katalog.', '#DC2626', 'mdi-alert');
+                        return;
+                    }
+                    const opKey = docKind === 'docx' ? 'catalog_docx' : 'catalog_pdf';
+                    this.portalCmsUploadingKey = opKey;
+                    try {
+                        const fd = new FormData();
+                        fd.append('file', file);
+                        fd.append('doc_kind', docKind);
+                        const res = await axios.post('/api/admin/portal-cms/upload-document', fd, {
+                            headers: { 'Content-Type': 'multipart/form-data' }
+                        });
+                        const data = res.data && res.data.data;
+                        if (!data || !data.url) {
+                            throw new Error('Server gagal menyimpan berkas dokumen katalog.');
+                        }
+                        if (docKind === 'docx') {
+                            this.$set(this.portalCmsForm.about, 'catalog_doc_docx_url', data.url);
+                        } else {
+                            this.$set(this.portalCmsForm.about, 'catalog_doc_pdf_url', data.url);
+                        }
+                        const sizeKb = (Number(data.original_bytes || 0) / 1024).toFixed(1);
+                        this.portalCmsLastUploadStat = `Unggahan Dokumen ${docKind.toUpperCase()} (${data.original_filename || file.name}, ${sizeKb} KB) berhasil. Klik "Simpan Perubahan" untuk menerapkan ke portal publik.`;
+                        this.showNotification(this.portalCmsLastUploadStat, '#16A34A', 'mdi-check-circle');
+                    } catch (err) {
+                        this.showNotification('Gagal mengunggah dokumen katalog: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    } finally {
+                        this.portalCmsUploadingKey = '';
+                        this.portalCmsDocUploadTarget = null;
                     }
                 },
                 async onPortalCmsMediaPicked(evt) {
@@ -9904,6 +10317,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 this.$set(card, 'poster_url', data.poster_url || '');
                             }
                         } else if (target.slotKind === 'about_hero') {
+                            this.$set(this.portalCmsForm.about, 'hero_media_mode', 'media');
                             this.$set(this.portalCmsForm.about, 'hero_media_url', data.url);
                             this.$set(this.portalCmsForm.about, 'hero_media_type', data.media_type || 'image');
                             this.$set(this.portalCmsForm.about, 'hero_media_poster_url', data.poster_url || '');
@@ -9921,6 +10335,19 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             if (pt) {
                                 this.$set(pt, 'logo_url', data.url);
                             }
+                        } else if (target.slotKind === 'brand_primary_logo') {
+                            if (data.media_type === 'video') {
+                                throw new Error('Logo utama wajib berupa file gambar (PNG/JPG/WEBP/GIF).');
+                            }
+                            if (!this.portalCmsForm.branding) this.$set(this.portalCmsForm, 'branding', {});
+                            this.$set(this.portalCmsForm.branding, 'primary_logo_url', data.url);
+                        } else if (target.slotKind === 'brand_secondary_logo') {
+                            if (data.media_type === 'video') {
+                                throw new Error('Logo sekunder wajib berupa file gambar (PNG/JPG/WEBP/GIF).');
+                            }
+                            if (!this.portalCmsForm.branding) this.$set(this.portalCmsForm, 'branding', {});
+                            this.$set(this.portalCmsForm.branding, 'secondary_logo_url', data.url);
+                            this.$set(this.portalCmsForm.branding, 'show_secondary_logo', true);
                         }
                         const origKb = (Number(data.original_bytes || 0) / 1024).toFixed(1);
                         const optKb = (Number(data.optimized_bytes || 0) / 1024).toFixed(1);
@@ -11229,6 +11656,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.loadSlideshows();
                     } else if (evt === 'pages_updated') {
                         this.loadPages();
+                        this.loadPortalBranding();
                         if (this.currentView === 'portal_cms' || this.portalCmsForm) {
                             this.loadPortalCms();
                         }

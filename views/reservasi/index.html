@@ -3063,6 +3063,140 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             padding-top: 2px;
         }
 
+        /* Katalog Resmi Pelatihan TDC — Flat Document Bar & Responsive Program List (Zero Gradients) */
+        .hm-doc-banner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 16px 18px;
+            margin-bottom: 14px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-rule);
+            border-radius: 8px;
+        }
+
+        .hm-doc-banner__info {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            min-width: 0;
+            flex: 1 1 320px;
+        }
+
+        .hm-doc-banner__title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--color-ink);
+            line-height: 1.3;
+        }
+
+        .hm-doc-banner__sub {
+            font-size: 12.5px;
+            color: var(--color-ink-2);
+            margin-top: 3px;
+            line-height: 1.45;
+        }
+
+        .hm-doc-banner__actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .hm-cat-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .hm-cat-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            color: var(--color-ink-2);
+        }
+
+        .hm-cat-table th {
+            text-align: left;
+            padding: 9px 14px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: var(--color-ink);
+            background: var(--color-paper-2, rgba(7, 36, 64, 0.04));
+            border-bottom: 1px solid var(--color-rule);
+        }
+
+        .hm-cat-table td {
+            padding: 10px 14px;
+            vertical-align: top;
+            border-bottom: 1px solid var(--color-rule);
+            line-height: 1.45;
+        }
+
+        .hm-cat-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .hm-cat-table__name {
+            font-weight: 700;
+            color: var(--color-ink);
+            min-width: 170px;
+        }
+
+        .hm-cat-table__dur {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--color-accent);
+            white-space: nowrap;
+        }
+
+        .hm-pdf-stage {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            padding: 18px 12px;
+            min-height: 360px;
+        }
+
+        .hm-pdf-page-canvas {
+            max-width: 100%;
+            height: auto !important;
+            background: #FFFFFF;
+            border-radius: 4px;
+            display: block;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+        }
+
+        @media (max-width: 640px) {
+            .hm-cat-table thead {
+                display: none;
+            }
+            .hm-cat-table,
+            .hm-cat-table tbody,
+            .hm-cat-table tr,
+            .hm-cat-table td {
+                display: block;
+                width: 100%;
+            }
+            .hm-cat-table tr {
+                padding: 10px 14px;
+                border-bottom: 1px solid var(--color-rule);
+            }
+            .hm-cat-table td {
+                padding: 2px 0;
+                border-bottom: none;
+            }
+            .hm-cat-table__name {
+                min-width: 0;
+            }
+        }
+
         .hm-partner-ledger {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -4419,6 +4553,98 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             border-color: #FFD200;
         }
 
+        .hm-vol-control {
+            display: inline-flex;
+            align-items: center;
+            height: 30px;
+            padding: 0 4px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            background: rgba(7, 36, 64, 0.88);
+            transition: padding 0.18s ease, border-color 0.18s ease;
+        }
+
+        .hm-vol-control.is-open {
+            padding: 0 10px 0 4px;
+            border-color: rgba(255, 210, 0, 0.72);
+            background: rgba(7, 36, 64, 0.94);
+        }
+
+        .hm-vol-control__btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            padding: 0;
+            border: none;
+            border-radius: 999px;
+            background: transparent;
+            color: #FFFFFF;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .hm-vol-control__btn:focus-visible {
+            outline: 2px solid #FFD200;
+            outline-offset: 1px;
+        }
+
+        .hm-vol-slider-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: 4px;
+        }
+
+        .hm-vol-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 72px;
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.32);
+            accent-color: #FFD200;
+            outline: none;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .hm-vol-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #FFD200;
+            border: 1.5px solid #072440;
+            cursor: pointer;
+        }
+
+        .hm-vol-slider::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #FFD200;
+            border: 1.5px solid #072440;
+            cursor: pointer;
+        }
+
+        .hm-vol-pct {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            color: #FFFFFF;
+            min-width: 26px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            user-select: none;
+        }
+
+        .hm-video-click-surface {
+            cursor: pointer;
+        }
+
         .hm-stage__nav {
             min-width: 36px;
             min-height: 36px;
@@ -5205,32 +5431,35 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 </v-btn>
                 <v-btn text @click="setView('home')" class="px-2 mr-2 d-flex align-center hm-brand-btn">
                     <span class="hm-brand-pill mr-2">
-                        <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" height="26" class="mr-1"
-                            style="vertical-align: middle; object-fit: contain;" />
-                        <span class="hm-brand-divider" style="height: 16px; margin: 0 5px;"></span>
-                        <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="Logo TDC" height="22"
-                            style="vertical-align: middle; object-fit: contain;" />
+                        <img :src="assetUrl(portalBrand.primary_logo_url)" :alt="portalBrand.portal_name" height="26"
+                            :class="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url ? 'mr-1' : ''"
+                            style="vertical-align: middle; object-fit: contain; max-width: 84px;" />
+                        <template v-if="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url">
+                            <span class="hm-brand-divider" style="height: 16px; margin: 0 5px;"></span>
+                            <img :src="assetUrl(portalBrand.secondary_logo_url)" alt="Logo Sekunder" height="22"
+                                style="vertical-align: middle; object-fit: contain; max-width: 84px;" />
+                        </template>
                     </span>
-                    <v-toolbar-title class="app-title font-weight-bold">Manajemen TDC</v-toolbar-title>
+                    <v-toolbar-title class="app-title font-weight-bold">{{ portalBrand.portal_name }}</v-toolbar-title>
                 </v-btn>
                 <div class="d-none d-lg-flex align-center">
                     <v-btn text @click="setView('home')" class="hm-nav-btn"
                         :class="activeView === 'home' ? 'nav-active-link' : ''">
                         Beranda
                     </v-btn>
-                    <v-btn text @click="setView('about')" class="hm-nav-btn"
-                        :class="activeView === 'about' ? 'nav-active-link' : ''">
-                        Tentang Kami
+                    <v-btn text @click="setView('facility-booking')" class="hm-nav-btn"
+                        :class="activeView === 'facility-booking' ? 'nav-active-link' : ''">
+                        Facility Booking
                     </v-btn>
                     <v-btn text @click="setView('services')" class="hm-nav-btn"
                         :class="activeView === 'services' ? 'nav-active-link' : ''">
                         Layanan
                     </v-btn>
-                    <v-btn text @click="setView('agenda')" class="hm-nav-btn"
+                    <v-btn v-if="isLoggedIn" text @click="setView('agenda')" class="hm-nav-btn"
                         :class="activeView === 'agenda' ? 'nav-active-link' : ''">
                         Agenda & Kalender
                     </v-btn>
-                    <v-btn text @click="setView('matrix')" class="hm-nav-btn"
+                    <v-btn v-if="isLoggedIn" text @click="setView('matrix')" class="hm-nav-btn"
                         :class="activeView === 'matrix' ? 'nav-active-link' : ''">
                         Slot Ruangan
                     </v-btn>
@@ -5368,14 +5597,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 <div class="hm-nav-drawer__head">
                     <div class="d-flex align-center" style="min-width: 0; gap: 10px;">
                         <div class="d-flex align-center pa-1 rounded" style="background: #FFFFFF; flex-shrink: 0;">
-                            <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="PLN" height="24" class="mr-1"
-                                style="object-fit: contain;" />
-                            <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="TDC" height="19" style="object-fit: contain;" />
+                            <img :src="assetUrl(portalBrand.primary_logo_url)" :alt="portalBrand.portal_name" height="24"
+                                :class="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url ? 'mr-1' : ''"
+                                style="object-fit: contain; max-width: 64px;" />
+                            <img v-if="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url"
+                                :src="assetUrl(portalBrand.secondary_logo_url)" alt="Logo Sekunder" height="19"
+                                style="object-fit: contain; max-width: 64px;" />
                         </div>
                         <div style="min-width: 0; line-height: 1.2;">
-                            <div class="text-subtitle-2 font-weight-bold white--text text-truncate">Manajemen TDC</div>
-                            <div class="hm-mono-code" style="color: #93C5FD; font-size: 10px;">PT PLN NPS · PORTAL TDC
-                            </div>
+                            <div class="text-subtitle-2 font-weight-bold white--text text-truncate">{{ portalBrand.portal_name }}</div>
+                            <div class="hm-mono-code text-truncate" style="color: #93C5FD; font-size: 10px;">{{ portalBrand.org_subtitle }}</div>
                         </div>
                     </div>
                     <v-btn icon dark small @click="drawer = false" aria-label="Tutup Menu Navigasi">
@@ -5395,14 +5626,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title>Beranda</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'about' }"
-                        @click="drawer = false; setView('about')">
+                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'facility-booking' }"
+                        @click="drawer = false; setView('facility-booking')">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small
-                                :color="activeView === 'about' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-information-outline</v-icon>
+                                :color="activeView === 'facility-booking' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-calendar-check-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Tentang Kami</v-list-item-title>
+                            <v-list-item-title>Facility Booking</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'services' }"
@@ -5415,7 +5646,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title>Layanan &amp; Ruangan</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'agenda' }"
+                    <v-list-item v-if="isLoggedIn" class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'agenda' }"
                         @click="drawer = false; setView('agenda')">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small
@@ -5425,7 +5656,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title>Agenda &amp; Kalender</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'matrix' }"
+                    <v-list-item v-if="isLoggedIn" class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'matrix' }"
                         @click="drawer = false; setView('matrix')">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small
@@ -5672,7 +5903,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 </div>
                                 <div class="body-2 font-weight-bold" style="color: var(--color-ink);">{{ ag.name }}
                                 </div>
-                                <div class="caption" style="color: var(--color-muted);">PIC: {{ ag.pic_nama || ag.person
+                                <div v-if="canApproveReservasi" class="caption" style="color: var(--color-muted);">PIC: {{ ag.pic_nama || ag.person
                                     || '-' }}</div>
                             </div>
                         </div>
@@ -5681,7 +5912,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             @click="openBookingWithSlot(selectedRoomDetail, today, finderStart || '08:00', finderEnd || '12:00'); roomDrawer = false;">
                             <v-icon left small>mdi-calendar-plus</v-icon> Pesan Ruangan Ini
                         </v-btn>
-                        <v-btn block outlined color="primary" class="font-weight-bold"
+                        <v-btn v-if="isLoggedIn" block outlined color="primary" class="font-weight-bold"
                             @click="roomDrawer = false; setView('matrix');">
                             <v-icon left small>mdi-view-grid-plus</v-icon> Cek Matriks Slot Lengkap
                         </v-btn>
@@ -5692,9 +5923,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             <!-- MAIN CONTENT -->
             <v-main>
                 <!-- =========================================================== -->
-                <!-- VIEW 1: HOME — COMPACT BLUEPRINT + VISUAL FACILITY SHOWCASE -->
+                <!-- VIEW 2: FACILITY BOOKING — COMPACT BLUEPRINT + SLOT FINDER  -->
                 <!-- =========================================================== -->
-                <div v-show="activeView === 'home'">
+                <div v-show="activeView === 'facility-booking'">
                     <!-- BAND 1: COMPACT HERO + QUICK SLOT FINDER + SCROLL-SNAP PHOTO SHOWCASE -->
                     <section class="hm-hero">
                         <div class="hm-container hm-hero__grid">
@@ -5805,11 +6036,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                         :aria-label="videoPauseState['slide-' + (sl.slideshow_id || sIdx)] ? 'Putar video' : 'Jeda video'">
                                                         <v-icon x-small dark>{{ videoPauseState['slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                     </button>
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoMute('slide-' + (sl.slideshow_id || sIdx))"
-                                                        :aria-label="videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                        <v-icon x-small dark>{{ videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                    </button>
+                                                    <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('slide-' + (sl.slideshow_id || sIdx)) }" @click.stop>
+                                                        <button type="button" class="hm-vol-control__btn"
+                                                            @click.stop="togglePortalVolumeControl('slide-' + (sl.slideshow_id || sIdx))"
+                                                            :aria-label="videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                            :title="videoMuteState['slide-' + (sl.slideshow_id || sIdx)] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                            <v-icon x-small dark>{{ portalVideoVolumeIcon('slide-' + (sl.slideshow_id || sIdx)) }}</v-icon>
+                                                        </button>
+                                                        <div v-if="activeVolumeControl === ('slide-' + (sl.slideshow_id || sIdx))" class="hm-vol-slider-wrap">
+                                                            <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                :value="getPortalVideoEffectiveVolume('slide-' + (sl.slideshow_id || sIdx))"
+                                                                @input="setPortalVideoVolume('slide-' + (sl.slideshow_id || sIdx), $event.target.value)"
+                                                                aria-label="Volume video" />
+                                                            <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('slide-' + (sl.slideshow_id || sIdx)) * 100) }}%</span>
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             </template>
                                             <img v-else :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
@@ -5886,11 +6127,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                     :aria-label="videoPauseState['home-card-' + pIdx] ? 'Putar video' : 'Jeda video'">
                                                     <v-icon x-small dark>{{ videoPauseState['home-card-' + pIdx] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                 </button>
-                                                <button type="button" class="hm-video-pill-btn"
-                                                    @click.stop="togglePortalVideoMute('home-card-' + pIdx)"
-                                                    :aria-label="videoMuteState['home-card-' + pIdx] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                    <v-icon x-small dark>{{ videoMuteState['home-card-' + pIdx] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                </button>
+                                                <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('home-card-' + pIdx) }" @click.stop>
+                                                    <button type="button" class="hm-vol-control__btn"
+                                                        @click.stop="togglePortalVolumeControl('home-card-' + pIdx)"
+                                                        :aria-label="videoMuteState['home-card-' + pIdx] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                        :title="videoMuteState['home-card-' + pIdx] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                        <v-icon x-small dark>{{ portalVideoVolumeIcon('home-card-' + pIdx) }}</v-icon>
+                                                    </button>
+                                                    <div v-if="activeVolumeControl === ('home-card-' + pIdx)" class="hm-vol-slider-wrap">
+                                                        <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                            :value="getPortalVideoEffectiveVolume('home-card-' + pIdx)"
+                                                            @input="setPortalVideoVolume('home-card-' + pIdx, $event.target.value)"
+                                                            aria-label="Volume video" />
+                                                        <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('home-card-' + pIdx) * 100) }}%</span>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </template>
                                         <img v-else loading="lazy" decoding="async" :src="assetUrl(pillar.media_url)" :alt="pillar.title"
@@ -5961,7 +6212,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                 {{ cmsHome.ops_flow_title }}
                                             </h3>
                                         </div>
-                                        <button type="button" class="hm-dir-action" @click="setView('agenda')">
+                                        <button v-if="isLoggedIn" type="button" class="hm-dir-action" @click="setView('agenda')">
                                             {{ cmsHome.ops_flow_cta }} &rarr;
                                         </button>
                                     </div>
@@ -6003,10 +6254,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     </section>
                 </div>
 
-                <!-- ========================================== -->
-                <!-- VIEW 2: TENTANG KAMI (COMPACT VISUAL DOSSIER) -->
-                <!-- ========================================== -->
-                <div v-show="activeView === 'about'">
+                <!-- =========================================================== -->
+                <!-- VIEW 1: BERANDA — PROFIL TDC & INFORMASI TRAINING           -->
+                <!-- =========================================================== -->
+                <div v-show="activeView === 'home'">
                     <!-- Compact Open-Paper Asymmetric Opener (7:5) -->
                     <section class="hm-subhero hm-subhero--compact" style="padding: 22px 0 18px;">
                         <div class="hm-container">
@@ -6030,14 +6281,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     </div>
                                     <div class="hm-subhero__actions" style="margin-top: 14px;">
                                         <button type="button" class="hm-key hm-key--gold hm-key--sm"
-                                            @click="openBrochure('about')">
-                                            <v-icon left x-small color="#072440">mdi-image-search-outline</v-icon>
-                                            {{ cmsAbout.cta_brochure_label }}
+                                            @click="openTrainingCatalogDoc()">
+                                            <v-icon left x-small color="#072440">mdi-book-open-page-variant-outline</v-icon>
+                                            {{ cmsAbout.cta_training_catalog_label || 'Katalog Pelatihan TDC' }}
                                         </button>
                                         <button type="button" class="hm-key hm-key--primary hm-key--sm"
                                             @click="setView('services')">
                                             <v-icon left x-small dark>mdi-office-building</v-icon>
-                                            {{ cmsAbout.cta_catalog_label }}
+                                            {{ cmsAbout.cta_catalog_label || 'Fasilitas Ruangan' }}
                                         </button>
                                         <button type="button" class="hm-key hm-key--sm" @click="setView('contact')">
                                             {{ cmsAbout.cta_contact_label }} &rarr;
@@ -6047,41 +6298,121 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <div>
                                     <div class="hm-cyanotype-frame">
-                                        <div class="hm-cyanotype-frame__inner" style="aspect-ratio: 16 / 9;">
-                                            <template v-if="isVideoAsset(cmsAbout.hero_media_url, cmsAbout.hero_media_type)">
-                                                <video
-                                                    :src="assetUrl(cmsAbout.hero_media_url)"
-                                                    :poster="cmsAbout.hero_media_poster_url ? assetUrl(cmsAbout.hero_media_poster_url) : ''"
-                                                    :autoplay="!prefersReducedMotion"
-                                                    loop
-                                                    :muted="!videoMuteState['about-hero']"
-                                                    playsinline
-                                                    preload="metadata"
-                                                    data-portal-video="about-hero"
-                                                    @loadeddata="initPortalVideoObserver"
-                                                ></video>
-                                                <div class="hm-video-controls">
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoPlay('about-hero')"
-                                                        :aria-label="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'">
-                                                        <v-icon x-small dark>{{ videoPauseState['about-hero'] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
-                                                    </button>
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoMute('about-hero')"
-                                                        :aria-label="videoMuteState['about-hero'] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                        <v-icon x-small dark>{{ videoMuteState['about-hero'] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                    </button>
+                                        <template v-if="cmsAbout.hero_media_mode === 'slideshow' && heroSlideList.length">
+                                            <div class="hm-stage__frame" style="aspect-ratio: 16 / 9;"
+                                                @mouseenter="pauseHeroAuto" @mouseleave="resumeHeroAuto">
+                                                <button v-if="heroSlideList.length > 1" type="button"
+                                                    class="hm-stage__nav hm-stage__nav--prev" @click="prevHeroSlide"
+                                                    aria-label="Slide sebelumnya" title="Slide Sebelumnya">
+                                                    <v-icon small dark>mdi-chevron-left</v-icon>
+                                                </button>
+                                                <button v-if="heroSlideList.length > 1" type="button"
+                                                    class="hm-stage__nav hm-stage__nav--next" @click="nextHeroSlide(true)"
+                                                    aria-label="Slide berikutnya" title="Slide Berikutnya">
+                                                    <v-icon small dark>mdi-chevron-right</v-icon>
+                                                </button>
+                                                <div class="hm-stage-track" ref="aboutHeroTrack" tabindex="0" role="group"
+                                                    aria-label="Slideshow Beranda TDC" @scroll.passive="onHeroCarouselScroll">
+                                                    <div v-for="(sl, sIdx) in heroSlideList" :key="'ahslide-' + (sl.slideshow_id || sIdx)"
+                                                        class="hm-stage-slide" role="group" aria-roledescription="slide">
+                                                        <template v-if="isVideoAsset(sl.image_slide, sl.media_type)">
+                                                            <video
+                                                                :src="assetUrl(sl.image_slide)"
+                                                                :poster="sl.poster_url ? assetUrl(sl.poster_url) : ''"
+                                                                :autoplay="!prefersReducedMotion"
+                                                                loop
+                                                                :muted="!videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)]"
+                                                                playsinline
+                                                                preload="metadata"
+                                                                class="hm-video-click-surface"
+                                                                :data-portal-video="'about-slide-' + (sl.slideshow_id || sIdx)"
+                                                                @click="togglePortalVolumeControl('about-slide-' + (sl.slideshow_id || sIdx), true)"
+                                                                @loadeddata="initPortalVideoObserver"
+                                                            ></video>
+                                                            <div class="hm-video-controls">
+                                                                <button type="button" class="hm-video-pill-btn"
+                                                                    @click.stop="togglePortalVideoPlay('about-slide-' + (sl.slideshow_id || sIdx))"
+                                                                    :aria-label="videoPauseState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Putar video' : 'Jeda video'">
+                                                                    <v-icon x-small dark>{{ videoPauseState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                                </button>
+                                                                <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('about-slide-' + (sl.slideshow_id || sIdx)) }" @click.stop>
+                                                                    <button type="button" class="hm-vol-control__btn"
+                                                                        @click.stop="togglePortalVolumeControl('about-slide-' + (sl.slideshow_id || sIdx), true)"
+                                                                        :aria-label="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                                        :title="videoMuteState['about-slide-' + (sl.slideshow_id || sIdx)] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                                        <v-icon x-small dark>{{ portalVideoVolumeIcon('about-slide-' + (sl.slideshow_id || sIdx)) }}</v-icon>
+                                                                    </button>
+                                                                    <div v-if="activeVolumeControl === ('about-slide-' + (sl.slideshow_id || sIdx))" class="hm-vol-slider-wrap">
+                                                                        <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                            :value="getPortalVideoEffectiveVolume('about-slide-' + (sl.slideshow_id || sIdx))"
+                                                                            @input="setPortalVideoVolume('about-slide-' + (sl.slideshow_id || sIdx), $event.target.value)"
+                                                                            aria-label="Volume video" />
+                                                                        <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('about-slide-' + (sl.slideshow_id || sIdx)) * 100) }}%</span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </template>
+                                                        <img v-else :src="assetUrl(sl.image_slide)" :alt="sl.title_slide"
+                                                            :loading="sIdx === 0 ? 'eager' : 'lazy'" decoding="async" />
+                                                    </div>
                                                 </div>
-                                            </template>
-                                            <img v-else loading="lazy" decoding="async"
-                                                :src="assetUrl(cmsAbout.hero_media_url)"
-                                                :alt="cmsAbout.hero_media_alt"
-                                                class="hm-cyanotype-frame__img" />
-                                        </div>
-                                        <div class="hm-cyanotype-frame__cap">
-                                            <span>{{ cmsAbout.hero_media_caption_left }}</span>
-                                            <span>{{ cmsAbout.hero_media_caption_right }}</span>
-                                        </div>
+                                                <span class="hm-stage__counter" v-if="activeHeroSlide">0{{ heroSlideIdx + 1 }} / 0{{ heroSlideList.length }}</span>
+                                            </div>
+                                            <div class="hm-cyanotype-frame__cap">
+                                                <span>{{ (activeHeroSlide && activeHeroSlide.title_slide) || cmsAbout.hero_media_caption_left }}</span>
+                                                <span>{{ cmsAbout.hero_media_caption_right }}</span>
+                                            </div>
+                                        </template>
+                                        <template v-else>
+                                            <div class="hm-cyanotype-frame__inner" style="aspect-ratio: 16 / 9;">
+                                                <template v-if="isVideoAsset(cmsAbout.hero_media_url, cmsAbout.hero_media_type)">
+                                                    <video
+                                                        :src="assetUrl(cmsAbout.hero_media_url)"
+                                                        :poster="cmsAbout.hero_media_poster_url ? assetUrl(cmsAbout.hero_media_poster_url) : ''"
+                                                        :autoplay="!prefersReducedMotion"
+                                                        loop
+                                                        :muted="!videoMuteState['about-hero']"
+                                                        playsinline
+                                                        preload="metadata"
+                                                        class="hm-video-click-surface"
+                                                        data-portal-video="about-hero"
+                                                        @click="togglePortalVolumeControl('about-hero', true)"
+                                                        @loadeddata="initPortalVideoObserver"
+                                                    ></video>
+                                                    <div class="hm-video-controls">
+                                                        <button type="button" class="hm-video-pill-btn"
+                                                            @click.stop="togglePortalVideoPlay('about-hero')"
+                                                            :aria-label="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'"
+                                                            :title="videoPauseState['about-hero'] ? 'Putar video' : 'Jeda video'">
+                                                            <v-icon x-small dark>{{ videoPauseState['about-hero'] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
+                                                        </button>
+                                                        <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === 'about-hero' }" @click.stop>
+                                                            <button type="button" class="hm-vol-control__btn"
+                                                                @click.stop="togglePortalVolumeControl('about-hero', true)"
+                                                                :aria-label="videoMuteState['about-hero'] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                                :title="videoMuteState['about-hero'] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                                <v-icon x-small dark>{{ portalVideoVolumeIcon('about-hero') }}</v-icon>
+                                                            </button>
+                                                            <div v-if="activeVolumeControl === 'about-hero'" class="hm-vol-slider-wrap">
+                                                                <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                    :value="getPortalVideoEffectiveVolume('about-hero')"
+                                                                    @input="setPortalVideoVolume('about-hero', $event.target.value)"
+                                                                    aria-label="Volume video" />
+                                                                <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('about-hero') * 100) }}%</span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                                <img v-else loading="lazy" decoding="async"
+                                                    :src="assetUrl(cmsAbout.hero_media_url)"
+                                                    :alt="cmsAbout.hero_media_alt"
+                                                    class="hm-cyanotype-frame__img" />
+                                            </div>
+                                            <div class="hm-cyanotype-frame__cap">
+                                                <span>{{ cmsAbout.hero_media_caption_left }}</span>
+                                                <span>{{ cmsAbout.hero_media_caption_right }}</span>
+                                            </div>
+                                        </template>
                                     </div>
                                 </div>
                             </div>
@@ -6150,11 +6481,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                         :aria-label="videoPauseState['about-cl-' + cIdx] ? 'Putar video' : 'Jeda video'">
                                                         <v-icon x-small dark>{{ videoPauseState['about-cl-' + cIdx] ? 'mdi-play' : 'mdi-pause' }}</v-icon>
                                                     </button>
-                                                    <button type="button" class="hm-video-pill-btn"
-                                                        @click.stop="togglePortalVideoMute('about-cl-' + cIdx)"
-                                                        :aria-label="videoMuteState['about-cl-' + cIdx] ? 'Bisukan video' : 'Nyalakan suara video'">
-                                                        <v-icon x-small dark>{{ videoMuteState['about-cl-' + cIdx] ? 'mdi-volume-high' : 'mdi-volume-off' }}</v-icon>
-                                                    </button>
+                                                    <div class="hm-vol-control" :class="{ 'is-open': activeVolumeControl === ('about-cl-' + cIdx) }" @click.stop>
+                                                        <button type="button" class="hm-vol-control__btn"
+                                                            @click.stop="togglePortalVolumeControl('about-cl-' + cIdx)"
+                                                            :aria-label="videoMuteState['about-cl-' + cIdx] ? 'Atur atau bisukan volume' : 'Nyalakan suara dan atur volume'"
+                                                            :title="videoMuteState['about-cl-' + cIdx] ? 'Atur / bisukan volume' : 'Atur volume video'">
+                                                            <v-icon x-small dark>{{ portalVideoVolumeIcon('about-cl-' + cIdx) }}</v-icon>
+                                                        </button>
+                                                        <div v-if="activeVolumeControl === ('about-cl-' + cIdx)" class="hm-vol-slider-wrap">
+                                                            <input type="range" min="0" max="1" step="0.05" class="hm-vol-slider"
+                                                                :value="getPortalVideoEffectiveVolume('about-cl-' + cIdx)"
+                                                                @input="setPortalVideoVolume('about-cl-' + cIdx, $event.target.value)"
+                                                                aria-label="Volume video" />
+                                                            <span class="hm-vol-pct">{{ Math.round(getPortalVideoEffectiveVolume('about-cl-' + cIdx) * 100) }}%</span>
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             </template>
                                             <img v-else loading="lazy" decoding="async"
@@ -6186,7 +6527,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         </section>
 
                         <!-- Katalog Kurikulum (Searchable <details> Disclosure Panels) -->
-                        <section class="mb-7" aria-label="Katalog Program dan Modul Pelatihan">
+                        <section class="mb-7" id="katalog-pelatihan-tdc" aria-label="Katalog Program dan Modul Pelatihan">
                             <div class="hm-sec-head" style="margin-bottom: 12px; padding-bottom: 10px;">
                                 <div>
                                     <div class="hm-mono-tag">{{ cmsAbout.curriculum_kicker }}</div>
@@ -6197,6 +6538,28 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <span class="hm-mono-tag">
                                     {{ filteredTechCurriculums.length + filteredNonTechCurriculums.length }} MODUL AKTIF
                                 </span>
+                            </div>
+
+                            <!-- Panel Ringkas Akses Baca Dokumen Asli Katalog Pelatihan TDC (PDF) -->
+                            <div class="hm-doc-banner">
+                                <div class="hm-doc-banner__info">
+                                    <v-icon color="#005A9C" class="mt-1">mdi-file-document-check-outline</v-icon>
+                                    <div style="min-width: 0;">
+                                        <div class="hm-doc-banner__title">
+                                            {{ cmsAbout.catalog_doc_title || 'Dokumen Resmi Katalog Pelatihan TDC PT PLN Nusantara Power Services' }}
+                                        </div>
+                                        <div class="hm-doc-banner__sub">
+                                            41 program dalam 7 kategori (Simulator, Workshop, Control, Maintenance, Operation, O&amp;M, Training Lainnya) &bull; In-Class, In-House, Blended &amp; Custom Training.
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="hm-doc-banner__actions">
+                                    <button type="button" class="hm-key hm-key--gold hm-key--sm"
+                                        @click="openTrainingCatalogDoc()">
+                                        <v-icon left x-small color="#072440">mdi-file-pdf-box</v-icon>
+                                        Lihat Dokumen Asli (PDF)
+                                    </button>
+                                </div>
                             </div>
 
                             <div class="hm-console-bar" style="padding: 10px 12px; margin-bottom: 12px;">
@@ -6305,7 +6668,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
                                         <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
                                     </button>
-                                    <button type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
+                                    <button v-if="isLoggedIn" type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
                                         Matriks Slot Hari Ini &rarr;
                                     </button>
                                 </div>
@@ -6675,7 +7038,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             <th>Waktu (WIB)</th>
                                             <th>Kegiatan &amp; Deskripsi</th>
                                             <th>Ruangan TDC</th>
-                                            <th>PIC</th>
+                                            <th v-if="canApproveReservasi">PIC</th>
                                             <th>Persetujuan</th>
                                             <th>Status Waktu</th>
                                             <th>Aksi</th>
@@ -6700,7 +7063,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                     <span>{{ item.places || item.room || 'Ruangan TDC' }}</span>
                                                 </span>
                                             </td>
-                                            <td style="font-size: 12.5px;">{{ item.pic_nama || item.person || '-' }}
+                                            <td v-if="canApproveReservasi" style="font-size: 12.5px;">{{ item.pic_nama || item.person || '-' }}
                                             </td>
                                             <td>
                                                 <span class="hm-timeline-row__state"
@@ -6791,7 +7154,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             </div>
                                             <div class="hm-mono-tag mt-1 d-flex align-center flex-wrap" style="gap: 5px; color: var(--color-accent); text-transform: none;">
                                                 <span class="hm-room-dot" :style="{ backgroundColor: getRoomColor(item) }" aria-hidden="true"></span>
-                                                <span>{{ item.places || 'Ruangan TDC' }} &bull; PIC: {{ item.person || '-' }}</span>
+                                                <span>{{ item.places || 'Ruangan TDC' }}<template v-if="canApproveReservasi"> &bull; PIC: {{ item.person || '-' }}</template></span>
                                                 <span v-if="item.jenis_agenda === 0" class="hm-status-warn-text"> &bull;
                                                     MENUNGGU VERIFIKASI</span>
                                                 <span v-else-if="item.jenis_agenda === 2" style="color: #B91C1C;">
@@ -7935,16 +8298,18 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <v-card class="pa-5 rounded-lg">
                         <div class="d-flex align-center justify-space-between mb-3">
                             <div class="d-flex align-center">
-                                <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" height="34" class="mr-2"
-                                    style="object-fit: contain;" />
-                                <span
-                                    style="display:inline-block; width:1px; height:24px; background:#CBD5E1; margin:0 4px;"></span>
-                                <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="Logo TDC" height="28" class="mr-3"
-                                    style="object-fit: contain;" />
+                                <img :src="assetUrl(portalBrand.primary_logo_url)" :alt="portalBrand.portal_name" height="34"
+                                    :class="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url ? 'mr-2' : 'mr-3'"
+                                    style="object-fit: contain; max-width: 72px;" />
+                                <template v-if="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url">
+                                    <span style="display:inline-block; width:1px; height:24px; background:#CBD5E1; margin:0 4px;"></span>
+                                    <img :src="assetUrl(portalBrand.secondary_logo_url)" alt="Logo Sekunder" height="28" class="mr-3"
+                                        style="object-fit: contain; max-width: 72px;" />
+                                </template>
                                 <div>
                                     <div class="text-h6 font-weight-bold" style="color:#072440; line-height: 1.2;">{{
                                         authMode === 'register' ? 'Daftar Akun Pengguna' : 'Login Sistem' }}</div>
-                                    <div class="caption grey--text">Manajemen TDC — PT PLN NPS</div>
+                                    <div class="caption grey--text">{{ portalBrand.portal_name }} — {{ portalBrand.org_subtitle }}</div>
                                 </div>
                             </div>
                             <v-btn icon @click="modalAuthClose">
@@ -8356,8 +8721,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     </div>
                                 </v-col>
 
-                                <!-- PIC Pemohon -->
-                                <v-col cols="12" sm="6" class="mb-3">
+                                <!-- PIC Pemohon (khusus admin & staff pengelola) -->
+                                <v-col v-if="canApproveReservasi" cols="12" sm="6" class="mb-3">
                                     <div class="d-flex align-start">
                                         <v-avatar size="36" color="#E2E8F0" class="mr-3 mt-1 event-detail-icon-bg">
                                             <v-icon color="#005A9C" small>mdi-account-tie</v-icon>
@@ -8372,8 +8737,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     </div>
                                 </v-col>
 
-                                <!-- Kontak WhatsApp -->
-                                <v-col cols="12" sm="6" class="mb-3">
+                                <!-- Kontak WhatsApp (khusus admin & staff pengelola) -->
+                                <v-col v-if="canApproveReservasi" cols="12" sm="6" class="mb-3">
                                     <div class="d-flex align-start">
                                         <v-avatar size="36" color="#DCFCE7" class="mr-3 mt-1 event-detail-wa-bg">
                                             <v-icon color="#16A34A" small>mdi-whatsapp</v-icon>
@@ -8434,6 +8799,54 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             Memuat, silahkan tunggu...
                             <v-progress-linear indeterminate color="primary" class="mb-0"></v-progress-linear>
                         </v-card-text>
+                    </v-card>
+                </v-dialog>
+
+                <!-- Modal Preview Dokumen Asli Katalog Pelatihan TDC (PDF.js Canvas + Fallback Iframe) -->
+                <v-dialog v-model="trainingCatalogDialog" max-width="960" scrollable transition="dialog-bottom-transition">
+                    <v-card class="rounded-lg">
+                        <v-card-title style="background: #072440; color: #FFFFFF;"
+                            class="py-3 px-4 d-flex justify-space-between align-center flex-wrap">
+                            <div class="d-flex align-center mr-2" style="min-width: 0;">
+                                <v-icon color="#FFD200" class="mr-2">mdi-book-open-page-variant-outline</v-icon>
+                                <span class="font-weight-bold subtitle-2 text-truncate">{{ cmsAbout.catalog_doc_title || 'Katalog Resmi Program Pelatihan TDC' }}</span>
+                            </div>
+                            <div class="d-flex align-center" style="gap: 4px;">
+                                <v-btn icon dark x-small @click="adjustCatalogZoom(-0.2)" aria-label="Perkecil zoom" title="Perkecil">
+                                    <v-icon small>mdi-magnify-minus-outline</v-icon>
+                                </v-btn>
+                                <span class="caption font-weight-bold px-1" style="font-variant-numeric: tabular-nums; min-width: 42px; text-align: center;">{{ Math.round(catalogPdfScale * 100) }}%</span>
+                                <v-btn icon dark x-small @click="adjustCatalogZoom(0.2)" aria-label="Perbesar zoom" title="Perbesar">
+                                    <v-icon small>mdi-magnify-plus-outline</v-icon>
+                                </v-btn>
+                                <span v-if="catalogPdfPages > 0" class="caption ml-2 px-2 py-1 rounded" style="background: rgba(255,255,255,0.14); white-space: nowrap;">
+                                    {{ catalogPdfPages }} Halaman
+                                </span>
+                                <v-btn icon dark small class="ml-1" @click="trainingCatalogDialog = false" aria-label="Tutup dokumen katalog">
+                                    <v-icon>mdi-close</v-icon>
+                                </v-btn>
+                            </div>
+                        </v-card-title>
+                        <v-card-text class="pa-0" style="background-color: #0F172A; max-height: 74vh; overflow-y: auto;">
+                            <div v-if="catalogPdfLoading" class="py-12 text-center" style="color: #E2E8F0;">
+                                <v-progress-circular indeterminate color="#FFD200" size="36" class="mb-3"></v-progress-circular>
+                                <div class="caption">Memuat dokumen asli Katalog Pelatihan TDC...</div>
+                            </div>
+                            <div v-show="!catalogPdfLoading && !catalogPdfError" ref="catalogPdfContainer" class="hm-pdf-stage"></div>
+                            <div v-if="catalogPdfError && !catalogPdfLoading" style="width: 100%; height: 70vh; background: #1E293B;">
+                                <iframe
+                                    :src="assetUrl(cmsAbout.catalog_doc_pdf_url || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf')"
+                                    title="Dokumen Katalog Pelatihan TDC"
+                                    style="width: 100%; height: 100%; border: none; background: #FFFFFF;"
+                                ></iframe>
+                            </div>
+                        </v-card-text>
+                        <v-card-actions class="py-3 px-4 d-flex flex-wrap align-center" style="background: #F8FAFC; gap: 6px;">
+                            <v-spacer></v-spacer>
+                            <v-btn color="#005A9C" dark class="px-5 font-weight-bold" @click="trainingCatalogDialog = false">
+                                Tutup
+                            </v-btn>
+                        </v-card-actions>
                     </v-card>
                 </v-dialog>
 
@@ -8962,6 +9375,24 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const list = (this.cmsAbout && Array.isArray(this.cmsAbout.non_tech_curriculums)) ? this.cmsAbout.non_tech_curriculums : (this.nonTechCurriculums || []);
                 return list.filter(item => !q || String(item).toLowerCase().includes(q));
             },
+            filteredTrainingCatalogCategories() {
+                const q = (this.aboutCurriculumSearch || '').toLowerCase().trim();
+                const cats = Array.isArray(this.trainingCatalogCategories) ? this.trainingCatalogCategories : [];
+                if (!q) return cats;
+                return cats.map(cat => {
+                    const catMatch = String(cat.name || '').toLowerCase().includes(q)
+                        || String(cat.fokus || '').toLowerCase().includes(q);
+                    const items = (cat.items || []).filter(it => {
+                        if (catMatch) return true;
+                        const hay = [it.nama_pelatihan, it.durasi, it.materi, it.catatan, it.kategori].join(' ').toLowerCase();
+                        return hay.includes(q);
+                    });
+                    return Object.assign({}, cat, { items });
+                }).filter(cat => cat.items && cat.items.length > 0);
+            },
+            filteredTrainingCatalogCount() {
+                return this.filteredTrainingCatalogCategories.reduce((acc, c) => acc + ((c.items && c.items.length) || 0), 0);
+            },
             cmsHome() {
                 const rc = String((this.dataRoom && this.dataRoom.length) || 12);
                 const interp = (s) => String(s || '').replace(/\{room_count\}/g, rc);
@@ -9025,16 +9456,21 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     hero_lead: 'Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium, dan LMS berbasis AI.',
                     hero_body_html: '',
                     cta_brochure_label: 'Brosur Fasilitas',
-                    cta_catalog_label: 'Katalog {room_count} Ruangan',
+                    cta_training_catalog_label: 'Katalog Pelatihan TDC',
+                    cta_catalog_label: 'Fasilitas Ruangan',
                     cta_contact_label: 'Kontak Pengelola',
-                    hero_media_type: 'image',
-                    hero_media_url: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
-                    hero_media_poster_url: '',
+                    hero_media_mode: 'media',
+                    hero_media_type: 'video',
+                    hero_media_url: '/assets/media/tdc_beranda_hero.mp4',
+                    hero_media_poster_url: '/assets/media/tdc_beranda_hero_poster.jpg',
                     hero_media_alt: 'Fasilitas Training Development Center PT PLN NPS',
                     hero_media_caption_left: 'TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR',
                     hero_media_caption_right: 'SIDOARJO • JATIM',
                     brochure_url: '/assets/images/tdc_about_brochure.jpg',
                     brochure_title: 'Brosur Resmi Fasilitas & Layanan TDC PLN NPS',
+                    catalog_doc_title: 'Katalog Resmi Program Pelatihan TDC PT PLN Nusantara Power Services',
+                    catalog_doc_pdf_url: '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf',
+                    catalog_doc_docx_url: '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx',
                     indicators: [
                         { label: 'INDIKATOR 01', value: '100+', sub: 'Mitra Industri & BUMN Terlayani' },
                         { label: 'INDIKATOR 02', value: '200+', sub: 'Silabus Modul Teknik & Manajerial' },
@@ -9130,6 +9566,25 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (!Array.isArray(merged.indicators) || !merged.indicators.length) merged.indicators = defAbout.indicators;
                 if (!Array.isArray(merged.clusters) || !merged.clusters.length) merged.clusters = defAbout.clusters;
                 if (!Array.isArray(merged.partners) || !merged.partners.length) merged.partners = defAbout.partners;
+                return merged;
+            },
+            portalBrand() {
+                const defBrand = {
+                    primary_logo_url: '/assets/images/pln_logo.png',
+                    secondary_logo_url: '/assets/images/tdc_logo.png',
+                    show_secondary_logo: true,
+                    portal_name: 'Manajemen TDC',
+                    console_name: 'Manajemen TDC',
+                    monitoring_name: 'Monitoring TDC',
+                    org_subtitle: 'PT PLN NPS · DIVISI TDC'
+                };
+                let cached = null;
+                try {
+                    cached = JSON.parse(localStorage.getItem('tdc_portal_branding_v1') || 'null');
+                } catch (_e) {}
+                const live = (this.portalCms && this.portalCms.branding) || null;
+                const merged = Object.assign({}, defBrand, cached || {}, live || {});
+                merged.show_secondary_logo = merged.show_secondary_logo !== false;
                 return merged;
             },
             aboutClustersFiltered() {
@@ -9376,6 +9831,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             this.getRoom();
             this.getPublicPages();
             this.loadPortalCms();
+            this.loadTrainingCatalog();
             this.loadPublicSettings();
         };
 
@@ -9408,9 +9864,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             this.$nextTick(() => this.initPortalVideoObserver());
 
             // Auto-detect route / hash for SPA view
-            const hash = (window.location.hash || '').replace('#', '').trim();
-            const path = (window.location.pathname || '').replace(/^\/|\/$/g, '').trim();
-            const validViews = ['home', 'about', 'services', 'agenda', 'matrix', 'contact'];
+            const hash = (window.location.hash || '').replace('#', '').trim().toLowerCase();
+            const path = (window.location.pathname || '').replace(/^\/|\/$/g, '').trim().toLowerCase();
+            const validViews = ['home', 'facility-booking', 'services', 'agenda', 'matrix', 'contact'];
+            const normalizeViewAlias = (v) => {
+                if (v === 'about') return 'home';
+                if (v === 'booking' || v === 'facility-booking') return 'facility-booking';
+                return validViews.includes(v) ? v : '';
+            };
 
             const urlParams = new URLSearchParams(window.location.search);
             const qpView = (urlParams.get('view') || '').trim().toLowerCase();
@@ -9425,20 +9886,27 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.finderDate = qpDate;
             }
 
-            if (validViews.includes(qpView)) {
-                this.activeView = qpView;
-            } else if (validViews.includes(hash)) {
-                this.activeView = hash;
+            let initialView = 'home';
+            if (normalizeViewAlias(qpView)) {
+                initialView = normalizeViewAlias(qpView);
+            } else if (normalizeViewAlias(hash)) {
+                initialView = normalizeViewAlias(hash);
             } else if (path === 'about') {
-                this.activeView = 'about';
+                initialView = 'home';
+            } else if (path === 'facility-booking' || path === 'booking') {
+                initialView = 'facility-booking';
             } else if (path === 'contact') {
-                this.activeView = 'contact';
+                initialView = 'contact';
             } else if (path === 'today' || path === 'agenda') {
-                this.activeView = 'agenda';
+                initialView = 'agenda';
             } else if (path === 'services') {
-                this.activeView = 'services';
-            } else {
+                initialView = 'services';
+            }
+            if ((initialView === 'agenda' || initialView === 'matrix') && !this.isLoggedIn) {
+                this._pendingAuthView = initialView;
                 this.activeView = 'home';
+            } else {
+                this.activeView = initialView;
             }
 
             const flashErr = sessionStorage.getItem('tdc_flash_error');
@@ -9452,6 +9920,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.modalAddOpen();
             } else if (urlParams.get('open_track') === '1') {
                 this.modalTrackOpen();
+            } else if (urlParams.get('open_catalog') === '1') {
+                this.openTrainingCatalogDoc();
             } else if (urlParams.get('auth') === 'login') {
                 this.modalAuthOpen();
             } else if (urlParams.get('denied') === 'admin') {
@@ -9471,12 +9941,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             });
 
             window.addEventListener('popstate', () => {
-                const h = (window.location.hash || '').replace('#', '').trim();
-                if (validViews.includes(h)) {
-                    this.activeView = h;
-                } else {
+                const h = (window.location.hash || '').replace('#', '').trim().toLowerCase();
+                const nextView = normalizeViewAlias(h) || 'home';
+                if ((nextView === 'agenda' || nextView === 'matrix') && !this.isLoggedIn) {
                     this.activeView = 'home';
+                    return;
                 }
+                this.activeView = nextView;
             });
 
             this.$nextTick(() => {
@@ -9489,6 +9960,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 } else {
                     this.resumeHeroAuto();
                 }
+            });
+
+            document.addEventListener('click', (evt) => {
+                if (!this.activeVolumeControl) return;
+                if (evt.target && typeof evt.target.closest === 'function' && evt.target.closest('.hm-vol-control')) return;
+                this.activeVolumeControl = '';
             });
 
             window.addEventListener('pagehide', () => {
@@ -9726,6 +10203,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             brochureDialog: false,
             brochureImage: '',
             brochureTitle: '',
+            trainingCatalogDialog: false,
+            trainingCatalogLoading: false,
+            trainingCatalogCategories: [],
+            trainingCatalogTotal: 0,
+            trainingCatalogTerms: [],
+            trainingCatalogCustomNote: '',
+            catalogPdfLoading: false,
+            catalogPdfError: false,
+            catalogPdfPages: 0,
+            catalogPdfScale: 1.0,
+            _catalogPdfDoc: null,
             contactForm: {
                 nama: '',
                 email: '',
@@ -9793,8 +10281,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 varchar: v => (v || '').length <= 255 || 'Maks 255 Karakter'
             },
             links: [{
-                text: 'Tentang Kami',
-                link: '/about'
+                text: 'Facility Booking',
+                link: '#facility-booking'
             }, {
                 text: 'Syarat & Ketentuan',
                 link: '/terms'
@@ -9875,6 +10363,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             portalCms: null,
             portalCmsLoading: false,
             videoMuteState: {},
+            videoVolumeState: {},
+            videoLastVolume: {},
+            activeVolumeControl: '',
             videoPauseState: {},
             _portalVideoObserver: null,
             prefersReducedMotion: Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
@@ -9943,6 +10434,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             },
             setView(view) {
                 this.roomDrawer = false;
+                if (view === 'about') view = 'home';
+                if (view === 'booking') view = 'facility-booking';
+                if ((view === 'agenda' || view === 'matrix') && !this.isLoggedIn) {
+                    this.snackbarMessage = 'Silakan masuk terlebih dahulu untuk melihat Agenda & Kalender atau Slot Ruangan.';
+                    this.snackbar = true;
+                    if (window.history && window.history.replaceState) {
+                        window.history.replaceState(null, '', (window.__BASE_PATH__ || '') + '/');
+                    }
+                    this.activeView = 'home';
+                    return;
+                }
                 if (this.activeView === view) {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
@@ -9958,9 +10460,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     window.history.pushState(null, '', targetUrl);
                 }
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+                // Pause videos in hidden views so unmuted audio stops when switching tabs
+                this.$nextTick(() => {
+                    document.querySelectorAll('video[data-portal-video]').forEach(vid => {
+                        if (!vid.offsetParent && !vid.paused) {
+                            vid.pause();
+                        }
+                    });
+                });
                 if (view === 'matrix') {
                     this.loadRoomMatrix();
-                } else if (view === 'agenda' || view === 'home') {
+                } else if (view === 'agenda' || view === 'facility-booking') {
                     this.$nextTick(() => {
                         if (this.$refs.calendar) {
                             const cals = Array.isArray(this.$refs.calendar) ? this.$refs.calendar : [this.$refs.calendar];
@@ -10046,7 +10556,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this._setHeroProgressDom(0);
                 this._heroAutoTimer = setInterval(() => {
                     const len = (this.heroSlideList || []).length;
-                    if (len <= 1 || this.heroAutoPaused || document.hidden || this.activeView !== 'home') {
+                    const showingSlideshow = this.activeView === 'facility-booking'
+                        || (this.activeView === 'home' && this.cmsAbout && this.cmsAbout.hero_media_mode === 'slideshow');
+                    if (len <= 1 || this.heroAutoPaused || document.hidden || !showingSlideshow) {
                         return;
                     }
                     this._heroSlideElapsed = (this._heroSlideElapsed || 0) + 100;
@@ -10147,12 +10659,75 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const clean = String(url || '').trim().split('?')[0].split('#')[0].toLowerCase();
                 return /\.(mp4|mov|webm)$/.test(clean);
             },
-            togglePortalVideoMute(key) {
+            getPortalVideoEffectiveVolume(key) {
+                if (!this.videoMuteState[key]) return 0;
+                const v = this.videoVolumeState[key];
+                return (typeof v === 'number' && !isNaN(v)) ? Math.max(0, Math.min(1, v)) : 0.7;
+            },
+            portalVideoVolumeIcon(key) {
+                const vol = this.getPortalVideoEffectiveVolume(key);
+                if (!this.videoMuteState[key] || vol <= 0) return 'mdi-volume-off';
+                if (vol < 0.5) return 'mdi-volume-low';
+                return 'mdi-volume-high';
+            },
+            setPortalVideoVolume(key, rawVal) {
+                const vol = Math.max(0, Math.min(1, parseFloat(rawVal)));
+                if (isNaN(vol)) return;
+                const unmuted = vol > 0;
+                this.$set(this.videoVolumeState, key, vol);
+                if (unmuted) this.$set(this.videoLastVolume, key, vol);
+                this.$set(this.videoMuteState, key, unmuted);
+                const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                if (el) {
+                    el.muted = !unmuted;
+                    try { el.volume = vol; } catch (_e) {}
+                    if (unmuted && el.paused) {
+                        this.$set(this.videoPauseState, key, false);
+                        const p = el.play();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
+                    }
+                }
+            },
+            togglePortalVolumeControl(key, ensurePlay = false) {
+                if (this.activeVolumeControl !== key) {
+                    this.activeVolumeControl = key;
+                    if (!this.videoMuteState[key]) {
+                        const targetVol = this.videoLastVolume[key] || 0.7;
+                        this.setPortalVideoVolume(key, targetVol);
+                        if (ensurePlay) {
+                            const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                            if (el && el.paused) {
+                                this.$set(this.videoPauseState, key, false);
+                                const p = el.play();
+                                if (p && typeof p.catch === 'function') p.catch(() => {});
+                            }
+                        }
+                    }
+                    return;
+                }
+                this.togglePortalVideoMute(key, ensurePlay);
+            },
+            togglePortalVideoMute(key, ensurePlay = false) {
                 const next = !this.videoMuteState[key];
+                const targetVol = next ? (this.videoLastVolume[key] || 0.7) : 0;
                 this.$set(this.videoMuteState, key, next);
+                this.$set(this.videoVolumeState, key, targetVol);
+                const el = document.querySelector(`video[data-portal-video="${key}"]`);
+                if (el) {
+                    el.muted = !next;
+                    try { el.volume = next ? targetVol : 0; } catch (_e) {}
+                    if (next && (ensurePlay || el.paused)) {
+                        this.$set(this.videoPauseState, key, false);
+                        const p = el.play();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
+                    }
+                }
                 this.$nextTick(() => {
-                    const el = document.querySelector(`video[data-portal-video="${key}"]`);
-                    if (el) el.muted = !next;
+                    const refEl = document.querySelector(`video[data-portal-video="${key}"]`);
+                    if (refEl) {
+                        refEl.muted = !next;
+                        try { refEl.volume = next ? targetVol : 0; } catch (_e) {}
+                    }
                 });
             },
             togglePortalVideoPlay(key) {
@@ -10190,16 +10765,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 });
             },
             syncHeroCarouselScroll(idx) {
-                const track = this.$refs && this.$refs.heroTrack;
-                if (!track) return;
-                const targetX = Math.max(0, Number(idx) || 0) * track.clientWidth;
+                const tracks = [this.$refs && this.$refs.heroTrack, this.$refs && this.$refs.aboutHeroTrack].filter(Boolean);
+                if (!tracks.length) return;
                 const reduced = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
                 this._heroScrollLockUntil = performance.now() + 550;
-                if (typeof track.scrollTo === 'function') {
-                    track.scrollTo({ left: targetX, behavior: reduced ? 'auto' : 'smooth' });
-                } else {
-                    track.scrollLeft = targetX;
-                }
+                tracks.forEach(track => {
+                    if (!track.clientWidth) return;
+                    const targetX = Math.max(0, Number(idx) || 0) * track.clientWidth;
+                    if (typeof track.scrollTo === 'function') {
+                        track.scrollTo({ left: targetX, behavior: reduced ? 'auto' : 'smooth' });
+                    } else {
+                        track.scrollLeft = targetX;
+                    }
+                });
             },
             onHeroCarouselScroll() {
                 const track = this.$refs && this.$refs.heroTrack;
@@ -10713,14 +11291,30 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         if (payload.authenticated && u) {
                             this.isLoggedIn = true;
                             this.currentUser = u;
+                            if (this._pendingAuthView) {
+                                const target = this._pendingAuthView;
+                                this._pendingAuthView = null;
+                                this.setView(target);
+                            }
                         } else {
                             this.isLoggedIn = false;
                             this.currentUser = {};
+                            if (this._pendingAuthView || this.activeView === 'agenda' || this.activeView === 'matrix') {
+                                this._pendingAuthView = null;
+                                this.activeView = 'home';
+                                if (window.history && window.history.replaceState) {
+                                    window.history.replaceState(null, '', (window.__BASE_PATH__ || '') + '/');
+                                }
+                            }
                         }
                     })
                     .catch(() => {
                         this.isLoggedIn = false;
                         this.currentUser = {};
+                        this._pendingAuthView = null;
+                        if (this.activeView === 'agenda' || this.activeView === 'matrix') {
+                            this.activeView = 'home';
+                        }
                     });
             },
             // Autentikasi sesi cookie HttpOnly + pembersihan sisa token lokal
@@ -10945,10 +11539,133 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         this.portalCmsLoading = false;
                         if (res.data && res.data.status && res.data.data) {
                             this.portalCms = res.data.data;
+                            if (res.data.data.branding) {
+                                try {
+                                    localStorage.setItem('tdc_portal_branding_v1', JSON.stringify(res.data.data.branding));
+                                } catch (_e) {}
+                                try {
+                                    const fav = document.querySelector('link[rel="shortcut icon"], link[rel="icon"]');
+                                    if (fav && res.data.data.branding.primary_logo_url) {
+                                        fav.setAttribute('href', this.assetUrl(res.data.data.branding.primary_logo_url));
+                                    }
+                                } catch (_e) {}
+                            }
                             this.$nextTick(() => this.initPortalVideoObserver());
                         }
                     })
                     .catch(() => { this.portalCmsLoading = false; });
+            },
+            loadTrainingCatalog() {
+                this.trainingCatalogLoading = true;
+                axios.get('/api/home/training-catalog')
+                    .then(res => {
+                        this.trainingCatalogLoading = false;
+                        if (res.data && res.data.status && res.data.data) {
+                            const d = res.data.data;
+                            this.trainingCatalogCategories = Array.isArray(d.categories) ? d.categories : [];
+                            this.trainingCatalogTotal = Number(d.total_catalog_programs || d.total_programs || 0);
+                            this.trainingCatalogTerms = Array.isArray(d.terms_and_conditions) ? d.terms_and_conditions : [];
+                            this.trainingCatalogCustomNote = String(d.custom_training_note || '');
+                        }
+                    })
+                    .catch(() => { this.trainingCatalogLoading = false; });
+            },
+            askCopilotAboutTraining() {
+                if (window.TdcCopilot && typeof window.TdcCopilot.open === 'function') {
+                    window.TdcCopilot.open();
+                    return;
+                }
+                const fab = document.querySelector('.tdc-cop-fab');
+                if (fab && typeof fab.click === 'function') fab.click();
+            },
+            _ensureLocalPdfJsLoaded() {
+                if (window.pdfjsLib) {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = this.assetUrl('/assets/vendor/pdf.worker.min.js');
+                    return Promise.resolve(window.pdfjsLib);
+                }
+                return new Promise((resolve, reject) => {
+                    const existing = document.querySelector('script[data-tdc-pdfjs="1"]');
+                    if (existing) {
+                        existing.addEventListener('load', () => {
+                            if (window.pdfjsLib) {
+                                window.pdfjsLib.GlobalWorkerOptions.workerSrc = this.assetUrl('/assets/vendor/pdf.worker.min.js');
+                                resolve(window.pdfjsLib);
+                            } else reject(new Error('pdfjsLib unavailable'));
+                        });
+                        existing.addEventListener('error', () => reject(new Error('pdf.min.js failed')));
+                        return;
+                    }
+                    const s = document.createElement('script');
+                    s.src = this.assetUrl('/assets/vendor/pdf.min.js');
+                    s.async = true;
+                    s.setAttribute('data-tdc-pdfjs', '1');
+                    s.onload = () => {
+                        if (window.pdfjsLib) {
+                            window.pdfjsLib.GlobalWorkerOptions.workerSrc = this.assetUrl('/assets/vendor/pdf.worker.min.js');
+                            resolve(window.pdfjsLib);
+                        } else {
+                            reject(new Error('pdfjsLib unavailable after load'));
+                        }
+                    };
+                    s.onerror = () => reject(new Error('Failed to load local pdf.min.js'));
+                    document.head.appendChild(s);
+                });
+            },
+            async _renderCatalogPdfPages() {
+                const pdfDoc = this._catalogPdfDoc;
+                const container = this.$refs && this.$refs.catalogPdfContainer;
+                if (!pdfDoc || !container) return;
+                container.innerHTML = '';
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const availW = Math.max(280, (container.clientWidth || 860) - 24);
+                for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+                    const page = await pdfDoc.getPage(pageNum);
+                    const baseVp = page.getViewport({ scale: 1 });
+                    const fitScale = Math.min(1.5, availW / (baseVp.width || 600));
+                    const effScale = Math.max(0.5, fitScale * this.catalogPdfScale);
+                    const vp = page.getViewport({ scale: effScale * dpr });
+                    const canvas = document.createElement('canvas');
+                    canvas.className = 'hm-pdf-page-canvas';
+                    canvas.width = Math.floor(vp.width);
+                    canvas.height = Math.floor(vp.height);
+                    canvas.style.width = Math.floor(vp.width / dpr) + 'px';
+                    canvas.setAttribute('aria-label', `Halaman ${pageNum} dari ${pdfDoc.numPages}`);
+                    const ctx = canvas.getContext('2d');
+                    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+                    container.appendChild(canvas);
+                }
+            },
+            async openTrainingCatalogDoc() {
+                this.trainingCatalogDialog = true;
+                this.catalogPdfError = false;
+                this.catalogPdfLoading = true;
+                const pdfUrl = this.assetUrl((this.cmsAbout && this.cmsAbout.catalog_doc_pdf_url) || '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf');
+                await this.$nextTick();
+                try {
+                    const pdfjs = await this._ensureLocalPdfJsLoaded();
+                    if (!this._catalogPdfDoc || this._catalogPdfLoadedUrl !== pdfUrl) {
+                        const resp = await fetch(pdfUrl, { credentials: 'same-origin' });
+                        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                        const buf = await resp.arrayBuffer();
+                        this._catalogPdfDoc = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+                        this._catalogPdfLoadedUrl = pdfUrl;
+                    }
+                    this.catalogPdfPages = this._catalogPdfDoc.numPages || 0;
+                    this.catalogPdfLoading = false;
+                    await this.$nextTick();
+                    await this._renderCatalogPdfPages();
+                } catch (_err) {
+                    this.catalogPdfLoading = false;
+                    this.catalogPdfError = true;
+                }
+            },
+            adjustCatalogZoom(delta) {
+                const next = Math.max(0.6, Math.min(2.0, Math.round((this.catalogPdfScale + delta) * 10) / 10));
+                if (next === this.catalogPdfScale) return;
+                this.catalogPdfScale = next;
+                if (this._catalogPdfDoc && !this.catalogPdfError) {
+                    this._renderCatalogPdfPages().catch(() => {});
+                }
             },
             // Muat konfigurasi publik CMS Kontak (01-04) dari /api/setting
             loadPublicSettings() {
@@ -11628,6 +12345,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 } else if (evt === 'pages_updated') {
                     this.getPublicPages();
                     this.loadPortalCms();
+                    this.loadTrainingCatalog();
                 } else if (evt === 'settings_updated') {
                     this.loadPublicSettings();
                 }

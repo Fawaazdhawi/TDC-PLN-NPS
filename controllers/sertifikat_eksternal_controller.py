@@ -34,7 +34,7 @@ from services.export_security import (
     make_write_only_cell,
     sanitize_spreadsheet_row,
 )
-from services.rbac_middleware import require_admin_or_staff, require_any_authenticated, require_manajemen_access
+from services.rbac_middleware import require_admin, require_admin_or_staff, require_any_authenticated, require_manajemen_access
 from services.state_backend import get_state_backend
 from services.task_queue_backend import get_task_queue_backend
 from services.upload_security import (
@@ -150,6 +150,19 @@ class BulkUpdateExternalRequest(BaseModel):
     instansi: Optional[str] = Field(default=None, description="Instansi / perusahaan asal baru")
     penyelenggara: Optional[str] = Field(default=None, description="Penyelenggara baru")
     masa_berlaku_tahun: Optional[int] = Field(default=None, description="Masa berlaku tahun (0 = Selamanya)")
+    nama_penandatangan: Optional[str] = Field(default=None, description="Nama atasan / penandatangan baru")
+    jabatan_penandatangan: Optional[str] = Field(default=None, description="Jabatan penandatangan baru")
+    regenerate_studio_pdf: bool = Field(default=False, description="Regenerate PDF khusus sertifikat hasil Studio Eksternal")
+    base_url: Optional[str] = Field(default=None, description="Base URL aplikasi untuk link QR Code")
+
+
+class BulkDeleteExternalRequest(BaseModel):
+    ids: List[int] = Field(..., min_length=1, description="Daftar ID sertifikat eksternal")
+
+
+class BulkRevokeExternalRequest(BaseModel):
+    ids: List[int] = Field(..., min_length=1, description="Daftar ID sertifikat eksternal")
+    reason: Optional[str] = Field(default="Dicabut massal oleh administrator TDC", description="Alasan pencabutan")
 
 
 class DemoteFromInternalRequest(BaseModel):
@@ -226,9 +239,43 @@ def bulk_update_external_certificates(
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
+    data = payload.model_dump(exclude_unset=True)
+    if not data.get("base_url"):
+        data["base_url"] = str(request.base_url).rstrip("/")
     return svc.bulk_update_certificates(
         db=db,
-        payload=payload.model_dump(exclude_unset=True),
+        payload=data,
+        current_user=current_user,
+        request=request,
+    )
+
+
+@router.post("/bulk-revoke", summary="Revoke Massal Sertifikat Eksternal (Admin Only)")
+def bulk_revoke_external_certificates(
+    payload: BulkRevokeExternalRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+):
+    return svc.bulk_revoke_certificates(
+        db=db,
+        ids=payload.ids,
+        reason=payload.reason or "",
+        current_user=current_user,
+        request=request,
+    )
+
+
+@router.post("/bulk-delete", summary="Hapus Massal Sertifikat Eksternal (Admin Only)")
+def bulk_delete_external_certificates(
+    payload: BulkDeleteExternalRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+):
+    return svc.bulk_delete_certificates(
+        db=db,
+        ids=payload.ids,
         current_user=current_user,
         request=request,
     )

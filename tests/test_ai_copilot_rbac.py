@@ -229,13 +229,22 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
         self.assertFalse(guest_st["can_access_dashboard"])
         self.assertEqual(
             set(guest_st["tools_chat"]),
-            {"get_tdc_facility_and_rules", "find_free_slots", "track_reservation", "generate_ui_navigation_action"},
+            {
+                "get_tdc_facility_and_rules",
+                "search_tdc_training_catalog",
+                "get_tdc_website_info",
+                "find_free_slots",
+                "track_reservation",
+                "generate_ui_navigation_action",
+            },
         )
         self.assertNotIn("search_monitoring_overview", guest_st["tools_agent"])
         self.assertNotIn("reset_user_password_admin", guest_st["tools_agent"])
 
         viewer_st = client.get("/api/ai/status", headers=self.viewer_hdr).json()
         self.assertEqual(viewer_st["tier"], "viewer")
+        self.assertIn("search_tdc_training_catalog", viewer_st["tools_chat"])
+        self.assertIn("get_tdc_website_info", viewer_st["tools_chat"])
         self.assertIn("get_my_certificates_summary", viewer_st["tools_chat"])
         self.assertIn("get_my_reservations", viewer_st["tools_chat"])
         self.assertIn("create_reservation_preview", viewer_st["tools_agent"])

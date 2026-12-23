@@ -333,6 +333,7 @@ def display_agenda(
     tgl_start: Optional[str] = Query(None, description="Batas awal kalender YYYY-MM-DD (default -180 hari WIB)"),
     tgl_end: Optional[str] = Query(None, description="Batas akhir kalender YYYY-MM-DD (default +10 tahun WIB)"),
     db: Session = Depends(get_db),
+    current_user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
 ):
     # Portal jadwal publik hanya menampilkan agenda yang sudah disetujui (jenis_agenda == 1) dalam rentang bounded
     today_d = today_wib()
@@ -392,8 +393,8 @@ def display_agenda(
         except Exception:
             date_range_str = f"{start_date} - {end_date} {start_time} - {end_time}"
 
-        pic = item.agenda_pic_nama or "-"
-        event_list.append({
+        can_view_pic = _can_operate(current_user)
+        ev_item: Dict[str, Any] = {
             "id": str(item.agenda_id),
             "name": item.agenda_nama,
             "start": f"{start_date} {start_time}" if len(start_time) >= 4 else start_date,
@@ -409,10 +410,14 @@ def display_agenda(
             "room_id": rm_meta["room_id"] if rm_meta else None,
             "room_warna": room_color,
             "date_range": date_range_str,
-            "pic_nama": pic,
             "status": status_text,
             "jenis_agenda": item.jenis_agenda,
-        })
+        }
+        # PIC & kontak WhatsApp khusus admin/staff pengelola (disimpan utuh di DB)
+        if can_view_pic:
+            ev_item["pic_nama"] = item.agenda_pic_nama or "-"
+            ev_item["pic_kontak"] = item.agenda_pic_kontak or "-"
+        event_list.append(ev_item)
     return {"status": True, "message": "Agenda berhasil dimuat", "data": event_list}
 
 
@@ -872,6 +877,7 @@ def get_room_matrix(
     ).all()
 
     is_internal = _can_view_internal_agenda(current_user)
+    can_view_pic = _can_operate(current_user)
     matrix = []
     for idx, r in enumerate(rooms):
         rm_meta = serialize_room(r, idx=idx)
@@ -906,9 +912,7 @@ def get_room_matrix(
                         else matched.agenda_nama
                     ),
                     "pic_nama": (
-                        mask_name_partial(matched.agenda_pic_nama)
-                        if (is_pending and not can_see_code)
-                        else (matched.agenda_pic_nama or "-")
+                        (matched.agenda_pic_nama or "-") if can_view_pic else None
                     ),
                     "waktu_range": f"{matched.waktu} - {matched.waktu_selesai}",
                     "is_pending": is_pending,

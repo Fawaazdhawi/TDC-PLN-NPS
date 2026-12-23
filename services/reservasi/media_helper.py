@@ -19,6 +19,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 from fastapi import HTTPException, Request, UploadFile
@@ -33,14 +34,20 @@ from services.storage_backend import get_storage_backend, get_storage_backend_fo
 from services.upload_security import (
     MAX_IMAGE_UPLOAD_BYTES,
     detect_image_mime,
+    raise_http_for_upload_error,
     read_upload_bytes_sync,
+    validate_pdf_upload_bytes,
+    validate_xlsx_zip_bomb,
 )
 
 ALLOWED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm"}
+ALLOWED_DOC_EXTS = {".pdf", ".docx"}
 ALLOWED_PILLOW_FORMATS = {"JPEG", "PNG", "GIF", "WEBP"}
 MAX_IMAGE_PIXELS_GUARD = 25_000_000
 MAX_VIDEO_UPLOAD_BYTES = 30 * 1024 * 1024
+MAX_DOC_UPLOAD_BYTES = 15 * 1024 * 1024
+PORTAL_DOC_FOLDER = "portal_docs"
 VIDEO_FFMPEG_TIMEOUT_SECONDS = 90
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS_GUARD
 
@@ -56,6 +63,8 @@ MIME_BY_EXT = {
     ".mp4": "video/mp4",
     ".mov": "video/quicktime",
     ".webm": "video/webm",
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
 
 
@@ -507,6 +516,112 @@ def save_uploaded_media(
     return res["filename"], res["url"]
 
 
+def _validate_docx_bytes(raw_bytes: bytes) -> None:
+    """Validasi berkas DOCX: guard anti-ZIP-bomb + verifikasi struktur OOXML Word."""
+    validate_xlsx_zip_bomb(raw_bytes)
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+            names = set(zf.namelist())
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="Berkas DOCX korup atau bukan arsip OOXML valid.") from exc
+    if "[Content_Types].xml" not in names or not any(n.startswith("word/") for n in names):
+        raise HTTPException(
+            status_code=400,
+            detail="Berkas tidak valid: struktur arsip bukan dokumen Microsoft Word (.docx).",
+        )
+
+
+def prepare_uploaded_portal_document(
+    upload_file: UploadFile,
+    *,
+    doc_kind: Optional[str] = None,
+) -> PreparedPortalMedia:
+    """
+    Baca stream upload dokumen katalog (64 KB chunk, cap 15 MB / HTTP 413),
+    validasi magic bytes PDF / struktur OOXML DOCX tanpa membuka transaksi DB.
+    """
+    orig_name = os.path.basename(str(upload_file.filename or "").strip())
+    ctype = str(upload_file.content_type or "").strip().lower()
+    ext = os.path.splitext(orig_name)[1].lower() if orig_name else ""
+    if not ext:
+        if "pdf" in ctype:
+            ext = ".pdf"
+        elif "wordprocessingml" in ctype or "docx" in ctype:
+            ext = ".docx"
+    if ext not in ALLOWED_DOC_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail="Format dokumen katalog tidak didukung. Gunakan berkas PDF (.pdf) atau Word (.docx).",
+        )
+
+    expected_kind = str(doc_kind or "").strip().lower()
+    if expected_kind in ("pdf", "docx") and ext != f".{expected_kind}":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ekstensi berkas tidak sesuai. Unggah berkas .{expected_kind} pada slot ini.",
+        )
+
+    raw_bytes = read_upload_bytes_sync(upload_file, max_bytes=MAX_DOC_UPLOAD_BYTES)
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Berkas dokumen kosong.")
+
+    if ext == ".pdf":
+        try:
+            validate_pdf_upload_bytes(raw_bytes, max_bytes=MAX_DOC_UPLOAD_BYTES)
+        except Exception as exc:
+            raise_http_for_upload_error(exc)
+        media_kind = "pdf"
+    else:
+        try:
+            _validate_docx_bytes(raw_bytes)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise_http_for_upload_error(exc)
+        media_kind = "docx"
+
+    timestamp = int(now_utc_naive().timestamp())
+    token = secrets.token_hex(8)
+    filename = f"{timestamp}_{token}{ext}"
+    mime = MIME_BY_EXT[ext]
+    return PreparedPortalMedia(
+        filename=filename,
+        ext=ext,
+        media_type=media_kind,
+        mime_type=mime,
+        payload_bytes=raw_bytes,
+        original_bytes=len(raw_bytes),
+        optimized_bytes=len(raw_bytes),
+    )
+
+
+def persist_prepared_portal_document(
+    prepared: PreparedPortalMedia,
+    db: Session,
+    *,
+    original_filename: str = "",
+) -> Dict[str, Any]:
+    """Simpan dokumen katalog PDF/DOCX tervalidasi ke `DocumentStorageAdapter` & `SlideshowMedia`."""
+    _store_media_row(
+        db,
+        folder=PORTAL_DOC_FOLDER,
+        filename=prepared.filename,
+        mime_type=prepared.mime_type,
+        payload_bytes=prepared.payload_bytes,
+    )
+    db.commit()
+    safe_orig = re.sub(r"[^A-Za-z0-9._ -]+", "_", os.path.basename(original_filename or prepared.filename))[:120]
+    return {
+        "filename": prepared.filename,
+        "original_filename": safe_orig or prepared.filename,
+        "url": f"/docs/portal/{prepared.filename}",
+        "doc_type": prepared.media_type,
+        "mime_type": prepared.mime_type,
+        "original_bytes": prepared.original_bytes,
+        "optimized_bytes": prepared.optimized_bytes,
+    }
+
+
 def read_uploaded_media(
     folder: str,
     filename: str,
@@ -628,10 +743,15 @@ def build_range_media_response(
     return Response(content=chunk, status_code=206, media_type=mime_type, headers=headers_206)
 
 
-def cleanup_media_file(db: Session, image_url: Optional[str], folder: str = "carousels") -> None:
+def cleanup_media_file(
+    db: Session,
+    image_url: Optional[str],
+    folder: str = "carousels",
+    url_path_prefix: Optional[str] = None,
+) -> None:
     """Hapus objek `DocumentStorageAdapter`, baris `SlideshowMedia`, & sisa file disk legacy bila aman."""
     url = str(image_url or "").strip().lstrip("/")
-    prefix = f"images/{folder}/"
+    prefix = url_path_prefix if url_path_prefix is not None else f"images/{folder}/"
     if not url.startswith(prefix):
         return
     filename = os.path.basename(url)
@@ -650,6 +770,8 @@ def cleanup_media_file(db: Session, image_url: Optional[str], folder: str = "car
         db.query(SlideshowMedia).filter(SlideshowMedia.filename == db_key).delete(synchronize_session=False)
     except Exception:
         pass
+    if url_path_prefix is not None:
+        return
     for rel_sub in (("images", folder), ("assets", "images", folder)):
         try:
             fpath = os.path.join(PUBLIC_TDC_DIR, *rel_sub, filename)

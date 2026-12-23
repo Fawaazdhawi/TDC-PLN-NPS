@@ -269,8 +269,9 @@ class TestWave8DeployObservabilityCli(unittest.TestCase):
                 self.assertEqual(f, ".env.example", f"Unexpected env file tracked: {f}")
             self.assertNotEqual(f, "synology_ftp_catalog.json")
             self.assertFalse(f.startswith("Pesan_WA_"), f"Tracked WA text: {f}")
-            self.assertFalse(f.endswith(".docx"), f"Tracked docx: {f}")
-            self.assertFalse(f.endswith(".pdf"), f"Tracked pdf: {f}")
+            if not f.startswith("frontend_tdc_public/assets/docs/"):
+                self.assertFalse(f.endswith(".docx"), f"Tracked docx: {f}")
+                self.assertFalse(f.endswith(".pdf"), f"Tracked pdf: {f}")
             self.assertFalse(f.startswith("data/uji/") or f.startswith("data_uji/"), f"Tracked test data dir: {f}")
 
 

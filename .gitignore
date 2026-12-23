@@ -50,6 +50,8 @@ Dokumentasi_Uji/
 *.zip
 *.pdf
 *.docx
+!frontend_tdc_public/assets/docs/
+!frontend_tdc_public/assets/docs/**
 *.pptx
 *.drawio
 /synology_ftp_catalog.json
@@ -95,3 +97,12 @@ Dokumentasi_Uji/
 /research_enterprise.md
 /use_case_diagram.svg
 /frontend_tdc_public/previews/
+
+# SSL Certificates & Private Keys (NEVER commit)
+ssl/
+tdc-npservices.com_bundle/
+nginx.conf.txt
+nginx.conf.backup
+*.key
+*.pem
+*.crt

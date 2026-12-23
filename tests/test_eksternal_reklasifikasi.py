@@ -780,6 +780,119 @@ class TestEksternalReklasifikasi(unittest.TestCase):
             self.assertEqual(p_restored.id_dokumen, id_doc_rt_p)
             self.assertEqual(p_restored.qr_token, demote_qr)
 
+    def test_06_bulk_update_signer_regen_studio_pdf_and_required_signer_guards(self):
+        import pymupdf
+
+        # 1. Explicit empty signer fields rejected on single generate
+        r_empty_single = client.post(
+            "/api/sertifikat-eksternal/generate",
+            headers=self.admin,
+            json={
+                "nama_peserta": f"Peserta Kosong Signer {self.tag}",
+                "judul_pelatihan": "Uji Signer Wajib",
+                "nama_penandatangan": "",
+                "jabatan_penandatangan": "Manager TDC",
+            },
+        )
+        self.assertEqual(r_empty_single.status_code, 400, r_empty_single.text)
+        self.assertIn("penandatangan", r_empty_single.json()["detail"].lower())
+
+        # 2. Explicit empty signer fields rejected per-row on bulk generate
+        r_empty_bulk = client.post(
+            "/api/sertifikat-eksternal/bulk-generate",
+            headers=self.admin,
+            json={
+                "rows": [{"nama_peserta": "Peserta Bulk Kosong", "judul_pelatihan": "Uji Bulk"}],
+                "default_meta": {"nama_penandatangan": "", "jabatan_penandatangan": ""},
+            },
+        )
+        self.assertEqual(r_empty_bulk.status_code, 200, r_empty_bulk.text)
+        res_bulk = r_empty_bulk.json()["result"]
+        self.assertEqual(res_bulk["total_berhasil"], 0)
+        self.assertEqual(res_bulk["total_gagal"], 1)
+        self.assertIn("penandatangan", res_bulk["errors"][0].lower())
+
+        # 3. Create 1 Studio certificate (with signer) + 1 Scanned archive certificate
+        r_studio = client.post(
+            "/api/sertifikat-eksternal/generate",
+            headers=self.admin,
+            json={
+                "nama_peserta": f"Peserta Studio Signer {self.tag}",
+                "judul_pelatihan": "Pelatihan Studio Signer",
+                "tgl_terbit": "2026-06-01",
+                "nama_penandatangan": "PEJABAT LAMA",
+                "jabatan_penandatangan": "Jabatan Lama",
+            },
+        )
+        self.assertEqual(r_studio.status_code, 200, r_studio.text)
+        studio_id = r_studio.json()["data"]["id_sertifikat_eksternal"]
+
+        orig_scan_bytes = _make_pdf_bytes(f"ORIG-SCAN-ARCHIVE-{self.tag}")
+        with SessionLocal() as db:
+            scan_cert = SertifikatEksternal(
+                nomor_sertifikat=f"EXT-SCAN-{self.tag}",
+                nama_peserta=f"Peserta Scan Arsip {self.tag}",
+                instansi="PT Arsip Scan",
+                judul_pelatihan="Sertifikat Scan Arsip",
+                tgl_terbit=date(2025, 4, 1),
+                masa_berlaku_tahun=0,
+                status_masa_berlaku="ALWAYS_ACTIVE",
+                source_origin="IMPORT_EKSTERNAL",
+                nama_penandatangan="LAMA ARSIP",
+                jabatan_penandatangan="Jabatan Arsip Lama",
+            )
+            db.add(scan_cert)
+            db.flush()
+            doc_scan, _ = create_dokumen(
+                db=db,
+                kategori="sertifikat_eksternal",
+                ref_id=scan_cert.id_sertifikat_eksternal,
+                id_pegawai=None,
+                file_name=f"scan_arsip_{self.tag}.pdf",
+                raw=orig_scan_bytes,
+                uploaded_by=None,
+                optimize=False,
+            )
+            scan_cert.id_dokumen = doc_scan.id_dokumen
+            db.commit()
+            scan_id = int(scan_cert.id_sertifikat_eksternal)
+
+        # 4. Bulk update signer + regenerate_studio_pdf=True
+        r_upd = client.patch(
+            "/api/sertifikat-eksternal/bulk-update",
+            headers=self.staff,
+            json={
+                "ids": [studio_id, scan_id],
+                "nama_penandatangan": "BUDI SANTOSO",
+                "jabatan_penandatangan": "General Manager TDC",
+                "regenerate_studio_pdf": True,
+            },
+        )
+        self.assertEqual(r_upd.status_code, 200, r_upd.text)
+        upd_data = r_upd.json()
+        self.assertEqual(upd_data["updated_count"], 2)
+        self.assertEqual(upd_data["regenerated_pdf_count"], 1)
+        self.assertEqual(upd_data["preserved_scan_count"], 1)
+
+        # Verify DB fields updated on both
+        for item in upd_data["items"]:
+            self.assertEqual(item["nama_penandatangan"], "BUDI SANTOSO")
+            self.assertEqual(item["jabatan_penandatangan"], "General Manager TDC")
+
+        # Verify Studio PDF was regenerated with new signer text
+        r_studio_pdf = client.get(f"/api/sertifikat-eksternal/{studio_id}/download-pdf", headers=self.mgt)
+        self.assertEqual(r_studio_pdf.status_code, 200)
+        doc_s = pymupdf.open(stream=r_studio_pdf.content, filetype="pdf")
+        txt_s = "\n".join(p.get_text("text") for p in doc_s)
+        doc_s.close()
+        self.assertIn("BUDI SANTOSO", txt_s.upper())
+        self.assertIn("General Manager TDC", txt_s)
+
+        # Verify Scanned archive PDF bytes were 100% preserved untouched
+        r_scan_pdf = client.get(f"/api/sertifikat-eksternal/{scan_id}/download-pdf", headers=self.mgt)
+        self.assertEqual(r_scan_pdf.status_code, 200)
+        self.assertEqual(r_scan_pdf.content, orig_scan_bytes)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

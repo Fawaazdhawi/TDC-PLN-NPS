@@ -702,8 +702,8 @@ def admin_flow(page, a, check):
     page.keyboard.press("Escape")
     # dashboard "Perlu Tindakan"
     page.evaluate("location.hash = '#dashboard'")
-    page.wait_for_selector("#actionGrid .action-card")
-    page.locator("#actionGrid .action-card").first.click()
+    page.wait_for_selector("#mainDashKpiGrid .kpi[data-action='openActionQueue']")
+    page.locator("#mainDashKpiGrid .kpi[data-action='openActionQueue']").first.click()
     page.wait_for_selector("#view-sertifikasi.active")
     check("kartu Perlu Tindakan membuka daftar terfilter", page.is_visible("#sertRangeChip"))
     page.click("#sertRangeChip")

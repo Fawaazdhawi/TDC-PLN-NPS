@@ -536,11 +536,15 @@ async function openGeneratePelatihanCert(el) {
           <option value="Peserta Pelatihan">Peserta Pelatihan</option>
         </select>
       </label>
-      <label class="field"><span>Nama Pejabat Penandatangan</span>
-        <input id="genLatSignerNama" value="WILLY SISKA">
+      <label class="field"><span>Nama Pejabat Penandatangan *</span>
+        <input id="genLatSignerNama" value="" placeholder="Masukkan nama pejabat penandatangan" required>
       </label>
-      <label class="field"><span>Jabatan Penandatangan</span>
-        <input id="genLatSignerJab" value="Director Human Capital">
+      <label class="field"><span>Jabatan Penandatangan *</span>
+        <input id="genLatSignerJab" value="" placeholder="Masukkan jabatan penandatangan" required>
+      </label>
+      <label class="field" style="grid-column:1 / -1;display:flex;align-items:center;gap:8px;flex-direction:row;margin-top:2px;">
+        <input type="checkbox" id="genLatIncludeInstansi">
+        <span>Sertakan asal direktori / unit kerja pegawai di sertifikat (default nonaktif)</span>
       </label>
     </div>
     <div class="modal-actions">
@@ -555,13 +559,26 @@ async function openGeneratePelatihanCert(el) {
 async function submitGeneratePelatihanCert(btn) {
   const idPel = Number(btn?.dataset?.id || 0);
   if (!idPel) return;
+  const signerNama = (byId('genLatSignerNama')?.value || '').trim();
+  const signerJab = (byId('genLatSignerJab')?.value || '').trim();
+  if (!signerNama) {
+    toast.err('Nama pejabat penandatangan wajib diisi.', 'Form Belum Lengkap');
+    byId('genLatSignerNama')?.focus();
+    return;
+  }
+  if (!signerJab) {
+    toast.err('Jabatan penandatangan wajib diisi.', 'Form Belum Lengkap');
+    byId('genLatSignerJab')?.focus();
+    return;
+  }
   const tplRaw = byId('genLatTpl')?.value;
   const payload = {
     nomor_sertifikat: (byId('genLatNomor')?.value || '').trim(),
     kota_terbit: (byId('genLatKota')?.value || 'Surabaya').trim(),
     predikat: byId('genLatPredikat')?.value || 'Lulus Kompeten',
-    nama_penandatangan: (byId('genLatSignerNama')?.value || 'WILLY SISKA').trim(),
-    jabatan_penandatangan: (byId('genLatSignerJab')?.value || 'Director Human Capital').trim(),
+    nama_penandatangan: signerNama,
+    jabatan_penandatangan: signerJab,
+    include_instansi: Boolean(byId('genLatIncludeInstansi')?.checked),
     id_template: tplRaw !== '' && tplRaw !== undefined ? Number(tplRaw) : null,
     base_url: window.location.origin,
   };

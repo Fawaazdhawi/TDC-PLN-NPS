@@ -14,7 +14,7 @@
 import { api, apiUrl, filenameFromDisposition } from '../core/api.js';
 import { state, canManage } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
-import { openModal, closeModal } from '../ui/modal.js';
+import { openModal, closeModal, isModalOpen } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
 import { buildFileName, formatNidDisplay } from '../utils/filename.js';
@@ -307,10 +307,10 @@ function pdfZoomIn() {
 }
 
 /** Buka modal pratinjau PDF HiDPI canvas (dipakai ulang lintas fitur). */
-export async function openPdfCanvasModal({ url, fetchBlob, fileName, headerHtml, label = 'Pratinjau PDF' }) {
+export async function openPdfCanvasModal({ url, fetchBlob, fileName, headerHtml, label = 'Pratinjau PDF', push = false }) {
   cleanupActiveViewer();
   const openSeq = ++previewSeq;
-  openModal(`${headerHtml}<div class="pdf-frame-wrap"><div class="pdf-viewer-loading"><div class="skeleton-line tall"></div><span>Memuat pratinjau PDF...</span></div></div>`, { wide: true, label, onClose: cleanupActiveViewer });
+  openModal(`${headerHtml}<div class="pdf-frame-wrap"><div class="pdf-viewer-loading"><div class="skeleton-line tall"></div><span>Memuat pratinjau PDF...</span></div></div>`, { wide: true, label, onClose: cleanupActiveViewer, push });
   try {
     const blobLoader = typeof fetchBlob === 'function' ? fetchBlob() : api.blob(url);
     const [blob] = await Promise.all([blobLoader, ensureLibs()]);
@@ -365,10 +365,12 @@ async function previewPdf(el) {
   const kind = el.dataset.kind || 'sertifikasi';
   const item = findItem(el.dataset.id, kind);
   if (!item) return;
+  const shouldPush = isModalOpen();
   const effectiveKind = item.is_history ? 'riwayat' : kind;
   const canEdit = canManage();
   const header = `<div class="preview-head"><div><span class="eyebrow">Pratinjau ${kind === 'pelatihan' ? 'Bukti Pelatihan' : item.is_history ? 'Arsip Sertifikat' : 'Sertifikat'}</span>
       <h3>${esc(item.judul)}</h3></div><div class="modal-actions-inline">
+      <button type="button" class="btn btn-outline" data-action="modalBack">← Kembali</button>
       ${canEdit ? `<button type="button" class="btn btn-outline" data-action="openEditScan" data-id="${esc(item.id)}" data-kind="${effectiveKind}">${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</button>` : ''}
       ${item.has_pdf ? `<button type="button" class="btn btn-primary" data-action="downloadPdf" data-id="${esc(item.id)}" data-kind="${effectiveKind}">Unduh PDF</button>` : ''}</div></div>
     <div class="detail-grid detail-3"><div><span>Pegawai</span><b>${esc(item.nama)}</b> (${esc(formatNidDisplay(item.nid, 'Tanpa NID'))})</div>
@@ -376,7 +378,7 @@ async function previewPdf(el) {
       <div><span>Nama berkas baku</span><code class="wrap">${esc(item.file_name)}</code></div></div>`;
   if (!item.has_pdf) {
     cleanupActiveViewer();
-    openModal(`${header}<div class="empty-state big">Scan PDF belum diunggah.${canEdit ? ` Klik <b>${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</b> untuk melampirkan berkas.` : ''}</div>`, { wide: true, label: 'Pratinjau PDF' });
+    openModal(`${header}<div class="empty-state big">Scan PDF belum diunggah.${canEdit ? ` Klik <b>${item.has_pdf ? 'Ganti scan' : 'Unggah scan'}</b> untuk melampirkan berkas.` : ''}</div>`, { wide: true, label: 'Pratinjau PDF', push: shouldPush });
     return;
   }
   await openPdfCanvasModal({
@@ -384,6 +386,7 @@ async function previewPdf(el) {
     fileName: item.file_name,
     headerHtml: header,
     label: 'Pratinjau PDF',
+    push: shouldPush,
   });
 }
 

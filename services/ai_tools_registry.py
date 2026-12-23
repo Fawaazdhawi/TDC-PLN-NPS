@@ -48,6 +48,10 @@ from services.reservasi.email_service import (
     send_reservation_rejected_notification,
 )
 from services.reservasi.realtime import broadcast_event
+from services.reservasi.training_catalog_service import (
+    get_website_knowledge_for_ai,
+    search_training_catalog_for_ai,
+)
 from services.task_queue_backend import get_task_queue_backend
 
 from controllers.reservasi.agenda_controller import (
@@ -262,6 +266,36 @@ def _tool_get_facility_and_rules(db: Session, _caps: Dict[str, Any], _user: Any,
     return _cache_set(cache_key, data, ttl=60.0)
 
 
+# Tool AI (Publik): mencari katalog resmi program pelatihan TDC dari database
+def _tool_search_tdc_training_catalog(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    q_val = str(args.get("query") or "").strip()
+    cat_val = str(args.get("category") or "").strip()
+    include_terms = bool(args.get("include_terms", True))
+    cache_key = f"train_cat:{cat_val.lower()}:{q_val.lower()}:{1 if include_terms else 0}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+    data = search_training_catalog_for_ai(
+        db,
+        query=q_val,
+        category=cat_val,
+        include_terms=include_terms,
+    )
+    return _cache_set(cache_key, data, ttl=30.0)
+
+
+# Tool AI (Publik): membaca informasi publik terkini langsung dari isi website Portal TDC
+def _tool_get_tdc_website_info(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
+    section = str(args.get("section") or "all").strip().lower()
+    q_val = str(args.get("query") or "").strip()
+    cache_key = f"web_info:{section}:{q_val.lower()}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+    data = get_website_knowledge_for_ai(db, section=section, query=q_val)
+    return _cache_set(cache_key, data, ttl=30.0)
+
+
 # Tool AI (Publik): memeriksa ketersediaan slot dan bentrok ruangan pada tanggal target
 def _tool_find_free_slots(db: Session, _caps: Dict[str, Any], _user: Any, args: Dict[str, Any]) -> Dict[str, Any]:
     target_date = _extract_date(args.get("date")) or today_wib().isoformat()
@@ -409,6 +443,9 @@ def _tool_generate_ui_navigation(db: Session, caps: Dict[str, Any], _user: Any, 
         params["open_add"] = "1"
     elif portal == "reservasi" and norm_view == "track":
         params["open_track"] = "1"
+    elif portal == "reservasi" and norm_view in ("training_catalog", "katalog_pelatihan"):
+        norm_view = "training_catalog"
+        params["open_catalog"] = "1"
     elif view:
         params["view"] = view
     if search_q:
@@ -424,6 +461,7 @@ def _tool_generate_ui_navigation(db: Session, caps: Dict[str, Any], _user: Any, 
     res_labels = {
         "book": "Buka Form Ajukan Reservasi",
         "track": "Lacak Status Pengajuan",
+        "training_catalog": "Buka Dokumen Katalog Pelatihan TDC",
         "matrix": "Buka Matriks Slot Harian",
         "calendar": "Buka Kalender Agenda",
         "services": "Buka Katalog Ruangan",
@@ -1227,6 +1265,48 @@ TOOL_SPECS: Dict[str, Dict[str, Any]] = {
         "parameters": {"type": "object", "properties": {}, "required": []},
         "handler": _tool_get_facility_and_rules,
     },
+    "search_tdc_training_catalog": {
+        "modes": ("chat", "agent"),
+        "guard": lambda _c: True,
+        "description": (
+            "Cari & baca Katalog Resmi Pelatihan TDC dari database (41 program dalam 7 kategori: "
+            "Simulator, Workshop, Control, Maintenance, Operation, Operation & Maintenance, Training Lainnya — "
+            "lengkap dengan durasi, materi/silabus, ketentuan pelaksanaan, dan opsi custom training). "
+            "Tersedia untuk Tamu dan seluruh peran."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Kata kunci pelatihan, materi, topik, atau ketentuan (kosongkan untuk ringkasan seluruh 7 kategori)"},
+                "category": {"type": "string", "description": "Filter kategori opsional (Simulator, Workshop, Control, Maintenance, Operation, Operation & Maintenance, Training Lainnya)"},
+                "include_terms": {"type": "boolean", "description": "Sertakan ketentuan pelaksanaan pelatihan & opsi custom training (default true)"},
+            },
+            "required": [],
+        },
+        "handler": _tool_search_tdc_training_catalog,
+    },
+    "get_tdc_website_info": {
+        "modes": ("chat", "agent"),
+        "guard": lambda _c: True,
+        "description": (
+            "Baca informasi terkini langsung dari isi website Portal TDC (Beranda/Profil TDC, indikator, "
+            "klaster fasilitas Simulator/Workshop/Auditorium/VIOLA VR/Perpustakaan, kurikulum, mitra industri, "
+            "kontak/alamat/WhatsApp, dan halaman CMS aktif). Tersedia untuk Tamu dan seluruh peran."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "section": {
+                    "type": "string",
+                    "enum": ["all", "beranda", "fasilitas", "kurikulum", "mitra", "kontak", "halaman"],
+                    "description": "Bagian website yang ingin dibaca (default all)",
+                },
+                "query": {"type": "string", "description": "Kata kunci saring opsional"},
+            },
+            "required": [],
+        },
+        "handler": _tool_get_tdc_website_info,
+    },
     "find_free_slots": {
         "modes": ("chat", "agent"),
         "guard": lambda _c: True,
@@ -1265,7 +1345,7 @@ TOOL_SPECS: Dict[str, Dict[str, Any]] = {
                 "target_portal": {"type": "string", "enum": ["reservasi", "dashboard", "monitoring"]},
                 "view": {
                 "type": "string",
-                "description": "Nama view tujuan (portal /: book, track, services, matrix, agenda, about; /dashboard: overview, approvals, agenda, bridge, settings; /monitoring: dashboard, sertifikasi, sertifikatEksternal, pegawai)",
+                "description": "Nama view tujuan (portal /: book, track, training_catalog, services, matrix, agenda, about; /dashboard: overview, approvals, agenda, bridge, settings; /monitoring: dashboard, sertifikasi, sertifikatEksternal, pegawai)",
             },
                 "search_query": {"type": "string", "description": "Kata kunci filter awal (opsional)"},
                 "date": {"type": "string", "description": "Tanggal target YYYY-MM-DD (opsional)"},
@@ -1513,8 +1593,16 @@ def get_allowed_tools(caps: Dict[str, Any], mode: str) -> Dict[str, Dict[str, An
 
 INTENT_TOOL_GROUPS: Dict[str, Set[str]] = {
     "guidance": {"get_tdc_facility_and_rules", "generate_ui_navigation_action"},
+    "training_info": {
+        "search_tdc_training_catalog",
+        "get_tdc_website_info",
+        "get_tdc_facility_and_rules",
+        "generate_ui_navigation_action",
+    },
     "reservasi_read": {
         "get_tdc_facility_and_rules",
+        "search_tdc_training_catalog",
+        "get_tdc_website_info",
         "find_free_slots",
         "search_agendas_or_bookings",
         "track_reservation",
@@ -1524,6 +1612,8 @@ INTENT_TOOL_GROUPS: Dict[str, Set[str]] = {
     },
     "reservasi_action": {
         "get_tdc_facility_and_rules",
+        "search_tdc_training_catalog",
+        "get_tdc_website_info",
         "find_free_slots",
         "search_agendas_or_bookings",
         "track_reservation",
@@ -1538,6 +1628,8 @@ INTENT_TOOL_GROUPS: Dict[str, Set[str]] = {
     },
     "monitoring_read": {
         "get_tdc_facility_and_rules",
+        "search_tdc_training_catalog",
+        "get_tdc_website_info",
         "search_monitoring_overview",
         "get_compliance_kpi",
         "get_my_certificates_summary",

@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from models.tdc_reservasi import Page, Room, Setting, Slideshow
 from services.audit_service import record_audit
-from services.reservasi.media_helper import cleanup_media_file, is_video_url
+from services.reservasi.media_helper import PORTAL_DOC_FOLDER, cleanup_media_file, is_video_url
 from services.reservasi.realtime import broadcast_event
 from services.sertifikasi_service import escape_like
 from services.ttl_cache import cached_call, invalidate_cache
@@ -140,6 +140,15 @@ _NH3_ALLOWED_ATTRS = {
 _NH3_ALLOWED_URL_SCHEMES = {"http", "https", "mailto"}
 
 DEFAULT_PORTAL_CMS: Dict[str, Any] = {
+    "branding": {
+        "primary_logo_url": "/assets/images/pln_logo.png",
+        "secondary_logo_url": "/assets/images/tdc_logo.png",
+        "show_secondary_logo": True,
+        "portal_name": "Manajemen TDC",
+        "console_name": "Manajemen TDC",
+        "monitoring_name": "Monitoring TDC",
+        "org_subtitle": "PT PLN NPS · DIVISI TDC",
+    },
     "home": {
         "hero_title": "Ruang kelas, workshop, dan simulator dalam satu jadwal.",
         "hero_lead": "Periksa ketersediaan slot per 30 menit pada {room_count} fasilitas TDC PT PLN NPS dan ajukan reservasi dalam satu alur.",
@@ -226,16 +235,21 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         "hero_lead": "Pusat pengembangan kompetensi SDM ketenagalistrikan PT PLN Nusantara Power Services dengan Simulator PLTU/PLTMG, bengkel kejuruan, Lab VR VIOLA, Auditorium, dan LMS berbasis AI.",
         "hero_body_html": "",
         "cta_brochure_label": "Brosur Fasilitas",
-        "cta_catalog_label": "Katalog {room_count} Ruangan",
+        "cta_training_catalog_label": "Katalog Pelatihan TDC",
+        "cta_catalog_label": "Fasilitas Ruangan",
         "cta_contact_label": "Kontak Pengelola",
-        "hero_media_type": "image",
-        "hero_media_url": "/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg",
-        "hero_media_poster_url": "",
+        "hero_media_mode": "media",
+        "hero_media_type": "video",
+        "hero_media_url": "/assets/media/tdc_beranda_hero.mp4",
+        "hero_media_poster_url": "/assets/media/tdc_beranda_hero_poster.jpg",
         "hero_media_alt": "Fasilitas Training Development Center PT PLN NPS",
         "hero_media_caption_left": "TDC HQ · KOMPLEKS PELATIHAN & SIMULATOR",
         "hero_media_caption_right": "SIDOARJO • JATIM",
         "brochure_url": "/assets/images/tdc_about_brochure.jpg",
         "brochure_title": "Brosur Resmi Fasilitas & Layanan TDC PLN NPS",
+        "catalog_doc_title": "Katalog Resmi Program Pelatihan TDC PT PLN Nusantara Power Services",
+        "catalog_doc_pdf_url": "/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf",
+        "catalog_doc_docx_url": "/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx",
         "indicators": [
             {"label": "INDIKATOR 01", "value": "100+", "sub": "Mitra Industri & BUMN Terlayani"},
             {"label": "INDIKATOR 02", "value": "200+", "sub": "Silabus Modul Teknik & Manajerial"},
@@ -404,7 +418,7 @@ def _normalize_facility_cards(raw_cards: Any, defaults: List[Dict[str, Any]]) ->
     if not isinstance(raw_cards, list):
         return copy.deepcopy(defaults)
     cleaned: List[Dict[str, Any]] = []
-    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking"}
+    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking", "facility-booking"}
     for idx, item in enumerate(raw_cards[:12]):
         if not isinstance(item, dict):
             continue
@@ -474,7 +488,7 @@ def _normalize_clusters(raw_clusters: Any, defaults: List[Dict[str, Any]]) -> Li
         return copy.deepcopy(defaults)
     cleaned: List[Dict[str, Any]] = []
     valid_cats = {"simulator", "workshop", "digital"}
-    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking"}
+    valid_views = {"services", "agenda", "matrix", "about", "contact", "home", "booking", "facility-booking"}
     for idx, item in enumerate(raw_clusters[:12]):
         if not isinstance(item, dict):
             continue
@@ -546,15 +560,40 @@ def _normalize_partners(raw_partners: Any, defaults: List[Dict[str, str]]) -> Li
 def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
     """Gabungkan payload CMS ke skema default, sanitasi teks/HTML (`nh3`), dan validasi seluruh URL media."""
     data = raw_payload if isinstance(raw_payload, dict) else {}
+    def_branding = DEFAULT_PORTAL_CMS["branding"]
     def_home = DEFAULT_PORTAL_CMS["home"]
     def_about = DEFAULT_PORTAL_CMS["about"]
 
+    in_branding = data.get("branding") if isinstance(data.get("branding"), dict) else {}
     in_home = data.get("home") if isinstance(data.get("home"), dict) else {}
     in_about = data.get("about") if isinstance(data.get("about"), dict) else {}
+
+    primary_logo_url = sanitize_media_url(in_branding.get("primary_logo_url") or def_branding["primary_logo_url"])
+    secondary_logo_url = sanitize_media_url(in_branding.get("secondary_logo_url") or def_branding["secondary_logo_url"])
+    if is_video_url(primary_logo_url) or is_video_url(secondary_logo_url):
+        raise HTTPException(status_code=400, detail="Logo header wajib berupa gambar (PNG, JPG, WEBP, atau GIF).")
+
+    raw_show_sec = in_branding.get("show_secondary_logo", def_branding["show_secondary_logo"])
+    if isinstance(raw_show_sec, str):
+        show_secondary_logo = raw_show_sec.strip().lower() not in ("0", "false", "no", "off")
+    else:
+        show_secondary_logo = bool(raw_show_sec)
+
+    normalized_branding = {
+        "primary_logo_url": primary_logo_url or def_branding["primary_logo_url"],
+        "secondary_logo_url": secondary_logo_url or def_branding["secondary_logo_url"],
+        "show_secondary_logo": show_secondary_logo,
+        "portal_name": _clean_text(in_branding.get("portal_name"), def_branding["portal_name"], max_len=80),
+        "console_name": _clean_text(in_branding.get("console_name"), def_branding["console_name"], max_len=80),
+        "monitoring_name": _clean_text(in_branding.get("monitoring_name"), def_branding["monitoring_name"], max_len=80),
+        "org_subtitle": _clean_text(in_branding.get("org_subtitle"), def_branding["org_subtitle"], max_len=100),
+    }
 
     hero_media_url = sanitize_media_url(in_about.get("hero_media_url") or def_about["hero_media_url"])
     hero_poster_url = sanitize_media_url(in_about.get("hero_media_poster_url") or "")
     brochure_url = sanitize_media_url(in_about.get("brochure_url") or def_about["brochure_url"])
+    catalog_doc_pdf_url = sanitize_media_url(in_about.get("catalog_doc_pdf_url") or def_about["catalog_doc_pdf_url"])
+    catalog_doc_docx_url = sanitize_media_url(in_about.get("catalog_doc_docx_url") or def_about["catalog_doc_docx_url"])
 
     normalized_home = {
         "hero_title": _clean_text(in_home.get("hero_title"), def_home["hero_title"], max_len=180),
@@ -577,6 +616,8 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "steps": _normalize_steps(in_home.get("steps"), def_home["steps"]),
     }
 
+    raw_mode = str(in_about.get("hero_media_mode") or def_about.get("hero_media_mode") or "media").strip().lower()
+    hero_media_mode = "slideshow" if raw_mode == "slideshow" else "media"
     normalized_about = {
         "meta_code": _clean_text(in_about.get("meta_code"), def_about["meta_code"], max_len=80),
         "meta_org": _clean_text(in_about.get("meta_org"), def_about["meta_org"], max_len=120),
@@ -585,8 +626,10 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "hero_lead": _clean_text(in_about.get("hero_lead"), def_about["hero_lead"], max_len=500),
         "hero_body_html": sanitize_portal_cms_html(in_about.get("hero_body_html")),
         "cta_brochure_label": _clean_text(in_about.get("cta_brochure_label"), def_about["cta_brochure_label"], max_len=60),
+        "cta_training_catalog_label": _clean_text(in_about.get("cta_training_catalog_label"), def_about["cta_training_catalog_label"], max_len=60),
         "cta_catalog_label": _clean_text(in_about.get("cta_catalog_label"), def_about["cta_catalog_label"], max_len=60),
         "cta_contact_label": _clean_text(in_about.get("cta_contact_label"), def_about["cta_contact_label"], max_len=60),
+        "hero_media_mode": hero_media_mode,
         "hero_media_type": _resolve_media_type(in_about.get("hero_media_type"), hero_media_url),
         "hero_media_url": hero_media_url or def_about["hero_media_url"],
         "hero_media_poster_url": hero_poster_url,
@@ -595,6 +638,9 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "hero_media_caption_right": _clean_text(in_about.get("hero_media_caption_right"), def_about["hero_media_caption_right"], max_len=80),
         "brochure_url": brochure_url or def_about["brochure_url"],
         "brochure_title": _clean_text(in_about.get("brochure_title"), def_about["brochure_title"], max_len=140),
+        "catalog_doc_title": _clean_text(in_about.get("catalog_doc_title"), def_about["catalog_doc_title"], max_len=160),
+        "catalog_doc_pdf_url": catalog_doc_pdf_url or def_about["catalog_doc_pdf_url"],
+        "catalog_doc_docx_url": catalog_doc_docx_url or def_about["catalog_doc_docx_url"],
         "indicators": _normalize_indicators(in_about.get("indicators"), def_about["indicators"]),
         "clusters_kicker": _clean_text(in_about.get("clusters_kicker"), def_about["clusters_kicker"], max_len=80),
         "clusters_title": _clean_text(in_about.get("clusters_title"), def_about["clusters_title"], max_len=140),
@@ -611,12 +657,16 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "partners": _normalize_partners(in_about.get("partners"), def_about["partners"]),
     }
 
-    return {"home": normalized_home, "about": normalized_about}
+    return {"branding": normalized_branding, "home": normalized_home, "about": normalized_about}
 
 
 def _collect_portal_media_refs(cms_data: Dict[str, Any]) -> Set[str]:
-    """Kumpulkan seluruh nama file `/images/portal/<filename>` yang dirujuk oleh CMS Beranda & Tentang Kami."""
+    """Kumpulkan seluruh nama file `/images/portal/<filename>` yang dirujuk oleh CMS Beranda, Tentang Kami & Branding."""
     urls: List[str] = []
+    branding = cms_data.get("branding") or {}
+    if isinstance(branding, dict):
+        urls.append(str(branding.get("primary_logo_url") or ""))
+        urls.append(str(branding.get("secondary_logo_url") or ""))
     home = cms_data.get("home") or {}
     for card in home.get("facility_cards") or []:
         if isinstance(card, dict):
@@ -626,6 +676,8 @@ def _collect_portal_media_refs(cms_data: Dict[str, Any]) -> Set[str]:
     urls.append(str(about.get("hero_media_url") or ""))
     urls.append(str(about.get("hero_media_poster_url") or ""))
     urls.append(str(about.get("brochure_url") or ""))
+    urls.append(str(about.get("catalog_doc_pdf_url") or ""))
+    urls.append(str(about.get("catalog_doc_docx_url") or ""))
     for cl in about.get("clusters") or []:
         if isinstance(cl, dict):
             urls.append(str(cl.get("media_url") or ""))
@@ -654,6 +706,46 @@ def collect_portal_cms_media_refs(db: Session) -> Set[str]:
         return _collect_portal_media_refs(parsed if isinstance(parsed, dict) else {})
     except Exception:
         return set()
+
+
+def _collect_portal_doc_refs(cms_data: Dict[str, Any]) -> Set[str]:
+    """Kumpulkan seluruh nama file `/docs/portal/<filename>` yang dirujuk oleh dokumen katalog CMS."""
+    about = cms_data.get("about") or {}
+    urls = [
+        str(about.get("catalog_doc_pdf_url") or ""),
+        str(about.get("catalog_doc_docx_url") or ""),
+    ]
+    refs: Set[str] = set()
+    for raw in urls:
+        clean = raw.strip().split("?", 1)[0].split("#", 1)[0].lstrip("/")
+        if clean.startswith("docs/portal/"):
+            leaf = os.path.basename(clean)
+            if leaf:
+                refs.add(leaf)
+    return refs
+
+
+def collect_portal_cms_doc_refs(db: Session) -> Set[str]:
+    """Ambil himpunan nama berkas `/docs/portal/<filename>` yang aktif di CMS database."""
+    row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
+    if not row or not row.setting_value:
+        return set()
+    try:
+        parsed = json.loads(row.setting_value)
+        return _collect_portal_doc_refs(parsed if isinstance(parsed, dict) else {})
+    except Exception:
+        return set()
+
+
+def _gc_orphan_portal_docs(db: Session, old_refs: Set[str], new_refs: Set[str]) -> None:
+    """Bersihkan dokumen `/docs/portal/` yang sudah tidak lagi dirujuk oleh CMS."""
+    for fn in old_refs - new_refs:
+        cleanup_media_file(
+            db,
+            f"/docs/portal/{fn}",
+            folder=PORTAL_DOC_FOLDER,
+            url_path_prefix="docs/portal/",
+        )
 
 
 def _gc_orphan_portal_media(db: Session, old_refs: Set[str], new_refs: Set[str]) -> None:
@@ -695,8 +787,10 @@ def save_portal_cms(
 ) -> Dict[str, Any]:
     """Validasi, sanitasi `nh3`, simpan ke `reservasi.settings`, GC orphan, audit log, & broadcast WS."""
     old_refs = collect_portal_cms_media_refs(db)
+    old_doc_refs = collect_portal_cms_doc_refs(db)
     normalized = normalize_and_validate_portal_cms(payload)
     new_refs = _collect_portal_media_refs(normalized)
+    new_doc_refs = _collect_portal_doc_refs(normalized)
     encoded = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"))
 
     row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
@@ -715,6 +809,7 @@ def save_portal_cms(
         )
     db.flush()
     _gc_orphan_portal_media(db, old_refs, new_refs)
+    _gc_orphan_portal_docs(db, old_doc_refs, new_doc_refs)
     record_audit(
         "UPDATE_PORTAL_CMS",
         "PortalCMS",
@@ -727,6 +822,13 @@ def save_portal_cms(
     db.commit()
     invalidate_cache("portal_cms:")
     invalidate_cache("setting:")
+    invalidate_cache("training_catalog:")
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("pages_updated", {"scope": "portal_cms"})
     return normalized
 
@@ -739,11 +841,13 @@ def reset_portal_cms(
 ) -> Dict[str, Any]:
     """Kembalikan konten CMS Beranda & Tentang Kami ke bawaan sistem + bersihkan media orphan."""
     old_refs = collect_portal_cms_media_refs(db)
+    old_doc_refs = collect_portal_cms_doc_refs(db)
     row = db.query(Setting).filter(Setting.setting_variable == PORTAL_CMS_SETTING_KEY).first()
     if row:
         db.delete(row)
         db.flush()
     _gc_orphan_portal_media(db, old_refs, set())
+    _gc_orphan_portal_docs(db, old_doc_refs, set())
     record_audit(
         "RESET_PORTAL_CMS",
         "PortalCMS",
@@ -756,6 +860,13 @@ def reset_portal_cms(
     db.commit()
     invalidate_cache("portal_cms:")
     invalidate_cache("setting:")
+    invalidate_cache("training_catalog:")
+    try:
+        from services.ai_tools_registry import invalidate_copilot_cache
+
+        invalidate_copilot_cache()
+    except Exception:
+        pass
     broadcast_event("pages_updated", {"scope": "portal_cms", "reset": True})
     return copy.deepcopy(DEFAULT_PORTAL_CMS)
 

@@ -14,17 +14,22 @@ export const WARNA = { AKTIF: '#10B981', WARNING: '#F59E0B', EXPIRED: '#EF4444' 
 export function pct(n, total) { return total ? Number(((n / total) * 100).toFixed(1)) : 0; }
 
 /** Render empat kartu KPI ringkasan kepatuhan sertifikasi (Total, Aktif, Jatuh Tempo, Kedaluwarsa). */
-export function kpiCards(counts, labelTahun) {
+export function kpiCards(counts, labelTahun, prefix = 'mainDash') {
   const total = counts.AKTIF + counts.WARNING + counts.EXPIRED;
-  const card = (cls, num, label, hint) => `<div class="kpi ${cls}">
-      <div class="kpi-top"><span class="label">${label}</span></div>
-      <div class="kpi-body"><span class="num">${num}</span></div>
-      <div class="kpi-hint">${hint}</div>
+  const totalCard = `<div class="kpi kpi-total">
+      <div class="kpi-top"><span class="label">Total Sertifikasi</span></div>
+      <div class="kpi-body"><span class="num">${total}</span></div>
+      <div class="kpi-hint">Cakupan: ${esc(labelTahun)}</div>
     </div>`;
-  return card('', total, 'Total Sertifikasi', `Cakupan: ${esc(labelTahun)}`)
-    + card('aktif', counts.AKTIF, '<span class="dot-indicator aktif"></span> Aktif &amp; Berlaku', 'Kompetensi memenuhi syarat')
-    + card('warn', counts.WARNING, '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60h', 'Dalam jendela pengingat TDC')
-    + card('danger', counts.EXPIRED, '<span class="dot-indicator danger"></span> Kedaluwarsa', 'Perlu pembaruan segera');
+  const statusCard = (cls, kind, num, label, hint) => `<button type="button" class="kpi kpi-status ${cls}" data-action="openActionQueue" data-kind="${kind}" data-prefix="${esc(prefix)}">
+      <span class="kpi-top"><span class="label">${label}</span><span class="kpi-go">Lihat daftar →</span></span>
+      <span class="kpi-body"><span class="num">${num}</span></span>
+      <span class="kpi-hint">${hint}</span>
+    </button>`;
+  return totalCard
+    + statusCard('aktif', 'aktif', counts.AKTIF, '<span class="dot-indicator aktif"></span> Aktif &amp; Berlaku', 'Kompetensi memenuhi syarat')
+    + statusCard('warn', 'warning', counts.WARNING, '<span class="dot-indicator warn"></span> Jatuh Tempo ≤ 60 hari', 'Dalam jendela pengingat TDC')
+    + statusCard('danger', 'expired', counts.EXPIRED, '<span class="dot-indicator danger"></span> Kedaluwarsa', 'Perlu pembaruan segera');
 }
 
 /** Render grafik batang horizontal distribusi status sertifikat. */

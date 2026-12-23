@@ -3234,6 +3234,114 @@ def _parse_date(val: Any) -> Optional[date]:
     return None
 
 
+_MONTH_NAME_MAP: Dict[str, int] = {
+    "januari": 1, "january": 1, "jan": 1,
+    "februari": 2, "february": 2, "feb": 2, "pebruari": 2,
+    "maret": 3, "march": 3, "mar": 3,
+    "april": 4, "apr": 4,
+    "mei": 5, "may": 5,
+    "juni": 6, "june": 6, "jun": 6,
+    "juli": 7, "july": 7, "jul": 7,
+    "agustus": 8, "august": 8, "agu": 8, "agt": 8, "aug": 8,
+    "september": 9, "sep": 9, "sept": 9,
+    "oktober": 10, "october": 10, "okt": 10, "oct": 10,
+    "november": 11, "nov": 11,
+    "desember": 12, "december": 12, "des": 12, "dec": 12,
+}
+
+_MONTH_ALT_PATTERN = "|".join(sorted(_MONTH_NAME_MAP.keys(), key=len, reverse=True))
+_SEP_PATTERN = r"(?:-|s/d|s\.d\.?|sampai(?:\s+dengan)?|to|&|,)"
+
+
+def _safe_date(year: int, month: int, day: int) -> Optional[date]:
+    try:
+        return date(int(year), int(month), int(day))
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_date_range_text(text: Any) -> Tuple[Optional[date], Optional[date]]:
+    """Mem-parsing rentang/tanggal tunggal pelaksanaan (ISO, numerik, Bahasa Indonesia & Inggris)."""
+    if not text:
+        return None, None
+    raw = str(text).strip()
+    if not raw:
+        return None, None
+    # Normalisasi dash & spasi, serta buang prefix label umum
+    norm = raw.replace("\u2013", "-").replace("\u2014", "-").replace("\u2212", "-")
+    norm = re.sub(r"^(?:held\s+on|tanggal|tgl\.?|pelaksanaan)\s*:?\s*", "", norm, flags=re.IGNORECASE)
+    norm = re.sub(r"\s+", " ", norm).strip()
+    if not norm:
+        return None, None
+
+    # (a) ISO YYYY-MM-DD
+    iso_matches = re.findall(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", norm)
+    if iso_matches:
+        parsed = [d for y, m, dy in iso_matches if (d := _safe_date(int(y), int(m), int(dy))) is not None]
+        if parsed:
+            t_m, t_s = parsed[0], parsed[-1]
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (b) Numerik DD/MM/YYYY atau DD-MM-YYYY
+    num_matches = re.findall(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", norm)
+    if num_matches:
+        parsed = [d for dy, m, y in num_matches if (d := _safe_date(int(y), int(m), int(dy))) is not None]
+        if parsed:
+            t_m, t_s = parsed[0], parsed[-1]
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    low = norm.lower()
+
+    # (c) Rentang penuh dua bulan + dua tahun: "29 Desember 2026 - 2 Januari 2027"
+    m_full = re.search(
+        rf"\b(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\s*{_SEP_PATTERN}\s*(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_full:
+        d1, mo1, y1, d2, mo2, y2 = m_full.groups()
+        t_m = _safe_date(int(y1), _MONTH_NAME_MAP[mo1], int(d1))
+        t_s = _safe_date(int(y2), _MONTH_NAME_MAP[mo2], int(d2))
+        if t_m and t_s:
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (d) Rentang lintas bulan dalam tahun yang sama: "30 November - 2 Desember 2026"
+    m_cross = re.search(
+        rf"\b(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s*{_SEP_PATTERN}\s*(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_cross:
+        d1, mo1, d2, mo2, y = m_cross.groups()
+        t_m = _safe_date(int(y), _MONTH_NAME_MAP[mo1], int(d1))
+        t_s = _safe_date(int(y), _MONTH_NAME_MAP[mo2], int(d2))
+        if t_m and t_s:
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (e) Rentang dalam bulan & tahun yang sama: "15-16 Desember 2026", "4 - 7 Mei 2026", "15 s.d. 16 Des 2026"
+    m_same = re.search(
+        rf"\b(\d{{1,2}})\s*{_SEP_PATTERN}\s*(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_same:
+        d1, d2, mo, y = m_same.groups()
+        t_m = _safe_date(int(y), _MONTH_NAME_MAP[mo], int(d1))
+        t_s = _safe_date(int(y), _MONTH_NAME_MAP[mo], int(d2))
+        if t_m and t_s:
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (f) Tanggal tunggal: "21 Desember 2026", "4 Mei 2026"
+    m_single = re.search(
+        rf"\b(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_single:
+        d1, mo, y = m_single.groups()
+        t_m = _safe_date(int(y), _MONTH_NAME_MAP[mo], int(d1))
+        if t_m:
+            return (t_m, t_m)
+
+    return None, None
+
+
 def add_years_safe(d: date, years: int) -> date:
     """Menambahkan sejumlah tahun ke tanggal dengan penanganan tahun kabisat (leap year)."""
     try:
@@ -3290,6 +3398,25 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
     id_template_fk = id_template_val if (id_template_val and id_template_val > 0) else None
     id_dokumen_ttd = _validate_signature_doc_id(db, payload.get("id_dokumen_ttd"))
 
+    if "nama_penandatangan" in payload:
+        nama_signer_val = str(payload.get("nama_penandatangan") or "").strip()
+        if not nama_signer_val:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Nama penandatangan wajib diisi.",
+            )
+    else:
+        nama_signer_val = "WILLY SISKA"
+    if "jabatan_penandatangan" in payload:
+        jabatan_signer_val = str(payload.get("jabatan_penandatangan") or "").strip()
+        if not jabatan_signer_val:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Jabatan penandatangan wajib diisi.",
+            )
+    else:
+        jabatan_signer_val = "Director Human Capital"
+
     cert_record = SertifikatEksternal(
         nomor_sertifikat=nomor,
         nama_peserta=nama_peserta,
@@ -3307,8 +3434,8 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         tgl_expired=tgl_expired,
         status_masa_berlaku=status_masa,
         predikat=predikat,
-        nama_penandatangan=(payload.get("nama_penandatangan") or "WILLY SISKA").strip(),
-        jabatan_penandatangan=(payload.get("jabatan_penandatangan") or "Director Human Capital").strip(),
+        nama_penandatangan=nama_signer_val[:150],
+        jabatan_penandatangan=jabatan_signer_val[:150],
         unit_penandatangan=(payload.get("unit_penandatangan") or "PT PLN Nusantara Power Services").strip(),
         include_competencies=False,
         id_template=id_template_fk,
@@ -3572,9 +3699,42 @@ def bulk_create_certificates(
     default_meta: Dict[str, Any],
     current_user: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
-    """Memproses banyak peserta eksternal dari CSV/Excel sekaligus."""
+    """Memproses banyak peserta eksternal dari CSV/Excel sekaligus dengan guard anti-duplikat."""
     if not rows:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tidak ada baris data peserta yang valid.")
+
+    def _norm_key(val: Any) -> str:
+        return re.sub(r"\s+", " ", str(val or "").strip()).upper()
+
+    def _norm_nid_val(val: Any) -> str:
+        return str(val or "").strip().upper()
+
+    allow_duplicate = bool(default_meta.get("allow_duplicate"))
+    # Cache peserta aktif per (norm_judul, tgl_terbit_date) -> list[(norm_nama, norm_nid)]
+    seen_cache: Dict[Tuple[str, date], List[Tuple[str, str]]] = {}
+
+    def _get_existing_entries(norm_judul: str, tgl_terbit_dt: date) -> List[Tuple[str, str]]:
+        ckey = (norm_judul, tgl_terbit_dt)
+        if ckey not in seen_cache:
+            existing_rows = (
+                db.query(SertifikatEksternal.nama_peserta, SertifikatEksternal.nid)
+                .filter(
+                    SertifikatEksternal.deleted_at.is_(None),
+                    func.lower(func.trim(SertifikatEksternal.judul_pelatihan)) == norm_judul.lower(),
+                    SertifikatEksternal.tgl_terbit == tgl_terbit_dt,
+                )
+                .all()
+            )
+            seen_cache[ckey] = [(_norm_key(nm), _norm_nid_val(nd)) for nm, nd in existing_rows]
+        return seen_cache[ckey]
+
+    def _is_duplicate(entries: List[Tuple[str, str]], row_norm_nama: str, row_norm_nid: str) -> bool:
+        for other_nama, other_nid in entries:
+            if row_norm_nid and other_nid and row_norm_nid == other_nid:
+                return True
+            if row_norm_nama and row_norm_nama == other_nama and (not row_norm_nid or not other_nid or row_norm_nid == other_nid):
+                return True
+        return False
 
     created_items = []
     errors = []
@@ -3590,8 +3750,18 @@ def bulk_create_certificates(
             masa = row.get("masa_berlaku_tahun") if row.get("masa_berlaku_tahun") is not None else default_meta.get("masa_berlaku_tahun", 0)
             predikat = row.get("predikat") or default_meta.get("predikat") or "Lulus Kompeten"
             nomor = row.get("nomor_sertifikat") or ""
-            nama_signer = row.get("nama_penandatangan") or default_meta.get("nama_penandatangan") or "WILLY SISKA"
-            jabatan_signer = row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital"
+            signer_nama_explicit = ("nama_penandatangan" in row) or ("nama_penandatangan" in default_meta)
+            signer_jab_explicit = ("jabatan_penandatangan" in row) or ("jabatan_penandatangan" in default_meta)
+            raw_nama_signer = str(row.get("nama_penandatangan") or "").strip() or str(default_meta.get("nama_penandatangan") or "").strip()
+            raw_jab_signer = str(row.get("jabatan_penandatangan") or "").strip() or str(default_meta.get("jabatan_penandatangan") or "").strip()
+            if signer_nama_explicit and not raw_nama_signer:
+                errors.append(f"Baris #{idx} ({nama}): Nama penandatangan wajib diisi.")
+                continue
+            if signer_jab_explicit and not raw_jab_signer:
+                errors.append(f"Baris #{idx} ({nama}): Jabatan penandatangan wajib diisi.")
+                continue
+            nama_signer = raw_nama_signer or "WILLY SISKA"
+            jabatan_signer = raw_jab_signer or "Director Human Capital"
             unit_signer = row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services"
             id_tpl = row.get("id_template") if row.get("id_template") not in (None, "") else default_meta.get("id_template")
             id_sig = row.get("id_dokumen_ttd") if row.get("id_dokumen_ttd") not in (None, "") else default_meta.get("id_dokumen_ttd")
@@ -3606,13 +3776,30 @@ def bulk_create_certificates(
                 errors.append(f"Baris #{idx} ({nama}): Judul pelatihan kosong.")
                 continue
 
+            clean_nama_str = str(nama).strip()
+            clean_nid_str = str(row.get("nid") or row.get("nip") or "").strip() or None
+            clean_judul_str = str(judul).strip()
+            tgl_terbit_date = _parse_date(tgl_terbit) or today_wib()
+
+            row_norm_nama = _norm_key(clean_nama_str)
+            row_norm_nid = _norm_nid_val(clean_nid_str)
+            row_norm_judul = _norm_key(clean_judul_str)
+
+            if not allow_duplicate:
+                entries = _get_existing_entries(row_norm_judul, tgl_terbit_date)
+                if _is_duplicate(entries, row_norm_nama, row_norm_nid):
+                    errors.append(
+                        f"Baris #{idx} ({clean_nama_str}): Duplikat sertifikat terdeteksi untuk peserta & pelatihan yang sama pada tanggal terbit {tgl_terbit_date.isoformat()} — dilewati."
+                    )
+                    continue
+
             item_payload = {
-                "nama_peserta": str(nama).strip(),
-                "nid": str(row.get("nid") or row.get("nip") or "").strip() or None,
+                "nama_peserta": clean_nama_str,
+                "nid": clean_nid_str,
                 "instansi": str(instansi).strip(),
                 "email": str(row.get("email") or "").strip() or None,
                 "no_telepon": str(row.get("no_telepon") or row.get("telepon") or "").strip() or None,
-                "judul_pelatihan": str(judul).strip(),
+                "judul_pelatihan": clean_judul_str,
                 "tgl_pelaksanaan": str(tgl_pelaksanaan or "").strip(),
                 "tgl_terbit": tgl_terbit,
                 "kota_terbit": kota,
@@ -3628,6 +3815,8 @@ def bulk_create_certificates(
             }
             res = create_single_certificate(db, item_payload, current_user)
             created_items.append(res)
+            if not allow_duplicate:
+                _get_existing_entries(row_norm_judul, tgl_terbit_date).append((row_norm_nama, row_norm_nid))
         except IntegrityError:
             db.rollback()
             errors.append(f"Baris #{idx}: Data duplikat atau pelanggaran integritas (nomor sertifikat/referensi bentrok).")
@@ -3857,8 +4046,8 @@ def _format_pelatihan_period(
             return _format_date_indonesia(tgl_mulai)
         if tgl_mulai.year == tgl_selesai.year and tgl_mulai.month == tgl_selesai.month:
             m_name = INDONESIA_MONTHS[tgl_mulai.month] if 1 <= tgl_mulai.month <= 12 else str(tgl_mulai.month)
-            return f"{tgl_mulai.day}–{tgl_selesai.day} {m_name} {tgl_mulai.year}"
-        return f"{_format_date_indonesia(tgl_mulai)} – {_format_date_indonesia(tgl_selesai)}"
+            return f"{tgl_mulai.day}-{tgl_selesai.day} {m_name} {tgl_mulai.year}"
+        return f"{_format_date_indonesia(tgl_mulai)} - {_format_date_indonesia(tgl_selesai)}"
     if tgl_mulai:
         return _format_date_indonesia(tgl_mulai)
     if tgl_selesai:
@@ -3926,14 +4115,37 @@ def generate_certificate_for_pelatihan(
     )
     kota_terbit = (data.get("kota_terbit") or pel.kota_terbit or "Surabaya").strip()
     predikat = (data.get("predikat") or pel.predikat or "Lulus Kompeten").strip()
-    nama_signer = (data.get("nama_penandatangan") or pel.nama_penandatangan or "WILLY SISKA").strip()
-    jabatan_signer = (data.get("jabatan_penandatangan") or pel.jabatan_penandatangan or "Director Human Capital").strip()
+    if "nama_penandatangan" in data:
+        nama_signer = str(data.get("nama_penandatangan") or "").strip()
+        if not nama_signer:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Nama penandatangan wajib diisi.",
+            )
+    else:
+        nama_signer = (pel.nama_penandatangan or "WILLY SISKA").strip()
+    if "jabatan_penandatangan" in data:
+        jabatan_signer = str(data.get("jabatan_penandatangan") or "").strip()
+        if not jabatan_signer:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Jabatan penandatangan wajib diisi.",
+            )
+    else:
+        jabatan_signer = (pel.jabatan_penandatangan or "Director Human Capital").strip()
     unit_signer = (data.get("unit_penandatangan") or pel.unit_penandatangan or "PT PLN Nusantara Power Services").strip()
     tgl_pelaksanaan = (
         (data.get("tgl_pelaksanaan") or "").strip()
         or _format_pelatihan_period(pel.tgl_mulai, pel.tgl_selesai, pel.tahun_pelaksanaan)
     )
-    instansi_label = f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if peg.unit_kerja else "PT PLN Nusantara Power Services"
+    include_instansi = bool(data.get("include_instansi", False))
+    raw_instansi = str(data.get("instansi") or "").strip()
+    if include_instansi:
+        instansi_label = raw_instansi or (
+            f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if peg.unit_kerja else "PT PLN Nusantara Power Services"
+        )
+    else:
+        instansi_label = ""
 
     pdf_data = {
         "nomor_sertifikat": nomor,
@@ -4023,6 +4235,10 @@ def create_internal_pelatihan_with_certificate(
 
     tgl_mulai = _parse_date(payload.get("tgl_mulai"))
     tgl_selesai = _parse_date(payload.get("tgl_selesai"))
+    if not tgl_mulai and not tgl_selesai and payload.get("tgl_pelaksanaan"):
+        parsed_m, parsed_s = _parse_date_range_text(payload.get("tgl_pelaksanaan"))
+        tgl_mulai = parsed_m or tgl_mulai
+        tgl_selesai = parsed_s or tgl_selesai
     tgl_terbit = _parse_date(payload.get("tgl_terbit")) or tgl_selesai or tgl_mulai or today_wib()
     tahun_val = payload.get("tahun_pelaksanaan")
     tahun = int(tahun_val) if tahun_val and str(tahun_val).isdigit() else (tgl_selesai or tgl_mulai or tgl_terbit).year
@@ -4082,6 +4298,16 @@ def bulk_create_internal_pelatihan_certificates(
                 errors.append(f"Baris #{idx}: Judul pelatihan kosong.")
                 continue
 
+            signer_nama_explicit = ("nama_penandatangan" in row) or ("nama_penandatangan" in default_meta)
+            signer_jab_explicit = ("jabatan_penandatangan" in row) or ("jabatan_penandatangan" in default_meta)
+            raw_nama_signer = str(row.get("nama_penandatangan") or "").strip() or str(default_meta.get("nama_penandatangan") or "").strip()
+            raw_jab_signer = str(row.get("jabatan_penandatangan") or "").strip() or str(default_meta.get("jabatan_penandatangan") or "").strip()
+            if signer_nama_explicit and not raw_nama_signer:
+                errors.append(f"Baris #{idx}: Nama penandatangan wajib diisi.")
+                continue
+            if signer_jab_explicit and not raw_jab_signer:
+                errors.append(f"Baris #{idx}: Jabatan penandatangan wajib diisi.")
+                continue
             item_payload = {
                 "id_pegawai": id_peg,
                 "nid": nid,
@@ -4095,11 +4321,13 @@ def bulk_create_internal_pelatihan_certificates(
                 "kota_terbit": row.get("kota_terbit") or default_meta.get("kota_terbit") or "Surabaya",
                 "predikat": row.get("predikat") or default_meta.get("predikat") or "Lulus Kompeten",
                 "nomor_sertifikat": row.get("nomor_sertifikat") or "",
-                "nama_penandatangan": row.get("nama_penandatangan") or default_meta.get("nama_penandatangan") or "WILLY SISKA",
-                "jabatan_penandatangan": row.get("jabatan_penandatangan") or default_meta.get("jabatan_penandatangan") or "Director Human Capital",
+                "nama_penandatangan": raw_nama_signer or "WILLY SISKA",
+                "jabatan_penandatangan": raw_jab_signer or "Director Human Capital",
                 "unit_penandatangan": row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services",
                 "id_template": row.get("id_template") if row.get("id_template") not in (None, "") else default_meta.get("id_template"),
                 "id_dokumen_ttd": row.get("id_dokumen_ttd") if row.get("id_dokumen_ttd") not in (None, "") else default_meta.get("id_dokumen_ttd"),
+                "include_instansi": bool(row.get("include_instansi", default_meta.get("include_instansi", False))),
+                "instansi": str(row.get("instansi") or default_meta.get("instansi") or "").strip(),
                 "base_url": default_meta.get("base_url"),
             }
             created_items.append(create_internal_pelatihan_with_certificate(db, item_payload, current_user=current_user))
@@ -4166,6 +4394,113 @@ def set_certificate_revocation(
         f"{'Cabut' if revoked else 'Pulihkan'} sertifikat {cert.nomor_sertifikat}: {reason or '-'}",
     )
     return cert.to_dict()
+
+
+def bulk_revoke_certificates(
+    db: Session,
+    ids: List[int],
+    reason: str = "",
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Cabut status keaslian (soft-revocation) banyak sertifikat eksternal sekaligus (Admin Only)."""
+    clean_ids = sorted({int(x) for x in (ids or []) if isinstance(x, (int, str)) and str(x).isdigit() and int(x) > 0})
+    if not clean_ids:
+        raise HTTPException(status_code=400, detail="Pilih minimal satu sertifikat eksternal untuk di-revoke.")
+    if len(clean_ids) > 200:
+        raise HTTPException(status_code=400, detail="Maksimal 200 sertifikat per aksi massal.")
+
+    clean_reason = (reason or "").strip() or "Dicabut massal oleh administrator TDC"
+    certs = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal.in_(clean_ids),
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .all()
+    )
+    now_ts = now_utc_naive()
+    revoked_count = 0
+    skipped_count = 0
+    for cert in certs:
+        if cert.is_revoked:
+            skipped_count += 1
+            continue
+        cert.is_revoked = True
+        cert.revoked_at = now_ts
+        cert.revoked_reason = clean_reason
+        revoked_count += 1
+
+    not_found_count = max(0, len(clean_ids) - len(certs))
+    record_audit(
+        aksi="BULK_REVOKE_EXTERNAL",
+        entitas="sertifikat_eksternal",
+        entitas_id=",".join(str(x) for x in clean_ids[:20]),
+        rincian=(
+            f"Revoke massal sertifikat eksternal: {revoked_count} dicabut, "
+            f"{skipped_count} sudah berstatus dicabut, {not_found_count} tidak ditemukan. Alasan: {clean_reason}"
+        ),
+        user=current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    return {
+        "status": "ok",
+        "revoked_count": revoked_count,
+        "skipped_count": skipped_count,
+        "not_found_count": not_found_count,
+        "message": f"{revoked_count} sertifikat eksternal berhasil dicabut"
+        + (f" ({skipped_count} sudah dicabut sebelumnya)." if skipped_count else "."),
+    }
+
+
+def bulk_delete_certificates(
+    db: Session,
+    ids: List[int],
+    current_user: Optional[Dict[str, Any]] = None,
+    request: Any = None,
+) -> Dict[str, Any]:
+    """Soft-delete banyak sertifikat eksternal sekaligus (Admin Only, menjaga jejak audit)."""
+    clean_ids = sorted({int(x) for x in (ids or []) if isinstance(x, (int, str)) and str(x).isdigit() and int(x) > 0})
+    if not clean_ids:
+        raise HTTPException(status_code=400, detail="Pilih minimal satu sertifikat eksternal untuk dihapus.")
+    if len(clean_ids) > 200:
+        raise HTTPException(status_code=400, detail="Maksimal 200 sertifikat per aksi massal.")
+
+    certs = (
+        db.query(SertifikatEksternal)
+        .filter(
+            SertifikatEksternal.id_sertifikat_eksternal.in_(clean_ids),
+            SertifikatEksternal.deleted_at.is_(None),
+        )
+        .all()
+    )
+    now_ts = now_utc_naive()
+    for cert in certs:
+        cert.deleted_at = now_ts
+
+    deleted_count = len(certs)
+    not_found_count = max(0, len(clean_ids) - deleted_count)
+    record_audit(
+        aksi="BULK_DELETE_EXTERNAL",
+        entitas="sertifikat_eksternal",
+        entitas_id=",".join(str(x) for x in clean_ids[:20]),
+        rincian=(
+            f"Hapus massal (soft-delete) sertifikat eksternal: {deleted_count} dihapus, "
+            f"{not_found_count} tidak ditemukan."
+        ),
+        user=current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    return {
+        "status": "ok",
+        "deleted_count": deleted_count,
+        "not_found_count": not_found_count,
+        "message": f"{deleted_count} sertifikat eksternal berhasil dihapus.",
+    }
 
 
 _SPREADSHEET_FIELD_ALIASES: Dict[str, Tuple[str, ...]] = {
@@ -4518,10 +4853,43 @@ def generate_csv_template() -> str:
     return output.getvalue()
 
 
+def _pdf_has_mismatched_qr_origin(raw_pdf: bytes, canon_url: str) -> bool:
+    """True bila link QR verifikasi di dalam PDF masih mengarah ke origin lama/lokal."""
+    from urllib.parse import urlparse
+
+    canon = urlparse((canon_url or "").strip())
+    canon_host = (canon.hostname or "").lower()
+    if canon.scheme not in ("http", "https") or not canon.netloc:
+        return False
+    if canon_host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        return False
+    canon_origin = f"{canon.scheme.lower()}://{canon.netloc.lower()}"
+
+    d_tmp = pymupdf.open(stream=raw_pdf, filetype="pdf")
+    try:
+        for page in d_tmp:
+            for lnk in page.get_links():
+                uri = str(lnk.get("uri") or "").strip()
+                if not uri:
+                    continue
+                uri_low = uri.lower()
+                if "localhost" in uri_low or "127.0.0.1" in uri_low:
+                    return True
+                if "/verify/cert/" in uri_low:
+                    parsed = urlparse(uri)
+                    uri_origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+                    if uri_origin != canon_origin:
+                        return True
+    finally:
+        d_tmp.close()
+    return False
+
+
 def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] = None) -> int:
     """
     Memastikan seluruh sertifikat eksternal yang sudah tersimpan di database
-    memiliki qr_token acak dan PDF telah diregenerasi dengan menyertakan QR Code verifikasi.
+    memiliki qr_token acak dan PDF telah diregenerasi dengan menyertakan QR Code verifikasi
+    pada origin kanonik (`PUBLIC_BASE_URL` / `APP_BASE_URL`).
     """
     import hashlib
     from models import Dokumen
@@ -4537,6 +4905,7 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
         )
         .all()
     )
+    canon_url = get_verification_url("check", base_url=base_url)
     count = 0
     for cert in certs:
         needs_update = False
@@ -4545,30 +4914,21 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
             needs_update = True
 
         doc_large = False
-        doc_has_local_qr = False
-        canon_is_public = "localhost" not in get_verification_url("check", base_url=base_url).lower()
+        doc_has_stale_qr = False
         if cert.id_dokumen:
             doc_check = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
             if doc_check:
                 if doc_check.ukuran and doc_check.ukuran > MAX_CERTIFICATE_PDF_BYTES:
                     doc_large = True
-                if canon_is_public:
-                    try:
-                        loaded_doc = read_dokumen(db, cert.id_dokumen)
-                        raw_existing = (loaded_doc or {}).get("bytes")
-                        if raw_existing:
-                            d_tmp = pymupdf.open(stream=raw_existing, filetype="pdf")
-                            if len(d_tmp) > 0:
-                                for lnk in d_tmp[0].get_links():
-                                    uri = str(lnk.get("uri") or "")
-                                    if "localhost" in uri.lower() or "127.0.0.1" in uri:
-                                        doc_has_local_qr = True
-                                        break
-                            d_tmp.close()
-                    except Exception:
-                        pass
+                try:
+                    loaded_doc = read_dokumen(db, cert.id_dokumen)
+                    raw_existing = (loaded_doc or {}).get("bytes")
+                    if raw_existing and _pdf_has_mismatched_qr_origin(raw_existing, canon_url):
+                        doc_has_stale_qr = True
+                except Exception:
+                    pass
 
-        if needs_update or not cert.id_dokumen or doc_large or doc_has_local_qr:
+        if needs_update or not cert.id_dokumen or doc_large or doc_has_stale_qr:
             try:
                 pdf_data = {
                     "nomor_sertifikat": cert.nomor_sertifikat,
@@ -4878,7 +5238,7 @@ def _resolve_raw_pdf_for_token(db: Session, token: str) -> Optional[Tuple[str, A
                 "nomor_sertifikat": pel.nomor_sertifikat or f"PEL-{pel.id_pelatihan}",
                 "nama_peserta": nama_p,
                 "nid": peg.nid if peg else "",
-                "instansi": f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if (peg and peg.unit_kerja) else "PT PLN Nusantara Power Services",
+                "instansi": "",
                 "judul_pelatihan": pel.judul_pelatihan,
                 "divisi_penyelenggara": "Training & Development Centre (TDC)",
                 "penyelenggara": pel.penyelenggara or "PT PLN Nusantara Power Services",
@@ -5036,13 +5396,9 @@ def _parse_pelatihan_dates_from_ext(cert: SertifikatEksternal, meta: Dict[str, A
     t_mulai = _parse_date(meta.get("tgl_mulai_asli"))
     t_selesai = _parse_date(meta.get("tgl_selesai_asli"))
     if not t_mulai and not t_selesai and cert.tgl_pelaksanaan:
-        iso_matches = re.findall(r"\b(\d{4}-\d{2}-\d{2})\b", cert.tgl_pelaksanaan)
-        if len(iso_matches) >= 2:
-            t_mulai = _parse_date(iso_matches[0])
-            t_selesai = _parse_date(iso_matches[1])
-        elif len(iso_matches) == 1:
-            t_mulai = _parse_date(iso_matches[0])
-            t_selesai = t_mulai
+        parsed_m, parsed_s = _parse_date_range_text(cert.tgl_pelaksanaan)
+        t_mulai = parsed_m
+        t_selesai = parsed_s
     fallback = cert.tgl_terbit or today_wib()
     t_mulai = t_mulai or t_selesai or fallback
     t_selesai = t_selesai or t_mulai or fallback
@@ -5824,11 +6180,14 @@ def bulk_update_certificates(
     has_instansi = "instansi" in payload and payload.get("instansi") is not None
     has_peny = "penyelenggara" in payload and payload.get("penyelenggara") is not None
     has_masa = "masa_berlaku_tahun" in payload and payload.get("masa_berlaku_tahun") is not None
+    has_signer_nama = "nama_penandatangan" in payload and payload.get("nama_penandatangan") is not None
+    has_signer_jab = "jabatan_penandatangan" in payload and payload.get("jabatan_penandatangan") is not None
+    regen_studio_pdf = bool(payload.get("regenerate_studio_pdf"))
 
-    if not any((has_nid, has_nama, has_instansi, has_peny, has_masa)):
+    if not any((has_nid, has_nama, has_instansi, has_peny, has_masa, has_signer_nama, has_signer_jab)):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Minimal satu field metadata (nid, nama_peserta, instansi, penyelenggara, atau masa_berlaku_tahun) wajib diisi.",
+            detail="Minimal satu field metadata (nid, nama_peserta, instansi, penyelenggara, masa_berlaku_tahun, nama_penandatangan, atau jabatan_penandatangan) wajib diisi.",
         )
 
     clean_nid_val: Optional[str] = None
@@ -5865,6 +6224,18 @@ def bulk_update_certificates(
         masa_val = int(payload.get("masa_berlaku_tahun"))
         if masa_val < 0 or masa_val > 100:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Masa berlaku tahun harus di antara 0 sampai 100.")
+
+    clean_signer_nama_val: Optional[str] = None
+    if has_signer_nama:
+        clean_signer_nama_val = str(payload.get("nama_penandatangan") or "").strip()[:150]
+        if not clean_signer_nama_val:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama penandatangan tidak boleh kosong.")
+
+    clean_signer_jab_val: Optional[str] = None
+    if has_signer_jab:
+        clean_signer_jab_val = str(payload.get("jabatan_penandatangan") or "").strip()[:150]
+        if not clean_signer_jab_val:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Jabatan penandatangan tidak boleh kosong.")
 
     raw_ids = [int(x) for x in (payload.get("ids") or []) if x is not None and str(x).strip().isdigit()]
     certs: List[SertifikatEksternal] = []
@@ -5907,6 +6278,10 @@ def bulk_update_certificates(
 
     today = today_wib()
     updated_ids: List[int] = []
+    regenerated_pdf_count = 0
+    preserved_scan_count = 0
+    uploader_id = current_user.get("id_user") if current_user else None
+    base_url = payload.get("base_url")
     for cert in certs:
         if has_nid:
             cert.nid = clean_nid_val
@@ -5916,6 +6291,10 @@ def bulk_update_certificates(
             cert.instansi = clean_instansi_val
         if has_peny and clean_peny_val is not None:
             cert.penyelenggara = clean_peny_val
+        if has_signer_nama and clean_signer_nama_val is not None:
+            cert.nama_penandatangan = clean_signer_nama_val
+        if has_signer_jab and clean_signer_jab_val is not None:
+            cert.jabatan_penandatangan = clean_signer_jab_val
         if has_masa and masa_val is not None:
             cert.masa_berlaku_tahun = masa_val
             if masa_val > 0:
@@ -5925,6 +6304,52 @@ def bulk_update_certificates(
             else:
                 cert.tgl_expired = None
                 cert.status_masa_berlaku = "ALWAYS_ACTIVE"
+        if regen_studio_pdf:
+            eff_origin = (cert.source_origin or "STUDIO_EKSTERNAL").strip().upper()
+            if eff_origin == "STUDIO_EKSTERNAL":
+                if not cert.qr_token:
+                    cert.qr_token = generate_qr_token()
+                pdf_data = {
+                    "nomor_sertifikat": cert.nomor_sertifikat,
+                    "nama_peserta": cert.nama_peserta,
+                    "nid": cert.nid,
+                    "instansi": cert.instansi,
+                    "judul_pelatihan": cert.judul_pelatihan,
+                    "tgl_pelaksanaan": cert.tgl_pelaksanaan,
+                    "tgl_terbit": cert.tgl_terbit,
+                    "kota_terbit": cert.kota_terbit,
+                    "nama_penandatangan": cert.nama_penandatangan,
+                    "jabatan_penandatangan": cert.jabatan_penandatangan,
+                    "unit_penandatangan": cert.unit_penandatangan,
+                    "id_template": cert.id_template,
+                    "id_dokumen_ttd": getattr(cert, "id_dokumen_ttd", None),
+                    "qr_token": cert.qr_token,
+                    "base_url": base_url,
+                }
+                raw_pdf = generate_certificate_pdf(pdf_data, db=db)
+                clean_nama = re.sub(r"[^a-zA-Z0-9]", "_", cert.nama_peserta or "PESERTA")
+                clean_nomor = re.sub(r"[^a-zA-Z0-9]", "_", cert.nomor_sertifikat or str(cert.id_sertifikat_eksternal))
+                file_name = f"SERT_EKS_{clean_nama}_{clean_nomor}.pdf"
+                updated_doc = (
+                    update_dokumen_bytes(db, cert.id_dokumen, raw_pdf, file_name=file_name, uploaded_by=uploader_id)
+                    if cert.id_dokumen
+                    else None
+                )
+                if updated_doc is None:
+                    doc_row, _ = create_dokumen(
+                        db=db,
+                        kategori="sertifikat_eksternal",
+                        ref_id=cert.id_sertifikat_eksternal,
+                        id_pegawai=None,
+                        file_name=file_name,
+                        raw=raw_pdf,
+                        uploaded_by=uploader_id,
+                        optimize=False,
+                    )
+                    cert.id_dokumen = doc_row.id_dokumen
+                regenerated_pdf_count += 1
+            else:
+                preserved_scan_count += 1
         updated_ids.append(int(cert.id_sertifikat_eksternal))
 
     changed_fields = {
@@ -5934,28 +6359,47 @@ def bulk_update_certificates(
             ("nama_peserta", clean_nama_val if has_nama else None),
             ("instansi", clean_instansi_val if has_instansi else None),
             ("penyelenggara", clean_peny_val if has_peny else None),
+            ("nama_penandatangan", clean_signer_nama_val if has_signer_nama else None),
+            ("jabatan_penandatangan", clean_signer_jab_val if has_signer_jab else None),
             ("masa_berlaku_tahun", masa_val if has_masa else None),
         )
         if (k == "nid" and has_nid) or v is not None
     }
+    audit_extra = ""
+    if regen_studio_pdf:
+        audit_extra = f"; PDF Studio diregenerasi: {regenerated_pdf_count}, scan asli dipertahankan: {preserved_scan_count}"
     record_audit(
         aksi="BULK_UPDATE_EKSTERNAL",
         entitas="sertifikat_eksternal",
         entitas_id=",".join(str(x) for x in updated_ids[:10]),
-        rincian=f"Ubah massal {len(updated_ids)} sertifikat eksternal ({', '.join(changed_fields.keys())})",
+        rincian=f"Ubah massal {len(updated_ids)} sertifikat eksternal ({', '.join(changed_fields.keys())}){audit_extra}",
         user=current_user,
         request=request,
         db=db,
-        changes={"ids": updated_ids, "fields": changed_fields},
+        changes={
+            "ids": updated_ids,
+            "fields": changed_fields,
+            "regenerate_studio_pdf": regen_studio_pdf,
+            "regenerated_pdf_count": regenerated_pdf_count,
+            "preserved_scan_count": preserved_scan_count,
+        },
     )
     db.commit()
     for cert in certs:
         db.refresh(cert)
 
+    msg = f"{len(certs)} sertifikat eksternal berhasil diperbarui."
+    if regen_studio_pdf:
+        msg = (
+            f"{len(certs)} sertifikat eksternal berhasil diperbarui "
+            f"({regenerated_pdf_count} PDF Studio diregenerasi, {preserved_scan_count} scan asli tidak ditimpa)."
+        )
     return {
         "status": "ok",
-        "message": f"{len(certs)} sertifikat eksternal berhasil diperbarui.",
+        "message": msg,
         "updated_count": len(certs),
+        "regenerated_pdf_count": regenerated_pdf_count,
+        "preserved_scan_count": preserved_scan_count,
         "items": [c.to_dict() for c in certs],
     }
 

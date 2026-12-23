@@ -22,6 +22,7 @@ import { confirmDialog, setBusy } from '../ui/modal.js';
 import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
 import { isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
+import { extractFilesFromDataTransfer, filterFilesByExtensions, getFileRelativePath } from '../utils/dropfiles.js';
 import { prepareUpload } from './pdf.js';
 import { renderResetZone } from './reset.js';
 
@@ -106,9 +107,9 @@ function renderQueue() {
 /** Unggah berkas Excel/CSV terpilih ke endpoint dry-run dan isi antrean pratinjau. */
 async function handleFiles(files) {
   if (!canManage()) return toast.warn('Hanya Admin & Staff TDC yang dapat melakukan Bulk Import.');
-  const valid = Array.from(files).filter((f) => /\.(xlsx|xlsm|xls|csv)$/i.test(f.name));
+  const { matched: valid, skippedCount } = filterFilesByExtensions(files, ['.xlsx', '.xlsm', '.xls', '.csv']);
   if (!valid.length) return toast.warn('Pilih berkas Excel (.xlsx/.xls) atau CSV (.csv) sesuai template.');
-  if (valid.length < files.length) toast.info(`${files.length - valid.length} berkas dilewati karena bukan .xlsx/.csv.`);
+  if (skippedCount > 0) toast.info(`${skippedCount} berkas dilewati karena bukan .xlsx/.xls/.xlsm/.csv.`);
   const mode = getImportMode();
   queue = valid.map((file) => ({ file, preview: null, result: null, committed: false, error: null, mode }));
   renderQueue();
@@ -171,6 +172,7 @@ async function commitImport(btn) {
 function cancelImport() {
   queue = [];
   const fi = byId('fileInput'); if (fi) fi.value = '';
+  const ffi = byId('fileFolderInput'); if (ffi) ffi.value = '';
   renderQueue();
 }
 
@@ -261,10 +263,36 @@ function renderPdfQueue() {
   }).join('')}</tbody>` : '';
 }
 
-function pickPdfs(el) {
+function addPdfFiles(files) {
+  const { matched, skippedCount } = filterFilesByExtensions(files, ['.pdf']);
+  if (!matched.length) {
+    toast.warn('Tidak ada berkas .pdf valid pada pilihan atau folder tersebut.');
+    return;
+  }
+  const existingKeys = new Set(pdfQueue.map((q) => `${q.file.name}::${q.file.size}::${getFileRelativePath(q.file)}`));
+  let added = 0;
+  let dup = 0;
+  for (const file of matched) {
+    const key = `${file.name}::${file.size}::${getFileRelativePath(file)}`;
+    if (existingKeys.has(key)) {
+      dup += 1;
+      continue;
+    }
+    existingKeys.add(key);
+    pdfQueue.push({ file, status: 'tunggu', pesan: '' });
+    added += 1;
+  }
   pdfPaused = false;
-  pdfQueue = Array.from(el.files || []).map((file) => ({ file, status: 'tunggu', pesan: '' }));
   renderPdfQueue();
+  const parts = [`${added} PDF ditambahkan ke antrean.`];
+  if (dup > 0) parts.push(`${dup} duplikat dilewati.`);
+  if (skippedCount > 0) parts.push(`${skippedCount} non-PDF dilewati.`);
+  toast.info(parts.join(' '), 'Antrean PDF');
+}
+
+function pickPdfs(el) {
+  addPdfFiles(el?.files || []);
+  if (el) el.value = '';
 }
 
 function togglePausePdfs() {
@@ -345,20 +373,37 @@ async function uploadPdfs(btn) {
 
 function installDropzones() {
   const dz = byId('dropZone');
-  if (!dz || dz.dataset.ready) return;
-  dz.dataset.ready = '1';
-  ['dragover', 'dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
-    e.preventDefault();
-    dz.classList.toggle('drag', ev === 'dragover');
-    if (ev === 'drop' && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
-  }));
+  if (dz && !dz.dataset.ready) {
+    dz.dataset.ready = '1';
+    ['dragover', 'dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, async (e) => {
+      e.preventDefault();
+      dz.classList.toggle('drag', ev === 'dragover');
+      if (ev === 'drop' && e.dataTransfer) {
+        const extracted = await extractFilesFromDataTransfer(e.dataTransfer);
+        if (extracted.length) handleFiles(extracted);
+      }
+    }));
+  }
+
+  const pdz = byId('pdfDropZone');
+  if (pdz && !pdz.dataset.ready) {
+    pdz.dataset.ready = '1';
+    ['dragover', 'dragleave', 'drop'].forEach((ev) => pdz.addEventListener(ev, async (e) => {
+      e.preventDefault();
+      pdz.classList.toggle('drag', ev === 'dragover');
+      if (ev === 'drop' && e.dataTransfer) {
+        const extracted = await extractFilesFromDataTransfer(e.dataTransfer);
+        if (extracted.length) addPdfFiles(extracted);
+      }
+    }));
+  }
 }
 
 /** Daftarkan view import beserta dropzone dan aksi unggah Excel maupun PDF massal. */
 export function initImporter() {
   registerView('import', () => { installDropzones(); updateModeHints(); renderQueue(); renderPdfQueue(); renderResetZone(); });
   registerActions({
-    pickImportFiles: (el) => handleFiles(el.files || []),
+    pickImportFiles: (el) => { handleFiles(el.files || []); if (el) el.value = ''; },
     commitImport,
     cancelImport,
     downloadTemplate,
@@ -370,6 +415,12 @@ export function initImporter() {
     uploadPdfs,
     togglePausePdfs,
     exportFailedPdfsCsv,
-    clearPdfs: () => { pdfPaused = false; pdfQueue = []; const i = byId('pdfFiles'); if (i) i.value = ''; renderPdfQueue(); },
+    clearPdfs: () => {
+      pdfPaused = false;
+      pdfQueue = [];
+      const i = byId('pdfFiles'); if (i) i.value = '';
+      const fi = byId('pdfFolderInput'); if (fi) fi.value = '';
+      renderPdfQueue();
+    },
   });
 }
