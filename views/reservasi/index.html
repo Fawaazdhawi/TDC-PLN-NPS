@@ -5431,13 +5431,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 </v-btn>
                 <v-btn text @click="setView('home')" class="px-2 mr-2 d-flex align-center hm-brand-btn">
                     <span class="hm-brand-pill mr-2">
-                        <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" height="26" class="mr-1"
-                            style="vertical-align: middle; object-fit: contain;" />
-                        <span class="hm-brand-divider" style="height: 16px; margin: 0 5px;"></span>
-                        <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="Logo TDC" height="22"
-                            style="vertical-align: middle; object-fit: contain;" />
+                        <img :src="assetUrl(portalBrand.primary_logo_url)" :alt="portalBrand.portal_name" height="26"
+                            :class="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url ? 'mr-1' : ''"
+                            style="vertical-align: middle; object-fit: contain; max-width: 84px;" />
+                        <template v-if="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url">
+                            <span class="hm-brand-divider" style="height: 16px; margin: 0 5px;"></span>
+                            <img :src="assetUrl(portalBrand.secondary_logo_url)" alt="Logo Sekunder" height="22"
+                                style="vertical-align: middle; object-fit: contain; max-width: 84px;" />
+                        </template>
                     </span>
-                    <v-toolbar-title class="app-title font-weight-bold">Manajemen TDC</v-toolbar-title>
+                    <v-toolbar-title class="app-title font-weight-bold">{{ portalBrand.portal_name }}</v-toolbar-title>
                 </v-btn>
                 <div class="d-none d-lg-flex align-center">
                     <v-btn text @click="setView('home')" class="hm-nav-btn"
@@ -5594,14 +5597,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 <div class="hm-nav-drawer__head">
                     <div class="d-flex align-center" style="min-width: 0; gap: 10px;">
                         <div class="d-flex align-center pa-1 rounded" style="background: #FFFFFF; flex-shrink: 0;">
-                            <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="PLN" height="24" class="mr-1"
-                                style="object-fit: contain;" />
-                            <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="TDC" height="19" style="object-fit: contain;" />
+                            <img :src="assetUrl(portalBrand.primary_logo_url)" :alt="portalBrand.portal_name" height="24"
+                                :class="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url ? 'mr-1' : ''"
+                                style="object-fit: contain; max-width: 64px;" />
+                            <img v-if="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url"
+                                :src="assetUrl(portalBrand.secondary_logo_url)" alt="Logo Sekunder" height="19"
+                                style="object-fit: contain; max-width: 64px;" />
                         </div>
                         <div style="min-width: 0; line-height: 1.2;">
-                            <div class="text-subtitle-2 font-weight-bold white--text text-truncate">Manajemen TDC</div>
-                            <div class="hm-mono-code" style="color: #93C5FD; font-size: 10px;">PT PLN NPS · PORTAL TDC
-                            </div>
+                            <div class="text-subtitle-2 font-weight-bold white--text text-truncate">{{ portalBrand.portal_name }}</div>
+                            <div class="hm-mono-code text-truncate" style="color: #93C5FD; font-size: 10px;">{{ portalBrand.org_subtitle }}</div>
                         </div>
                     </div>
                     <v-btn icon dark small @click="drawer = false" aria-label="Tutup Menu Navigasi">
@@ -8293,16 +8298,18 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <v-card class="pa-5 rounded-lg">
                         <div class="d-flex align-center justify-space-between mb-3">
                             <div class="d-flex align-center">
-                                <img src="__BASE_PATH__/assets/images/pln_logo.png" alt="Logo PLN" height="34" class="mr-2"
-                                    style="object-fit: contain;" />
-                                <span
-                                    style="display:inline-block; width:1px; height:24px; background:#CBD5E1; margin:0 4px;"></span>
-                                <img src="__BASE_PATH__/assets/images/tdc_logo.png" alt="Logo TDC" height="28" class="mr-3"
-                                    style="object-fit: contain;" />
+                                <img :src="assetUrl(portalBrand.primary_logo_url)" :alt="portalBrand.portal_name" height="34"
+                                    :class="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url ? 'mr-2' : 'mr-3'"
+                                    style="object-fit: contain; max-width: 72px;" />
+                                <template v-if="portalBrand.show_secondary_logo && portalBrand.secondary_logo_url">
+                                    <span style="display:inline-block; width:1px; height:24px; background:#CBD5E1; margin:0 4px;"></span>
+                                    <img :src="assetUrl(portalBrand.secondary_logo_url)" alt="Logo Sekunder" height="28" class="mr-3"
+                                        style="object-fit: contain; max-width: 72px;" />
+                                </template>
                                 <div>
                                     <div class="text-h6 font-weight-bold" style="color:#072440; line-height: 1.2;">{{
                                         authMode === 'register' ? 'Daftar Akun Pengguna' : 'Login Sistem' }}</div>
-                                    <div class="caption grey--text">Manajemen TDC — PT PLN NPS</div>
+                                    <div class="caption grey--text">{{ portalBrand.portal_name }} — {{ portalBrand.org_subtitle }}</div>
                                 </div>
                             </div>
                             <v-btn icon @click="modalAuthClose">
@@ -9559,6 +9566,25 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (!Array.isArray(merged.indicators) || !merged.indicators.length) merged.indicators = defAbout.indicators;
                 if (!Array.isArray(merged.clusters) || !merged.clusters.length) merged.clusters = defAbout.clusters;
                 if (!Array.isArray(merged.partners) || !merged.partners.length) merged.partners = defAbout.partners;
+                return merged;
+            },
+            portalBrand() {
+                const defBrand = {
+                    primary_logo_url: '/assets/images/pln_logo.png',
+                    secondary_logo_url: '/assets/images/tdc_logo.png',
+                    show_secondary_logo: true,
+                    portal_name: 'Manajemen TDC',
+                    console_name: 'Manajemen TDC',
+                    monitoring_name: 'Monitoring TDC',
+                    org_subtitle: 'PT PLN NPS · DIVISI TDC'
+                };
+                let cached = null;
+                try {
+                    cached = JSON.parse(localStorage.getItem('tdc_portal_branding_v1') || 'null');
+                } catch (_e) {}
+                const live = (this.portalCms && this.portalCms.branding) || null;
+                const merged = Object.assign({}, defBrand, cached || {}, live || {});
+                merged.show_secondary_logo = merged.show_secondary_logo !== false;
                 return merged;
             },
             aboutClustersFiltered() {
@@ -11478,6 +11504,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         this.portalCmsLoading = false;
                         if (res.data && res.data.status && res.data.data) {
                             this.portalCms = res.data.data;
+                            if (res.data.data.branding) {
+                                try {
+                                    localStorage.setItem('tdc_portal_branding_v1', JSON.stringify(res.data.data.branding));
+                                } catch (_e) {}
+                                try {
+                                    const fav = document.querySelector('link[rel="shortcut icon"], link[rel="icon"]');
+                                    if (fav && res.data.data.branding.primary_logo_url) {
+                                        fav.setAttribute('href', this.assetUrl(res.data.data.branding.primary_logo_url));
+                                    }
+                                } catch (_e) {}
+                            }
                             this.$nextTick(() => this.initPortalVideoObserver());
                         }
                     })

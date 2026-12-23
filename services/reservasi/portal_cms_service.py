@@ -140,6 +140,15 @@ _NH3_ALLOWED_ATTRS = {
 _NH3_ALLOWED_URL_SCHEMES = {"http", "https", "mailto"}
 
 DEFAULT_PORTAL_CMS: Dict[str, Any] = {
+    "branding": {
+        "primary_logo_url": "/assets/images/pln_logo.png",
+        "secondary_logo_url": "/assets/images/tdc_logo.png",
+        "show_secondary_logo": True,
+        "portal_name": "Manajemen TDC",
+        "console_name": "Manajemen TDC",
+        "monitoring_name": "Monitoring TDC",
+        "org_subtitle": "PT PLN NPS · DIVISI TDC",
+    },
     "home": {
         "hero_title": "Ruang kelas, workshop, dan simulator dalam satu jadwal.",
         "hero_lead": "Periksa ketersediaan slot per 30 menit pada {room_count} fasilitas TDC PT PLN NPS dan ajukan reservasi dalam satu alur.",
@@ -551,11 +560,34 @@ def _normalize_partners(raw_partners: Any, defaults: List[Dict[str, str]]) -> Li
 def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
     """Gabungkan payload CMS ke skema default, sanitasi teks/HTML (`nh3`), dan validasi seluruh URL media."""
     data = raw_payload if isinstance(raw_payload, dict) else {}
+    def_branding = DEFAULT_PORTAL_CMS["branding"]
     def_home = DEFAULT_PORTAL_CMS["home"]
     def_about = DEFAULT_PORTAL_CMS["about"]
 
+    in_branding = data.get("branding") if isinstance(data.get("branding"), dict) else {}
     in_home = data.get("home") if isinstance(data.get("home"), dict) else {}
     in_about = data.get("about") if isinstance(data.get("about"), dict) else {}
+
+    primary_logo_url = sanitize_media_url(in_branding.get("primary_logo_url") or def_branding["primary_logo_url"])
+    secondary_logo_url = sanitize_media_url(in_branding.get("secondary_logo_url") or def_branding["secondary_logo_url"])
+    if is_video_url(primary_logo_url) or is_video_url(secondary_logo_url):
+        raise HTTPException(status_code=400, detail="Logo header wajib berupa gambar (PNG, JPG, WEBP, atau GIF).")
+
+    raw_show_sec = in_branding.get("show_secondary_logo", def_branding["show_secondary_logo"])
+    if isinstance(raw_show_sec, str):
+        show_secondary_logo = raw_show_sec.strip().lower() not in ("0", "false", "no", "off")
+    else:
+        show_secondary_logo = bool(raw_show_sec)
+
+    normalized_branding = {
+        "primary_logo_url": primary_logo_url or def_branding["primary_logo_url"],
+        "secondary_logo_url": secondary_logo_url or def_branding["secondary_logo_url"],
+        "show_secondary_logo": show_secondary_logo,
+        "portal_name": _clean_text(in_branding.get("portal_name"), def_branding["portal_name"], max_len=80),
+        "console_name": _clean_text(in_branding.get("console_name"), def_branding["console_name"], max_len=80),
+        "monitoring_name": _clean_text(in_branding.get("monitoring_name"), def_branding["monitoring_name"], max_len=80),
+        "org_subtitle": _clean_text(in_branding.get("org_subtitle"), def_branding["org_subtitle"], max_len=100),
+    }
 
     hero_media_url = sanitize_media_url(in_about.get("hero_media_url") or def_about["hero_media_url"])
     hero_poster_url = sanitize_media_url(in_about.get("hero_media_poster_url") or "")
@@ -625,12 +657,16 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "partners": _normalize_partners(in_about.get("partners"), def_about["partners"]),
     }
 
-    return {"home": normalized_home, "about": normalized_about}
+    return {"branding": normalized_branding, "home": normalized_home, "about": normalized_about}
 
 
 def _collect_portal_media_refs(cms_data: Dict[str, Any]) -> Set[str]:
-    """Kumpulkan seluruh nama file `/images/portal/<filename>` yang dirujuk oleh CMS Beranda & Tentang Kami."""
+    """Kumpulkan seluruh nama file `/images/portal/<filename>` yang dirujuk oleh CMS Beranda, Tentang Kami & Branding."""
     urls: List[str] = []
+    branding = cms_data.get("branding") or {}
+    if isinstance(branding, dict):
+        urls.append(str(branding.get("primary_logo_url") or ""))
+        urls.append(str(branding.get("secondary_logo_url") or ""))
     home = cms_data.get("home") or {}
     for card in home.get("facility_cards") or []:
         if isinstance(card, dict):

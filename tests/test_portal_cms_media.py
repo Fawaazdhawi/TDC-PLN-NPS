@@ -594,6 +594,81 @@ class TestPortalCmsAndMedia(unittest.TestCase):
         self.assertEqual(client.get(pdf_url).status_code, 404)
         self.assertEqual(client.get(docx_url).status_code, 404)
 
+    def test_07_header_branding_logo_upload_sync_and_gc(self):
+        import json
+
+        # 1. Default branding tersedia pada endpoint publik /api/home/portal-cms
+        r_pub = client.get("/api/home/portal-cms")
+        self.assertEqual(r_pub.status_code, 200, r_pub.text)
+        brand0 = r_pub.json()["data"]["branding"]
+        self.assertEqual(brand0["primary_logo_url"], "/assets/images/pln_logo.png")
+        self.assertEqual(brand0["secondary_logo_url"], "/assets/images/tdc_logo.png")
+        self.assertTrue(brand0["show_secondary_logo"])
+        self.assertEqual(brand0["portal_name"], "Manajemen TDC")
+        self.assertEqual(brand0["console_name"], "Manajemen TDC")
+        self.assertEqual(brand0["monitoring_name"], "Monitoring TDC")
+
+        # 2. Tolak URL berbahaya & URL video untuk slot logo header
+        cms = client.get("/api/admin/portal-cms", headers=self.admin_hdr).json()["data"]
+        bad_cms = json.loads(json.dumps(cms))
+        bad_cms["branding"]["primary_logo_url"] = "javascript:alert(1)"
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=bad_cms).status_code, 400)
+
+        vid_cms = json.loads(json.dumps(cms))
+        vid_cms["branding"]["primary_logo_url"] = "/assets/media/tdc_beranda_hero.mp4"
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=vid_cms).status_code, 400)
+
+        # 3. Unggah logo PNG baru -> simpan branding -> verifikasi sinkron di /api/home/portal-cms & penyajian gambar
+        img_buf = io.BytesIO()
+        Image.new("RGBA", (120, 120), (0, 90, 156, 255)).save(img_buf, format="PNG")
+        r_up = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.admin_hdr,
+            files={"file": ("logo_baru.png", img_buf.getvalue(), "image/png")},
+        )
+        self.assertEqual(r_up.status_code, 200, r_up.text)
+        logo_url = r_up.json()["data"]["url"]
+        self.assertTrue(logo_url.startswith("/images/portal/"))
+
+        cms["branding"]["primary_logo_url"] = logo_url
+        cms["branding"]["portal_name"] = "TDC Academy NPS"
+        cms["branding"]["console_name"] = "Console TDC Academy"
+        cms["branding"]["monitoring_name"] = "Sertifikasi TDC Academy"
+        cms["branding"]["org_subtitle"] = "PT PLN NPS · ACADEMY"
+        cms["branding"]["show_secondary_logo"] = False
+
+        r_save = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms)
+        self.assertEqual(r_save.status_code, 200, r_save.text)
+        saved_brand = r_save.json()["data"]["branding"]
+        self.assertEqual(saved_brand["primary_logo_url"], logo_url)
+        self.assertEqual(saved_brand["portal_name"], "TDC Academy NPS")
+        self.assertEqual(saved_brand["console_name"], "Console TDC Academy")
+        self.assertEqual(saved_brand["monitoring_name"], "Sertifikasi TDC Academy")
+        self.assertFalse(saved_brand["show_secondary_logo"])
+
+        r_pub2 = client.get("/api/home/portal-cms")
+        self.assertEqual(r_pub2.status_code, 200)
+        self.assertEqual(r_pub2.json()["data"]["branding"]["primary_logo_url"], logo_url)
+        self.assertEqual(r_pub2.json()["data"]["branding"]["monitoring_name"], "Sertifikasi TDC Academy")
+        self.assertEqual(client.get(logo_url).status_code, 200)
+
+        # 4. Verifikasi UI ketiga halaman telah terikat ke branding dinamis
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for rel, needle in [
+            (os.path.join("views", "reservasi", "dashboard.html"), "portalBranding.console_name"),
+            (os.path.join("views", "reservasi", "index.html"), "portalBrand.portal_name"),
+            (os.path.join("views", "index.html"), 'id="brandLogoImg"'),
+            (os.path.join("public", "js", "main.js"), "initMonitoringBranding"),
+        ]:
+            with open(os.path.join(repo_root, rel), "r", encoding="utf-8") as fh:
+                self.assertIn(needle, fh.read(), f"{rel} wajib berisi {needle}")
+
+        # 5. Reset CMS -> logo lama yang sudah tidak dirujuk dibersihkan GC (404) & kembali ke default
+        r_reset = client.post("/api/admin/portal-cms/reset", headers=self.admin_hdr)
+        self.assertEqual(r_reset.status_code, 200, r_reset.text)
+        self.assertEqual(r_reset.json()["data"]["branding"]["primary_logo_url"], "/assets/images/pln_logo.png")
+        self.assertEqual(client.get(logo_url).status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
