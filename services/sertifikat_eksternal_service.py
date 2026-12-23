@@ -3234,6 +3234,114 @@ def _parse_date(val: Any) -> Optional[date]:
     return None
 
 
+_MONTH_NAME_MAP: Dict[str, int] = {
+    "januari": 1, "january": 1, "jan": 1,
+    "februari": 2, "february": 2, "feb": 2, "pebruari": 2,
+    "maret": 3, "march": 3, "mar": 3,
+    "april": 4, "apr": 4,
+    "mei": 5, "may": 5,
+    "juni": 6, "june": 6, "jun": 6,
+    "juli": 7, "july": 7, "jul": 7,
+    "agustus": 8, "august": 8, "agu": 8, "agt": 8, "aug": 8,
+    "september": 9, "sep": 9, "sept": 9,
+    "oktober": 10, "october": 10, "okt": 10, "oct": 10,
+    "november": 11, "nov": 11,
+    "desember": 12, "december": 12, "des": 12, "dec": 12,
+}
+
+_MONTH_ALT_PATTERN = "|".join(sorted(_MONTH_NAME_MAP.keys(), key=len, reverse=True))
+_SEP_PATTERN = r"(?:-|s/d|s\.d\.?|sampai(?:\s+dengan)?|to|&|,)"
+
+
+def _safe_date(year: int, month: int, day: int) -> Optional[date]:
+    try:
+        return date(int(year), int(month), int(day))
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_date_range_text(text: Any) -> Tuple[Optional[date], Optional[date]]:
+    """Mem-parsing rentang/tanggal tunggal pelaksanaan (ISO, numerik, Bahasa Indonesia & Inggris)."""
+    if not text:
+        return None, None
+    raw = str(text).strip()
+    if not raw:
+        return None, None
+    # Normalisasi dash & spasi, serta buang prefix label umum
+    norm = raw.replace("\u2013", "-").replace("\u2014", "-").replace("\u2212", "-")
+    norm = re.sub(r"^(?:held\s+on|tanggal|tgl\.?|pelaksanaan)\s*:?\s*", "", norm, flags=re.IGNORECASE)
+    norm = re.sub(r"\s+", " ", norm).strip()
+    if not norm:
+        return None, None
+
+    # (a) ISO YYYY-MM-DD
+    iso_matches = re.findall(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", norm)
+    if iso_matches:
+        parsed = [d for y, m, dy in iso_matches if (d := _safe_date(int(y), int(m), int(dy))) is not None]
+        if parsed:
+            t_m, t_s = parsed[0], parsed[-1]
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (b) Numerik DD/MM/YYYY atau DD-MM-YYYY
+    num_matches = re.findall(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", norm)
+    if num_matches:
+        parsed = [d for dy, m, y in num_matches if (d := _safe_date(int(y), int(m), int(dy))) is not None]
+        if parsed:
+            t_m, t_s = parsed[0], parsed[-1]
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    low = norm.lower()
+
+    # (c) Rentang penuh dua bulan + dua tahun: "29 Desember 2026 - 2 Januari 2027"
+    m_full = re.search(
+        rf"\b(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\s*{_SEP_PATTERN}\s*(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_full:
+        d1, mo1, y1, d2, mo2, y2 = m_full.groups()
+        t_m = _safe_date(int(y1), _MONTH_NAME_MAP[mo1], int(d1))
+        t_s = _safe_date(int(y2), _MONTH_NAME_MAP[mo2], int(d2))
+        if t_m and t_s:
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (d) Rentang lintas bulan dalam tahun yang sama: "30 November - 2 Desember 2026"
+    m_cross = re.search(
+        rf"\b(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s*{_SEP_PATTERN}\s*(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_cross:
+        d1, mo1, d2, mo2, y = m_cross.groups()
+        t_m = _safe_date(int(y), _MONTH_NAME_MAP[mo1], int(d1))
+        t_s = _safe_date(int(y), _MONTH_NAME_MAP[mo2], int(d2))
+        if t_m and t_s:
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (e) Rentang dalam bulan & tahun yang sama: "15-16 Desember 2026", "4 - 7 Mei 2026", "15 s.d. 16 Des 2026"
+    m_same = re.search(
+        rf"\b(\d{{1,2}})\s*{_SEP_PATTERN}\s*(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_same:
+        d1, d2, mo, y = m_same.groups()
+        t_m = _safe_date(int(y), _MONTH_NAME_MAP[mo], int(d1))
+        t_s = _safe_date(int(y), _MONTH_NAME_MAP[mo], int(d2))
+        if t_m and t_s:
+            return (t_m, t_m if t_s < t_m else t_s)
+
+    # (f) Tanggal tunggal: "21 Desember 2026", "4 Mei 2026"
+    m_single = re.search(
+        rf"\b(\d{{1,2}})\s+({_MONTH_ALT_PATTERN})\.?\s+(\d{{4}})\b",
+        low,
+    )
+    if m_single:
+        d1, mo, y = m_single.groups()
+        t_m = _safe_date(int(y), _MONTH_NAME_MAP[mo], int(d1))
+        if t_m:
+            return (t_m, t_m)
+
+    return None, None
+
+
 def add_years_safe(d: date, years: int) -> date:
     """Menambahkan sejumlah tahun ke tanggal dengan penanganan tahun kabisat (leap year)."""
     try:
@@ -3591,9 +3699,42 @@ def bulk_create_certificates(
     default_meta: Dict[str, Any],
     current_user: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
-    """Memproses banyak peserta eksternal dari CSV/Excel sekaligus."""
+    """Memproses banyak peserta eksternal dari CSV/Excel sekaligus dengan guard anti-duplikat."""
     if not rows:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tidak ada baris data peserta yang valid.")
+
+    def _norm_key(val: Any) -> str:
+        return re.sub(r"\s+", " ", str(val or "").strip()).upper()
+
+    def _norm_nid_val(val: Any) -> str:
+        return str(val or "").strip().upper()
+
+    allow_duplicate = bool(default_meta.get("allow_duplicate"))
+    # Cache peserta aktif per (norm_judul, tgl_terbit_date) -> list[(norm_nama, norm_nid)]
+    seen_cache: Dict[Tuple[str, date], List[Tuple[str, str]]] = {}
+
+    def _get_existing_entries(norm_judul: str, tgl_terbit_dt: date) -> List[Tuple[str, str]]:
+        ckey = (norm_judul, tgl_terbit_dt)
+        if ckey not in seen_cache:
+            existing_rows = (
+                db.query(SertifikatEksternal.nama_peserta, SertifikatEksternal.nid)
+                .filter(
+                    SertifikatEksternal.deleted_at.is_(None),
+                    func.lower(func.trim(SertifikatEksternal.judul_pelatihan)) == norm_judul.lower(),
+                    SertifikatEksternal.tgl_terbit == tgl_terbit_dt,
+                )
+                .all()
+            )
+            seen_cache[ckey] = [(_norm_key(nm), _norm_nid_val(nd)) for nm, nd in existing_rows]
+        return seen_cache[ckey]
+
+    def _is_duplicate(entries: List[Tuple[str, str]], row_norm_nama: str, row_norm_nid: str) -> bool:
+        for other_nama, other_nid in entries:
+            if row_norm_nid and other_nid and row_norm_nid == other_nid:
+                return True
+            if row_norm_nama and row_norm_nama == other_nama and (not row_norm_nid or not other_nid or row_norm_nid == other_nid):
+                return True
+        return False
 
     created_items = []
     errors = []
@@ -3635,13 +3776,30 @@ def bulk_create_certificates(
                 errors.append(f"Baris #{idx} ({nama}): Judul pelatihan kosong.")
                 continue
 
+            clean_nama_str = str(nama).strip()
+            clean_nid_str = str(row.get("nid") or row.get("nip") or "").strip() or None
+            clean_judul_str = str(judul).strip()
+            tgl_terbit_date = _parse_date(tgl_terbit) or today_wib()
+
+            row_norm_nama = _norm_key(clean_nama_str)
+            row_norm_nid = _norm_nid_val(clean_nid_str)
+            row_norm_judul = _norm_key(clean_judul_str)
+
+            if not allow_duplicate:
+                entries = _get_existing_entries(row_norm_judul, tgl_terbit_date)
+                if _is_duplicate(entries, row_norm_nama, row_norm_nid):
+                    errors.append(
+                        f"Baris #{idx} ({clean_nama_str}): Duplikat sertifikat terdeteksi untuk peserta & pelatihan yang sama pada tanggal terbit {tgl_terbit_date.isoformat()} — dilewati."
+                    )
+                    continue
+
             item_payload = {
-                "nama_peserta": str(nama).strip(),
-                "nid": str(row.get("nid") or row.get("nip") or "").strip() or None,
+                "nama_peserta": clean_nama_str,
+                "nid": clean_nid_str,
                 "instansi": str(instansi).strip(),
                 "email": str(row.get("email") or "").strip() or None,
                 "no_telepon": str(row.get("no_telepon") or row.get("telepon") or "").strip() or None,
-                "judul_pelatihan": str(judul).strip(),
+                "judul_pelatihan": clean_judul_str,
                 "tgl_pelaksanaan": str(tgl_pelaksanaan or "").strip(),
                 "tgl_terbit": tgl_terbit,
                 "kota_terbit": kota,
@@ -3657,6 +3815,8 @@ def bulk_create_certificates(
             }
             res = create_single_certificate(db, item_payload, current_user)
             created_items.append(res)
+            if not allow_duplicate:
+                _get_existing_entries(row_norm_judul, tgl_terbit_date).append((row_norm_nama, row_norm_nid))
         except IntegrityError:
             db.rollback()
             errors.append(f"Baris #{idx}: Data duplikat atau pelanggaran integritas (nomor sertifikat/referensi bentrok).")
@@ -4075,6 +4235,10 @@ def create_internal_pelatihan_with_certificate(
 
     tgl_mulai = _parse_date(payload.get("tgl_mulai"))
     tgl_selesai = _parse_date(payload.get("tgl_selesai"))
+    if not tgl_mulai and not tgl_selesai and payload.get("tgl_pelaksanaan"):
+        parsed_m, parsed_s = _parse_date_range_text(payload.get("tgl_pelaksanaan"))
+        tgl_mulai = parsed_m or tgl_mulai
+        tgl_selesai = parsed_s or tgl_selesai
     tgl_terbit = _parse_date(payload.get("tgl_terbit")) or tgl_selesai or tgl_mulai or today_wib()
     tahun_val = payload.get("tahun_pelaksanaan")
     tahun = int(tahun_val) if tahun_val and str(tahun_val).isdigit() else (tgl_selesai or tgl_mulai or tgl_terbit).year
@@ -5232,13 +5396,9 @@ def _parse_pelatihan_dates_from_ext(cert: SertifikatEksternal, meta: Dict[str, A
     t_mulai = _parse_date(meta.get("tgl_mulai_asli"))
     t_selesai = _parse_date(meta.get("tgl_selesai_asli"))
     if not t_mulai and not t_selesai and cert.tgl_pelaksanaan:
-        iso_matches = re.findall(r"\b(\d{4}-\d{2}-\d{2})\b", cert.tgl_pelaksanaan)
-        if len(iso_matches) >= 2:
-            t_mulai = _parse_date(iso_matches[0])
-            t_selesai = _parse_date(iso_matches[1])
-        elif len(iso_matches) == 1:
-            t_mulai = _parse_date(iso_matches[0])
-            t_selesai = t_mulai
+        parsed_m, parsed_s = _parse_date_range_text(cert.tgl_pelaksanaan)
+        t_mulai = parsed_m
+        t_selesai = parsed_s
     fallback = cert.tgl_terbit or today_wib()
     t_mulai = t_mulai or t_selesai or fallback
     t_selesai = t_selesai or t_mulai or fallback

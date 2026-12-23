@@ -13,8 +13,9 @@
 # ============================================================================
 import argparse
 import json
+import re
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -32,8 +33,40 @@ from services.audit_service import record_audit  # noqa: E402
 from services.dokumen_service import read_dokumen, update_dokumen_bytes  # noqa: E402
 from services.sertifikat_eksternal_service import (  # noqa: E402
     _format_pelatihan_period,
+    _parse_date_range_text,
     generate_certificate_pdf,
 )
+
+
+def _extract_tgl_terbit_from_pdf_or_origin(db: Any, pel: Pelatihan, pdf_text: str) -> Optional[date]:
+    """Pertahankan tanggal terbit asli dari teks PDF ('Kota, DD Bulan YYYY') atau asal promosi eksternal."""
+    if pdf_text:
+        kota_esc = re.escape((pel.kota_terbit or "Surabaya").strip())
+        m = re.search(rf"{kota_esc}\s*,\s*([^\n]+)", pdf_text, flags=re.IGNORECASE)
+        if not m:
+            m = re.search(r"[A-Za-z .]+\s*,\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})", pdf_text)
+        if m:
+            d_start, _ = _parse_date_range_text(m.group(1))
+            if d_start:
+                return d_start
+    try:
+        needle = f'"promoted_to_id": {int(pel.id_pelatihan)}'
+        src = (
+            db.query(SertifikatEksternal)
+            .filter(
+                SertifikatEksternal.source_meta_json.isnot(None),
+                SertifikatEksternal.source_meta_json.contains(needle),
+            )
+            .order_by(SertifikatEksternal.id_sertifikat_eksternal.desc())
+            .first()
+        )
+        if src and src.tgl_terbit:
+            meta = json.loads(src.source_meta_json or "{}")
+            if meta.get("promoted_to_table") == "pelatihan" and int(meta.get("promoted_to_id") or 0) == int(pel.id_pelatihan):
+                return src.tgl_terbit
+    except Exception:
+        pass
+    return None
 
 
 def _is_studio_generated_pdf(raw_bytes: bytes) -> bool:
@@ -136,7 +169,12 @@ def main() -> int:
                 "old_pdf_len": len(raw),
             })
             if args.commit:
-                tgl_terbit = pel.tgl_selesai or pel.tgl_mulai or today_wib()
+                tgl_terbit = (
+                    _extract_tgl_terbit_from_pdf_or_origin(db, pel, txt)
+                    or pel.tgl_selesai
+                    or pel.tgl_mulai
+                    or today_wib()
+                )
                 eff_base = _detect_qr_base_url(raw, base_url)
                 pdf_data = {
                     "nomor_sertifikat": pel.nomor_sertifikat or f"PEL-{pel.id_pelatihan}",

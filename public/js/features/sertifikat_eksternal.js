@@ -68,6 +68,7 @@ let extState = {
   bulkRawRows: [],
   bulkMapping: {},
   bulkFilename: '',
+  bulkSubmitting: false,
   singleSigId: null,
   singleSigBlobUrl: null,
   bulkSigId: null,
@@ -1420,6 +1421,7 @@ async function submitEditExtCert() {
   } catch (e) {
     toast.err(e.message, 'Gagal Menyimpan Perubahan');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -1630,6 +1632,7 @@ async function handleSingleGenerate() {
   } catch (e) {
     toast.err(e.message, 'Gagal Generate');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -1935,6 +1938,9 @@ function renderBulkPreviewBox() {
 
 /** Eksekusi penerbitan massal seluruh baris peserta terpilih ke server. */
 async function handleBulkGenerate() {
+  if (extState.bulkSubmitting) {
+    return;
+  }
   const rows = extState.parsedBulkRows;
   if (!rows || rows.length === 0) {
     toast.err('Pilih dan unggah berkas CSV/Excel peserta terlebih dahulu.', 'Data Kosong');
@@ -1980,6 +1986,7 @@ async function handleBulkGenerate() {
   const bulkKategori = byId('genBulkKategori')?.value || 'EKSTERNAL';
   const isInternalBulk = bulkKategori === 'INTERNAL_PELATIHAN';
   const btn = byId('btnSubmitBulkGen');
+  extState.bulkSubmitting = true;
   if (btn) btn.disabled = true;
 
   try {
@@ -2034,6 +2041,7 @@ async function handleBulkGenerate() {
   } catch (e) {
     toast.err(e.message, 'Gagal Generate Massal');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }
@@ -4061,6 +4069,7 @@ async function submitEditTemplateMeta() {
   } catch (err) {
     toast.err(err.message, 'Gagal Memperbarui Template');
   } finally {
+    extState.bulkSubmitting = false;
     if (btn) btn.disabled = false;
   }
 }
