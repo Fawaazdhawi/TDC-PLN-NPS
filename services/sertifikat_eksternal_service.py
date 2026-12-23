@@ -4046,8 +4046,8 @@ def _format_pelatihan_period(
             return _format_date_indonesia(tgl_mulai)
         if tgl_mulai.year == tgl_selesai.year and tgl_mulai.month == tgl_selesai.month:
             m_name = INDONESIA_MONTHS[tgl_mulai.month] if 1 <= tgl_mulai.month <= 12 else str(tgl_mulai.month)
-            return f"{tgl_mulai.day}–{tgl_selesai.day} {m_name} {tgl_mulai.year}"
-        return f"{_format_date_indonesia(tgl_mulai)} – {_format_date_indonesia(tgl_selesai)}"
+            return f"{tgl_mulai.day}-{tgl_selesai.day} {m_name} {tgl_mulai.year}"
+        return f"{_format_date_indonesia(tgl_mulai)} - {_format_date_indonesia(tgl_selesai)}"
     if tgl_mulai:
         return _format_date_indonesia(tgl_mulai)
     if tgl_selesai:

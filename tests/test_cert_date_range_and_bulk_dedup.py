@@ -153,7 +153,8 @@ def test_internal_pelatihan_generate_parses_tgl_pelaksanaan_range():
         pdf = pymupdf.open(stream=doc["bytes"], filetype="pdf")
         txt = pdf[0].get_text()
         pdf.close()
-        assert "15-16 Desember 2026" in txt or "15–16 Desember 2026" in txt
+        assert "15-16 Desember 2026" in txt
+        assert "15·16" not in txt
         assert "21 Desember 2026" in txt
 
         # Juga verifikasi lewat bulk_create_internal_pelatihan_certificates
