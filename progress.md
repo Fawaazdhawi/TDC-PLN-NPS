@@ -1,12 +1,12 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-23 12:38:00
-- **Current Status:** `VERIFIED` (`dev` branch) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Hanya di branch `dev` & `/dev` VPS — `main` produksi tidak tersentuh.**
-- **Current Objective:** Pengujian user di `/dev/monitoring` sebelum promosi ke `main`.
+- **Last Updated:** 2026-12-23 13:45:00
+- **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
+- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse.
 
-## 0.64. Section Kode Ellipse (MSO765 / For NPS), Kamus 1.133 Kode Resmi, Fix `import_service.py` & Role `viewer_all` (`dev`, `2026-12-23`)
-- **Aset Kamus & Skema Database (Alembic `0010` — PG 16 + SQLite Parity):**
+## 0.64. Section Kode Ellipse (MSO765 / For NPS), Kamus 1.133 Kode Resmi, Fix `import_service.py` & Role `viewer_all` (`dev` → `main`, `2026-12-23`)
+- **Aset Kamus & Skema Database (Alembic `0010_ellipse_and_viewer_all` — PG 16 + SQLite Parity):**
   - Ekstraksi air-gap **`services/assets/ellipse_code_catalog.json`** (`1.133` kode unik dari `Komparasi Kode Baru Sertifikasi NPS 0726.xlsx`; label Bidang `P` = `SMK2 (Keselamatan Ketenagalistrikan)`, `N` = `Perencanaan & Pengendalian`, `Q` = `Sales & Marketing`, perbaikan typo `Kebakarn` → `Kebakaran`).
   - Model [`models/master_kode_ellipse.py`](file:///home/dapp/Projects/Program_1/models/master_kode_ellipse.py) (`MasterKodeEllipse`, didaftarkan di [`models/__init__.py`](file:///home/dapp/Projects/Program_1/models/__init__.py)), pembaruan enum `users.role` (+`viewer_all`) di [`models/user.py`](file:///home/dapp/Projects/Program_1/models/user.py), migrasi [`migrations/versions/0010_ellipse_catalog_and_viewer_all.py`](file:///home/dapp/Projects/Program_1/migrations/versions/0010_ellipse_catalog_and_viewer_all.py) (PG `autocommit_block` `ALTER TYPE ... ADD VALUE` + SQLite `batch_alter_table`, `downgrade()` reversibel), dan sinkronisasi [`database_schema.sql`](file:///home/dapp/Projects/Program_1/database_schema.sql).
 - **Perbaikan Workflow Lama & Backend Kode Ellipse:**
