@@ -34,7 +34,7 @@ from services.export_security import (
     make_write_only_cell,
     sanitize_spreadsheet_row,
 )
-from services.rbac_middleware import require_admin, require_admin_or_staff, require_any_authenticated, require_manajemen_access
+from services.rbac_middleware import require_admin, require_admin_or_staff, require_any_authenticated, require_cert_read_access, require_manajemen_access
 from services.state_backend import get_state_backend
 from services.task_queue_backend import get_task_queue_backend
 from services.upload_security import (
@@ -186,7 +186,7 @@ def get_external_certificates(
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+    current_user: Dict[str, Any] = Depends(require_cert_read_access),
 ):
     return svc.list_certificates(
         db=db,
@@ -207,7 +207,7 @@ def get_external_person_profile(
     nama: Optional[str] = Query(None, description="Nama peserta"),
     nid: Optional[str] = Query(None, description="NID peserta"),
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+    current_user: Dict[str, Any] = Depends(require_cert_read_access),
 ):
     return svc.get_person_certificates_and_match(
         db,
@@ -653,7 +653,7 @@ def export_certificates_to_excel(
 def download_external_certificate_pdf(
     id_sertifikat: int,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+    current_user: Dict[str, Any] = Depends(require_cert_read_access),
 ):
     cert = (
         db.query(SertifikatEksternal)
@@ -969,7 +969,7 @@ def post_template_layout_preview_pdf(
 def get_single_certificate(
     id_sertifikat: int,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+    current_user: Dict[str, Any] = Depends(require_cert_read_access),
 ):
     return svc.get_certificate(db, id_sertifikat)
 
@@ -990,7 +990,7 @@ def update_certificate_endpoint(
 def preview_external_certificate_pdf(
     id_sertifikat: int,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(require_manajemen_access),
+    current_user: Dict[str, Any] = Depends(require_cert_read_access),
 ):
     cert = (
         db.query(SertifikatEksternal)

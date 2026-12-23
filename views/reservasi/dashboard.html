@@ -5359,6 +5359,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         aria-label="Pilih role akun"
                                     >
                                         <option value="viewer">VIEWER</option>
+                                        <option value="viewer_all">VIEWER_ALL</option>
                                         <option value="staff">STAFF</option>
                                         <option value="manajemen">MANAJEMEN</option>
                                         <option value="admin">ADMIN</option>
@@ -7343,7 +7344,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <v-col cols="12" sm="6">
                                 <v-select
                                     v-model="userForm.monitoring_role"
-                                    :items="roleSelectItems"
+                                    :items="monitoringRoleSelectItems"
                                     item-text="text"
                                     item-value="value"
                                     label="Role Website Monitoring *"
@@ -8207,6 +8208,13 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     { text: 'Administrator (Akses Penuh)', value: 'admin' },
                     { text: 'Staff Operator', value: 'staff' },
                     { text: 'Manajemen (Hanya Baca)', value: 'manajemen' },
+                    { text: 'Viewer / Pengguna Biasa', value: 'viewer' }
+                ],
+                monitoringRoleSelectItems: [
+                    { text: 'Administrator (Akses Penuh)', value: 'admin' },
+                    { text: 'Staff Operator', value: 'staff' },
+                    { text: 'Manajemen (Hanya Baca)', value: 'manajemen' },
+                    { text: 'Viewer Sertifikat (Baca Semua)', value: 'viewer_all' },
                     { text: 'Viewer / Pengguna Biasa', value: 'viewer' }
                 ],
                 userForm: {

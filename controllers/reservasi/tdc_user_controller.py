@@ -33,6 +33,7 @@ from services.reservasi.realtime import broadcast_event
 router = APIRouter(tags=["Manajemen TDC - User & Dual Role"])
 
 VALID_ROLES = {"admin", "staff", "manajemen", "viewer"}
+VALID_MONITORING_ROLES = VALID_ROLES | {"viewer_all"}
 GROUP_MAP = {
     1: ("admin", "Administrator TDC"),
     2: ("viewer", "Pengguna / Viewer"),
@@ -175,7 +176,7 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
     if r_role not in VALID_ROLES:
         r_role = GROUP_MAP.get(payload.group_id or 2, ("viewer", ""))[0]
     m_role = (payload.monitoring_role or "").strip().lower()
-    if m_role not in VALID_ROLES:
+    if m_role not in VALID_MONITORING_ROLES:
         m_role = r_role
 
     peg = db.query(Pegawai).filter(Pegawai.nid == uname).first()
@@ -301,7 +302,7 @@ def update_user(id: int, payload: UnifiedUserUpdateRequest, request: Request, db
                     raise HTTPException(status_code=400, detail="Tidak dapat menonaktifkan satu-satunya Admin Monitoring yang aktif")
             user.is_active = payload.is_active
 
-        if payload.monitoring_role is not None and payload.monitoring_role.strip().lower() in VALID_ROLES:
+        if payload.monitoring_role is not None and payload.monitoring_role.strip().lower() in VALID_MONITORING_ROLES:
             new_m_role = payload.monitoring_role.strip().lower()
             if is_self and new_m_role != "admin":
                 raise HTTPException(status_code=400, detail="Anda tidak dapat menurunkan role Monitoring akun Anda sendiri")
@@ -325,7 +326,8 @@ def update_user(id: int, payload: UnifiedUserUpdateRequest, request: Request, db
             raise HTTPException(status_code=400, detail="Tidak dapat menurunkan satu-satunya Administrator TDC yang aktif")
 
     if not acc:
-        r_init = new_r_role or user.role or "viewer"
+        fallback_r = user.role if user.role in VALID_ROLES else "viewer"
+        r_init = new_r_role or fallback_r or "viewer"
         acc = PortalUserAccess(
             id_user=user.id_user,
             username_nid=user.username_nid,

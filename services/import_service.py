@@ -88,41 +88,59 @@ SKP_LEVEL_NAMES: Dict[int, str] = {
     9: "Ahli Utama",
 }
 
-# Katalog Resource Code Prioritas Korporat PLN NPS (identik dengan EXPLICIT_OVERRIDES di src/certslice/resource_codes.py)
+# Katalog Resource Code Prioritas Korporat PLN NPS (SSOT: Komparasi Kode Baru Sertifikasi NPS 0726.xlsx)
+import json as _json
+from pathlib import Path as _Path
+
+_ELLIPSE_CATALOG_JSON = _Path(__file__).resolve().parent / "assets" / "ellipse_code_catalog.json"
+
+
+def _load_official_ellipse_titles() -> Dict[str, Tuple[str, str]]:
+    try:
+        raw = _json.loads(_ELLIPSE_CATALOG_JSON.read_text(encoding="utf-8"))
+        out: Dict[str, Tuple[str, str]] = {}
+        for item in raw:
+            code = str(item.get("resource_code") or "").strip().upper()
+            title = str(item.get("judul_kompetensi") or "").strip()
+            inst = str(item.get("institute_code") or "D002").strip().upper()
+            if code and title:
+                out[code] = (title, inst if inst in ("D001", "D002") else "D002")
+        return out
+    except Exception:
+        return {}
+
+
 RESOURCE_CODE_CATALOG: List[Tuple[Tuple[str, ...], str, str, str]] = [
-    (("pengoperasian pltd", "operator pltd", "operasi pltd"), "B6P5", "D002", "Sertifikasi Kompetensi Pengoperasian PLTD"),
-    (("pemeliharaan mekanik pltd", "mekanik pltd", "har mekanik pltd"), "BAMT", "D002", "Sertifikasi Kompetensi Pemeliharaan Mekanik PLTD"),
-    (("pemeliharaan listrik pltd", "listrik pltd", "har listrik pltd"), "BAO1", "D002", "Sertifikasi Kompetensi Pemeliharaan Listrik PLTD"),
-    (("instrumen", "kontrol pltd", "ic pltd", "instrumentasi"), "BAML", "D002", "Sertifikasi Kompetensi Pemeliharaan Instrumen & Kontrol"),
-    (("penanggung jawab teknik", "pjt", "manajer teknik"), "AA03", "D002", "Sertifikasi Kompetensi Penanggung Jawab Teknik"),
-    (("pemeliharaan turbin", "turbin uap", "turbin gas"), "BAMT", "D002", "Sertifikasi Kompetensi Pemeliharaan Turbin"),
-    (("pengoperasian generator", "generator pembangkit", "operasi pembangkit"), "B6P5", "D002", "Sertifikasi Kompetensi Pengoperasian Pembangkit"),
-    (("k3 listrik", "teknisi k3 listrik", "ahli k3 listrik"), "A6A4", "D001", "Sertifikasi K3 Listrik"),
-    (("k3 umum", "pengawas k3", "ahli k3 umum", "ak3 umum"), "N010", "D001", "Sertifikasi Ahli K3 Umum"),
-    (("kebakaran", "pemadam", "fire", "peran kebakaran"), "PK21", "D001", "Sertifikasi Penanggulangan Bahaya Kebakaran"),
-    (("p3k", "first aid", "pertolongan pertama"), "BAM9", "D001", "Sertifikasi Petugas P3K / First Aid"),
-    (("pesawat angkat", "pesawat angkut", "forklift", "crane", "overhead crane"), "AK06", "D001", "Sertifikasi K3 Pesawat Angkat & Angkut"),
-    (("bekerja di ketinggian", "ketinggian", "tkbt", "tkpk", "working at height"), "BAN8", "D001", "Sertifikasi K3 Bekerja di Ketinggian"),
-    (("lingkungan", "limbah b3", "plb3", "ppa", "ppu", "amdal", "ipal", "manajemen risiko"), "BAKK", "D001", "Sertifikasi Pengelolaan Lingkungan & K3"),
+    (("penanggung jawab k2", "penanggung jawab smk2", "smk2 pembangkit"), "PK21", "D001", "Penanggung jawab SMK2"),
+    (("teknisi pengawas k2", "teknisi pengawas smk2"), "PK22", "D001", "Teknisi Pengawas SMK2"),
+    (("auditor k2", "auditor muda smk2", "auditor smk2"), "PK23", "D001", "Auditor Muda SMK2"),
+    (("analis k2", "analisi k2", "analis muda smk2", "analisi muda smk2", "analis smk2"), "PK24", "D001", "Analisi Muda SMK2"),
+    (("petugas peran kebakaran", "pemadam kebakaran level d", "pmk kelas d", "damkar level d"), "E028", "D001", "PMK Kelas D - Petugas Peran Kebakaran"),
+    (("regu penanggulangan kebakaran", "pmk kelas c"), "E029", "D001", "Regu Penanggulangan Kebakaran"),
+    (("ahli k3 umum", "ak3 umum", "ak3u", "calon ahli keselamatan dan kesehatan kerja", "pengawasan norma keselamatan dan kesehatan kerja"), "E009", "D001", "Ahli K3 Umum"),
+    (("supervisor k3 perancah", "supervisor perancah", "scaffolding"), "E081", "D001", "Supervisor K3 Perancah"),
+    (("penanggung jawab operasional pengolahan air limbah", "popal"), "EA04", "D001", "Penanggung Jawab Operasional Pengolahan Air Limbah"),
+    (("pengendalian pencemaran udara", "pppu"), "EA05", "D001", "Pengendalian Pencemaran Udara"),
+    (("gada utama",), "K002", "D002", "Gada Utama"),
+    (("engineer operation planner", "operation planner"), "AP02", "D002", "ENGINEER OPERATION PLANNER"),
+    (("reliability management",), "N010", "D002", "Assistant Engineer Reliability Management"),
+    (("work planning & control", "work planning and control"), "B6P5", "D002", "Engineer Work Planning & Control"),
+    (("outage management", "outage planner"), "N012", "D002", "Assistant Engineer Outage Management (Outage Planner)"),
+    (("pemeliharaan coal handling", "ash handling"), "BAMT", "D002", "Analisis Muda Pemeliharaan Coal Handling & Ash Handling"),
+    (("performance and efficiency", "performance & efficiency"), "BAO1", "D002", "Assistant Engineer Performance and Efficiency"),
+    (("pemeliharaan peralatan kontrol dan instrumen",), "BAML", "D002", "Analis Muda Pemeliharaan Peralatan Kontrol dan Instrumen"),
+    (("mensupervisi pengoperasian pembangkit",), "AA02", "D002", "Mensupervisi Pengoperasian Pembangkit Tenaga Listrik"),
+    (("supervisor senior pengoperasian",), "AA03", "D002", "Supervisor Senior Pengoperasian Unit"),
+    (("supervisor pengoperasian plts",), "BAN8", "D002", "Supervisor Pengoperasian PLTS"),
+    (("supervisor senior pemeliharaan peralatan boiler",), "BAM9", "D002", "Supervisor Senior Pemeliharaan Peralatan Boiler"),
+    (("supervisor kimia",), "AK06", "D002", "Supervisor Kimia"),
+    (("supervisor senior pengoperasian unit mesin diesel",), "A6A4", "D002", "Supervisor Senior Pengoperasian Unit Mesin Diesel"),
+    (("pelaksana senior pemeliharaan generator",), "BAKK", "D002", "Pelaksana Senior Pemeliharaan Generator"),
 ]
 
-RESOURCE_CODE_TITLES: Dict[str, Tuple[str, str]] = {
-    code: (title, inst) for _kw, code, inst, title in RESOURCE_CODE_CATALOG
-}
-RESOURCE_CODE_TITLES.update({
-    "B6P5": ("Sertifikasi Kompetensi Pengoperasian Pembangkit (PLTD)", "D002"),
-    "BAMT": ("Sertifikasi Kompetensi Pemeliharaan Mekanik Pembangkit", "D002"),
-    "BAO1": ("Sertifikasi Kompetensi Pemeliharaan Listrik Pembangkit", "D002"),
-    "BAML": ("Sertifikasi Kompetensi Pemeliharaan Instrumen & Kontrol", "D002"),
-    "AA03": ("Sertifikasi Kompetensi Penanggung Jawab Teknik (PJT)", "D002"),
-    "N010": ("Sertifikasi Ahli / Pengawas K3 Umum", "D001"),
-    "PK21": ("Sertifikasi Penanggulangan Bahaya Kebakaran", "D001"),
-    "BAKK": ("Sertifikasi Pengelolaan Lingkungan / Manajemen Risiko", "D001"),
-    "A6A4": ("Sertifikasi Teknisi / Ahli K3 Listrik", "D001"),
-    "BAM9": ("Sertifikasi Petugas P3K (First Aid)", "D001"),
-    "AK06": ("Sertifikasi K3 Pesawat Angkat & Angkut", "D001"),
-    "BAN8": ("Sertifikasi K3 Bekerja di Ketinggian (TKBT/TKPK)", "D001"),
-})
+RESOURCE_CODE_TITLES: Dict[str, Tuple[str, str]] = _load_official_ellipse_titles()
+for _kw, _code, _inst, _title in RESOURCE_CODE_CATALOG:
+    RESOURCE_CODE_TITLES.setdefault(_code, (_title, _inst))
 
 # Sinonim header (huruf kecil, tanpa spasi/underscore) -> nama kolom baku
 _HEADER_ALIASES = {

@@ -77,6 +77,10 @@ const VIEW_LOADERS = {
   zonaUji: () => loadOnce('reset', async () => (await importFeature('reset.js')).initReset()),
   sertifikatEksternal: () => loadOnce('sertifikat_eksternal', async () => (await importFeature('sertifikat_eksternal.js')).initSertifikatEksternal()),
   generateSertifikat: () => loadOnce('sertifikat_eksternal', async () => (await importFeature('sertifikat_eksternal.js')).initSertifikatEksternal()),
+  kodeEllipse: () => Promise.all([
+    loadOnce('kode_ellipse', async () => (await importFeature('kode_ellipse.js')).initKodeEllipse()),
+    loadOnce('pdf', async () => (await importFeature('pdf.js')).initPdf()),
+  ]),
 };
 
 /** Memastikan seluruh modul yang dibutuhkan sebuah view telah dimuat. */
@@ -113,6 +117,10 @@ const ACTION_MODULE_HINTS = {
   previewLampiranPdf: 'lampiranKegiatan',
   downloadLampiranPdf: 'lampiranKegiatan',
   openUploadLampiran: 'lampiranKegiatan',
+  setEllipseTab: 'kodeEllipse',
+  exportForNpsExcel: 'kodeEllipse',
+  openEllipseCatalogModal: 'kodeEllipse',
+  openImportKomparasiModal: 'kodeEllipse',
 };
 
 /** Menunda pemuatan modul fitur hingga aksi terkait pertama kali dipicu pengguna. */

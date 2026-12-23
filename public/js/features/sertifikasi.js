@@ -119,10 +119,10 @@ function paintSertRows(tbl, pg, canEdit, admin, hasAnyData) {
   tbl.classList.toggle('sel-mode', state.selMode);
   const allChecked = pg.items.length > 0 && pg.items.every((s) => state.selected.has(s.id));
   tbl.innerHTML = `<thead><tr>
-      <th class="sel-col"><input type="checkbox" aria-label="Pilih semua di halaman ini" data-change="toggleSelectAllSert" ${allChecked ? 'checked' : ''}></th>
+      ${canEdit ? `<th class="sel-col"><input type="checkbox" aria-label="Pilih semua di halaman ini" data-change="toggleSelectAllSert" ${allChecked ? 'checked' : ''}></th>` : ''}
       <th>Pegawai</th><th>Sertifikasi</th><th>Lembaga</th><th>Terbit</th><th>Berlaku s/d</th><th>Sisa</th><th class="num-col">Perp.</th><th>Status</th><th>Aksi</th>
     </tr></thead><tbody>${pg.items.length ? pg.items.map((s) => `<tr>
-      <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(s.judul)}" data-change="toggleSelectSert" data-id="${esc(s.id)}" ${state.selected.has(s.id) ? 'checked' : ''}></td>
+      ${canEdit ? `<td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(s.judul)}" data-change="toggleSelectSert" data-id="${esc(s.id)}" ${state.selected.has(s.id) ? 'checked' : ''}></td>` : ''}
       <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(s.nid)}" data-mode="sertifikasi"><b>${esc(s.nama)}</b><small>${nidDisplayHtml(s.nid, esc)}${s.unit ? ' · ' + esc(s.unit) : ''}</small></button></td>
       <td>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
@@ -140,9 +140,9 @@ function paintSertRows(tbl, pg, canEdit, admin, hasAnyData) {
         <button class="icon-btn" title="Riwayat periode lama" aria-label="Riwayat" data-action="openRiwayat" data-id="${esc(s.id)}">${ICON.history}</button>
         <button class="icon-btn" title="${s.has_pdf ? 'Ganti scan (salah unggah)' : 'Unggah scan'}" aria-label="Unggah / ganti scan" data-action="openEditScan" data-id="${esc(s.id)}" data-kind="sertifikasi" ${canEdit ? '' : 'hidden'}>${ICON.edit}</button>
         <button class="icon-btn pdf ${s.has_pdf ? '' : 'no-pdf'}" title="${s.has_pdf ? 'Pratinjau / unduh PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(s.id)}" data-kind="sertifikasi">${ICON.pdf}</button>
-        ${!s.has_pdf ? `<button class="icon-btn" title="Cari arsip di Katalog FTP Synology (82.989 berkas)" aria-label="Cari di FTP" data-action="cariArsipFtp" data-id="${esc(s.id)}">${ICON.search}</button>` : ''}
+        ${!s.has_pdf && canEdit ? `<button class="icon-btn" title="Cari arsip di Katalog FTP Synology (82.989 berkas)" aria-label="Cari di FTP" data-action="cariArsipFtp" data-id="${esc(s.id)}">${ICON.search}</button>` : ''}
         <button class="icon-btn danger" title="Hapus (Admin)" aria-label="Hapus" data-action="hapusSertifikasi" data-id="${esc(s.id)}" ${admin ? '' : 'hidden'}>${ICON.trash}</button>
-      </td></tr>`).join('') : emptyRow(10, hasAnyData ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada data sertifikasi. Tambahkan lewat tombol "Sertifikat Baru" atau menu Bulk Import.')}</tbody>`;
+      </td></tr>`).join('') : emptyRow(canEdit ? 10 : 9, hasAnyData ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada data sertifikasi. Tambahkan lewat tombol "Sertifikat Baru" atau menu Bulk Import.')}</tbody>`;
   byId('sertPager').innerHTML = pagerHtml('sert', pg);
   updateSelectionUi();
   hydrateLampiranBadges(pg.items, tbl);

@@ -200,6 +200,24 @@ ROLE_ROUTING_AND_PERMISSIONS: Dict[str, Dict[str, Any]] = {
         "sidebar_menus": [
             "profil_saya", "sertifikasi_saya", "pelatihan_saya", "riwayat_saya"
         ]
+    },
+    "viewer_all": {
+        "role_label": "Viewer Sertifikat (Baca Semua)",
+        "target_view": "ViewerAllView",
+        "can_manage_kode_jabatan": False,
+        "can_manage_users": False,
+        "can_manage_master_sertifikasi": False,
+        "can_crud_pegawai": False,
+        "can_crud_sertifikasi_pelatihan": False,
+        "can_renew_sertifikasi": False,
+        "can_bulk_import_excel": False,
+        "can_trigger_email_reminder": False,
+        "can_view_executive_chart": False,
+        "can_view_all_certificates": True,
+        "hide_detail_table_by_default": False,
+        "sidebar_menus": [
+            "profil_saya", "sertifikasi", "pelatihan", "pegawai"
+        ]
     }
 }
 

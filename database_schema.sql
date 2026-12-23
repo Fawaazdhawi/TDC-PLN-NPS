@@ -15,7 +15,7 @@ CREATE SCHEMA IF NOT EXISTS reservasi;
 CREATE TYPE public.status_kirim_enum AS ENUM ('SENT', 'FAILED', 'PENDING');
 CREATE TYPE public.status_sertifikasi_enum AS ENUM ('AKTIF', 'WARNING', 'EXPIRED');
 CREATE TYPE public.tipe_pengingat_enum AS ENUM ('H-60', 'H-30', 'H-20', 'H-7', 'EXPIRED');
-CREATE TYPE public.user_role_enum AS ENUM ('admin', 'staff', 'manajemen', 'viewer');
+CREATE TYPE public.user_role_enum AS ENUM ('admin', 'staff', 'manajemen', 'viewer', 'viewer_all');
 
 CREATE TABLE IF NOT EXISTS public.alembic_version (
     version_num VARCHAR(32) NOT NULL PRIMARY KEY
@@ -703,3 +703,25 @@ CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_sha256 ON public.lampiran_kegiat
 CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_id_dokumen ON public.lampiran_kegiatan (id_dokumen);
 CREATE INDEX IF NOT EXISTS ix_lampiran_kegiatan_deleted_at ON public.lampiran_kegiatan (deleted_at);
 CREATE INDEX IF NOT EXISTS ix_lampiran_subfolder_deleted ON public.lampiran_kegiatan (subfolder_ftp, deleted_at);
+
+-- Table: public.master_kode_ellipse
+CREATE TABLE IF NOT EXISTS public.master_kode_ellipse (
+    id_kode_ellipse SERIAL PRIMARY KEY,
+    resource_code VARCHAR(20) NOT NULL,
+    bidang_kode VARCHAR(5) NOT NULL,
+    bidang_nama VARCHAR(100) NOT NULL,
+    judul_kompetensi VARCHAR(255) NOT NULL,
+    level_referensi SMALLINT,
+    jabatan VARCHAR(200),
+    kemungkinan_jabatan VARCHAR(255),
+    kode_mso010 VARCHAR(30),
+    institute_code VARCHAR(10) NOT NULL DEFAULT 'D002',
+    sumber VARCHAR(40) NOT NULL DEFAULT 'KOMPARASI_NPS_0726',
+    is_active SMALLINT NOT NULL DEFAULT 1,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(),
+    CONSTRAINT uq_master_kode_ellipse_resource_code UNIQUE (resource_code)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_master_kode_ellipse_resource_code ON public.master_kode_ellipse (resource_code);
+CREATE INDEX IF NOT EXISTS ix_master_kode_ellipse_bidang_kode ON public.master_kode_ellipse (bidang_kode);
+CREATE INDEX IF NOT EXISTS ix_master_kode_ellipse_institute_code ON public.master_kode_ellipse (institute_code);

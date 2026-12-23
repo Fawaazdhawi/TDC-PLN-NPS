@@ -24,6 +24,7 @@ export const ROLE_LABEL = {
   staff: 'Staff TDC (Operasional)',
   manajemen: 'Manajemen (Tampilan Eksekutif)',
   viewer: 'Viewer (Pegawai)',
+  viewer_all: 'Viewer Sertifikat (Baca Semua)',
 };
 
 const ROLE_SHORT_LABEL = {
@@ -31,6 +32,7 @@ const ROLE_SHORT_LABEL = {
   staff: 'Staff TDC',
   manajemen: 'Manajemen',
   viewer: 'Pegawai',
+  viewer_all: 'Viewer Semua',
 };
 
 export const VIEW_TITLES = {
@@ -41,6 +43,7 @@ export const VIEW_TITLES = {
   pelatihan: 'Data Pelatihan Pegawai',
   lampiranKegiatan: 'Arsip Lampiran Kegiatan',
   sertifikatEksternal: 'Data Sertifikat Eksternal',
+  kodeEllipse: 'Kode Ellipse (MSO765 / For NPS)',
   generateSertifikat: 'Generate Sertifikat',
   history: 'Riwayat & Arsip Sertifikasi',
   pegawai: 'Data Pegawai',
@@ -54,12 +57,13 @@ export const VIEW_TITLES = {
 
 /** Akses tampilan per peran (selaras dengan RBAC backend). */
 const VIEW_ACCESS = {
-  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'lampiranKegiatan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
-  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'lampiranKegiatan', 'sertifikatEksternal', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'dataPribadi'],
+  admin: ['dashboard', 'dashboardManajemen', 'sertifikasi', 'pelatihan', 'lampiranKegiatan', 'sertifikatEksternal', 'kodeEllipse', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'kode', 'user', 'backupDb', 'zonaUji', 'dataPribadi'],
+  staff: ['dashboard', 'sertifikasi', 'pelatihan', 'lampiranKegiatan', 'sertifikatEksternal', 'kodeEllipse', 'generateSertifikat', 'history', 'pegawai', 'import', 'email', 'auditLogSertifikasi', 'dataPribadi'],
   manajemen: ['dashboardManajemen', 'lampiranKegiatan', 'sertifikatEksternal', 'auditLogSertifikasi', 'dataPribadi'],
   viewer: ['dataPribadi'],
+  viewer_all: ['dataPribadi', 'sertifikasi', 'history', 'sertifikatEksternal', 'pelatihan', 'pegawai'],
 };
-const HOME = { admin: 'dashboard', staff: 'dashboard', manajemen: 'dashboardManajemen', viewer: 'dataPribadi' };
+const HOME = { admin: 'dashboard', staff: 'dashboard', manajemen: 'dashboardManajemen', viewer: 'dataPribadi', viewer_all: 'dataPribadi' };
 
 const renderers = {};
 let ensureViewLoaded = async () => {};
@@ -130,6 +134,7 @@ function applyRoleToNav() {
   $$('.nav button[data-view]').forEach((b) => { b.style.display = allowed.has(b.dataset.view) ? '' : 'none'; });
   const show = (id, on) => { const el = byId(id); if (el) el.style.display = on ? '' : 'none'; };
   show('sec-admin', isAdmin());
+  show('sec-ops', allowed.has('dashboard') || allowed.has('dashboardManajemen') || allowed.has('sertifikasi') || allowed.has('sertifikatEksternal') || allowed.has('kodeEllipse') || allowed.has('pelatihan') || allowed.has('pegawai'));
   show('nav-backupDb', isAdmin());
   show('nav-reset', isAdmin());
   show('sec-pribadi', true);

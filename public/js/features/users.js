@@ -22,10 +22,18 @@ import { isPlaceholderEmail, isSyntheticNid } from '../utils/filename.js';
 let users = [];
 let accountRequests = [];
 
-const ROLES = ['admin', 'staff', 'manajemen', 'viewer'];
+const ROLES = ['admin', 'staff', 'manajemen', 'viewer', 'viewer_all'];
 const PROTECTED_NIDS = new Set(['ADMIN', '8810001A']);
 
-const ROLE_SELECT_ITEMS = [
+const MON_ROLE_SELECT_ITEMS = [
+  { value: 'admin', text: 'Administrator (Akses Penuh)' },
+  { value: 'staff', text: 'Staff Operator' },
+  { value: 'manajemen', text: 'Manajemen (Hanya Baca)' },
+  { value: 'viewer_all', text: 'Viewer Sertifikat (Baca Semua)' },
+  { value: 'viewer', text: 'Viewer / Pengguna Biasa' },
+];
+
+const RES_ROLE_SELECT_ITEMS = [
   { value: 'admin', text: 'Administrator (Akses Penuh)' },
   { value: 'staff', text: 'Staff Operator' },
   { value: 'manajemen', text: 'Manajemen (Hanya Baca)' },
@@ -237,7 +245,7 @@ function openUserDialog(item = null) {
   const existingNids = new Set(users.map((u) => String(u.nid || u.username || '').toUpperCase()));
   const kandidat = isEdit ? [] : (state.pegawai || []).filter((p) => !isSyntheticNid(p.nid) && !existingNids.has(String(p.nid || '').toUpperCase()));
 
-  const roleOpts = (selected) => ROLE_SELECT_ITEMS.map(
+  const roleOpts = (items, selected) => items.map(
     (opt) => `<option value="${esc(opt.value)}" ${opt.value === selected ? 'selected' : ''}>${esc(opt.text)}</option>`,
   ).join('');
 
@@ -295,11 +303,11 @@ function openUserDialog(item = null) {
       <div class="form-grid two" style="margin:0;">
         <label class="field">
           <span>Role Website Monitoring <b class="req">*</b></span>
-          <select id="fUserMonRole">${roleOpts(monRole)}</select>
+          <select id="fUserMonRole">${roleOpts(MON_ROLE_SELECT_ITEMS, monRole)}</select>
         </label>
         <label class="field">
           <span>Role Manajemen TDC <b class="req">*</b></span>
-          <select id="fUserResRole" data-change="onUserResRoleChange">${roleOpts(resRole)}</select>
+          <select id="fUserResRole" data-change="onUserResRoleChange">${roleOpts(RES_ROLE_SELECT_ITEMS, resRole)}</select>
         </label>
       </div>
       <label class="field">

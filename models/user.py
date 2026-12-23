@@ -7,8 +7,8 @@
 # ============================================================================
 
 """
-Model SQLAlchemy: Tabel 'users' (RBAC 4 Aktor)
-Aktor: 'admin', 'staff', 'manajemen', 'viewer'
+Model SQLAlchemy: Tabel 'users' (RBAC 5 Aktor)
+Aktor: 'admin', 'staff', 'manajemen', 'viewer', 'viewer_all'
 
 Author: Theo Kawalisa Pinem (Database Engineer)
 """
@@ -28,7 +28,7 @@ class User(Base):
     id_pegawai = Column(Integer, ForeignKey("pegawai.id_pegawai", ondelete="CASCADE"), unique=True, nullable=False)
     username_nid = Column(String(30), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
-    role = Column(Enum("admin", "staff", "manajemen", "viewer", name="user_role_enum"), default="viewer", nullable=False)
+    role = Column(Enum("admin", "staff", "manajemen", "viewer", "viewer_all", name="user_role_enum"), default="viewer", nullable=False)
     is_active = Column(SmallInteger, default=1, nullable=False)
     last_login = Column(DateTime, nullable=True)
     deleted_at = Column(DateTime, nullable=True, index=True)

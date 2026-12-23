@@ -203,7 +203,7 @@ def get_bootstrap_data(
         )
         lat_res = svc.list_pelatihan(id_pegawai=viewer_peg_id, page=1, limit=50, db=db)
         riw_res = svc.query_riwayat(id_pegawai=viewer_peg_id, page=1, limit=50, db=db)
-        dash_res = svc.get_executive_dashboard_summary(include_detail=False, db=db) if not is_viewer else None
+        dash_res = svc.get_executive_dashboard_summary(include_detail=False, db=db) if role in ("admin", "staff", "manajemen") else None
         if dash_res is not None:
             archived_expired_count = int(dash_res.get("archived_expired_count", 0))
         elif viewer_peg_id is not None:
@@ -860,6 +860,11 @@ def download_pegawai_zip_endpoint(
     current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
     assert_viewer_self_access(current_user, id_pegawai)
+    if current_user.get("role") == "viewer_all" and int(current_user.get("id_pegawai", -1)) != int(id_pegawai):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akses ditolak: Role Viewer Semua hanya dapat mengunduh arsip ZIP milik dirinya sendiri.",
+        )
     from services.pegawai_zip_service import build_pegawai_zip
 
     job_id, (zip_bytes, fname, total_rows, pdf_count) = get_task_queue_backend().run_tracked(
@@ -922,6 +927,11 @@ def download_pegawai_zip_endpoint(
     current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
     assert_viewer_self_access(current_user, id_pegawai)
+    if current_user.get("role") == "viewer_all" and int(current_user.get("id_pegawai", -1)) != int(id_pegawai):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akses ditolak: Role Viewer Semua hanya dapat mengunduh arsip ZIP milik dirinya sendiri.",
+        )
     from services.pegawai_zip_service import build_pegawai_zip
 
     job_id, (zip_bytes, fname, total_rows, pdf_count) = get_task_queue_backend().run_tracked(
@@ -1128,6 +1138,11 @@ def download_pegawai_zip_endpoint(
     current_user: Dict[str, Any] = Depends(require_any_authenticated),
 ):
     assert_viewer_self_access(current_user, id_pegawai)
+    if current_user.get("role") == "viewer_all" and int(current_user.get("id_pegawai", -1)) != int(id_pegawai):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akses ditolak: Role Viewer Semua hanya dapat mengunduh arsip ZIP milik dirinya sendiri.",
+        )
     from services.pegawai_zip_service import build_pegawai_zip
 
     job_id, (zip_bytes, fname, total_rows, pdf_count) = get_task_queue_backend().run_tracked(
@@ -1428,4 +1443,224 @@ def delete_lampiran_endpoint(
         current_user=current_user,
         request=request,
     )
+
+
+# ==============================================================================
+# 12. KODE ELLIPSE (MSO765 / FOR NPS 0726) — KHUSUS ADMIN & STAFF TDC
+# ==============================================================================
+class MasterKodeEllipsePayload(BaseModel):
+    resource_code: Optional[str] = Field(default=None, description="Kode Resource Ellipse (mis. PK21, K002, AP02)")
+    bidang_kode: Optional[str] = Field(default=None, description="Kode Bidang A–Q")
+    bidang_nama: Optional[str] = Field(default=None, description="Nama Bidang")
+    judul_kompetensi: str = Field(..., description="Keterangan / Judul Kompetensi")
+    level_referensi: Optional[int] = Field(default=None, description="Level SKP referensi 1–9")
+    jabatan: Optional[str] = Field(default=None)
+    kemungkinan_jabatan: Optional[str] = Field(default=None)
+    kode_mso010: Optional[str] = Field(default=None)
+    institute_code: Optional[str] = Field(default="D002", description="D001 atau D002")
+
+
+class AssignKodeEllipseItem(BaseModel):
+    id_sertifikasi: int
+    resource_code: str
+    institute_code: Optional[str] = None
+    level_skp: Optional[str] = None
+
+
+class AssignKodeEllipseBatchRequest(BaseModel):
+    assignments: List[AssignKodeEllipseItem] = Field(..., description="Daftar assignment (maks. 200 item per batch)")
+
+
+@router.get("/kode-ellipse/summary", summary="Ringkasan KPI & Filter Kode Ellipse (Admin/Staff)")
+def get_kode_ellipse_summary_endpoint(
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    return ellipse_svc.get_ellipse_summary(db)
+
+
+@router.get("/kode-ellipse/records", summary="Daftar Data Kode Ellipse Format 10 Kolom MSO765 (Admin/Staff)")
+def list_kode_ellipse_records_endpoint(
+    q: str = Query("", description="Pencarian NID, nama, kode, judul, nomor"),
+    resource_code: str = Query("", description="Filter kode Ellipse spesifik"),
+    bidang_kode: str = Query("", description="Filter bidang kerja A–Q"),
+    institute_code: str = Query("", description="Filter D001 / D002"),
+    nid_type: str = Query("all", description="all | organic | non_organic"),
+    status_filter: str = Query("all", alias="status", description="all | AKTIF | WARNING | EXPIRED | ALWAYS_ACTIVE | BERLAKU"),
+    unit_kerja: Optional[List[str]] = Query(None, description="Filter unit kerja (bisa multi)"),
+    tahun: Optional[int] = Query(None, description="Filter tahun sertifikasi"),
+    include_riwayat: bool = Query(False, description="Sertakan riwayat perpanjangan yang memiliki Kode Ellipse"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    return ellipse_svc.list_ellipse_records(
+        db,
+        q=q,
+        resource_code=resource_code,
+        bidang_kode=bidang_kode,
+        institute_code=institute_code,
+        nid_type=nid_type,
+        status_filter=status_filter,
+        unit_kerja=unit_kerja,
+        tahun=tahun,
+        include_riwayat=include_riwayat,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.get("/kode-ellipse/export-for-nps", summary="Ekspor Excel Format MSO765 'For NPS 0726.xlsx' (Admin/Staff)")
+def export_kode_ellipse_for_nps_endpoint(
+    request: Request,
+    q: str = Query(""),
+    resource_code: str = Query(""),
+    bidang_kode: str = Query(""),
+    institute_code: str = Query(""),
+    nid_type: str = Query("all"),
+    status_filter: str = Query("all", alias="status"),
+    unit_kerja: Optional[List[str]] = Query(None),
+    tahun: Optional[int] = Query(None),
+    include_riwayat: bool = Query(False),
+    sheet_mode: str = Query("by_institute", description="by_institute | by_nid"),
+    include_missing: bool = Query(True, description="Sertakan sheet 'Tidak ada Resource Code'"),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Response:
+    from services import kode_ellipse_service as ellipse_svc
+    xlsx_bytes, filename = ellipse_svc.export_for_nps_workbook(
+        db,
+        q=q,
+        resource_code=resource_code,
+        bidang_kode=bidang_kode,
+        institute_code=institute_code,
+        nid_type=nid_type,
+        status_filter=status_filter,
+        unit_kerja=unit_kerja,
+        tahun=tahun,
+        include_riwayat=include_riwayat,
+        sheet_mode=sheet_mode,
+        include_missing=include_missing,
+        current_user=current_user,
+        request=request,
+    )
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": build_content_disposition(filename),
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get("/kode-ellipse/catalog", summary="Kamus Resmi 1.133 Kode Ellipse & Statistik Pemakaian (Admin/Staff)")
+def list_kode_ellipse_catalog_endpoint(
+    q: str = Query(""),
+    bidang_kode: str = Query(""),
+    institute_code: str = Query(""),
+    usage: str = Query("all", description="all | used | unused"),
+    sort: str = Query("usage_desc", description="usage_desc | code_asc | title_asc | bidang_asc"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    return ellipse_svc.list_master_catalog(
+        db,
+        q=q,
+        bidang_kode=bidang_kode,
+        institute_code=institute_code,
+        usage=usage,
+        sort=sort,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.post("/kode-ellipse/catalog", status_code=status.HTTP_201_CREATED, summary="Tambah / Upsert Kode Ellipse di Kamus (Admin/Staff)")
+def create_kode_ellipse_catalog_endpoint(
+    payload: MasterKodeEllipsePayload,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    return ellipse_svc.upsert_master_kode_ellipse(
+        db, payload.model_dump(), current_user=current_user, request=request
+    )
+
+
+@router.put("/kode-ellipse/catalog/{resource_code}", summary="Perbarui Entri Kamus Kode Ellipse (Admin/Staff)")
+def update_kode_ellipse_catalog_endpoint(
+    resource_code: str,
+    payload: MasterKodeEllipsePayload,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    return ellipse_svc.upsert_master_kode_ellipse(
+        db, payload.model_dump(), current_user=current_user, request=request, target_code=resource_code
+    )
+
+
+@router.post("/kode-ellipse/catalog/import", summary="Impor / Sinkronisasi Kamus dari Excel Komparasi Kode Baru (.xlsx)")
+async def import_kode_ellipse_catalog_endpoint(
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    raw = await read_upload_bytes_async(file, max_bytes=15 * 1024 * 1024)
+    return ellipse_svc.import_komparasi_workbook(
+        db, content=raw, filename=file.filename or "komparasi.xlsx", current_user=current_user, request=request
+    )
+
+
+@router.get("/kode-ellipse/missing", summary="Daftar Sertifikat yang Belum Memiliki Kode Ellipse + Saran Otomatis (Admin/Staff)")
+def list_missing_kode_ellipse_endpoint(
+    q: str = Query(""),
+    unit_kerja: Optional[List[str]] = Query(None),
+    tahun: Optional[int] = Query(None),
+    status_filter: str = Query("all", alias="status"),
+    has_level_only: bool = Query(False),
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    return ellipse_svc.list_missing_resource_code(
+        db,
+        q=q,
+        unit_kerja=unit_kerja,
+        tahun=tahun,
+        status_filter=status_filter,
+        has_level_only=has_level_only,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.post("/kode-ellipse/assign", summary="Tetapkan Kode Ellipse Satuan / Massal ke Sertifikat (Admin/Staff)")
+def assign_kode_ellipse_endpoint(
+    payload: AssignKodeEllipseBatchRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+) -> Dict[str, Any]:
+    from services import kode_ellipse_service as ellipse_svc
+    return ellipse_svc.assign_resource_codes(
+        db,
+        assignments=[item.model_dump() for item in payload.assignments],
+        current_user=current_user,
+        request=request,
+    )
+
 

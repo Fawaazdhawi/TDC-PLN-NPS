@@ -447,10 +447,16 @@ require_manajemen_access = require_roles(
     "Executive Dashboard Manajemen (Bar/Oval Chart)"
 )
 
-# 4. Semua Aktor Terautentikasi (Admin, Staff, Manajemen, Viewer)
+# 4. Semua Aktor Terautentikasi (Admin, Staff, Manajemen, Viewer, Viewer All)
 require_any_authenticated = require_roles(
-    ["admin", "staff", "manajemen", "viewer"],
+    ["admin", "staff", "manajemen", "viewer", "viewer_all"],
     "Halaman Monitoring TDC"
+)
+
+# 4b. Akses Baca Daftar Sertifikat Seluruh Pegawai (Admin, Staff, Manajemen, Viewer All)
+require_cert_read_access = require_roles(
+    ["admin", "staff", "manajemen", "viewer_all"],
+    "Akses Baca Daftar Sertifikat"
 )
 
 

@@ -26,7 +26,7 @@ export const state = {
   selModeLat: false,
   sertRange: null,     // filter sisa hari / status dari kartu Top Panel
   historyTab: 'archived_expired', // sub-tab aktif di Riwayat & Arsip
-  page: { sert: 1, lat: 1, peg: 1, riw: 1, user: 1 },
+  page: { sert: 1, lat: 1, peg: 1, riw: 1, user: 1, ellipse: 1, ellipseCat: 1, ellipseMiss: 1 },
   pagination: { sertifikasi: null, pelatihan: null, riwayat: null, pegawai: null },
 };
 
@@ -36,6 +36,8 @@ export function onDataChanged(fn) { listeners.add(fn); return () => listeners.de
 export function emitDataChanged() { listeners.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } }); }
 
 export const isViewer = () => state.role === 'viewer';
+export const isViewerAll = () => state.role === 'viewer_all';
+export const isReadOnlyViewer = () => state.role === 'viewer' || state.role === 'viewer_all';
 export const isAdmin = () => state.role === 'admin';
 export const isStaff = () => state.role === 'staff';
 export const isManajemen = () => state.role === 'manajemen';

@@ -38,8 +38,9 @@ from services.reservasi.realtime import broadcast_event
 
 router = APIRouter(prefix="/api/users", tags=["Kelola Akun & Role (Admin)"])
 
-ROLES = ("admin", "staff", "manajemen", "viewer")
-_ROLE_RANK = {"viewer": 0, "manajemen": 1, "staff": 2, "admin": 3}
+ROLES = ("admin", "staff", "manajemen", "viewer", "viewer_all")
+RESERVASI_ROLES = ("admin", "staff", "manajemen", "viewer")
+_ROLE_RANK = {"viewer": 0, "viewer_all": 0, "manajemen": 1, "staff": 2, "admin": 3}
 
 
 def _temp_password() -> str:
@@ -71,7 +72,8 @@ def _count_active_reservasi_admins(db: Session) -> int:
 
 def _user_dict(u: User, acc: Optional[PortalUserAccess] = None) -> Dict[str, Any]:
     p = u.pegawai
-    r_role = (acc.reservasi_role if acc and acc.reservasi_role in ROLES else u.role) or "viewer"
+    fallback_r = u.role if u.role in RESERVASI_ROLES else "viewer"
+    r_role = (acc.reservasi_role if acc and acc.reservasi_role in RESERVASI_ROLES else fallback_r) or "viewer"
     return {
         "id_user": u.id_user,
         "user_id": u.id_user,
@@ -167,9 +169,9 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
     if role not in ROLES:
         raise HTTPException(status_code=400, detail=f"Role harus salah satu dari: {', '.join(ROLES)}.")
 
-    r_role = (payload.reservasi_role or role).strip().lower()
-    if r_role not in ROLES:
-        raise HTTPException(status_code=400, detail=f"Role Manajemen TDC harus salah satu dari: {', '.join(ROLES)}.")
+    r_role = (payload.reservasi_role or (role if role in RESERVASI_ROLES else "viewer")).strip().lower()
+    if r_role not in RESERVASI_ROLES:
+        raise HTTPException(status_code=400, detail=f"Role Manajemen TDC harus salah satu dari: {', '.join(RESERVASI_ROLES)}.")
 
     nid = payload.nid.strip().upper()
     if not nid:
@@ -570,12 +572,12 @@ def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Sess
         user.is_active = 1 if payload.is_active else 0
 
     acc = db.query(PortalUserAccess).filter(PortalUserAccess.id_user == user.id_user).first()
-    cur_r_role = (acc.reservasi_role if acc and acc.reservasi_role in ROLES else old_role) or "viewer"
+    cur_r_role = (acc.reservasi_role if acc and acc.reservasi_role in RESERVASI_ROLES else (old_role if old_role in RESERVASI_ROLES else "viewer")) or "viewer"
 
     if payload.reservasi_role is not None:
         new_r_role = payload.reservasi_role.strip().lower()
-        if new_r_role not in ROLES:
-            raise HTTPException(status_code=400, detail=f"Role Manajemen TDC harus salah satu dari: {', '.join(ROLES)}.")
+        if new_r_role not in RESERVASI_ROLES:
+            raise HTTPException(status_code=400, detail=f"Role Manajemen TDC harus salah satu dari: {', '.join(RESERVASI_ROLES)}.")
         if new_r_role != "admin" and cur_r_role == "admin":
             if is_self:
                 raise HTTPException(status_code=400, detail="Anda tidak dapat menurunkan akses Administrator TDC akun Anda sendiri.")

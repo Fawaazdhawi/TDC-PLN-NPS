@@ -205,6 +205,9 @@ def main():
     # 53. Katalog Resmi Pelatihan TDC (Alembic 0009) & Dual-Source Knowledge TDC Copilot
     run_command("TRAINING CATALOG & COPILOT KNOWLEDGE: Alembic 0009, 41 Program/7 Kategori, Guest+All Tiers, Live Website Info & Secret Guard", f'"{py}" -m unittest tests/test_training_catalog_and_copilot_knowledge.py')
 
+    # 54. Kode Ellipse (MSO765 / For NPS), Kamus 1.133 Kode Resmi, Fix import_service & Role viewer_all
+    run_command("KODE ELLIPSE & VIEWER_ALL: Alembic 0010, Kamus 1.133 Kode, MSO765 Export, Auto-Suggest/Assign & RBAC viewer_all", f'"{py}" -m unittest tests/test_kode_ellipse_and_viewer_all.py')
+
     print("\n" + "*" * 80)
     print("[SUCCESS] SEMUA TEST SUITE DARI DAY 1 HINGGA WAVE 12 TELAH LULUS 100%!")
     print("   Sistem Informasi Monitoring TDC PLN NPS terverifikasi siap produksi (Enterprise-Ready).")

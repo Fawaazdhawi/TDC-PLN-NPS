@@ -65,10 +65,10 @@ function mergeLatCache(mapped) {
 
 function paintLatRows(tbl, pg, canEdit, admin, hasAnyData) {
   const allChecked = pg.items.length > 0 && pg.items.every((l) => state.selectedLat.has(l.id));
-  tbl.innerHTML = `<thead><tr><th class="sel-col"><input type="checkbox" aria-label="Pilih semua" data-change="toggleSelectAllLat" ${allChecked ? 'checked' : ''}></th>
+  tbl.innerHTML = `<thead><tr>${canEdit ? `<th class="sel-col"><input type="checkbox" aria-label="Pilih semua" data-change="toggleSelectAllLat" ${allChecked ? 'checked' : ''}></th>` : ''}
     <th>Pegawai</th><th>Judul pelatihan</th><th>Penyelenggara</th><th>Mulai</th><th>Selesai</th><th>Masa berlaku</th><th>Aksi</th></tr></thead><tbody>${
     pg.items.length ? pg.items.map((l) => `<tr>
-      <td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(l.judul)}" data-change="toggleSelectLat" data-id="${esc(l.id)}" ${state.selectedLat.has(l.id) ? 'checked' : ''}></td>
+      ${canEdit ? `<td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(l.judul)}" data-change="toggleSelectLat" data-id="${esc(l.id)}" ${state.selectedLat.has(l.id) ? 'checked' : ''}></td>` : ''}
       <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(l.nid)}" data-mode="pelatihan"><b>${esc(l.nama)}</b><small>${nidDisplayHtml(l.nid, esc)}${l.unit ? ' · ' + esc(l.unit) : ''}</small></button></td>
       <td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td class="nowrap">${fmtDate(l.tanggal_selesai)}</td>
       <td><span class="status history">Tidak kedaluwarsa</span></td>

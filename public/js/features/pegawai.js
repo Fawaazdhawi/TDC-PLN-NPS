@@ -454,8 +454,8 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
         ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti kata sandi</button>` : ''}
         ${withActions && canManage() && showSert ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
         ${withActions && canManage() && !showSert && showLat ? `<button class="btn btn-outline" data-action="openPelatihanForm" data-nid="${esc(p.nid)}">+ Pelatihan</button>` : ''}
-        <button type="button" class="btn btn-outline" id="btnTogglePegawaiZip" data-action="togglePegawaiZipPanel" aria-expanded="false" aria-controls="pegawaiZipPanel" ${p.id_pegawai ? '' : 'disabled title="Data pegawai belum dimuat"'}>${ICON.download} Unduh .ZIP</button>
-        <button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Ekspor Excel</button>
+        ${(!withActions || state.role !== 'viewer_all' || Number(p.id_pegawai) === Number(state.currentUser?.id_pegawai)) ? `<button type="button" class="btn btn-outline" id="btnTogglePegawaiZip" data-action="togglePegawaiZipPanel" aria-expanded="false" aria-controls="pegawaiZipPanel" ${p.id_pegawai ? '' : 'disabled title="Data pegawai belum dimuat"'}>${ICON.download} Unduh .ZIP</button>` : ''}
+        ${(!withActions || state.role !== 'viewer_all') ? `<button class="btn btn-primary" data-action="exportPegawaiExcel" data-nid="${esc(p.nid)}" data-mode="${esc(mode)}">${ICON.download} Ekspor Excel</button>` : ''}
       </div>
     </div>
     <div id="pegawaiZipPanel" class="peg-zip-panel" hidden

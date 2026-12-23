@@ -240,12 +240,129 @@ html[data-theme="dark"] .preloader .loader .spinner-right .spinner-circle {
 
 /* Hak akses tampilan (keamanan tetap ditegakkan di server) */
 body[data-role="viewer"] .manage-only,
+body[data-role="viewer_all"] .manage-only,
 body[data-role="manajemen"] .manage-only {
+  display: none !important;
+}
+
+body[data-role="viewer_all"] .hide-viewer-all {
   display: none !important;
 }
 
 body:not([data-role="admin"]) .admin-only {
   display: none !important;
+}
+
+/* ---------- Kode Ellipse (MSO765 / For NPS) ---------- */
+.ellipse-tab-panel[hidden] {
+  display: none !important;
+}
+.badge-inst {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border-color);
+  background: var(--surface-alt, #f1f5f9);
+  color: var(--text-main, #0f172a);
+}
+.badge-inst.is-d001 {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+.badge-inst.is-d002 {
+  background: #e0f2fe;
+  color: #075985;
+  border-color: #7dd3fc;
+}
+html[data-theme="dark"] .badge-inst.is-d001 {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+html[data-theme="dark"] .badge-inst.is-d002 {
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(14, 165, 233, 0.4);
+}
+.ellipse-code-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  background: #0b2545;
+  color: #ffffff;
+  border: 1px solid #0b2545;
+  cursor: pointer;
+}
+.ellipse-code-pill:hover {
+  background: #134074;
+}
+html[data-theme="dark"] .ellipse-code-pill {
+  background: #1e3a5f;
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.ellipse-code-pill.is-static {
+  cursor: default;
+}
+.ellipse-count-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #7dd3fc;
+  cursor: pointer;
+}
+.ellipse-count-btn:hover {
+  background: #bae6fd;
+}
+html[data-theme="dark"] .ellipse-count-btn {
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(14, 165, 233, 0.4);
+}
+.ellipse-table th {
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+.ellipse-sug-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ellipse-sug-meta {
+  font-size: 11px;
+  color: var(--text-muted, #64748b);
+}
+.ellipse-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-color);
+  background: var(--surface-alt, #f8fafc);
+}
+html[data-theme="dark"] .ellipse-bulk-bar {
+  background: rgba(15, 23, 42, 0.65);
 }
 
 /* ---------- Login ---------- */
