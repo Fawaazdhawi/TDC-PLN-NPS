@@ -4680,10 +4680,43 @@ def generate_csv_template() -> str:
     return output.getvalue()
 
 
+def _pdf_has_mismatched_qr_origin(raw_pdf: bytes, canon_url: str) -> bool:
+    """True bila link QR verifikasi di dalam PDF masih mengarah ke origin lama/lokal."""
+    from urllib.parse import urlparse
+
+    canon = urlparse((canon_url or "").strip())
+    canon_host = (canon.hostname or "").lower()
+    if canon.scheme not in ("http", "https") or not canon.netloc:
+        return False
+    if canon_host in ("localhost", "127.0.0.1", "::1", "0.0.0.0"):
+        return False
+    canon_origin = f"{canon.scheme.lower()}://{canon.netloc.lower()}"
+
+    d_tmp = pymupdf.open(stream=raw_pdf, filetype="pdf")
+    try:
+        for page in d_tmp:
+            for lnk in page.get_links():
+                uri = str(lnk.get("uri") or "").strip()
+                if not uri:
+                    continue
+                uri_low = uri.lower()
+                if "localhost" in uri_low or "127.0.0.1" in uri_low:
+                    return True
+                if "/verify/cert/" in uri_low:
+                    parsed = urlparse(uri)
+                    uri_origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+                    if uri_origin != canon_origin:
+                        return True
+    finally:
+        d_tmp.close()
+    return False
+
+
 def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] = None) -> int:
     """
     Memastikan seluruh sertifikat eksternal yang sudah tersimpan di database
-    memiliki qr_token acak dan PDF telah diregenerasi dengan menyertakan QR Code verifikasi.
+    memiliki qr_token acak dan PDF telah diregenerasi dengan menyertakan QR Code verifikasi
+    pada origin kanonik (`PUBLIC_BASE_URL` / `APP_BASE_URL`).
     """
     import hashlib
     from models import Dokumen
@@ -4699,6 +4732,7 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
         )
         .all()
     )
+    canon_url = get_verification_url("check", base_url=base_url)
     count = 0
     for cert in certs:
         needs_update = False
@@ -4707,30 +4741,21 @@ def ensure_all_certificates_have_qr_tokens(db: Session, base_url: Optional[str] 
             needs_update = True
 
         doc_large = False
-        doc_has_local_qr = False
-        canon_is_public = "localhost" not in get_verification_url("check", base_url=base_url).lower()
+        doc_has_stale_qr = False
         if cert.id_dokumen:
             doc_check = db.query(Dokumen).filter_by(id_dokumen=cert.id_dokumen).first()
             if doc_check:
                 if doc_check.ukuran and doc_check.ukuran > MAX_CERTIFICATE_PDF_BYTES:
                     doc_large = True
-                if canon_is_public:
-                    try:
-                        loaded_doc = read_dokumen(db, cert.id_dokumen)
-                        raw_existing = (loaded_doc or {}).get("bytes")
-                        if raw_existing:
-                            d_tmp = pymupdf.open(stream=raw_existing, filetype="pdf")
-                            if len(d_tmp) > 0:
-                                for lnk in d_tmp[0].get_links():
-                                    uri = str(lnk.get("uri") or "")
-                                    if "localhost" in uri.lower() or "127.0.0.1" in uri:
-                                        doc_has_local_qr = True
-                                        break
-                            d_tmp.close()
-                    except Exception:
-                        pass
+                try:
+                    loaded_doc = read_dokumen(db, cert.id_dokumen)
+                    raw_existing = (loaded_doc or {}).get("bytes")
+                    if raw_existing and _pdf_has_mismatched_qr_origin(raw_existing, canon_url):
+                        doc_has_stale_qr = True
+                except Exception:
+                    pass
 
-        if needs_update or not cert.id_dokumen or doc_large or doc_has_local_qr:
+        if needs_update or not cert.id_dokumen or doc_large or doc_has_stale_qr:
             try:
                 pdf_data = {
                     "nomor_sertifikat": cert.nomor_sertifikat,

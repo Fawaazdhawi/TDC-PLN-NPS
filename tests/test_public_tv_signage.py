@@ -335,7 +335,7 @@ let appendedEl = null;
 
 global.window = {
   __BASE_PATH__: '/dev',
-  location: { origin: 'http://103.157.97.105' },
+  location: { origin: 'http://tdc-npservices.com' },
   isSecureContext: false,
   prompt: (label, val) => { promptCalls.push({ label, val }); return null; },
 };
@@ -380,14 +380,14 @@ dashMethods.showNotification = (msg, color) => dashNotifs.push({ msg, color });
 
 // 1. copyPublicTvUrl pada HTTP non-HTTPS wajib menyalin ke clipboard lewat fallback textarea
 dashMethods.copyPublicTvUrl();
-assert.strictEqual(copiedText, 'http://103.157.97.105/dev/tv');
+assert.strictEqual(copiedText, 'http://tdc-npservices.com/dev/tv');
 assert.strictEqual(dashNotifs[0].color, '#0D7A52');
-assert(dashNotifs[0].msg.includes('http://103.157.97.105/dev/tv'));
+assert(dashNotifs[0].msg.includes('http://tdc-npservices.com/dev/tv'));
 
 // 2. copyTvPresensiLink pada dashboard
 copiedText = null;
 dashMethods.copyTvPresensiLink({ presensi: { presensi_path: '/presensi/tok-abc' } });
-assert.strictEqual(copiedText, 'http://103.157.97.105/dev/presensi/tok-abc');
+assert.strictEqual(copiedText, 'http://tdc-npservices.com/dev/presensi/tok-abc');
 
 // 3. copyTvPresensiLink pada tv_signage
 const tvMethods = eval(tvObjCode);
@@ -396,7 +396,7 @@ tvMethods.assetUrl = (p) => '/dev' + p;
 tvMethods.showToast = (msg, color) => tvToasts.push({ msg, color });
 copiedText = null;
 tvMethods.copyTvPresensiLink({ presensi: { presensi_path: '/presensi/tok-tv' } });
-assert.strictEqual(copiedText, 'http://103.157.97.105/dev/presensi/tok-tv');
+assert.strictEqual(copiedText, 'http://tdc-npservices.com/dev/presensi/tok-tv');
 assert.strictEqual(tvToasts[0].color, '#15803D');
 
 // 4. Jika execCommand juga gagal, tidak boleh klaim sukses dan wajib fallback ke window.prompt
@@ -408,7 +408,7 @@ dashMethods.copyPublicTvUrl();
 assert.strictEqual(copiedText, null);
 assert.strictEqual(dashNotifs[0].color, '#D97706');
 assert.strictEqual(promptCalls.length, 1);
-assert.strictEqual(promptCalls[0].val, 'http://103.157.97.105/dev/tv');
+assert.strictEqual(promptCalls[0].val, 'http://tdc-npservices.com/dev/tv');
 """
         res = subprocess.run([node, "-e", node_test_script], cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
