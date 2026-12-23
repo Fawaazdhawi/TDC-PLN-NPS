@@ -82,7 +82,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 cfg.attributes["connection"] = conn
                 command.upgrade(cfg, "head")
                 ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver, "0010_ellipse_catalog_and_viewer_all")
+                self.assertEqual(ver, "0010_ellipse_and_viewer_all")
 
                 insp = sa_inspect(conn)
                 tables = set(insp.get_table_names())
@@ -213,10 +213,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertNotIn("email_log_reservasi", tables_down)
                 self.assertNotIn("jadwal_pelatihan_mingguan", tables_down)
 
-                # Upgrade kembali ke head -> 0010_ellipse_catalog_and_viewer_all
+                # Upgrade kembali ke head -> 0010_ellipse_and_viewer_all
                 command.upgrade(cfg, "head")
                 ver_up2 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver_up2, "0010_ellipse_catalog_and_viewer_all")
+                self.assertEqual(ver_up2, "0010_ellipse_and_viewer_all")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 

@@ -1,6 +1,6 @@
 """Add master_kode_ellipse table and viewer_all role enum value.
 
-Revision ID: 0010_ellipse_catalog_and_viewer_all
+Revision ID: 0010_ellipse_and_viewer_all
 Revises: 0009_tdc_training_catalog
 Create Date: 2026-12-23
 """
@@ -8,7 +8,7 @@ Create Date: 2026-12-23
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0010_ellipse_catalog_and_viewer_all"
+revision = "0010_ellipse_and_viewer_all"
 down_revision = "0009_tdc_training_catalog"
 branch_labels = None
 depends_on = None
