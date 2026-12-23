@@ -3978,7 +3978,14 @@ def generate_certificate_for_pelatihan(
         (data.get("tgl_pelaksanaan") or "").strip()
         or _format_pelatihan_period(pel.tgl_mulai, pel.tgl_selesai, pel.tahun_pelaksanaan)
     )
-    instansi_label = f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if peg.unit_kerja else "PT PLN Nusantara Power Services"
+    include_instansi = bool(data.get("include_instansi", False))
+    raw_instansi = str(data.get("instansi") or "").strip()
+    if include_instansi:
+        instansi_label = raw_instansi or (
+            f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if peg.unit_kerja else "PT PLN Nusantara Power Services"
+        )
+    else:
+        instansi_label = ""
 
     pdf_data = {
         "nomor_sertifikat": nomor,
@@ -4155,6 +4162,8 @@ def bulk_create_internal_pelatihan_certificates(
                 "unit_penandatangan": row.get("unit_penandatangan") or default_meta.get("unit_penandatangan") or "PT PLN Nusantara Power Services",
                 "id_template": row.get("id_template") if row.get("id_template") not in (None, "") else default_meta.get("id_template"),
                 "id_dokumen_ttd": row.get("id_dokumen_ttd") if row.get("id_dokumen_ttd") not in (None, "") else default_meta.get("id_dokumen_ttd"),
+                "include_instansi": bool(row.get("include_instansi", default_meta.get("include_instansi", False))),
+                "instansi": str(row.get("instansi") or default_meta.get("instansi") or "").strip(),
                 "base_url": default_meta.get("base_url"),
             }
             created_items.append(create_internal_pelatihan_with_certificate(db, item_payload, current_user=current_user))
@@ -5065,7 +5074,7 @@ def _resolve_raw_pdf_for_token(db: Session, token: str) -> Optional[Tuple[str, A
                 "nomor_sertifikat": pel.nomor_sertifikat or f"PEL-{pel.id_pelatihan}",
                 "nama_peserta": nama_p,
                 "nid": peg.nid if peg else "",
-                "instansi": f"PT PLN Nusantara Power Services · {peg.unit_kerja}" if (peg and peg.unit_kerja) else "PT PLN Nusantara Power Services",
+                "instansi": "",
                 "judul_pelatihan": pel.judul_pelatihan,
                 "divisi_penyelenggara": "Training & Development Centre (TDC)",
                 "penyelenggara": pel.penyelenggara or "PT PLN Nusantara Power Services",

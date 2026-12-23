@@ -661,6 +661,7 @@ export function initSertifikatEksternal() {
     switchExtSubMenu,
     openExtDataSubMenu,
     onGenSingleKategoriChange,
+    onToggleSingleIncludeInstansi,
     onPickInternalPegawai,
     gotoPelatihanFromCert,
     openEditExtModal,
@@ -795,9 +796,36 @@ function onGenSingleKategoriChange() {
       : 'Eksternal masuk ke Arsip Sertifikat Eksternal. Internal langsung masuk ke Data Pelatihan Pegawai (Non-Expired).';
   }
 
+  const includeInst = Boolean(byId('genSingleIncludeInstansi')?.checked);
   const instInput = byId('genSingleInstansi');
-  if (isInternal && instInput && (!instInput.value || instInput.value === 'Eksternal')) {
-    instInput.value = 'PT PLN Nusantara Power Services';
+  if (instInput) {
+    instInput.disabled = !includeInst;
+    if (isInternal && includeInst && (!instInput.value || instInput.value === 'Eksternal')) {
+      instInput.value = 'PT PLN Nusantara Power Services';
+    }
+  }
+}
+
+function onToggleSingleIncludeInstansi(el) {
+  const checked = Boolean(el?.checked);
+  const instInput = byId('genSingleInstansi');
+  if (!instInput) return;
+  instInput.disabled = !checked;
+  if (!checked) {
+    instInput.value = '';
+    instInput.placeholder = 'Nonaktif — centang di atas jika ingin dicetak';
+  } else {
+    instInput.placeholder = 'Contoh: PT PLN Nusantara Power Services (OM)';
+    const kat = byId('genSingleKategori')?.value || 'EKSTERNAL';
+    if (kat === 'INTERNAL_PELATIHAN' && !instInput.value.trim()) {
+      const matched = findMatchedPegawai(byId('genSingleNid')?.value || byId('genSinglePegawaiSearch')?.value || '');
+      if (matched) {
+        instInput.value = matched.unit
+          ? `PT PLN Nusantara Power Services (${matched.unit})`
+          : 'PT PLN Nusantara Power Services';
+      }
+    }
+    instInput.focus();
   }
 }
 
@@ -807,7 +835,7 @@ function onPickInternalPegawai(el) {
   if (!matched) return;
   if (byId('genSingleNid')) byId('genSingleNid').value = matched.nid || '';
   if (byId('genSingleNama')) byId('genSingleNama').value = matched.nama || '';
-  if (byId('genSingleInstansi')) {
+  if (byId('genSingleInstansi') && byId('genSingleIncludeInstansi')?.checked) {
     byId('genSingleInstansi').value = matched.unit
       ? `PT PLN Nusantara Power Services (${matched.unit})`
       : 'PT PLN Nusantara Power Services';
@@ -1421,6 +1449,13 @@ function initGenerateFormDefaults(force = false) {
   if (force) {
     const fields = ['genSingleNama', 'genSingleNid', 'genSingleInstansi', 'genSingleEmail', 'genSingleTelp', 'genSingleJudul', 'genSinglePelaksanaan', 'genSingleNomor'];
     fields.forEach((id) => { const el = byId(id); if (el) el.value = ''; });
+    const incInstEl = byId('genSingleIncludeInstansi');
+    if (incInstEl) incInstEl.checked = false;
+    const instEl = byId('genSingleInstansi');
+    if (instEl) {
+      instEl.disabled = true;
+      instEl.placeholder = 'Nonaktif — centang di atas jika ingin dicetak';
+    }
     clearSingleSig();
   }
 }
@@ -1431,7 +1466,8 @@ async function handleSingleGenerate() {
   const isInternal = kategori === 'INTERNAL_PELATIHAN';
   let nama = (byId('genSingleNama')?.value || '').trim();
   let nid = (byId('genSingleNid')?.value || '').trim();
-  let instansi = (byId('genSingleInstansi')?.value || '').trim();
+  const includeInstansi = Boolean(byId('genSingleIncludeInstansi')?.checked);
+  let instansi = includeInstansi ? (byId('genSingleInstansi')?.value || '').trim() : '';
   const judul = (byId('genSingleJudul')?.value || '').trim();
   const tglTerbit = byId('genSingleTglTerbit')?.value || toIsoDate(todayWib());
   const tglPelaksanaan = (byId('genSinglePelaksanaan')?.value || '').trim();
@@ -1459,7 +1495,7 @@ async function handleSingleGenerate() {
     if (matchedPeg) {
       if (!nid) nid = matchedPeg.nid || '';
       if (!nama) nama = matchedPeg.nama || '';
-      if (!instansi) instansi = 'PT PLN Nusantara Power Services (TDC)';
+      if (includeInstansi && !instansi) instansi = matchedPeg.unit ? `PT PLN Nusantara Power Services (${matchedPeg.unit})` : 'PT PLN Nusantara Power Services';
     }
   }
 
@@ -1495,6 +1531,8 @@ async function handleSingleGenerate() {
         nid: nid,
         judul_pelatihan: judul,
         penyelenggara: instansi || 'PT PLN Nusantara Power Services (TDC)',
+        include_instansi: includeInstansi,
+        instansi: instansi,
         tgl_pelaksanaan: tglPelaksanaan,
         tgl_terbit: tglTerbit,
         kota_terbit: kota,
@@ -1599,7 +1637,8 @@ async function handleSingleGenerate() {
 async function handlePreviewLive() {
   const nama = (byId('genSingleNama')?.value || 'NAMA PESERTA CONTOH').trim();
   const nid = (byId('genSingleNid')?.value || '').trim();
-  const instansi = (byId('genSingleInstansi')?.value || '').trim();
+  const includeInstansi = Boolean(byId('genSingleIncludeInstansi')?.checked);
+  const instansi = includeInstansi ? (byId('genSingleInstansi')?.value || '').trim() : '';
   const judul = (byId('genSingleJudul')?.value || 'ULTRA-SUPERCRITICAL (USC)BOILER SIMULATOR TRAINING').trim();
   const tglTerbit = byId('genSingleTglTerbit')?.value || toIsoDate(todayWib());
   const tglPelaksanaan = (byId('genSinglePelaksanaan')?.value || '4–7 Mei 2026').trim();
@@ -1721,7 +1760,17 @@ function rebuildBulkRowsFromMapping() {
   if (!rawRows.length) return;
   const map = extState.bulkMapping || {};
   const incNid = byId('bulkOptIncludeNid')?.checked ?? true;
-  const incInst = byId('bulkOptIncludeInstansi')?.checked ?? true;
+  const incInst = Boolean(byId('bulkOptIncludeInstansi')?.checked);
+  const bulkDefInstEl = byId('bulkDefaultInstansi');
+  if (bulkDefInstEl) {
+    bulkDefInstEl.disabled = !incInst;
+    if (!incInst) {
+      bulkDefInstEl.value = '';
+      bulkDefInstEl.placeholder = 'Nonaktif — centang Instansi di bawah jika ingin dicetak';
+    } else {
+      bulkDefInstEl.placeholder = 'Contoh: PT PLN Nusantara Power Services (kosongkan jika per baris)';
+    }
+  }
   const incPel = byId('bulkOptIncludePelaksanaan')?.checked ?? true;
   const incPred = byId('bulkOptIncludePredikat')?.checked ?? true;
   const kat = byId('genBulkKategori')?.value || 'EKSTERNAL';
@@ -1768,6 +1817,17 @@ function rebuildBulkRowsFromMapping() {
 }
 
 function onBulkMappingChange(el) {
+  const incInst = Boolean(byId('bulkOptIncludeInstansi')?.checked);
+  const bulkDefInstEl = byId('bulkDefaultInstansi');
+  if (bulkDefInstEl) {
+    bulkDefInstEl.disabled = !incInst;
+    if (!incInst) {
+      bulkDefInstEl.value = '';
+      bulkDefInstEl.placeholder = 'Nonaktif — centang Instansi di bawah jika ingin dicetak';
+    } else {
+      bulkDefInstEl.placeholder = 'Contoh: PT PLN Nusantara Power Services (kosongkan jika per baris)';
+    }
+  }
   const fieldKey = el?.dataset?.mapField;
   if (fieldKey) {
     extState.bulkMapping[fieldKey] = el.value || '';
@@ -1901,11 +1961,13 @@ async function handleBulkGenerate() {
     return;
   }
 
+  const bulkIncludeInst = Boolean(byId('bulkOptIncludeInstansi')?.checked);
   const defaultMeta = {
     judul_pelatihan: (byId('bulkDefaultJudul')?.value || '').trim(),
     tgl_pelaksanaan: (byId('bulkDefaultPelaksanaan')?.value || '').trim(),
     tgl_terbit: byId('bulkDefaultTglTerbit')?.value || toIsoDate(todayWib()),
-    instansi: (byId('bulkDefaultInstansi')?.value || '').trim(),
+    include_instansi: bulkIncludeInst,
+    instansi: bulkIncludeInst ? (byId('bulkDefaultInstansi')?.value || '').trim() : '',
     masa_berlaku_tahun: parseInt(byId('bulkDefaultMasa')?.value || '0', 10),
     kota_terbit: 'Surabaya',
     nama_penandatangan: bulkSignerNama,

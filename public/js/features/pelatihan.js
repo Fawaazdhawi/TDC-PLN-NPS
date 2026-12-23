@@ -542,6 +542,10 @@ async function openGeneratePelatihanCert(el) {
       <label class="field"><span>Jabatan Penandatangan *</span>
         <input id="genLatSignerJab" value="" placeholder="Masukkan jabatan penandatangan" required>
       </label>
+      <label class="field" style="grid-column:1 / -1;display:flex;align-items:center;gap:8px;flex-direction:row;margin-top:2px;">
+        <input type="checkbox" id="genLatIncludeInstansi">
+        <span>Sertakan asal direktori / unit kerja pegawai di sertifikat (default nonaktif)</span>
+      </label>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" data-action="closeModal">Batal</button>
@@ -574,6 +578,7 @@ async function submitGeneratePelatihanCert(btn) {
     predikat: byId('genLatPredikat')?.value || 'Lulus Kompeten',
     nama_penandatangan: signerNama,
     jabatan_penandatangan: signerJab,
+    include_instansi: Boolean(byId('genLatIncludeInstansi')?.checked),
     id_template: tplRaw !== '' && tplRaw !== undefined ? Number(tplRaw) : null,
     base_url: window.location.origin,
   };

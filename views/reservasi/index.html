@@ -5455,11 +5455,11 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         :class="activeView === 'services' ? 'nav-active-link' : ''">
                         Layanan
                     </v-btn>
-                    <v-btn text @click="setView('agenda')" class="hm-nav-btn"
+                    <v-btn v-if="isLoggedIn" text @click="setView('agenda')" class="hm-nav-btn"
                         :class="activeView === 'agenda' ? 'nav-active-link' : ''">
                         Agenda & Kalender
                     </v-btn>
-                    <v-btn text @click="setView('matrix')" class="hm-nav-btn"
+                    <v-btn v-if="isLoggedIn" text @click="setView('matrix')" class="hm-nav-btn"
                         :class="activeView === 'matrix' ? 'nav-active-link' : ''">
                         Slot Ruangan
                     </v-btn>
@@ -5646,7 +5646,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title>Layanan &amp; Ruangan</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'agenda' }"
+                    <v-list-item v-if="isLoggedIn" class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'agenda' }"
                         @click="drawer = false; setView('agenda')">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small
@@ -5656,7 +5656,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-list-item-title>Agenda &amp; Kalender</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
-                    <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'matrix' }"
+                    <v-list-item v-if="isLoggedIn" class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'matrix' }"
                         @click="drawer = false; setView('matrix')">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small
@@ -5903,7 +5903,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 </div>
                                 <div class="body-2 font-weight-bold" style="color: var(--color-ink);">{{ ag.name }}
                                 </div>
-                                <div class="caption" style="color: var(--color-muted);">PIC: {{ ag.pic_nama || ag.person
+                                <div v-if="canApproveReservasi" class="caption" style="color: var(--color-muted);">PIC: {{ ag.pic_nama || ag.person
                                     || '-' }}</div>
                             </div>
                         </div>
@@ -5912,7 +5912,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             @click="openBookingWithSlot(selectedRoomDetail, today, finderStart || '08:00', finderEnd || '12:00'); roomDrawer = false;">
                             <v-icon left small>mdi-calendar-plus</v-icon> Pesan Ruangan Ini
                         </v-btn>
-                        <v-btn block outlined color="primary" class="font-weight-bold"
+                        <v-btn v-if="isLoggedIn" block outlined color="primary" class="font-weight-bold"
                             @click="roomDrawer = false; setView('matrix');">
                             <v-icon left small>mdi-view-grid-plus</v-icon> Cek Matriks Slot Lengkap
                         </v-btn>
@@ -6212,7 +6212,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                 {{ cmsHome.ops_flow_title }}
                                             </h3>
                                         </div>
-                                        <button type="button" class="hm-dir-action" @click="setView('agenda')">
+                                        <button v-if="isLoggedIn" type="button" class="hm-dir-action" @click="setView('agenda')">
                                             {{ cmsHome.ops_flow_cta }} &rarr;
                                         </button>
                                     </div>
@@ -6668,7 +6668,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
                                         <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
                                     </button>
-                                    <button type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
+                                    <button v-if="isLoggedIn" type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
                                         Matriks Slot Hari Ini &rarr;
                                     </button>
                                 </div>
@@ -7038,7 +7038,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             <th>Waktu (WIB)</th>
                                             <th>Kegiatan &amp; Deskripsi</th>
                                             <th>Ruangan TDC</th>
-                                            <th>PIC</th>
+                                            <th v-if="canApproveReservasi">PIC</th>
                                             <th>Persetujuan</th>
                                             <th>Status Waktu</th>
                                             <th>Aksi</th>
@@ -7063,7 +7063,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                     <span>{{ item.places || item.room || 'Ruangan TDC' }}</span>
                                                 </span>
                                             </td>
-                                            <td style="font-size: 12.5px;">{{ item.pic_nama || item.person || '-' }}
+                                            <td v-if="canApproveReservasi" style="font-size: 12.5px;">{{ item.pic_nama || item.person || '-' }}
                                             </td>
                                             <td>
                                                 <span class="hm-timeline-row__state"
@@ -7154,7 +7154,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             </div>
                                             <div class="hm-mono-tag mt-1 d-flex align-center flex-wrap" style="gap: 5px; color: var(--color-accent); text-transform: none;">
                                                 <span class="hm-room-dot" :style="{ backgroundColor: getRoomColor(item) }" aria-hidden="true"></span>
-                                                <span>{{ item.places || 'Ruangan TDC' }} &bull; PIC: {{ item.person || '-' }}</span>
+                                                <span>{{ item.places || 'Ruangan TDC' }}<template v-if="canApproveReservasi"> &bull; PIC: {{ item.person || '-' }}</template></span>
                                                 <span v-if="item.jenis_agenda === 0" class="hm-status-warn-text"> &bull;
                                                     MENUNGGU VERIFIKASI</span>
                                                 <span v-else-if="item.jenis_agenda === 2" style="color: #B91C1C;">
@@ -8721,8 +8721,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     </div>
                                 </v-col>
 
-                                <!-- PIC Pemohon -->
-                                <v-col cols="12" sm="6" class="mb-3">
+                                <!-- PIC Pemohon (khusus admin & staff pengelola) -->
+                                <v-col v-if="canApproveReservasi" cols="12" sm="6" class="mb-3">
                                     <div class="d-flex align-start">
                                         <v-avatar size="36" color="#E2E8F0" class="mr-3 mt-1 event-detail-icon-bg">
                                             <v-icon color="#005A9C" small>mdi-account-tie</v-icon>
@@ -8737,8 +8737,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     </div>
                                 </v-col>
 
-                                <!-- Kontak WhatsApp -->
-                                <v-col cols="12" sm="6" class="mb-3">
+                                <!-- Kontak WhatsApp (khusus admin & staff pengelola) -->
+                                <v-col v-if="canApproveReservasi" cols="12" sm="6" class="mb-3">
                                     <div class="d-flex align-start">
                                         <v-avatar size="36" color="#DCFCE7" class="mr-3 mt-1 event-detail-wa-bg">
                                             <v-icon color="#16A34A" small>mdi-whatsapp</v-icon>
@@ -9886,22 +9886,27 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.finderDate = qpDate;
             }
 
+            let initialView = 'home';
             if (normalizeViewAlias(qpView)) {
-                this.activeView = normalizeViewAlias(qpView);
+                initialView = normalizeViewAlias(qpView);
             } else if (normalizeViewAlias(hash)) {
-                this.activeView = normalizeViewAlias(hash);
+                initialView = normalizeViewAlias(hash);
             } else if (path === 'about') {
-                this.activeView = 'home';
+                initialView = 'home';
             } else if (path === 'facility-booking' || path === 'booking') {
-                this.activeView = 'facility-booking';
+                initialView = 'facility-booking';
             } else if (path === 'contact') {
-                this.activeView = 'contact';
+                initialView = 'contact';
             } else if (path === 'today' || path === 'agenda') {
-                this.activeView = 'agenda';
+                initialView = 'agenda';
             } else if (path === 'services') {
-                this.activeView = 'services';
-            } else {
+                initialView = 'services';
+            }
+            if ((initialView === 'agenda' || initialView === 'matrix') && !this.isLoggedIn) {
+                this._pendingAuthView = initialView;
                 this.activeView = 'home';
+            } else {
+                this.activeView = initialView;
             }
 
             const flashErr = sessionStorage.getItem('tdc_flash_error');
@@ -9937,7 +9942,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
             window.addEventListener('popstate', () => {
                 const h = (window.location.hash || '').replace('#', '').trim().toLowerCase();
-                this.activeView = normalizeViewAlias(h) || 'home';
+                const nextView = normalizeViewAlias(h) || 'home';
+                if ((nextView === 'agenda' || nextView === 'matrix') && !this.isLoggedIn) {
+                    this.activeView = 'home';
+                    return;
+                }
+                this.activeView = nextView;
             });
 
             this.$nextTick(() => {
@@ -10426,6 +10436,15 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.roomDrawer = false;
                 if (view === 'about') view = 'home';
                 if (view === 'booking') view = 'facility-booking';
+                if ((view === 'agenda' || view === 'matrix') && !this.isLoggedIn) {
+                    this.snackbarMessage = 'Silakan masuk terlebih dahulu untuk melihat Agenda & Kalender atau Slot Ruangan.';
+                    this.snackbar = true;
+                    if (window.history && window.history.replaceState) {
+                        window.history.replaceState(null, '', (window.__BASE_PATH__ || '') + '/');
+                    }
+                    this.activeView = 'home';
+                    return;
+                }
                 if (this.activeView === view) {
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                     return;
@@ -11272,14 +11291,30 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         if (payload.authenticated && u) {
                             this.isLoggedIn = true;
                             this.currentUser = u;
+                            if (this._pendingAuthView) {
+                                const target = this._pendingAuthView;
+                                this._pendingAuthView = null;
+                                this.setView(target);
+                            }
                         } else {
                             this.isLoggedIn = false;
                             this.currentUser = {};
+                            if (this._pendingAuthView || this.activeView === 'agenda' || this.activeView === 'matrix') {
+                                this._pendingAuthView = null;
+                                this.activeView = 'home';
+                                if (window.history && window.history.replaceState) {
+                                    window.history.replaceState(null, '', (window.__BASE_PATH__ || '') + '/');
+                                }
+                            }
                         }
                     })
                     .catch(() => {
                         this.isLoggedIn = false;
                         this.currentUser = {};
+                        this._pendingAuthView = null;
+                        if (this.activeView === 'agenda' || this.activeView === 'matrix') {
+                            this.activeView = 'home';
+                        }
                     });
             },
             // Autentikasi sesi cookie HttpOnly + pembersihan sisa token lokal

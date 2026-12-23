@@ -1119,11 +1119,15 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   </div>
                   <div>
                     <label for="genSingleInstansi"
-                      style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi / Perusahaan
+                      style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Asal Direktorat / Unit / Instansi
                       <span class="muted" style="font-weight:400;">(Opsional)</span></label>
+                    <label class="adj-check-label" style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:0.82rem;cursor:pointer;">
+                      <input type="checkbox" id="genSingleIncludeInstansi" data-change="onToggleSingleIncludeInstansi">
+                      <span>Sertakan asal direktori / unit / instansi di sertifikat</span>
+                    </label>
                     <input type="text" id="genSingleInstansi"
-                      placeholder="Instansi / Perusahaan (kosongkan jika tidak perlu)" style="width:100%;"
-                      autocomplete="off">
+                      placeholder="Nonaktif — centang di atas jika ingin dicetak" style="width:100%;"
+                      autocomplete="off" disabled>
                   </div>
                 </div>
 
@@ -1361,8 +1365,8 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     <label for="bulkDefaultInstansi"
                       style="display:block;margin-bottom:6px;font-weight:600;font-size:0.85rem;">Instansi Asal (Default
                       · Opsional)</label>
-                    <input type="text" id="bulkDefaultInstansi" placeholder="Kosongkan jika tidak dicetak di sertifikat"
-                      value="" style="width:100%;" autocomplete="off">
+                    <input type="text" id="bulkDefaultInstansi" placeholder="Nonaktif — centang Instansi di bawah jika ingin dicetak"
+                      value="" style="width:100%;" autocomplete="off" disabled>
                   </div>
                   <div>
                     <label for="bulkDefaultMasa"
@@ -1470,7 +1474,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                     <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludeNid"
                         data-change="onBulkMappingChange" checked><span>NID</span></label>
                     <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludeInstansi"
-                        data-change="onBulkMappingChange" checked><span>Instansi</span></label>
+                        data-change="onBulkMappingChange"><span>Asal Direktori / Instansi</span></label>
                     <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludePelaksanaan"
                         data-change="onBulkMappingChange" checked><span>Tanggal Pelaksanaan</span></label>
                     <label class="adj-check-label"><input type="checkbox" id="bulkOptIncludePredikat"
