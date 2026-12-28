@@ -6,6 +6,7 @@
 # TITIK UBAH UTAMA: _collect_room_taxonomy, list_rooms, create_room, update_room, delete_room
 # ============================================================================
 
+import re
 from typing import Dict, Any, Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from pydantic import BaseModel
@@ -49,6 +50,24 @@ class RoomUpdateRequest(BaseModel):
     room_gambar: Optional[str] = None
     room_warna: Optional[str] = None
     room_fasilitas: Optional[str] = None
+
+
+_DEFAULT_LOC_RE = re.compile(r"^Lantai\s+[^\s·•-]+\s*[·•-]\s*Gedung TDC$", re.IGNORECASE)
+
+
+def _normalize_room_kapasitas(raw_val: Any, fallback: str = "20") -> str:
+    if raw_val in (None, ""):
+        return fallback
+    text = str(raw_val).strip()
+    if not text:
+        return fallback
+    m = re.match(r"^(-?\d+)", text)
+    if not m:
+        raise HTTPException(status_code=400, detail="Kapasitas ruangan harus berupa angka positif.")
+    num = int(m.group(1))
+    if num < 1:
+        raise HTTPException(status_code=400, detail="Kapasitas ruangan minimal 1 orang.")
+    return text
 
 
 def _collect_room_taxonomy(room_list: List[Dict[str, Any]]) -> Dict[str, List[str]]:
@@ -123,7 +142,7 @@ def create_room(payload: RoomCreateRequest, request: Request, db: Session = Depe
     nama = (payload.room_nama or "").strip()
     if not nama:
         raise HTTPException(status_code=400, detail="Nama ruangan wajib diisi")
-    kapasitas = str(payload.room_kapasitas).strip() if payload.room_kapasitas not in (None, "") else "20"
+    kapasitas = _normalize_room_kapasitas(payload.room_kapasitas, fallback="20")
 
     defaults = infer_room_defaults(None, nama, idx=db.query(Room).count())
     lantai = (payload.room_lantai or "").strip() or defaults["room_lantai"]
@@ -179,22 +198,30 @@ def update_room(id: int, payload: RoomUpdateRequest, request: Request, db: Sessi
             raise HTTPException(status_code=400, detail="Nama ruangan wajib diisi")
         r.room_nama = nama
     if payload.room_kapasitas is not None:
-        r.room_kapasitas = str(payload.room_kapasitas).strip() or r.room_kapasitas
+        r.room_kapasitas = _normalize_room_kapasitas(payload.room_kapasitas, fallback=r.room_kapasitas or "20")
 
     old_floor = (r.room_lantai or "").strip()
+    old_lokasi = (r.room_lokasi or "").strip()
+    floor_changed = False
     if payload.room_lantai is not None:
         lantai = payload.room_lantai.strip()
         if lantai:
+            floor_changed = lantai != old_floor
             r.room_lantai = lantai
-            if payload.room_lokasi is None and (not r.room_lokasi or r.room_lokasi == f"Lantai {old_floor} · Gedung TDC"):
-                r.room_lokasi = f"Lantai {lantai} · Gedung TDC"
+    if payload.room_lokasi is not None:
+        lok = payload.room_lokasi.strip()
+        if not lok:
+            r.room_lokasi = f"Lantai {r.room_lantai or '1'} · Gedung TDC"
+        elif floor_changed and lok == old_lokasi and _DEFAULT_LOC_RE.match(lok):
+            r.room_lokasi = f"Lantai {r.room_lantai} · Gedung TDC"
+        else:
+            r.room_lokasi = lok
+    elif floor_changed and (not old_lokasi or old_lokasi == f"Lantai {old_floor} · Gedung TDC" or _DEFAULT_LOC_RE.match(old_lokasi)):
+        r.room_lokasi = f"Lantai {r.room_lantai} · Gedung TDC"
     if payload.room_kategori is not None:
         kat = payload.room_kategori.strip()
         if kat:
             r.room_kategori = kat
-    if payload.room_lokasi is not None:
-        lok = payload.room_lokasi.strip()
-        r.room_lokasi = lok or f"Lantai {r.room_lantai or '1'} · Gedung TDC"
     if payload.room_gambar is not None:
         new_img = payload.room_gambar.strip()
         old_img = (r.room_gambar or "").strip()

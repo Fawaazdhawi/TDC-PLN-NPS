@@ -8824,7 +8824,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     v-model="roomForm.room_fasilitas"
                                     label="Fasilitas Utama (Pisahkan Koma)"
                                     placeholder="AC &amp; Proyektor, Papan Tulis, Wi-Fi PLN"
-                                    outlined dense hide-details="auto" class="mb-3"
+                                    hint="Semua item dipisah koma akan ditampilkan di kartu Layanan &amp; Detail Ruangan"
+                                    persistent-hint
+                                    outlined dense class="mb-3"
                                 ></v-text-field>
                             </v-col>
                         </v-row>
@@ -10203,6 +10205,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     { label: 'Kelas / Auditorium', url: '/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg' },
                     { label: 'Umum / Gedung', url: '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg' }
                 ],
+                roomInitialFloor: '',
+                roomInitialLocation: '',
                 roomForm: {
                     room_id: null,
                     room_nama: '',
@@ -11901,19 +11905,25 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     let initialColor = '#005A9C';
                     if (item) {
                         initialColor = this.normalizeHexColor(item.room_warna, '#005A9C');
+                        const initFloor = String(item.room_lantai || '1');
+                        const initLokasi = item.room_lokasi || ('Lantai ' + initFloor + ' · Gedung TDC');
+                        this.roomInitialFloor = initFloor;
+                        this.roomInitialLocation = initLokasi;
                         this.roomForm = {
                             room_id: item.room_id,
                             room_nama: item.room_nama,
                             room_kapasitas: item.room_kapasitas,
-                            room_lantai: String(item.room_lantai || '1'),
+                            room_lantai: initFloor,
                             room_kategori: item.room_kategori || 'Kelas & Auditorium',
-                            room_lokasi: item.room_lokasi || ('Lantai ' + (item.room_lantai || '1') + ' · Gedung TDC'),
+                            room_lokasi: initLokasi,
                             room_gambar: item.room_gambar || '/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg',
                             room_warna: initialColor,
                             room_fasilitas: item.room_fasilitas || 'AC & Proyektor, Papan Tulis, Wi-Fi PLN'
                         };
                     } else {
                         initialColor = this.pickUniqueRoomColor(null, null);
+                        this.roomInitialFloor = '';
+                        this.roomInitialLocation = '';
                         this.roomForm = {
                             room_id: null,
                             room_nama: '',
@@ -11980,12 +11990,25 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         const isEdit = !!this.roomForm.room_id;
                         const lantaiVal = String(this.roomForm.room_lantai || '1').replace(/[^0-9a-zA-Z]/g, '').trim() || '1';
                         const kategoriVal = String(this.roomForm.room_kategori || 'Kelas & Auditorium').trim() || 'Kelas & Auditorium';
+                        let lokasiVal = String(this.roomForm.room_lokasi || '').trim();
+                        const defaultLocRe = /^Lantai\s+[^\s·•-]+\s*[·•-]\s*Gedung TDC$/i;
+                        if (!lokasiVal) {
+                            lokasiVal = 'Lantai ' + lantaiVal + ' · Gedung TDC';
+                        } else if (
+                            isEdit &&
+                            this.roomInitialFloor &&
+                            lantaiVal !== this.roomInitialFloor &&
+                            lokasiVal === this.roomInitialLocation &&
+                            defaultLocRe.test(lokasiVal)
+                        ) {
+                            lokasiVal = 'Lantai ' + lantaiVal + ' · Gedung TDC';
+                        }
                         const payload = {
                             room_nama: String(this.roomForm.room_nama).trim(),
                             room_kapasitas: String(this.roomForm.room_kapasitas),
                             room_lantai: lantaiVal,
                             room_kategori: kategoriVal,
-                            room_lokasi: String(this.roomForm.room_lokasi || '').trim() || ('Lantai ' + lantaiVal + ' · Gedung TDC'),
+                            room_lokasi: lokasiVal,
                             room_gambar: imageUrl,
                             room_warna: this.normalizeHexColor(this.roomHexInput || this.roomForm.room_warna, '#005A9C'),
                             room_fasilitas: String(this.roomForm.room_fasilitas || '').trim()

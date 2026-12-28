@@ -5032,6 +5032,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             border: 1px solid var(--color-rule);
             background: var(--color-paper);
             color: var(--color-ink-2);
+            max-width: 100%;
+            overflow-wrap: anywhere;
         }
 
         /* WCAG AA Semantic Status Contrast Fixes */
@@ -6758,7 +6760,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             <div class="d-flex align-start justify-space-between" style="gap: 8px;">
                                                 <h3 class="hm-spec-card__title" style="font-size: 16px;">{{ rm.room_nama }}</h3>
                                                 <v-icon size="19" style="color: var(--color-accent); flex-shrink: 0;">{{
-                                                    getRoomIcon(rm.room_nama) }}</v-icon>
+                                                    getRoomIcon(rm.room_nama, rm.room_kategori) }}</v-icon>
                                             </div>
                                             <div class="d-flex align-center flex-wrap mt-1" style="gap: 6px;">
                                                 <span class="hm-mono-tag d-inline-flex align-center" style="gap: 5px; font-size: 10.5px;">
@@ -7364,9 +7366,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                     String(rm.room_id).padStart(3, '0') }}</span>
                                                 <span class="hm-mono-tag">{{ rm.room_kapasitas }} ORG</span>
                                             </div>
-                                            <div class="font-weight-bold hm-ink mt-1"
-                                                style="font-size: 13.5px; line-height: 1.3;">
-                                                {{ rm.room_nama }}
+                                            <div class="font-weight-bold hm-ink mt-1 d-flex align-center"
+                                                style="font-size: 13.5px; line-height: 1.3; gap: 6px;">
+                                                <span :style="{ width: '8px', height: '8px', borderRadius: '2px', flexShrink: 0, display: 'inline-block', backgroundColor: rm.room_warna || '#005A9C' }"></span>
+                                                <span>{{ rm.room_nama }}</span>
                                             </div>
                                         </td>
                                         <td v-for="(slot, sIdx) in rm.slots" :key="sIdx" class="hm-switchboard-td"
@@ -9010,6 +9013,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         (r.room_nama || '').toLowerCase().includes(q) ||
                         (r.room_lokasi || '').toLowerCase().includes(q) ||
                         (r.room_kategori || '').toLowerCase().includes(q) ||
+                        (r.room_fasilitas || '').toLowerCase().includes(q) ||
                         ('lantai ' + (r.room_lantai || '')).includes(q) ||
                         String(r.room_kapasitas || '').includes(q) ||
                         code.includes(q)
@@ -10730,14 +10734,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (customImg) {
                     return this.assetUrl(customImg);
                 }
+                const cat = String((room && room.room_kategori) || '').toLowerCase();
                 const name = String((room && room.room_nama) || '').toLowerCase();
-                if (name.includes('simulator')) {
+                const hint = cat || name;
+                if (hint.includes('simulator')) {
                     return this.assetUrl('/images/carousels/1767680150_06d8e20f04eba2aaaf94.jpg');
                 }
-                if (name.includes('workshop')) {
+                if (hint.includes('workshop') || hint.includes('bengkel')) {
                     return this.assetUrl('/images/carousels/1767836510_c0e60479ffceec077111.jpg');
                 }
-                if (name.includes('auditorium') || name.includes('ruang') || name.includes('lab') || name.includes('kelas')) {
+                if (hint.includes('auditorium') || hint.includes('ruang') || hint.includes('lab') || hint.includes('kelas')) {
                     return this.assetUrl('/images/carousels/1767680189_4d60ca375d50aa5701dc.jpg');
                 }
                 return this.assetUrl('/images/carousels/1767681229_1f3c6f863e675dc97e64.jpg');
@@ -10745,17 +10751,29 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             getRoomAmenities(room) {
                 const rawFac = String((room && room.room_fasilitas) || '').trim();
                 if (rawFac) {
-                    const parts = rawFac.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3);
+                    const seen = new Set();
+                    const parts = rawFac
+                        .split(/[,;\n]+/)
+                        .map(s => s.trim().replace(/^(?:(?:dan|serta)\s+|[&•·-]\s*)+/i, '').trim())
+                        .filter(item => {
+                            if (!item) return false;
+                            const key = item.toLowerCase();
+                            if (seen.has(key)) return false;
+                            seen.add(key);
+                            return true;
+                        });
                     if (parts.length) return parts;
                 }
+                const cat = String((room && room.room_kategori) || '').toLowerCase();
                 const name = String((room && room.room_nama) || '').toLowerCase();
-                if (name.includes('simulator')) {
+                const hint = cat || name;
+                if (hint.includes('simulator')) {
                     return ['Simulator DCS', 'Display HD', 'Wi-Fi PLN'];
                 }
-                if (name.includes('workshop')) {
+                if (hint.includes('workshop') || hint.includes('bengkel')) {
                     return ['Bengkel Praktik K3', 'Alat Uji', 'Wi-Fi PLN'];
                 }
-                if (name.includes('auditorium')) {
+                if (name.includes('auditorium') || cat === 'auditorium') {
                     return ['Audio Konferensi', 'Dual Display', 'Wi-Fi PLN'];
                 }
                 return ['AC & Proyektor', 'Papan Tulis', 'Wi-Fi PLN'];
@@ -11969,13 +11987,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     this.syncCalendarLayout();
                 });
             },
-            getRoomIcon(name) {
-                if (!name) return 'mdi-chair-school';
-                const n = name.toLowerCase();
-                if (n.includes('workshop')) return 'mdi-tools';
-                if (n.includes('simulator')) return 'mdi-monitor';
-                if (n.includes('auditorium')) return 'mdi-theater';
-                if (n.includes('lab')) return 'mdi-laptop';
+            getRoomIcon(name, kategori) {
+                const kat = String(kategori || '').toLowerCase();
+                const n = String(name || '').toLowerCase();
+                const src = kat || n;
+                if (src.includes('workshop') || src.includes('bengkel')) return 'mdi-tools';
+                if (src.includes('simulator')) return 'mdi-monitor';
+                if (n.includes('auditorium') || kat === 'auditorium') return 'mdi-theater';
+                if (n.includes('lab') || kat === 'lab' || kat.includes('laboratorium')) return 'mdi-laptop';
                 return 'mdi-chair-school';
             },
             showEvent({ nativeEvent, event }) {
@@ -12300,6 +12319,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         if (res.data.status == true) {
                             this.dataRoom = res.data.data || [];
                             this.roomsLoaded = true;
+                            if (this.selectedRoomDetail && this.selectedRoomDetail.room_id != null) {
+                                const updatedDetail = this.dataRoom.find(
+                                    r => String(r.room_id) === String(this.selectedRoomDetail.room_id)
+                                );
+                                if (updatedDetail) {
+                                    this.selectedRoomDetail = updatedDetail;
+                                } else {
+                                    this.roomDrawer = false;
+                                    this.selectedRoomDetail = null;
+                                }
+                            }
                             if (Array.isArray(res.data.categories) && res.data.categories.length) {
                                 this.roomCategories = res.data.categories;
                             }

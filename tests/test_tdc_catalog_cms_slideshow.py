@@ -264,6 +264,74 @@ class TestCatalogCmsSlideshow(unittest.TestCase):
         for key in ("master", "pegawai", "sertifikasi", "pelatihan", "riwayat", "dashboard", "jabatan"):
             self.assertIn(key, d)
 
+    def test_05_room_floor_location_sync_capacity_validation_and_full_fasilitas(self):
+        admin_hdr = _login("8810001A")
+
+        # Kapasitas tidak valid harus ditolak 400
+        for bad_cap in ("0", "-5", "abc"):
+            r_bad = client.post(
+                "/api/room/save",
+                headers=admin_hdr,
+                json={"room_nama": "Ruang Uji Cap Invalid", "room_kapasitas": bad_cap},
+            )
+            self.assertEqual(r_bad.status_code, 400, f"Expected 400 for {bad_cap}: {r_bad.text}")
+
+        full_fac = "AC, Proyektor, Kursi, Meja, Flipchart, Papan Tulis, Pointer, dan Akses WIFI, & Instruktur Simulator"
+        r_create = client.post(
+            "/api/room/save",
+            headers=admin_hdr,
+            json={
+                "room_nama": "Ruang Uji Sinkron 101",
+                "room_kapasitas": "25",
+                "room_lantai": "1",
+                "room_kategori": "Workshop",
+                "room_fasilitas": full_fac,
+            },
+        )
+        self.assertEqual(r_create.status_code, 200, r_create.text)
+        created = r_create.json()["data"]
+        rid = created["room_id"]
+        self.assertEqual(created["room_lokasi"], "Lantai 1 · Gedung TDC")
+        self.assertEqual(created["room_fasilitas"], full_fac)
+
+        # Ubah lantai sambil tetap mengirim lokasi default lama -> auto-sync ke Lantai 3
+        r_upd1 = client.put(
+            f"/api/room/update/{rid}",
+            headers=admin_hdr,
+            json={
+                "room_lantai": "3",
+                "room_lokasi": "Lantai 1 · Gedung TDC",
+            },
+        )
+        self.assertEqual(r_upd1.status_code, 200, r_upd1.text)
+        self.assertEqual(r_upd1.json()["data"]["room_lantai"], "3")
+        self.assertEqual(r_upd1.json()["data"]["room_lokasi"], "Lantai 3 · Gedung TDC")
+
+        # Lokasi kustom tetap dipertahankan meski lantai berubah
+        r_upd2 = client.put(
+            f"/api/room/update/{rid}",
+            headers=admin_hdr,
+            json={
+                "room_lantai": "4",
+                "room_lokasi": "Sayap Timur Gedung Utama",
+            },
+        )
+        self.assertEqual(r_upd2.status_code, 200, r_upd2.text)
+        self.assertEqual(r_upd2.json()["data"]["room_lantai"], "4")
+        self.assertEqual(r_upd2.json()["data"]["room_lokasi"], "Sayap Timur Gedung Utama")
+
+        # Kapasitas update invalid ditolak 400
+        r_upd_bad = client.put(
+            f"/api/room/update/{rid}",
+            headers=admin_hdr,
+            json={"room_kapasitas": "0"},
+        )
+        self.assertEqual(r_upd_bad.status_code, 400)
+
+        # Bersihkan ruangan uji
+        r_del = client.delete(f"/api/room/delete/{rid}", headers=admin_hdr)
+        self.assertEqual(r_del.status_code, 200, r_del.text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

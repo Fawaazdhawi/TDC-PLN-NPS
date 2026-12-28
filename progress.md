@@ -5,6 +5,19 @@
 - **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
 - **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
 
+## 0.70. Fix Katalog Ruangan → Halaman Layanan (Full Fasilitas, Sinkronisasi Lantai/Lokasi, Search, Ikon & Drawer Live) (`main`, `2026-12-28`)
+- **Frontend Portal Publik ([`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html)):**
+  - Menghapus `.slice(0, 3)` di `getRoomAmenities()` agar seluruh fasilitas yang disimpan di `/dashboard#rooms` tampil di kartu `#services`, membersihkan awalan kata sambung (`dan `, `& `, `- `, `• `, `serta `) dan duplikat, serta menambah `overflow-wrap: anywhere` pada `.hm-amenity-pill`.
+  - Menambahkan `room_fasilitas` ke pencarian `_hmFilterRooms()` di halaman Layanan.
+  - Memprioritaskan `room_kategori` pada `getRoomIcon(name, kategori)` dan fallback `getRoomPhoto()` / `getRoomAmenities()` (dengan guard agar kategori default `'Kelas & Auditorium'` tidak salah memberi ikon/fasilitas Auditorium ke ruang kelas biasa).
+  - Menambahkan indikator warna `room_warna` pada baris ruangan Matriks Slot (`#matrix`) dan menyinkronkan ulang `selectedRoomDetail` saat `getRoom()` dipicu oleh WebSocket `rooms_updated`.
+- **Console Admin & Backend ([`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html), [`controllers/reservasi/room_controller.py`](file:///home/dapp/Projects/Program_1/controllers/reservasi/room_controller.py)):**
+  - Memperbaiki sinkronisasi otomatis `room_lokasi` saat `room_lantai` diubah (melacak nilai awal di dialog & regex pola default `Lantai X · Gedung TDC`, sambil tetap mempertahankan lokasi kustom).
+  - Menambahkan helper `_normalize_room_kapasitas()` (menolak angka `< 1` / non-numerik dengan HTTP `400`) serta hint input fasilitas di modal Edit Ruangan.
+- **Verifikasi Gate (`AGENTS.md` §5):**
+  - Test baru: [`tests/frontend/room_amenities.test.mjs`](file:///home/dapp/Projects/Program_1/tests/frontend/room_amenities.test.mjs) & `test_05_room_floor_location_sync_capacity_validation_and_full_fasilitas` di [`tests/test_tdc_catalog_cms_slideshow.py`](file:///home/dapp/Projects/Program_1/tests/test_tdc_catalog_cms_slideshow.py).
+  - `py_compile`, inline `<script>` (`4/4` index, `5/5` dashboard), `node --test tests/frontend/*.test.mjs` (**40/40 PASS**), `pytest` (`test_tdc_catalog_cms_slideshow` **5/5 PASS**, `test_portal_cms_media` **9/9 PASS**, `test_public_tv_signage` + `test_wave11_t1_dashboard_analytics` PASS), `CDN=0`, `GRAD=0`.
+
 ## 0.69. Layar TV Multi-Hari + Judul Baru & Rebuild HD Vector Letterhead Layar Penuh / Door Sign (`main`, `2026-12-28`)
 - **Layar TV Signage — Judul Baru & Selector 7 Hari ([`controllers/reservasi/agenda_controller.py`](file:///home/dapp/Projects/Program_1/controllers/reservasi/agenda_controller.py), [`views/reservasi/tv_signage.html`](file:///home/dapp/Projects/Program_1/views/reservasi/tv_signage.html), [`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html)):**
   - Mengubah judul header dari `JADWAL KEGIATAN HARI INI · DIVISI TDC` menjadi **`Jadwal Kegiatan - Training Development Center`** di `/tv` (`/tv-jadwal`, `/signage`) dan pratinjau Control Room (`dashboard.html`).
