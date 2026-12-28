@@ -217,6 +217,7 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         ],
         "floor_explorer_tag": "EKSPLORASI LANTAI · DETAIL RUANG",
         "floor_explorer_title": "Cek Jadwal Ruangan Hari Ini",
+        "floor_explorer_all_label": "Semua ({room_count})",
         "ops_flow_tag": "OPERASIONAL & ALUR RESERVASI",
         "ops_flow_title": "Status Hari Ini & 4 Langkah Cepat",
         "ops_flow_cta": "Agenda & Kalender",
@@ -248,6 +249,8 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         "brochure_url": "/assets/images/tdc_about_brochure.jpg",
         "brochure_title": "Brosur Resmi Fasilitas & Layanan TDC PLN NPS",
         "catalog_doc_title": "Katalog Resmi Program Pelatihan TDC PT PLN Nusantara Power Services",
+        "catalog_doc_sub": "41 program dalam 7 kategori (Simulator, Workshop, Control, Maintenance, Operation, O&M, Training Lainnya) • In-Class, In-House, Blended & Custom Training.",
+        "catalog_doc_cta_label": "Lihat Dokumen Asli (PDF)",
         "catalog_doc_pdf_url": "/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf",
         "catalog_doc_docx_url": "/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx",
         "indicators": [
@@ -324,6 +327,7 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         "curriculum_title": "Kurikulum Teknis & Manajerial TDC",
         "curriculum_cluster_a_title": "Cluster A — Pelatihan Teknis Pembangkitan",
         "curriculum_cluster_b_title": "Cluster B — K3, Keuangan, Administrasi & SCM",
+        "curriculum_search_placeholder": "Saring silabus modul (mis. PLTU, PLTMG, K3, Proteksi, SCM, AVR)...",
         "tech_curriculums": [
             "Pelatihan Simulator PLTU (CFB Boiler & Ultra Super Critical)",
             "Pelatihan Simulator PLTMG (High Fidelity Control)",
@@ -386,6 +390,129 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
         "map_title": "Gedung Training Development Center — Kawasan Bandara Juanda, Sidoarjo",
         "map_cta_label": "Buka Google Maps",
         "map_url": "https://maps.app.goo.gl/qA8GqQG5VCTrZvja8",
+    },
+    "services": {
+        "meta_code": "KATALOG FASILITAS & STANDAR OPERASIONAL",
+        "meta_count_template": "MENAMPILKAN {filtered_count} DARI {room_count} RUANGAN TERDAFTAR",
+        "hero_title": "Layanan & Katalog",
+        "hero_title_accent": "{room_count} Ruangan TDC",
+        "hero_lead": "Jelajahi spesifikasi tiap ruangan, cek agenda hari ini pada foto kartu, lalu pesan sesuai prosedur K3 & 5S.",
+        "cta_primary_label": "Ajukan Reservasi",
+        "cta_secondary_label": "Matriks Slot Hari Ini",
+        "search_placeholder": "Cari nama ruangan, lantai, atau kapasitas (mis. Auditorium, PLTU, Workshop, 40)...",
+        "empty_title": "Tidak Ada Ruangan Sesuai Filter",
+        "empty_subtitle": "Atur ulang filter lantai, kategori fasilitas, atau kata kunci pencarian Anda.",
+        "empty_reset_label": "Reset Filter Katalog",
+        "sop_summary_title": "SOP · 4 Tahap Standar Peminjaman Ruangan TDC",
+        "sop_summary_meta": "KLIK UNTUK BUKA",
+        "sop_cta_label": "Ajukan Sekarang",
+        "sop_steps": [
+            {
+                "title": "Pengajuan Online",
+                "icon": "mdi-calendar-plus",
+                "summary": "Isi formulir reservasi minimal H-1 sebelum kegiatan beserta nama acara & kontak PIC.",
+                "detail": "Gunakan Quick Slot Finder atau Matriks Slot untuk mengisi jam otomatis.",
+            },
+            {
+                "title": "Verifikasi Jadwal",
+                "icon": "mdi-clock-check-outline",
+                "summary": "Validasi interval per 30 menit memblokir jadwal bentrok dan memeriksa kesiapan sarana.",
+                "detail": "Sistem mengecek konflik lintas tanggal & jam operasional 08:00–16:00 WIB.",
+            },
+            {
+                "title": "Konfirmasi & Email",
+                "icon": "mdi-email-check-outline",
+                "summary": "Operator / Admin TDC menerbitkan persetujuan dan notifikasi email resmi otomatis.",
+                "detail": "Pantau perkembangan real-time lewat Kode Booking REV-... di Lacak Status.",
+            },
+            {
+                "title": "Pelaksanaan & 5S",
+                "icon": "mdi-shield-check-outline",
+                "summary": "Lapor ke Sekretariat TDC sebelum mulai dan pastikan ruangan rapi pasca kegiatan.",
+                "detail": "Matikan AC/proyektor & kembalikan layout meja sesuai standar K3 & 5S.",
+            },
+        ],
+        "k3_summary_title": "REGULASI · Tata Tertib K3 & 5S Penggunaan Fasilitas",
+        "k3_summary_meta": "6 ATURAN WAJIB",
+        "k3_rules": [
+            {
+                "idx": "01",
+                "title": "Budaya K3 & No Smoking",
+                "desc": "Dilarang keras merokok di seluruh area gedung, lorong, dan fasilitas workshop praktikum TDC.",
+            },
+            {
+                "idx": "02",
+                "title": "Efisiensi Energi Listrik",
+                "desc": "Wajib mematikan unit AC, proyektor, mik wireless, dan lampu penerangan saat meninggalkan ruangan.",
+            },
+            {
+                "idx": "03",
+                "title": "Tanggung Jawab Sarana",
+                "desc": "Pemohon bertanggung jawab penuh atas keutuhan proyektor, mik wireless, simulator, dan mebelair selama acara.",
+            },
+            {
+                "idx": "04",
+                "title": "Pemberitahuan Pembatalan",
+                "desc": "Pembatalan atau pergeseran jadwal wajib dikonfirmasi ke Sekretariat TDC minimal 12 jam sebelum mulai.",
+            },
+            {
+                "idx": "05",
+                "title": "Kerapian Layout (5S)",
+                "desc": "Kembalikan susunan meja, kursi, dan papan tulis ke konfigurasi standar setelah kegiatan berakhir.",
+            },
+            {
+                "idx": "06",
+                "title": "Konsumsi & Sampah",
+                "desc": "Sampah sisa konsumsi atau kotak snack wajib dibuang pada tempat sampah terpilah (Organik/Anorganik).",
+            },
+        ],
+    },
+    "agenda": {
+        "meta_code": "AGENDA HARIAN & KALENDER KEGIATAN",
+        "hero_title": "Agenda Harian &",
+        "hero_title_accent": "Kalender TDC",
+        "hero_lead_fallback": "Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time.",
+        "cta_primary_label": "Ajukan Reservasi",
+        "cta_secondary_label": "Matriks Slot 08–16",
+        "search_placeholder": "Cari agenda, PIC...",
+        "list_kicker": "DAFTAR TERSTRUKTUR",
+        "timeline_kicker": "TIMELINE KEGIATAN",
+        "timeline_hint": "KLIK BARIS UNTUK RINCIAN",
+        "legend_title": "WARNA RUANGAN:",
+        "legend_note": "Hanya status Disetujui",
+        "empty_title": "Tidak Ada Kegiatan Sesuai Filter",
+        "empty_subtitle": "Coba ubah cakupan ke \"Bulan\", ganti filter status atau kata kunci, atau ajukan pemakaian ruangan baru.",
+    },
+    "matrix": {
+        "meta_code": "KETERSEDIAAN JAM OPERASIONAL",
+        "meta_count_template": "{free} / {total} SLOT TERSEDIA",
+        "hero_title": "Matriks Slot",
+        "hero_title_accent": "08:00–16:00 WIB",
+        "hero_lead": "Klik satu slot kosong atau seret (drag) rentang jam untuk langsung mengisi formulir peminjaman.",
+        "cta_primary_label": "Reservasi Manual",
+        "cta_secondary_label": "Agenda Hari Ini",
+        "table_room_header": "KODE & FASILITAS RUANGAN",
+        "legend_free": "Kosong",
+        "legend_busy": "Terisi",
+        "legend_pending": "Menunggu",
+        "legend_drag": "Dipilih",
+        "drag_hint": "LEPAS KLIK UNTUK MEMBUKA FORM RESERVASI",
+    },
+    "chrome": {
+        "nav_home": "Beranda",
+        "nav_facility": "Facility Booking",
+        "nav_services": "Layanan",
+        "nav_services_drawer": "Layanan & Ruangan",
+        "nav_agenda": "Agenda & Kalender",
+        "nav_matrix": "Slot Ruangan",
+        "nav_contact": "Kontak Kami",
+        "nav_track": "Lacak Status Booking",
+        "nav_book": "Reservasi Ruangan",
+        "footer_org_label": "PT PLN NPS",
+        "footer_org_url": "https://www.pln-npservices.com",
+        "footer_tagline": "Divisi Training Development Center.",
+        "footer_terms_label": "Syarat & Ketentuan",
+        "footer_privacy_label": "Kebijakan Privasi",
     },
 }
 
@@ -592,6 +719,55 @@ def _normalize_partners(raw_partners: Any, defaults: List[Dict[str, str]]) -> Li
     return cleaned if cleaned else copy.deepcopy(defaults)
 
 
+def _normalize_sop_steps(raw_steps: Any, defaults: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    if not isinstance(raw_steps, list):
+        return copy.deepcopy(defaults)
+    cleaned: List[Dict[str, str]] = []
+    for idx, item in enumerate(raw_steps[:12]):
+        if not isinstance(item, dict):
+            continue
+        fb = defaults[idx] if idx < len(defaults) else {
+            "title": f"Tahap {idx + 1}",
+            "icon": "mdi-check-circle-outline",
+            "summary": "",
+            "detail": "",
+        }
+        icon = _clean_text(item.get("icon"), fb["icon"], max_len=50)
+        if not re.match(r"^mdi-[a-z0-9-]+$", icon):
+            icon = fb["icon"]
+        cleaned.append(
+            {
+                "title": _clean_text(item.get("title"), fb["title"], max_len=80),
+                "icon": icon,
+                "summary": _clean_text(item.get("summary"), fb["summary"], max_len=240, allow_empty=True),
+                "detail": _clean_text(item.get("detail"), fb["detail"], max_len=260, allow_empty=True),
+            }
+        )
+    return cleaned if cleaned else copy.deepcopy(defaults)
+
+
+def _normalize_k3_rules(raw_rules: Any, defaults: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    if not isinstance(raw_rules, list):
+        return copy.deepcopy(defaults)
+    cleaned: List[Dict[str, str]] = []
+    for idx, item in enumerate(raw_rules[:20]):
+        if not isinstance(item, dict):
+            continue
+        fb = defaults[idx] if idx < len(defaults) else {
+            "idx": str(idx + 1).zfill(2),
+            "title": f"Aturan {idx + 1}",
+            "desc": "",
+        }
+        cleaned.append(
+            {
+                "idx": _clean_text(item.get("idx"), str(idx + 1).zfill(2), max_len=10),
+                "title": _clean_text(item.get("title"), fb["title"], max_len=100),
+                "desc": _clean_text(item.get("desc"), fb["desc"], max_len=320, allow_empty=True),
+            }
+        )
+    return cleaned if cleaned else copy.deepcopy(defaults)
+
+
 def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
     """Gabungkan payload CMS ke skema default, sanitasi teks/HTML (`nh3`), dan validasi seluruh URL media."""
     data = raw_payload if isinstance(raw_payload, dict) else {}
@@ -599,11 +775,19 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
     def_home = DEFAULT_PORTAL_CMS["home"]
     def_about = DEFAULT_PORTAL_CMS["about"]
     def_contact = DEFAULT_PORTAL_CMS["contact"]
+    def_services = DEFAULT_PORTAL_CMS["services"]
+    def_agenda = DEFAULT_PORTAL_CMS["agenda"]
+    def_matrix = DEFAULT_PORTAL_CMS["matrix"]
+    def_chrome = DEFAULT_PORTAL_CMS["chrome"]
 
     in_branding = data.get("branding") if isinstance(data.get("branding"), dict) else {}
     in_home = data.get("home") if isinstance(data.get("home"), dict) else {}
     in_about = data.get("about") if isinstance(data.get("about"), dict) else {}
     in_contact = data.get("contact") if isinstance(data.get("contact"), dict) else {}
+    in_services = data.get("services") if isinstance(data.get("services"), dict) else {}
+    in_agenda = data.get("agenda") if isinstance(data.get("agenda"), dict) else {}
+    in_matrix = data.get("matrix") if isinstance(data.get("matrix"), dict) else {}
+    in_chrome = data.get("chrome") if isinstance(data.get("chrome"), dict) else {}
 
     primary_logo_url = sanitize_media_url(in_branding.get("primary_logo_url") or def_branding["primary_logo_url"])
     secondary_logo_url = sanitize_media_url(in_branding.get("secondary_logo_url") or def_branding["secondary_logo_url"])
@@ -647,6 +831,7 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "facility_cards": _normalize_facility_cards(in_home.get("facility_cards"), def_home["facility_cards"]),
         "floor_explorer_tag": _clean_text(in_home.get("floor_explorer_tag"), def_home["floor_explorer_tag"], max_len=80),
         "floor_explorer_title": _clean_text(in_home.get("floor_explorer_title"), def_home["floor_explorer_title"], max_len=140),
+        "floor_explorer_all_label": _clean_text(in_home.get("floor_explorer_all_label"), def_home["floor_explorer_all_label"], max_len=60),
         "ops_flow_tag": _clean_text(in_home.get("ops_flow_tag"), def_home["ops_flow_tag"], max_len=80),
         "ops_flow_title": _clean_text(in_home.get("ops_flow_title"), def_home["ops_flow_title"], max_len=140),
         "ops_flow_cta": _clean_text(in_home.get("ops_flow_cta"), def_home["ops_flow_cta"], max_len=60),
@@ -676,6 +861,8 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "brochure_url": brochure_url or def_about["brochure_url"],
         "brochure_title": _clean_text(in_about.get("brochure_title"), def_about["brochure_title"], max_len=140),
         "catalog_doc_title": _clean_text(in_about.get("catalog_doc_title"), def_about["catalog_doc_title"], max_len=160),
+        "catalog_doc_sub": _clean_text(in_about.get("catalog_doc_sub"), def_about["catalog_doc_sub"], max_len=300),
+        "catalog_doc_cta_label": _clean_text(in_about.get("catalog_doc_cta_label"), def_about["catalog_doc_cta_label"], max_len=80),
         "catalog_doc_pdf_url": catalog_doc_pdf_url or def_about["catalog_doc_pdf_url"],
         "catalog_doc_docx_url": catalog_doc_docx_url or def_about["catalog_doc_docx_url"],
         "indicators": _normalize_indicators(in_about.get("indicators"), def_about["indicators"]),
@@ -686,6 +873,7 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "curriculum_title": _clean_text(in_about.get("curriculum_title"), def_about["curriculum_title"], max_len=140),
         "curriculum_cluster_a_title": _clean_text(in_about.get("curriculum_cluster_a_title"), def_about["curriculum_cluster_a_title"], max_len=140),
         "curriculum_cluster_b_title": _clean_text(in_about.get("curriculum_cluster_b_title"), def_about["curriculum_cluster_b_title"], max_len=140),
+        "curriculum_search_placeholder": _clean_text(in_about.get("curriculum_search_placeholder"), def_about["curriculum_search_placeholder"], max_len=160),
         "tech_curriculums": _normalize_string_list(in_about.get("tech_curriculums"), def_about["tech_curriculums"]),
         "non_tech_curriculums": _normalize_string_list(in_about.get("non_tech_curriculums"), def_about["non_tech_curriculums"]),
         "partners_kicker": _clean_text(in_about.get("partners_kicker"), def_about["partners_kicker"], max_len=80),
@@ -740,11 +928,94 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "map_url": map_url,
     }
 
+    raw_footer_url = str(in_chrome.get("footer_org_url") or "").strip()
+    if raw_footer_url:
+        footer_org_url = sanitize_media_url(raw_footer_url)
+        if not footer_org_url.lower().startswith(("http://", "https://")):
+            raise HTTPException(status_code=400, detail="URL organisasi footer harus diawali http:// atau https://.")
+    else:
+        footer_org_url = def_chrome["footer_org_url"]
+
+    normalized_services = {
+        "meta_code": _clean_text(in_services.get("meta_code"), def_services["meta_code"], max_len=100),
+        "meta_count_template": _clean_text(in_services.get("meta_count_template"), def_services["meta_count_template"], max_len=120),
+        "hero_title": _clean_text(in_services.get("hero_title"), def_services["hero_title"], max_len=120),
+        "hero_title_accent": _clean_text(in_services.get("hero_title_accent"), def_services["hero_title_accent"], max_len=80, allow_empty=True),
+        "hero_lead": _clean_text(in_services.get("hero_lead"), def_services["hero_lead"], max_len=400),
+        "cta_primary_label": _clean_text(in_services.get("cta_primary_label"), def_services["cta_primary_label"], max_len=60),
+        "cta_secondary_label": _clean_text(in_services.get("cta_secondary_label"), def_services["cta_secondary_label"], max_len=60),
+        "search_placeholder": _clean_text(in_services.get("search_placeholder"), def_services["search_placeholder"], max_len=160),
+        "empty_title": _clean_text(in_services.get("empty_title"), def_services["empty_title"], max_len=100),
+        "empty_subtitle": _clean_text(in_services.get("empty_subtitle"), def_services["empty_subtitle"], max_len=240),
+        "empty_reset_label": _clean_text(in_services.get("empty_reset_label"), def_services["empty_reset_label"], max_len=60),
+        "sop_summary_title": _clean_text(in_services.get("sop_summary_title"), def_services["sop_summary_title"], max_len=140),
+        "sop_summary_meta": _clean_text(in_services.get("sop_summary_meta"), def_services["sop_summary_meta"], max_len=60),
+        "sop_cta_label": _clean_text(in_services.get("sop_cta_label"), def_services["sop_cta_label"], max_len=60),
+        "sop_steps": _normalize_sop_steps(in_services.get("sop_steps"), def_services["sop_steps"]),
+        "k3_summary_title": _clean_text(in_services.get("k3_summary_title"), def_services["k3_summary_title"], max_len=140),
+        "k3_summary_meta": _clean_text(in_services.get("k3_summary_meta"), def_services["k3_summary_meta"], max_len=60),
+        "k3_rules": _normalize_k3_rules(in_services.get("k3_rules"), def_services["k3_rules"]),
+    }
+
+    normalized_agenda = {
+        "meta_code": _clean_text(in_agenda.get("meta_code"), def_agenda["meta_code"], max_len=100),
+        "hero_title": _clean_text(in_agenda.get("hero_title"), def_agenda["hero_title"], max_len=120),
+        "hero_title_accent": _clean_text(in_agenda.get("hero_title_accent"), def_agenda["hero_title_accent"], max_len=80, allow_empty=True),
+        "hero_lead_fallback": _clean_text(in_agenda.get("hero_lead_fallback"), def_agenda["hero_lead_fallback"], max_len=400),
+        "cta_primary_label": _clean_text(in_agenda.get("cta_primary_label"), def_agenda["cta_primary_label"], max_len=60),
+        "cta_secondary_label": _clean_text(in_agenda.get("cta_secondary_label"), def_agenda["cta_secondary_label"], max_len=60),
+        "search_placeholder": _clean_text(in_agenda.get("search_placeholder"), def_agenda["search_placeholder"], max_len=120),
+        "list_kicker": _clean_text(in_agenda.get("list_kicker"), def_agenda["list_kicker"], max_len=80),
+        "timeline_kicker": _clean_text(in_agenda.get("timeline_kicker"), def_agenda["timeline_kicker"], max_len=80),
+        "timeline_hint": _clean_text(in_agenda.get("timeline_hint"), def_agenda["timeline_hint"], max_len=80),
+        "legend_title": _clean_text(in_agenda.get("legend_title"), def_agenda["legend_title"], max_len=60),
+        "legend_note": _clean_text(in_agenda.get("legend_note"), def_agenda["legend_note"], max_len=80),
+        "empty_title": _clean_text(in_agenda.get("empty_title"), def_agenda["empty_title"], max_len=100),
+        "empty_subtitle": _clean_text(in_agenda.get("empty_subtitle"), def_agenda["empty_subtitle"], max_len=240),
+    }
+
+    normalized_matrix = {
+        "meta_code": _clean_text(in_matrix.get("meta_code"), def_matrix["meta_code"], max_len=100),
+        "meta_count_template": _clean_text(in_matrix.get("meta_count_template"), def_matrix["meta_count_template"], max_len=100),
+        "hero_title": _clean_text(in_matrix.get("hero_title"), def_matrix["hero_title"], max_len=120),
+        "hero_title_accent": _clean_text(in_matrix.get("hero_title_accent"), def_matrix["hero_title_accent"], max_len=80, allow_empty=True),
+        "hero_lead": _clean_text(in_matrix.get("hero_lead"), def_matrix["hero_lead"], max_len=400),
+        "cta_primary_label": _clean_text(in_matrix.get("cta_primary_label"), def_matrix["cta_primary_label"], max_len=60),
+        "cta_secondary_label": _clean_text(in_matrix.get("cta_secondary_label"), def_matrix["cta_secondary_label"], max_len=60),
+        "table_room_header": _clean_text(in_matrix.get("table_room_header"), def_matrix["table_room_header"], max_len=80),
+        "legend_free": _clean_text(in_matrix.get("legend_free"), def_matrix["legend_free"], max_len=40),
+        "legend_busy": _clean_text(in_matrix.get("legend_busy"), def_matrix["legend_busy"], max_len=40),
+        "legend_pending": _clean_text(in_matrix.get("legend_pending"), def_matrix["legend_pending"], max_len=40),
+        "legend_drag": _clean_text(in_matrix.get("legend_drag"), def_matrix["legend_drag"], max_len=40),
+        "drag_hint": _clean_text(in_matrix.get("drag_hint"), def_matrix["drag_hint"], max_len=100),
+    }
+
+    normalized_chrome = {
+        "nav_home": _clean_text(in_chrome.get("nav_home"), def_chrome["nav_home"], max_len=40),
+        "nav_facility": _clean_text(in_chrome.get("nav_facility"), def_chrome["nav_facility"], max_len=40),
+        "nav_services": _clean_text(in_chrome.get("nav_services"), def_chrome["nav_services"], max_len=40),
+        "nav_services_drawer": _clean_text(in_chrome.get("nav_services_drawer"), def_chrome["nav_services_drawer"], max_len=50),
+        "nav_agenda": _clean_text(in_chrome.get("nav_agenda"), def_chrome["nav_agenda"], max_len=40),
+        "nav_matrix": _clean_text(in_chrome.get("nav_matrix"), def_chrome["nav_matrix"], max_len=40),
+        "nav_contact": _clean_text(in_chrome.get("nav_contact"), def_chrome["nav_contact"], max_len=40),
+        "nav_track": _clean_text(in_chrome.get("nav_track"), def_chrome["nav_track"], max_len=50),
+        "nav_book": _clean_text(in_chrome.get("nav_book"), def_chrome["nav_book"], max_len=50),
+        "footer_org_label": _clean_text(in_chrome.get("footer_org_label"), def_chrome["footer_org_label"], max_len=80),
+        "footer_org_url": footer_org_url,
+        "footer_tagline": _clean_text(in_chrome.get("footer_tagline"), def_chrome["footer_tagline"], max_len=140),
+        "footer_terms_label": _clean_text(in_chrome.get("footer_terms_label"), def_chrome["footer_terms_label"], max_len=60),
+        "footer_privacy_label": _clean_text(in_chrome.get("footer_privacy_label"), def_chrome["footer_privacy_label"], max_len=60),
+    }
+
     return {
         "branding": normalized_branding,
         "home": normalized_home,
         "about": normalized_about,
         "contact": normalized_contact,
+        "services": normalized_services,
+        "agenda": normalized_agenda,
+        "matrix": normalized_matrix,
+        "chrome": normalized_chrome,
     }
 
 

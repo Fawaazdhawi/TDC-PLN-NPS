@@ -5,6 +5,21 @@
 - **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
 - **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
 
+## 0.67. Kustomisasi Portal Publik Penuh (`services`, `agenda`, `matrix`, `chrome`) & `{room_count}` Dinamis (`main`, `2026-12-28`)
+- **Backend CMS ([`services/reservasi/portal_cms_service.py`](file:///home/dapp/Projects/Program_1/services/reservasi/portal_cms_service.py) — `0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**
+  - Menambahkan 4 seksi baru ke `DEFAULT_PORTAL_CMS` & `normalize_and_validate_portal_cms()` (backward-compatible penuh):
+    - `services`: metadata, `meta_count_template` (`{filtered_count}`, `{room_count}`), judul/aksen (`{room_count} Ruangan TDC` dinamis & bisa diedit manual), subjudul, CTA, pencarian, empty state, accordion **`sop_steps`** (validasi ikon `mdi-*`), dan accordion **`k3_rules`**.
+    - `agenda`: metadata, judul/aksen, fallback subjudul, CTA, pencarian, kicker daftar/timeline, legenda, dan empty state.
+    - `matrix`: metadata, template slot (`{free}`, `{total}`, `{room_count}`), judul/aksen, subjudul, CTA, header tabel, legenda, dan petunjuk drag.
+    - `chrome`: label menu navigasi desktop & drawer mobile (`nav_home`..`nav_book`) serta footer (`footer_org_label`, `footer_org_url` wajib `http(s)://`, `footer_tagline`, `footer_terms_label`, `footer_privacy_label`).
+  - Menambahkan pelengkap `home.floor_explorer_all_label`, `about.catalog_doc_sub`, `about.catalog_doc_cta_label`, dan `about.curriculum_search_placeholder`.
+- **Portal Publik & Console Control Room:**
+  - [`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html): menambahkan computed `cmsServices`, `cmsAgenda`, `cmsMatrix`, `cmsChrome` + flag `roomsLoaded` (jumlah ruangan mengikuti `dataRoom.length` aktual pasca fetch), mengikat seluruh navbar desktop, drawer mobile, Layanan (+ SOP & K3/5S), Agenda & Kalender, Matriks Slot Ruangan, dan footer ke CMS.
+  - [`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html): mengganti label sidebar **`Beranda & Tentang`** → **`Kustomisasi Portal`**, mengaktifkan `show-arrows` pada `v-tabs`, menambahkan Tab `Layanan, Agenda & Slot` (index `5`) dan Tab `Navigasi & Footer` (index `6`) lengkap dengan helper `ensurePortalCmsExtended()`, `restoreDefaultSection()`, dan tombol reset/simpan per seksi.
+- **Verifikasi Gate (`AGENTS.md` §5 — Exit Code `0`):**
+  - Test baru: `test_09_full_portal_cms_services_agenda_matrix_chrome` di [`tests/test_portal_cms_media.py`](file:///home/dapp/Projects/Program_1/tests/test_portal_cms_media.py).
+  - `py_compile` (**PASS**), inline `<script>` (`4/4` index, `5/5` dashboard **OK**), targeted pytest (**22/22 PASS**), `node --test tests/frontend/*.test.mjs` (**36/36 PASS**), `run_all_tests.py` (**100% PASS** Day 1–Wave 12), `CDN=0`, CSS gradient riil (`0`).
+
 ## 0.66. Audit Forensik Kode Ellipse MSO765, Pemisahan `NON-NID-*`, SSOT `institute_code`, Deduplikasi Ekspor & Styling Dropdown (`main`, `2026-12-28`)
 - **Temuan Audit pada `For_NPS_1226.xlsx` (`26.522` baris ber-kode, `0` kode fiktif/halusinasi vs `1.133` kode resmi `Komparasi Kode Baru Sertifikasi NPS 0726.xlsx`):**
   1. `13` baris `NON-NID-*` ikut masuk ke sheet MSO765 (`2` DJK, `11` K3 & BNSP).

@@ -742,6 +742,100 @@ class TestPortalCmsAndMedia(unittest.TestCase):
         self.assertTrue(r_reset.json()["data"]["contact"]["brochure_url"].startswith("/assets/images/tdc_contact_brochure.jpg"))
         self.assertEqual(client.get(brochure_url).status_code, 404)
 
+    def test_09_full_portal_cms_services_agenda_matrix_chrome(self):
+        import json
+
+        # 1. Default semua seksi baru tersedia di /api/home/portal-cms
+        r_pub = client.get("/api/home/portal-cms")
+        self.assertEqual(r_pub.status_code, 200, r_pub.text)
+        data = r_pub.json()["data"]
+        for key in ("services", "agenda", "matrix", "chrome"):
+            self.assertIn(key, data, f"Seksi CMS '{key}' wajib tersedia")
+        self.assertEqual(data["services"]["hero_title_accent"], "{room_count} Ruangan TDC")
+        self.assertGreaterEqual(len(data["services"]["sop_steps"]), 4)
+        self.assertGreaterEqual(len(data["services"]["k3_rules"]), 6)
+        self.assertEqual(data["home"]["floor_explorer_all_label"], "Semua ({room_count})")
+        self.assertTrue(data["chrome"]["footer_org_url"].startswith("https://"))
+
+        # 2. Validasi keamanan footer_org_url (tolak javascript:/relative) & sanitasi ikon SOP
+        cms = client.get("/api/admin/portal-cms", headers=self.admin_hdr).json()["data"]
+        bad_footer = json.loads(json.dumps(cms))
+        bad_footer["chrome"]["footer_org_url"] = "javascript:alert(1)"
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=bad_footer).status_code, 400)
+
+        rel_footer = json.loads(json.dumps(cms))
+        rel_footer["chrome"]["footer_org_url"] = "/relative-not-http"
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=rel_footer).status_code, 400)
+
+        # 3. Simpan perubahan seluruh seksi baru -> verifikasi persistensi & fallback ikon invalid
+        cms["services"]["hero_title"] = "Katalog Fasilitas"
+        cms["services"]["hero_title_accent"] = "{room_count} Unit Siap Pakai"
+        cms["services"]["sop_steps"][0]["icon"] = "invalid icon<script>"
+        cms["services"]["sop_steps"].append({
+            "title": "Evaluasi Akhir",
+            "icon": "mdi-star-outline",
+            "summary": "Isi survei kepuasan layanan.",
+            "detail": "Opsional untuk peningkatan mutu.",
+        })
+        cms["services"]["k3_rules"].append({
+            "idx": "07",
+            "title": "Akses Kartu",
+            "desc": "Wajib menggunakan ID card peserta selama di area gedung.",
+        })
+        cms["agenda"]["hero_title"] = "Jadwal Terpadu"
+        cms["matrix"]["hero_accent_unused"] = "ignore"
+        cms["matrix"]["hero_title_accent"] = "07:30–16:30 WIB"
+        cms["chrome"]["nav_services"] = "Fasilitas"
+        cms["chrome"]["footer_tagline"] = "Learning & Simulator Center."
+
+        r_save = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms)
+        self.assertEqual(r_save.status_code, 200, r_save.text)
+        saved = r_save.json()["data"]
+        self.assertEqual(saved["services"]["hero_title"], "Katalog Fasilitas")
+        self.assertEqual(saved["services"]["hero_title_accent"], "{room_count} Unit Siap Pakai")
+        self.assertEqual(saved["services"]["sop_steps"][0]["icon"], "mdi-calendar-plus")
+        self.assertEqual(len(saved["services"]["sop_steps"]), 5)
+        self.assertEqual(len(saved["services"]["k3_rules"]), 7)
+        self.assertEqual(saved["agenda"]["hero_title"], "Jadwal Terpadu")
+        self.assertEqual(saved["matrix"]["hero_title_accent"], "07:30–16:30 WIB")
+        self.assertEqual(saved["chrome"]["nav_services"], "Fasilitas")
+        self.assertEqual(saved["chrome"]["footer_tagline"], "Learning & Simulator Center.")
+
+        # 4. Pastikan portal publik & dashboard terikat ke CMS penuh dan menu bernama 'Kustomisasi Portal'
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(repo_root, "views", "reservasi", "index.html"), "r", encoding="utf-8") as fh:
+            idx_src = fh.read()
+        for needle in (
+            "cmsServices.hero_title_accent",
+            "cmsServices.sop_steps",
+            "cmsServices.k3_rules",
+            "cmsAgenda.hero_title",
+            "cmsMatrix.meta_count_text",
+            "cmsChrome.nav_services",
+            "cmsChrome.footer_org_url",
+            "cmsHome.floor_explorer_all_label",
+        ):
+            self.assertIn(needle, idx_src, f"index.html wajib berisi {needle}")
+
+        with open(os.path.join(repo_root, "views", "reservasi", "dashboard.html"), "r", encoding="utf-8") as fh:
+            dash_src = fh.read()
+        for needle in (
+            "Kustomisasi Portal",
+            "Layanan, Agenda &amp; Slot",
+            "Navigasi &amp; Footer",
+            "portalCmsForm.services.hero_title_accent",
+            "portalCmsForm.agenda.hero_title",
+            "portalCmsForm.matrix.hero_title",
+            "portalCmsForm.chrome.nav_services",
+        ):
+            self.assertIn(needle, dash_src, f"dashboard.html wajib berisi {needle}")
+
+        # 5. Reset ke default
+        r_reset = client.post("/api/admin/portal-cms/reset", headers=self.admin_hdr)
+        self.assertEqual(r_reset.status_code, 200, r_reset.text)
+        self.assertEqual(r_reset.json()["data"]["services"]["hero_title_accent"], "{room_count} Ruangan TDC")
+        self.assertEqual(r_reset.json()["data"]["chrome"]["nav_services"], "Layanan")
+
 
 if __name__ == "__main__":
     unittest.main()

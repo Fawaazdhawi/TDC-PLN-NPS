@@ -5445,27 +5445,27 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 <div class="d-none d-lg-flex align-center">
                     <v-btn text @click="setView('home')" class="hm-nav-btn"
                         :class="activeView === 'home' ? 'nav-active-link' : ''">
-                        Beranda
+                        {{ cmsChrome.nav_home }}
                     </v-btn>
                     <v-btn text @click="setView('facility-booking')" class="hm-nav-btn"
                         :class="activeView === 'facility-booking' ? 'nav-active-link' : ''">
-                        Facility Booking
+                        {{ cmsChrome.nav_facility }}
                     </v-btn>
                     <v-btn text @click="setView('services')" class="hm-nav-btn"
                         :class="activeView === 'services' ? 'nav-active-link' : ''">
-                        Layanan
+                        {{ cmsChrome.nav_services }}
                     </v-btn>
                     <v-btn v-if="isLoggedIn" text @click="setView('agenda')" class="hm-nav-btn"
                         :class="activeView === 'agenda' ? 'nav-active-link' : ''">
-                        Agenda & Kalender
+                        {{ cmsChrome.nav_agenda }}
                     </v-btn>
                     <v-btn v-if="isLoggedIn" text @click="setView('matrix')" class="hm-nav-btn"
                         :class="activeView === 'matrix' ? 'nav-active-link' : ''">
-                        Slot Ruangan
+                        {{ cmsChrome.nav_matrix }}
                     </v-btn>
                     <v-btn text @click="setView('contact')" class="hm-nav-btn"
                         :class="activeView === 'contact' ? 'nav-active-link' : ''">
-                        Kontak Kami
+                        {{ cmsChrome.nav_contact }}
                     </v-btn>
                 </div>
                 <v-spacer></v-spacer>
@@ -5623,7 +5623,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 :color="activeView === 'home' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-home-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Beranda</v-list-item-title>
+                            <v-list-item-title>{{ cmsChrome.nav_home }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'facility-booking' }"
@@ -5633,7 +5633,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 :color="activeView === 'facility-booking' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-calendar-check-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Facility Booking</v-list-item-title>
+                            <v-list-item-title>{{ cmsChrome.nav_facility }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'services' }"
@@ -5643,7 +5643,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 :color="activeView === 'services' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-office-building-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Layanan &amp; Ruangan</v-list-item-title>
+                            <v-list-item-title>{{ cmsChrome.nav_services_drawer }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item v-if="isLoggedIn" class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'agenda' }"
@@ -5653,7 +5653,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 :color="activeView === 'agenda' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-calendar-clock-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Agenda &amp; Kalender</v-list-item-title>
+                            <v-list-item-title>{{ cmsChrome.nav_agenda }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item v-if="isLoggedIn" class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'matrix' }"
@@ -5663,7 +5663,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 :color="activeView === 'matrix' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-view-grid-plus-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Slot Ruangan</v-list-item-title>
+                            <v-list-item-title>{{ cmsChrome.nav_matrix }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item class="hm-drawer-item" :class="{ 'hm-drawer-item--active': activeView === 'contact' }"
@@ -5673,7 +5673,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 :color="activeView === 'contact' ? (dark ? '#FFCC00' : '#005A9C') : '#64748B'">mdi-phone-outline</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Kontak Kami</v-list-item-title>
+                            <v-list-item-title>{{ cmsChrome.nav_contact }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
 
@@ -5740,7 +5740,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-icon small color="#D97706">mdi-crosshairs-gps</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title class="font-weight-bold">Lacak Status Booking</v-list-item-title>
+                            <v-list-item-title class="font-weight-bold">{{ cmsChrome.nav_track }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                     <v-list-item class="hm-drawer-item" @click="drawer = false; openBookingStepper(1);">
@@ -5748,7 +5748,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <v-icon small color="#005A9C">mdi-calendar-plus</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title class="font-weight-bold">Reservasi Ruangan</v-list-item-title>
+                            <v-list-item-title class="font-weight-bold">{{ cmsChrome.nav_book }}</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
                 </v-list>
@@ -6172,7 +6172,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                 </h3>
                                             </div>
                                             <button type="button" class="hm-dir-action" @click="setView('services')">
-                                                Semua ({{ dataRoom.length || 12 }}) &rarr;
+                                                {{ cmsHome.floor_explorer_all_label }} &rarr;
                                             </button>
                                         </div>
 
@@ -6549,7 +6549,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             {{ cmsAbout.catalog_doc_title || 'Dokumen Resmi Katalog Pelatihan TDC PT PLN Nusantara Power Services' }}
                                         </div>
                                         <div class="hm-doc-banner__sub">
-                                            41 program dalam 7 kategori (Simulator, Workshop, Control, Maintenance, Operation, O&amp;M, Training Lainnya) &bull; In-Class, In-House, Blended &amp; Custom Training.
+                                            {{ cmsAbout.catalog_doc_sub }}
                                         </div>
                                     </div>
                                 </div>
@@ -6557,7 +6557,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <button type="button" class="hm-key hm-key--gold hm-key--sm"
                                         @click="openTrainingCatalogDoc()">
                                         <v-icon left x-small color="#072440">mdi-file-pdf-box</v-icon>
-                                        Lihat Dokumen Asli (PDF)
+                                        {{ cmsAbout.catalog_doc_cta_label }}
                                     </button>
                                 </div>
                             </div>
@@ -6566,7 +6566,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div class="hm-console-input-wrap">
                                     <v-icon small class="hm-console-input-wrap__icon">mdi-magnify</v-icon>
                                     <input type="text" class="hm-console-input" v-model="aboutCurriculumSearch"
-                                        placeholder="Saring silabus modul (mis. PLTU, PLTMG, K3, Proteksi, SCM, AVR)..."
+                                        :placeholder="cmsAbout.curriculum_search_placeholder"
                                         aria-label="Cari modul pelatihan TDC" />
                                     <button v-if="aboutCurriculumSearch" type="button" class="hm-console-clear"
                                         @click="aboutCurriculumSearch = ''" aria-label="Bersihkan pencarian kurikulum">
@@ -6649,27 +6649,25 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">KATALOG FASILITAS &amp; STANDAR OPERASIONAL</span>
-                                <span class="hm-mono-tag">MENAMPILKAN {{ filteredRooms.length }} DARI {{ dataRoom.length
-                                    || 12 }} RUANGAN TERDAFTAR</span>
+                                <span class="hm-subhero__code">{{ cmsServices.meta_code }}</span>
+                                <span class="hm-mono-tag">{{ cmsServices.meta_count_text }}</span>
                             </div>
 
                             <div class="hm-subhero__bar">
                                 <div>
                                     <h1 class="hm-subhero__title">
-                                        Layanan &amp; Katalog <span class="hm-subhero__title-accent">{{ dataRoom.length
-                                            || 12 }} Ruangan TDC</span>
+                                        {{ cmsServices.hero_title }} <span v-if="cmsServices.hero_title_accent" class="hm-subhero__title-accent">{{ cmsServices.hero_title_accent }}</span>
                                     </h1>
                                     <p class="hm-subhero__lead">
-                                        Jelajahi spesifikasi tiap ruangan, cek agenda hari ini pada foto kartu, lalu pesan sesuai prosedur K3 &amp; 5S.
+                                        {{ cmsServices.hero_lead }}
                                     </p>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
                                     <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
-                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
+                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> {{ cmsServices.cta_primary_label }}
                                     </button>
                                     <button v-if="isLoggedIn" type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
-                                        Matriks Slot Hari Ini &rarr;
+                                        {{ cmsServices.cta_secondary_label }} &rarr;
                                     </button>
                                 </div>
                             </div>
@@ -6683,7 +6681,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div class="hm-console-input-wrap">
                                     <v-icon small class="hm-console-input-wrap__icon">mdi-magnify</v-icon>
                                     <input type="text" class="hm-console-input" v-model="serviceSearch"
-                                        placeholder="Cari nama ruangan, lantai, atau kapasitas (mis. Auditorium, PLTU, Workshop, 40)..."
+                                        :placeholder="cmsServices.search_placeholder"
                                         aria-label="Cari ruangan TDC" />
                                     <button v-if="serviceSearch" type="button" class="hm-console-clear"
                                         @click="serviceSearch = ''" aria-label="Bersihkan pencarian ruangan">
@@ -6805,13 +6803,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 style="border: 1px dashed var(--color-rule-2); background: var(--color-surface);">
                                 <v-icon size="38"
                                     style="color: var(--color-muted);">mdi-office-building-cog-outline</v-icon>
-                                <div class="subtitle-1 font-weight-bold mt-2 hm-ink">Tidak Ada Ruangan Sesuai Filter
+                                <div class="subtitle-1 font-weight-bold mt-2 hm-ink">{{ cmsServices.empty_title }}
                                 </div>
-                                <p class="caption mb-4 hm-muted">Atur ulang filter lantai, kategori fasilitas, atau kata
-                                    kunci pencarian Anda.</p>
+                                <p class="caption mb-4 hm-muted">{{ cmsServices.empty_subtitle }}</p>
                                 <button type="button" class="hm-key hm-key--sm"
                                     @click="serviceFloorFilter = 'all'; serviceTypeFilter = 'all'; serviceCapacityFilter = 'all'; serviceSearch = '';">
-                                    Reset Filter Katalog
+                                    {{ cmsServices.empty_reset_label }}
                                 </button>
                             </div>
                         </section>
@@ -6820,34 +6817,33 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="hm-accordion-group" aria-label="Prosedur Peminjaman dan Tata Tertib K3">
                             <details class="hm-details">
                                 <summary>
-                                    <span class="hm-details__summary-main">SOP &middot; 4 Tahap Standar Peminjaman Ruangan TDC</span>
-                                    <span class="hm-details__summary-meta">KLIK UNTUK BUKA</span>
+                                    <span class="hm-details__summary-main">{{ cmsServices.sop_summary_title }}</span>
+                                    <span class="hm-details__summary-meta">{{ cmsServices.sop_summary_meta }}</span>
                                 </summary>
                                 <div class="hm-details__body">
                                     <div class="hm-sop-track" role="tablist" aria-label="Tahapan Prosedur Peminjaman">
-                                        <button type="button" v-for="(sop, idx) in sopSteps" :key="'sop-'+idx"
+                                        <button type="button" v-for="(sop, idx) in cmsServices.sop_steps" :key="'sop-'+idx"
                                             class="hm-sop-node" :class="{ 'is-active': serviceSopStep === idx }"
                                             :aria-selected="serviceSopStep === idx ? 'true' : 'false'"
                                             @click="serviceSopStep = idx">
                                             <div class="d-flex align-center justify-space-between hm-sop-node__num">
-                                                <span>TAHAP 0{{ idx + 1 }}</span>
+                                                <span>TAHAP {{ String(idx + 1).padStart(2, '0') }}</span>
                                                 <v-icon x-small
                                                     :style="{ color: serviceSopStep === idx ? 'var(--color-accent)' : 'var(--color-muted)' }">{{
-                                                    sop.icon }}</v-icon>
+                                                    sop.icon || 'mdi-check-circle-outline' }}</v-icon>
                                             </div>
                                             <div class="hm-sop-node__title">{{ sop.title }}</div>
                                             <div class="hm-sop-node__sum">{{ sop.summary }}</div>
                                         </button>
                                     </div>
-                                    <div class="hm-sop-detail-bar" v-if="sopSteps[serviceSopStep]">
+                                    <div class="hm-sop-detail-bar" v-if="cmsServices.sop_steps[serviceSopStep]">
                                         <div class="d-flex align-center" style="gap: 10px;">
-                                            <span class="hm-mono-tag" style="color: var(--color-accent);">CATATAN TAHAP 0{{
-                                                serviceSopStep + 1 }}</span>
+                                            <span class="hm-mono-tag" style="color: var(--color-accent);">CATATAN TAHAP {{ String(serviceSopStep + 1).padStart(2, '0') }}</span>
                                             <span class="text-body-2 font-weight-medium hm-ink">{{
-                                                sopSteps[serviceSopStep].detail }}</span>
+                                                cmsServices.sop_steps[serviceSopStep].detail }}</span>
                                         </div>
                                         <button type="button" class="hm-dir-action" @click="openBookingStepper(1)">
-                                            Ajukan Sekarang &rarr;
+                                            {{ cmsServices.sop_cta_label }} &rarr;
                                         </button>
                                     </div>
                                 </div>
@@ -6855,40 +6851,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                             <details class="hm-details">
                                 <summary>
-                                    <span class="hm-details__summary-main">REGULASI &middot; Tata Tertib K3 &amp; 5S Penggunaan Fasilitas</span>
-                                    <span class="hm-details__summary-meta">6 ATURAN WAJIB</span>
+                                    <span class="hm-details__summary-main">{{ cmsServices.k3_summary_title }}</span>
+                                    <span class="hm-details__summary-meta">{{ cmsServices.k3_summary_meta }}</span>
                                 </summary>
                                 <div class="hm-details__body" style="padding: 0;">
                                     <div class="hm-k3-grid" style="border-top: none; border-left: none;">
-                                        <div class="hm-k3-cell">
-                                            <span class="hm-k3-cell__idx">01</span>
-                                            <span><strong>Budaya K3 &amp; No Smoking:</strong> Dilarang keras merokok di seluruh
-                                                area gedung, lorong, dan fasilitas workshop praktikum TDC.</span>
-                                        </div>
-                                        <div class="hm-k3-cell">
-                                            <span class="hm-k3-cell__idx">02</span>
-                                            <span><strong>Efisiensi Energi Listrik:</strong> Wajib mematikan unit AC, proyektor,
-                                                mik wireless, dan lampu penerangan saat meninggalkan ruangan.</span>
-                                        </div>
-                                        <div class="hm-k3-cell">
-                                            <span class="hm-k3-cell__idx">03</span>
-                                            <span><strong>Tanggung Jawab Sarana:</strong> Pemohon bertanggung jawab penuh atas
-                                                keutuhan proyektor, mik wireless, simulator, dan mebelair selama acara.</span>
-                                        </div>
-                                        <div class="hm-k3-cell">
-                                            <span class="hm-k3-cell__idx">04</span>
-                                            <span><strong>Pemberitahuan Pembatalan:</strong> Pembatalan atau pergeseran jadwal
-                                                wajib dikonfirmasi ke Sekretariat TDC minimal 12 jam sebelum mulai.</span>
-                                        </div>
-                                        <div class="hm-k3-cell">
-                                            <span class="hm-k3-cell__idx">05</span>
-                                            <span><strong>Kerapian Layout (5S):</strong> Kembalikan susunan meja, kursi, dan
-                                                papan tulis ke konfigurasi standar setelah kegiatan berakhir.</span>
-                                        </div>
-                                        <div class="hm-k3-cell">
-                                            <span class="hm-k3-cell__idx">06</span>
-                                            <span><strong>Konsumsi &amp; Sampah:</strong> Sampah sisa konsumsi atau kotak snack
-                                                wajib dibuang pada tempat sampah terpilah (Organik/Anorganik).</span>
+                                        <div class="hm-k3-cell" v-for="(rule, rIdx) in cmsServices.k3_rules" :key="'k3-' + rIdx">
+                                            <span class="hm-k3-cell__idx">{{ rule.idx || String(rIdx + 1).padStart(2, '0') }}</span>
+                                            <span><strong>{{ rule.title }}:</strong> {{ rule.desc }}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -6905,7 +6875,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">AGENDA HARIAN &amp; KALENDER KEGIATAN</span>
+                                <span class="hm-subhero__code">{{ cmsAgenda.meta_code }}</span>
                                 <div class="d-flex align-center" style="gap: 10px;">
                                     <span class="hm-sso-pill__dot"
                                         :style="{ background: isLiveConnected ? '#10B981' : '#3B82F6' }"></span>
@@ -6916,19 +6886,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <div class="hm-subhero__bar">
                                 <div>
                                     <h1 class="hm-subhero__title">
-                                        Agenda Harian &amp; <span class="hm-subhero__title-accent">Kalender TDC</span>
+                                        {{ cmsAgenda.hero_title }} <span v-if="cmsAgenda.hero_title_accent" class="hm-subhero__title-accent">{{ cmsAgenda.hero_title_accent }}</span>
                                     </h1>
                                     <div class="hm-subhero__lead cms-prose" v-if="cmsPages.today && cmsPages.today.body" v-html="sanitizeCmsHtml(cmsPages.today.body)"></div>
                                     <p class="hm-subhero__lead" v-else>
-                                        Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time.
+                                        {{ cmsAgenda.hero_lead_fallback }}
                                     </p>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
                                     <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
-                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Ajukan Reservasi
+                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> {{ cmsAgenda.cta_primary_label }}
                                     </button>
                                     <button type="button" class="hm-key hm-key--sm" @click="setView('matrix')">
-                                        Matriks Slot 08–16 &rarr;
+                                        {{ cmsAgenda.cta_secondary_label }} &rarr;
                                     </button>
                                 </div>
                             </div>
@@ -6982,7 +6952,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div class="hm-console-input-wrap" style="width: 172px; max-width: 175px;">
                                     <v-icon small class="hm-console-input-wrap__icon">mdi-magnify</v-icon>
                                     <input type="text" class="hm-console-input" v-model="agendaSearch"
-                                        placeholder="Cari agenda, PIC..." aria-label="Cari agenda" />
+                                        :placeholder="cmsAgenda.search_placeholder" aria-label="Cari agenda" />
                                     <button v-if="agendaSearch" type="button" class="hm-console-clear"
                                         @click="agendaSearch = ''" aria-label="Bersihkan pencarian agenda">
                                         <v-icon x-small>mdi-close</v-icon>
@@ -7012,7 +6982,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             aria-label="Daftar Jadwal dan Kegiatan">
                             <div class="hm-wb-pane__head">
                                 <div>
-                                    <div class="hm-mono-tag">DAFTAR TERSTRUKTUR &middot; {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
+                                    <div class="hm-mono-tag">{{ cmsAgenda.list_kicker }} &middot; {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
                                     <div class="font-weight-bold hm-ink"
                                         style="font-family: var(--font-display); font-size: 16px;">
                                         {{ filteredScopedAgendas.length }} Kegiatan Sesuai Filter
@@ -7093,10 +7063,9 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                             <div v-else class="pa-8 text-center">
                                 <v-icon size="42" style="color: var(--color-muted);">mdi-calendar-check-outline</v-icon>
-                                <div class="subtitle-2 font-weight-bold mt-2 hm-ink">Tidak Ada Kegiatan Sesuai Filter
+                                <div class="subtitle-2 font-weight-bold mt-2 hm-ink">{{ cmsAgenda.empty_title }}
                                 </div>
-                                <p class="caption hm-muted mb-4">Coba ubah cakupan ke "Bulan", ganti filter status atau
-                                    kata kunci, atau ajukan pemakaian ruangan baru.</p>
+                                <p class="caption hm-muted mb-4">{{ cmsAgenda.empty_subtitle }}</p>
                                 <div class="d-flex justify-center flex-wrap" style="gap: 8px;">
                                     <button v-if="agendaScope === 'today'" type="button" class="hm-key hm-key--sm"
                                         @click="agendaScope = 'month'">
@@ -7118,13 +7087,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 aria-label="Linimasa Kegiatan">
                                 <div class="hm-wb-pane__head">
                                     <div>
-                                        <div class="hm-mono-tag">TIMELINE KEGIATAN &middot; {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
+                                        <div class="hm-mono-tag">{{ cmsAgenda.timeline_kicker }} &middot; {{ agendaScope === 'today' ? 'HARI INI' : activeMonthShortLabel.toUpperCase() }}</div>
                                         <div class="font-weight-bold hm-ink"
                                             style="font-family: var(--font-display); font-size: 16px;">
                                             {{ filteredScopedAgendas.length }} Kegiatan Sesuai Filter
                                         </div>
                                     </div>
-                                    <span class="hm-mono-tag">KLIK BARIS UNTUK RINCIAN</span>
+                                    <span class="hm-mono-tag">{{ cmsAgenda.timeline_hint }}</span>
                                 </div>
 
                                 <div class="hm-timeline-list" v-if="filteredScopedAgendas.length > 0">
@@ -7175,10 +7144,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <div v-else class="pa-8 text-center">
                                     <v-icon size="42"
                                         style="color: var(--color-muted);">mdi-calendar-check-outline</v-icon>
-                                    <div class="subtitle-2 font-weight-bold mt-2 hm-ink">Tidak Ada Kegiatan Sesuai
-                                        Filter</div>
-                                    <p class="caption hm-muted mb-4">Coba ganti filter status, kata kunci, atau beralih
-                                        ke cakupan Bulan.</p>
+                                    <div class="subtitle-2 font-weight-bold mt-2 hm-ink">{{ cmsAgenda.empty_title }}</div>
+                                    <p class="caption hm-muted mb-4">{{ cmsAgenda.empty_subtitle }}</p>
                                     <button type="button" class="hm-key hm-key--primary hm-key--sm"
                                         @click="openBookingStepper(1)">
                                         Ajukan Reservasi Ruangan
@@ -7266,12 +7233,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 </v-sheet>
 
                                 <div class="hm-cal-legend" aria-label="Legenda warna ruangan TDC">
-                                    <span class="font-weight-bold mr-1">WARNA RUANGAN:</span>
+                                    <span class="font-weight-bold mr-1">{{ cmsAgenda.legend_title }}</span>
                                     <span v-for="rm in dataRoom" :key="'cal-leg-' + rm.room_id" class="hm-cal-pill">
                                         <span class="hm-cal-pill__dot" :style="{ background: rm.room_warna || '#005A9C' }"></span>
                                         {{ rm.room_nama }}
                                     </span>
-                                    <span class="ml-auto hm-muted">Hanya status <b>Disetujui</b></span>
+                                    <span class="ml-auto hm-muted">{{ cmsAgenda.legend_note }}</span>
                                 </div>
                             </section>
                         </div>
@@ -7287,28 +7254,27 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">KETERSEDIAAN JAM OPERASIONAL</span>
+                                <span class="hm-subhero__code">{{ cmsMatrix.meta_code }}</span>
                                 <span class="hm-mono-tag">
-                                    {{ formatDate(matrixDate) }} &bull; {{ matrixAvailableStats.free }} / {{
-                                    matrixAvailableStats.total }} SLOT TERSEDIA
+                                    {{ formatDate(matrixDate) }} &bull; {{ cmsMatrix.meta_count_text }}
                                 </span>
                             </div>
 
                             <div class="hm-subhero__bar">
                                 <div>
                                     <h1 class="hm-subhero__title">
-                                        Matriks Slot <span class="hm-subhero__title-accent">08:00–16:00 WIB</span>
+                                        {{ cmsMatrix.hero_title }} <span v-if="cmsMatrix.hero_title_accent" class="hm-subhero__title-accent">{{ cmsMatrix.hero_title_accent }}</span>
                                     </h1>
                                     <p class="hm-subhero__lead">
-                                        Klik satu slot kosong atau seret (drag) rentang jam untuk langsung mengisi formulir peminjaman.
+                                        {{ cmsMatrix.hero_lead }}
                                     </p>
                                 </div>
                                 <div class="d-flex flex-wrap" style="gap: 8px;">
                                     <button type="button" class="hm-key hm-key--gold hm-key--sm" @click="openBookingStepper(1)">
-                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> Reservasi Manual
+                                        <v-icon left x-small color="#072440">mdi-calendar-plus</v-icon> {{ cmsMatrix.cta_primary_label }}
                                     </button>
                                     <button type="button" class="hm-key hm-key--sm" @click="setView('agenda')">
-                                        Agenda Hari Ini &rarr;
+                                        {{ cmsMatrix.cta_secondary_label }} &rarr;
                                     </button>
                                 </div>
                             </div>
@@ -7328,7 +7294,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         }} WIB ({{ formatDate(matrixDate) }})
                                     </strong>
                                 </div>
-                                <span class="hm-mono-tag" style="color: var(--color-accent);">LEPAS KLIK UNTUK MEMBUKA FORM RESERVASI &rarr;</span>
+                                <span class="hm-mono-tag" style="color: var(--color-accent);">{{ cmsMatrix.drag_hint }} &rarr;</span>
                             </template>
                             <template v-else>
                                 <div class="d-flex align-center flex-wrap" style="gap: 10px;">
@@ -7345,19 +7311,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <div class="d-flex align-center flex-wrap" style="gap: 10px; font-size: 11.5px;">
                                         <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
                                             <span class="swatch-free" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
-                                            Kosong
+                                            {{ cmsMatrix.legend_free }}
                                         </span>
                                         <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
                                             <span class="swatch-busy" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
-                                            Terisi
+                                            {{ cmsMatrix.legend_busy }}
                                         </span>
                                         <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
                                             <span class="swatch-pending" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
-                                            Menunggu
+                                            {{ cmsMatrix.legend_pending }}
                                         </span>
                                         <span class="d-inline-flex align-center hm-ink-2" style="gap: 5px;">
                                             <span class="swatch-drag" style="width: 11px; height: 11px; border-radius: 2px; display: inline-block;"></span>
-                                            Dipilih
+                                            {{ cmsMatrix.legend_drag }}
                                         </span>
                                     </div>
                                 </div>
@@ -7379,7 +7345,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <table class="hm-switchboard-table" style="user-select: none; -webkit-user-select: none;">
                                 <thead>
                                     <tr>
-                                        <th class="hm-switchboard-th-room">KODE &amp; FASILITAS RUANGAN</th>
+                                        <th class="hm-switchboard-th-room">{{ cmsMatrix.table_room_header }}</th>
                                         <th v-for="h in operatingHours" :key="h"
                                             :class="{ 'hm-matrix-hour--now': isCurrentWibHour(h) }">
                                             <div>{{ h }}</div>
@@ -8910,16 +8876,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 <v-col cols="12" class="text-center py-4 subtitle-2"
                     style="color: var(--color-muted); border-top: 1px solid var(--color-rule);">
                     <div>
-                        &copy; {{ new Date().getFullYear() }} <a href="https://www.pln-npservices.com" target="_blank" rel="noopener noreferrer"
-                            style="color: var(--color-accent); text-decoration:none; font-weight:600;">PT PLN NPS</a>
-                        &mdash; Divisi Training Development Center.
+                        &copy; {{ new Date().getFullYear() }} <a :href="cmsChrome.footer_org_url" target="_blank" rel="noopener noreferrer"
+                            style="color: var(--color-accent); text-decoration:none; font-weight:600;">{{ cmsChrome.footer_org_label }}</a>
+                        &mdash; {{ cmsChrome.footer_tagline }}
                     </div>
                     <div class="mt-2 d-flex justify-center flex-wrap" style="gap: 14px; font-size: 12.5px;">
                         <button v-if="cmsPages.terms" type="button" class="hm-dir-action" @click="openCmsPageModal('terms')">
-                            Syarat &amp; Ketentuan
+                            {{ cmsChrome.footer_terms_label }}
                         </button>
                         <button v-if="cmsPages.privacy" type="button" class="hm-dir-action" @click="openCmsPageModal('privacy')">
-                            Kebijakan Privasi
+                            {{ cmsChrome.footer_privacy_label }}
                         </button>
                         <button v-for="cp in customPublicPages" :key="'fcp-' + cp.slug" type="button" class="hm-dir-action" @click="openCmsPageModal(cp.slug)">
                             {{ cp.title }}
@@ -9390,7 +9356,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 return this.filteredTrainingCatalogCategories.reduce((acc, c) => acc + ((c.items && c.items.length) || 0), 0);
             },
             cmsHome() {
-                const rc = String((this.dataRoom && this.dataRoom.length) || 12);
+                const rc = (this.dataRoom && this.dataRoom.length) ? String(this.dataRoom.length) : (this.roomsLoaded ? '0' : '12');
                 const interp = (s) => String(s || '').replace(/\{room_count\}/g, rc);
                 const defHome = {
                     hero_title: 'Ruang kelas, workshop, dan simulator dalam satu jadwal.',
@@ -9419,6 +9385,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     })),
                     floor_explorer_tag: 'EKSPLORASI LANTAI · DETAIL RUANG',
                     floor_explorer_title: 'Cek Jadwal Ruangan Hari Ini',
+                    floor_explorer_all_label: 'Semua ({room_count})',
                     ops_flow_tag: 'OPERASIONAL & ALUR RESERVASI',
                     ops_flow_title: 'Status Hari Ini & 4 Langkah Cepat',
                     ops_flow_cta: 'Agenda & Kalender',
@@ -9433,6 +9400,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const merged = Object.assign({}, defHome, src);
                 merged.hero_lead = interp(merged.hero_lead);
                 merged.facility_catalog_cta = interp(merged.facility_catalog_cta);
+                merged.floor_explorer_all_label = interp(merged.floor_explorer_all_label);
                 if (!Array.isArray(merged.facility_cards) || !merged.facility_cards.length) {
                     merged.facility_cards = defHome.facility_cards;
                 }
@@ -9465,6 +9433,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     brochure_url: '/assets/images/tdc_about_brochure.jpg',
                     brochure_title: 'Brosur Resmi Fasilitas & Layanan TDC PLN NPS',
                     catalog_doc_title: 'Katalog Resmi Program Pelatihan TDC PT PLN Nusantara Power Services',
+                    catalog_doc_sub: '41 program dalam 7 kategori (Simulator, Workshop, Control, Maintenance, Operation, O&M, Training Lainnya) • In-Class, In-House, Blended & Custom Training.',
+                    catalog_doc_cta_label: 'Lihat Dokumen Asli (PDF)',
                     catalog_doc_pdf_url: '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.pdf',
                     catalog_doc_docx_url: '/assets/docs/Katalog_Pelatihan_TDC_PLN_NPS.docx',
                     indicators: [
@@ -9541,6 +9511,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     curriculum_title: 'Kurikulum Teknis & Manajerial TDC',
                     curriculum_cluster_a_title: 'Cluster A — Pelatihan Teknis Pembangkitan',
                     curriculum_cluster_b_title: 'Cluster B — K3, Keuangan, Administrasi & SCM',
+                    curriculum_search_placeholder: 'Saring silabus modul (mis. PLTU, PLTMG, K3, Proteksi, SCM, AVR)...',
                     tech_curriculums: this.techCurriculums || [],
                     non_tech_curriculums: this.nonTechCurriculums || [],
                     partners_kicker: 'MITRA & CUSTOMER RESMI',
@@ -9608,6 +9579,130 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const rawMap = String(merged.map_url || '').trim();
                 if (!/^https?:\/\//i.test(rawMap)) {
                     merged.map_url = defContact.map_url;
+                }
+                return merged;
+            },
+            cmsServices() {
+                const rc = (this.dataRoom && this.dataRoom.length) ? String(this.dataRoom.length) : (this.roomsLoaded ? '0' : '12');
+                const fc = String((this.filteredRooms && this.filteredRooms.length) || 0);
+                const interp = (s) => String(s || '')
+                    .replace(/\{room_count\}/g, rc)
+                    .replace(/\{filtered_count\}/g, fc);
+                const defServices = {
+                    meta_code: 'KATALOG FASILITAS & STANDAR OPERASIONAL',
+                    meta_count_template: 'MENAMPILKAN {filtered_count} DARI {room_count} RUANGAN TERDAFTAR',
+                    hero_title: 'Layanan & Katalog',
+                    hero_title_accent: '{room_count} Ruangan TDC',
+                    hero_lead: 'Jelajahi spesifikasi tiap ruangan, cek agenda hari ini pada foto kartu, lalu pesan sesuai prosedur K3 & 5S.',
+                    cta_primary_label: 'Ajukan Reservasi',
+                    cta_secondary_label: 'Matriks Slot Hari Ini',
+                    search_placeholder: 'Cari nama ruangan, lantai, atau kapasitas (mis. Auditorium, PLTU, Workshop, 40)...',
+                    empty_title: 'Tidak Ada Ruangan Sesuai Filter',
+                    empty_subtitle: 'Atur ulang filter lantai, kategori fasilitas, atau kata kunci pencarian Anda.',
+                    empty_reset_label: 'Reset Filter Katalog',
+                    sop_summary_title: 'SOP · 4 Tahap Standar Peminjaman Ruangan TDC',
+                    sop_summary_meta: 'KLIK UNTUK BUKA',
+                    sop_cta_label: 'Ajukan Sekarang',
+                    sop_steps: this.sopSteps || [],
+                    k3_summary_title: 'REGULASI · Tata Tertib K3 & 5S Penggunaan Fasilitas',
+                    k3_summary_meta: '6 ATURAN WAJIB',
+                    k3_rules: [
+                        { idx: '01', title: 'Budaya K3 & No Smoking', desc: 'Dilarang keras merokok di seluruh area gedung, lorong, dan fasilitas workshop praktikum TDC.' },
+                        { idx: '02', title: 'Efisiensi Energi Listrik', desc: 'Wajib mematikan unit AC, proyektor, mik wireless, dan lampu penerangan saat meninggalkan ruangan.' },
+                        { idx: '03', title: 'Tanggung Jawab Sarana', desc: 'Pemohon bertanggung jawab penuh atas keutuhan proyektor, mik wireless, simulator, dan mebelair selama acara.' },
+                        { idx: '04', title: 'Pemberitahuan Pembatalan', desc: 'Pembatalan atau pergeseran jadwal wajib dikonfirmasi ke Sekretariat TDC minimal 12 jam sebelum mulai.' },
+                        { idx: '05', title: 'Kerapian Layout (5S)', desc: 'Kembalikan susunan meja, kursi, dan papan tulis ke konfigurasi standar setelah kegiatan berakhir.' },
+                        { idx: '06', title: 'Konsumsi & Sampah', desc: 'Sampah sisa konsumsi atau kotak snack wajib dibuang pada tempat sampah terpilah (Organik/Anorganik).' }
+                    ]
+                };
+                const src = (this.portalCms && this.portalCms.services) || {};
+                const merged = Object.assign({}, defServices, src);
+                merged.meta_count_text = interp(merged.meta_count_template);
+                merged.hero_title = interp(merged.hero_title);
+                merged.hero_title_accent = interp(merged.hero_title_accent);
+                merged.hero_lead = interp(merged.hero_lead);
+                if (!Array.isArray(merged.sop_steps) || !merged.sop_steps.length) {
+                    merged.sop_steps = defServices.sop_steps;
+                }
+                if (!Array.isArray(merged.k3_rules) || !merged.k3_rules.length) {
+                    merged.k3_rules = defServices.k3_rules;
+                }
+                return merged;
+            },
+            cmsAgenda() {
+                const rc = (this.dataRoom && this.dataRoom.length) ? String(this.dataRoom.length) : (this.roomsLoaded ? '0' : '12');
+                const interp = (s) => String(s || '').replace(/\{room_count\}/g, rc);
+                const defAgenda = {
+                    meta_code: 'AGENDA HARIAN & KALENDER KEGIATAN',
+                    hero_title: 'Agenda Harian &',
+                    hero_title_accent: 'Kalender TDC',
+                    hero_lead_fallback: 'Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time.',
+                    cta_primary_label: 'Ajukan Reservasi',
+                    cta_secondary_label: 'Matriks Slot 08–16',
+                    search_placeholder: 'Cari agenda, PIC...',
+                    list_kicker: 'DAFTAR TERSTRUKTUR',
+                    timeline_kicker: 'TIMELINE KEGIATAN',
+                    timeline_hint: 'KLIK BARIS UNTUK RINCIAN',
+                    legend_title: 'WARNA RUANGAN:',
+                    legend_note: 'Hanya status Disetujui',
+                    empty_title: 'Tidak Ada Kegiatan Sesuai Filter',
+                    empty_subtitle: 'Coba ubah cakupan ke "Bulan", ganti filter status atau kata kunci, atau ajukan pemakaian ruangan baru.'
+                };
+                const src = (this.portalCms && this.portalCms.agenda) || {};
+                const merged = Object.assign({}, defAgenda, src);
+                merged.hero_lead_fallback = interp(merged.hero_lead_fallback);
+                return merged;
+            },
+            cmsMatrix() {
+                const st = this.matrixAvailableStats || { free: 0, total: 0 };
+                const rc = (this.dataRoom && this.dataRoom.length) ? String(this.dataRoom.length) : (this.roomsLoaded ? '0' : '12');
+                const interp = (s) => String(s || '')
+                    .replace(/\{free\}/g, String(st.free || 0))
+                    .replace(/\{total\}/g, String(st.total || 0))
+                    .replace(/\{room_count\}/g, rc);
+                const defMatrix = {
+                    meta_code: 'KETERSEDIAAN JAM OPERASIONAL',
+                    meta_count_template: '{free} / {total} SLOT TERSEDIA',
+                    hero_title: 'Matriks Slot',
+                    hero_title_accent: '08:00–16:00 WIB',
+                    hero_lead: 'Klik satu slot kosong atau seret (drag) rentang jam untuk langsung mengisi formulir peminjaman.',
+                    cta_primary_label: 'Reservasi Manual',
+                    cta_secondary_label: 'Agenda Hari Ini',
+                    table_room_header: 'KODE & FASILITAS RUANGAN',
+                    legend_free: 'Kosong',
+                    legend_busy: 'Terisi',
+                    legend_pending: 'Menunggu',
+                    legend_drag: 'Dipilih',
+                    drag_hint: 'LEPAS KLIK UNTUK MEMBUKA FORM RESERVASI'
+                };
+                const src = (this.portalCms && this.portalCms.matrix) || {};
+                const merged = Object.assign({}, defMatrix, src);
+                merged.meta_count_text = interp(merged.meta_count_template);
+                merged.hero_lead = interp(merged.hero_lead);
+                return merged;
+            },
+            cmsChrome() {
+                const defChrome = {
+                    nav_home: 'Beranda',
+                    nav_facility: 'Facility Booking',
+                    nav_services: 'Layanan',
+                    nav_services_drawer: 'Layanan & Ruangan',
+                    nav_agenda: 'Agenda & Kalender',
+                    nav_matrix: 'Slot Ruangan',
+                    nav_contact: 'Kontak Kami',
+                    nav_track: 'Lacak Status Booking',
+                    nav_book: 'Reservasi Ruangan',
+                    footer_org_label: 'PT PLN NPS',
+                    footer_org_url: 'https://www.pln-npservices.com',
+                    footer_tagline: 'Divisi Training Development Center.',
+                    footer_terms_label: 'Syarat & Ketentuan',
+                    footer_privacy_label: 'Kebijakan Privasi'
+                };
+                const src = (this.portalCms && this.portalCms.chrome) || {};
+                const merged = Object.assign({}, defChrome, src);
+                const rawUrl = String(merged.footer_org_url || '').trim();
+                if (!/^https?:\/\//i.test(rawUrl)) {
+                    merged.footer_org_url = defChrome.footer_org_url;
                 }
                 return merged;
             },
@@ -10400,6 +10495,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             agendaPicInstansi: "",
             agenda_pic_instansiError: "",
             dataRoom: [],
+            roomsLoaded: false,
             roomCategories: ['Workshop', 'Simulator', 'Kelas & Auditorium'],
             roomFloors: ['1', '2', '3', '4'],
             cmsPages: {},
@@ -12203,6 +12299,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     .then(res => {
                         if (res.data.status == true) {
                             this.dataRoom = res.data.data || [];
+                            this.roomsLoaded = true;
                             if (Array.isArray(res.data.categories) && res.data.categories.length) {
                                 this.roomCategories = res.data.categories;
                             }

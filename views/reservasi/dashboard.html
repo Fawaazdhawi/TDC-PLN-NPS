@@ -2658,12 +2658,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         </v-list-item-content>
                     </v-list-item>
 
-                    <v-list-item link @click="setView('portal_cms')" class="ctrl-nav-item" :class="currentView === 'portal_cms' ? 'v-item--active v-list-item--active' : ''" title="CMS Beranda, Slideshow &amp; Halaman">
+                    <v-list-item link @click="setView('portal_cms')" class="ctrl-nav-item" :class="currentView === 'portal_cms' ? 'v-item--active v-list-item--active' : ''" title="Kustomisasi Portal Publik">
                         <v-list-item-icon>
-                            <v-icon>mdi-web</v-icon>
+                            <v-icon>mdi-tune-variant</v-icon>
                         </v-list-item-icon>
                         <v-list-item-content>
-                            <v-list-item-title>Beranda &amp; Tentang</v-list-item-title>
+                            <v-list-item-title>Kustomisasi Portal</v-list-item-title>
                         </v-list-item-content>
                     </v-list-item>
 
@@ -4395,18 +4395,18 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <div class="workbench-head">
                                 <div>
                                     <div class="workbench-head-title">
-                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-web</v-icon>
-                                        CMS Terpadu Portal Publik (Beranda, Tentang, Kontak Kami, Brosur &amp; Halaman)
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-tune-variant</v-icon>
+                                        Kustomisasi Portal Publik (Seluruh Teks, Media, Navigasi &amp; Footer)
                                     </div>
                                     <div class="workbench-head-sub">
-                                        Kelola carousel hero, teks &amp; media Beranda &amp; Tentang Kami, Kontak Kami &amp; Brosur HD (foto &le;5 MB, video &le;30 MB, PDF/DOCX &le;15 MB), logo header, serta halaman legal/footer dalam satu panel.
+                                        Ubah seluruh judul, subjudul, tombol, menu navigasi, footer, SOP/K3, Kontak Kami &amp; Brosur HD, logo header, carousel hero, serta media (foto &le;5 MB, video &le;30 MB, PDF/DOCX &le;15 MB) dalam satu tempat.
                                     </div>
                                 </div>
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
                                     <span class="ctrl-status-pill is-info ctrl-mono">
                                         {{ portalCmsLoading ? 'Memuat...' : 'Sinkron Real-Time' }}
                                     </span>
-                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview(portalCmsTab === 4 ? 'contact' : ((portalCmsTab === 1 || portalCmsTab === 3) ? 'home' : 'facility-booking'))">
+                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview(portalCmsTab === 4 ? 'contact' : (portalCmsTab === 5 ? 'services' : ((portalCmsTab === 1 || portalCmsTab === 3 || portalCmsTab === 6) ? 'home' : 'facility-booking')))">
                                         <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-open-in-new</v-icon> Lihat Portal
                                     </button>
                                 </div>
@@ -4418,7 +4418,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         </div>
 
                         <div class="workbench-sheet mb-4">
-                            <v-tabs v-model="portalCmsTab" background-color="transparent" color="primary" grow>
+                            <v-tabs v-model="portalCmsTab" background-color="transparent" color="primary" show-arrows>
                                 <v-tab class="font-weight-bold">
                                     <v-icon left small>mdi-calendar-check-outline</v-icon>
                                     Facility Booking &amp; Carousel ({{ slideshowList.length }})
@@ -4438,6 +4438,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 <v-tab class="font-weight-bold">
                                     <v-icon left small>mdi-card-account-phone-outline</v-icon>
                                     Kontak Kami &amp; Brosur HD
+                                </v-tab>
+                                <v-tab class="font-weight-bold">
+                                    <v-icon left small>mdi-view-grid-outline</v-icon>
+                                    Layanan, Agenda &amp; Slot
+                                </v-tab>
+                                <v-tab class="font-weight-bold">
+                                    <v-icon left small>mdi-page-layout-header-footer</v-icon>
+                                    Navigasi &amp; Footer
                                 </v-tab>
                             </v-tabs>
                         </div>
@@ -4664,6 +4672,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 <v-text-field v-model="portalCmsForm.home.floor_explorer_tag" label="Tag Eksplorasi Lantai" outlined dense></v-text-field>
                                             </v-col>
                                             <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.home.floor_explorer_all_label" label="Tombol Semua ({room_count})" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
                                                 <v-text-field v-model="portalCmsForm.home.ops_flow_tag" label="Tag Alur Operasional" outlined dense></v-text-field>
                                             </v-col>
                                             <v-col cols="12" sm="6" md="3">
@@ -4803,6 +4814,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         Ganti berkas PDF yang dibuka pengunjung saat mengklik &ldquo;Katalog Pelatihan TDC&rdquo; atau &ldquo;Lihat Dokumen Asli (PDF)&rdquo;. Maks. 15 MB per berkas.
                                                     </div>
                                                     <v-text-field v-model="portalCmsForm.about.catalog_doc_title" label="Judul Dokumen Katalog" outlined dense></v-text-field>
+                                                    <v-textarea v-model="portalCmsForm.about.catalog_doc_sub" label="Deskripsi Singkat Katalog" outlined dense rows="2"></v-textarea>
+                                                    <v-text-field v-model="portalCmsForm.about.catalog_doc_cta_label" label="Label Tombol Buka PDF" outlined dense></v-text-field>
                                                     <v-text-field v-model="portalCmsForm.about.catalog_doc_pdf_url" label="URL PDF Katalog Pelatihan" outlined dense></v-text-field>
                                                     <div class="d-flex align-center flex-wrap mb-3" style="gap: 6px; margin-top: -12px;">
                                                         <v-btn small height="30" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === 'catalog_pdf'" @click="triggerPortalDocUpload('pdf')">
@@ -4943,6 +4956,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             </v-col>
                                             <v-col cols="12" sm="6">
                                                 <v-text-field v-model="portalCmsForm.about.curriculum_cluster_b_title" label="Judul Cluster B (Non-Teknis)" outlined dense></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12">
+                                                <v-text-field v-model="portalCmsForm.about.curriculum_search_placeholder" label="Placeholder Pencarian Silabus Kurikulum" outlined dense></v-text-field>
                                             </v-col>
                                         </v-row>
                                         <v-row dense>
@@ -5504,6 +5520,403 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         </div>
                                     </v-col>
                                 </v-row>
+                            </template>
+                        </div>
+
+                        <!-- TAB 6: LAYANAN, AGENDA & KALENDER, MATRIKS SLOT RUANGAN -->
+                        <div v-show="portalCmsTab === 5">
+                            <div v-if="portalCmsLoading && (!portalCmsForm || !portalCmsForm.services)" class="workbench-sheet pa-8 text-center mb-4">
+                                <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                                <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi Layanan, Agenda &amp; Slot Ruangan...</div>
+                            </div>
+                            <template v-else-if="portalCmsForm && portalCmsForm.services && portalCmsForm.agenda && portalCmsForm.matrix">
+                                <!-- LAYANAN & KATALOG RUANGAN -->
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-office-building-outline</v-icon>
+                                                Halaman Layanan &amp; Katalog Ruangan
+                                            </div>
+                                            <div class="workbench-head-sub">
+                                                Gunakan <code>{room_count}</code> untuk jumlah ruangan aktif otomatis (ikut bertambah/berkurang saat data ruangan diubah) dan <code>{filtered_count}</code> untuk jumlah hasil filter.
+                                            </div>
+                                        </div>
+                                        <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                            <v-btn small height="30" class="ctrl-btn-outline" @click="openPublicPortalPreview('services')">
+                                                <v-icon left x-small>mdi-open-in-new</v-icon> Lihat Layanan
+                                            </v-btn>
+                                            <v-btn small height="30" class="ctrl-btn-outline" @click="restoreDefaultSection('services')">
+                                                <v-icon left x-small>mdi-restore</v-icon> Reset Seksi
+                                            </v-btn>
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" md="6">
+                                                <v-text-field v-model="portalCmsForm.services.meta_code" label="Label Kicker Atas" outlined dense maxlength="100"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="6">
+                                                <v-text-field v-model="portalCmsForm.services.meta_count_template" label="Badge Hitungan ({filtered_count}, {room_count})" outlined dense maxlength="120"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="7">
+                                                <v-text-field v-model="portalCmsForm.services.hero_title" label="Judul Utama Layanan" outlined dense maxlength="120"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="5">
+                                                <v-text-field v-model="portalCmsForm.services.hero_title_accent" label="Aksen Judul (contoh: {room_count} Ruangan TDC)" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12">
+                                                <v-textarea v-model="portalCmsForm.services.hero_lead" label="Subjudul / Deskripsi Halaman Layanan" outlined dense rows="2" maxlength="400"></v-textarea>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.services.cta_primary_label" label="Tombol CTA Utama" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.services.cta_secondary_label" label="Tombol CTA Sekunder" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.services.empty_reset_label" label="Tombol Reset Filter" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="6">
+                                                <v-text-field v-model="portalCmsForm.services.search_placeholder" label="Placeholder Pencarian Ruangan" outlined dense maxlength="160"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="3">
+                                                <v-text-field v-model="portalCmsForm.services.empty_title" label="Judul Saat Kosong" outlined dense maxlength="100"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="3">
+                                                <v-text-field v-model="portalCmsForm.services.empty_subtitle" label="Keterangan Saat Kosong" outlined dense maxlength="240"></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <!-- SOP & ATURAN K3/5S -->
+                                <v-row dense class="mb-4">
+                                    <v-col cols="12" lg="6">
+                                        <div class="workbench-sheet fill-height">
+                                            <div class="workbench-head">
+                                                <div class="workbench-head-title">
+                                                    <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-clipboard-check-outline</v-icon>
+                                                    Accordion SOP Peminjaman Ruangan
+                                                </div>
+                                                <v-btn x-small height="26" class="ctrl-btn-outline" @click="addPortalSopStep()">
+                                                    <v-icon left x-small>mdi-plus</v-icon> Tambah Tahap
+                                                </v-btn>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="8">
+                                                        <v-text-field v-model="portalCmsForm.services.sop_summary_title" label="Judul Accordion SOP" outlined dense maxlength="140"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.services.sop_summary_meta" label="Label Kanan SOP" outlined dense maxlength="60"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12">
+                                                        <v-text-field v-model="portalCmsForm.services.sop_cta_label" label="Label Tombol Aksi SOP" outlined dense maxlength="60"></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                                <div class="pa-3 rounded mb-2" style="border: 1px solid var(--border-color); background: var(--bg-subtle);" v-for="(st, stIdx) in portalCmsForm.services.sop_steps" :key="'cms-sop-' + stIdx">
+                                                    <div class="d-flex align-center justify-space-between mb-2">
+                                                        <span class="ctrl-status-pill is-info ctrl-mono">Tahap {{ String(stIdx + 1).padStart(2, '0') }}</span>
+                                                        <button v-if="portalCmsForm.services.sop_steps.length > 1" type="button" class="ctrl-icon-btn" style="color: var(--err-red);" @click="portalCmsForm.services.sop_steps.splice(stIdx, 1)" aria-label="Hapus tahap SOP">
+                                                            <v-icon small color="#C81E1E">mdi-delete-outline</v-icon>
+                                                        </button>
+                                                    </div>
+                                                    <v-row dense>
+                                                        <v-col cols="12" sm="7">
+                                                            <v-text-field v-model="st.title" label="Judul Tahap" outlined dense maxlength="80"></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12" sm="5">
+                                                            <v-text-field v-model="st.icon" label="Ikon MDI (mis. mdi-check)" outlined dense maxlength="50"></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-textarea v-model="st.summary" label="Ringkasan" outlined dense rows="2" maxlength="240"></v-textarea>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-text-field v-model="st.detail" label="Catatan Detail Bawah" outlined dense hide-details maxlength="260"></v-text-field>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </v-col>
+
+                                    <v-col cols="12" lg="6">
+                                        <div class="workbench-sheet fill-height">
+                                            <div class="workbench-head">
+                                                <div class="workbench-head-title">
+                                                    <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-shield-check-outline</v-icon>
+                                                    Accordion Tata Tertib K3 &amp; 5S
+                                                </div>
+                                                <v-btn x-small height="26" class="ctrl-btn-outline" @click="addPortalK3Rule()">
+                                                    <v-icon left x-small>mdi-plus</v-icon> Tambah Aturan
+                                                </v-btn>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="8">
+                                                        <v-text-field v-model="portalCmsForm.services.k3_summary_title" label="Judul Accordion K3 &amp; 5S" outlined dense maxlength="140"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.services.k3_summary_meta" label="Label Kanan K3" outlined dense maxlength="60"></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                                <div class="pa-3 rounded mb-2" style="border: 1px solid var(--border-color); background: var(--bg-subtle);" v-for="(rl, rIdx) in portalCmsForm.services.k3_rules" :key="'cms-k3-' + rIdx">
+                                                    <div class="d-flex align-center justify-space-between mb-2">
+                                                        <span class="ctrl-status-pill is-info ctrl-mono">Aturan #{{ rl.idx || String(rIdx + 1).padStart(2, '0') }}</span>
+                                                        <button v-if="portalCmsForm.services.k3_rules.length > 1" type="button" class="ctrl-icon-btn" style="color: var(--err-red);" @click="portalCmsForm.services.k3_rules.splice(rIdx, 1)" aria-label="Hapus aturan K3">
+                                                            <v-icon small color="#C81E1E">mdi-delete-outline</v-icon>
+                                                        </button>
+                                                    </div>
+                                                    <v-row dense>
+                                                        <v-col cols="4" sm="3">
+                                                            <v-text-field v-model="rl.idx" label="No." outlined dense maxlength="10"></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="8" sm="9">
+                                                            <v-text-field v-model="rl.title" label="Judul Aturan" outlined dense maxlength="100"></v-text-field>
+                                                        </v-col>
+                                                        <v-col cols="12">
+                                                            <v-textarea v-model="rl.desc" label="Isi Aturan" outlined dense rows="2" hide-details maxlength="320"></v-textarea>
+                                                        </v-col>
+                                                    </v-row>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </v-col>
+                                </v-row>
+
+                                <!-- AGENDA & KALENDER -->
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-calendar-clock-outline</v-icon>
+                                                Halaman Agenda &amp; Kalender
+                                            </div>
+                                            <div class="workbench-head-sub">
+                                                Catatan: paragraf pengantar utama memakai halaman <code>today</code> di tab Halaman Legal &amp; Info (bila aktif). Teks di bawah mengatur judul, tombol, fallback, dan seluruh label.
+                                            </div>
+                                        </div>
+                                        <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                            <v-btn small height="30" class="ctrl-btn-outline" @click="openPublicPortalPreview('agenda')">
+                                                <v-icon left x-small>mdi-open-in-new</v-icon> Lihat Agenda
+                                            </v-btn>
+                                            <v-btn small height="30" class="ctrl-btn-outline" @click="restoreDefaultSection('agenda')">
+                                                <v-icon left x-small>mdi-restore</v-icon> Reset Seksi
+                                            </v-btn>
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" md="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.meta_code" label="Label Kicker Atas" outlined dense maxlength="100"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.hero_title" label="Judul Utama Agenda" outlined dense maxlength="120"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.hero_title_accent" label="Aksen Judul" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12">
+                                                <v-textarea v-model="portalCmsForm.agenda.hero_lead_fallback" label="Subjudul Fallback Agenda" outlined dense rows="2" maxlength="400"></v-textarea>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.cta_primary_label" label="Tombol CTA Utama" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.cta_secondary_label" label="Tombol CTA Sekunder" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.search_placeholder" label="Placeholder Pencarian" outlined dense maxlength="120"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.agenda.list_kicker" label="Kicker Mode Daftar" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.agenda.timeline_kicker" label="Kicker Mode Timeline" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.agenda.timeline_hint" label="Hint Kanan Timeline" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="3">
+                                                <v-text-field v-model="portalCmsForm.agenda.legend_title" label="Judul Legenda Warna" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.legend_note" label="Catatan Kanan Legenda" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.empty_title" label="Judul Saat Kosong" outlined dense maxlength="100"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.agenda.empty_subtitle" label="Keterangan Saat Kosong" outlined dense maxlength="240"></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <!-- MATRIKS SLOT RUANGAN -->
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-view-grid-plus-outline</v-icon>
+                                                Halaman Matriks Slot Ruangan
+                                            </div>
+                                            <div class="workbench-head-sub">
+                                                Gunakan <code>{free}</code>, <code>{total}</code>, atau <code>{room_count}</code> pada template badge hitungan slot.
+                                            </div>
+                                        </div>
+                                        <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                            <v-btn small height="30" class="ctrl-btn-outline" @click="openPublicPortalPreview('matrix')">
+                                                <v-icon left x-small>mdi-open-in-new</v-icon> Lihat Slot Ruangan
+                                            </v-btn>
+                                            <v-btn small height="30" class="ctrl-btn-outline" @click="restoreDefaultSection('matrix')">
+                                                <v-icon left x-small>mdi-restore</v-icon> Reset Seksi
+                                            </v-btn>
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" md="6">
+                                                <v-text-field v-model="portalCmsForm.matrix.meta_code" label="Label Kicker Atas" outlined dense maxlength="100"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" md="6">
+                                                <v-text-field v-model="portalCmsForm.matrix.meta_count_template" label="Template Badge ({free} / {total})" outlined dense maxlength="100"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="7">
+                                                <v-text-field v-model="portalCmsForm.matrix.hero_title" label="Judul Utama Matriks" outlined dense maxlength="120"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="5">
+                                                <v-text-field v-model="portalCmsForm.matrix.hero_title_accent" label="Aksen Judul" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12">
+                                                <v-textarea v-model="portalCmsForm.matrix.hero_lead" label="Subjudul Matriks Slot" outlined dense rows="2" maxlength="400"></v-textarea>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.matrix.cta_primary_label" label="Tombol CTA Utama" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.matrix.cta_secondary_label" label="Tombol CTA Sekunder" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.matrix.table_room_header" label="Header Kolom Ruangan" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="6" sm="3">
+                                                <v-text-field v-model="portalCmsForm.matrix.legend_free" label="Label Kosong" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="6" sm="3">
+                                                <v-text-field v-model="portalCmsForm.matrix.legend_busy" label="Label Terisi" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="6" sm="3">
+                                                <v-text-field v-model="portalCmsForm.matrix.legend_pending" label="Label Menunggu" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="6" sm="3">
+                                                <v-text-field v-model="portalCmsForm.matrix.legend_drag" label="Label Dipilih" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12">
+                                                <v-text-field v-model="portalCmsForm.matrix.drag_hint" label="Petunjuk Saat Drag Rentang Jam" outlined dense hide-details maxlength="100"></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                        <div class="d-flex align-center justify-end flex-wrap pt-3 mt-3" style="gap: 8px; border-top: 1px solid var(--border-color);">
+                                            <v-btn small height="32" class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
+                                                <v-icon left x-small>mdi-content-save-outline</v-icon> Simpan Perubahan
+                                            </v-btn>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- TAB 7: NAVIGASI & FOOTER GLOBAL -->
+                        <div v-show="portalCmsTab === 6">
+                            <div v-if="portalCmsLoading && (!portalCmsForm || !portalCmsForm.chrome)" class="workbench-sheet pa-8 text-center mb-4">
+                                <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                                <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi Navigasi &amp; Footer...</div>
+                            </div>
+                            <template v-else-if="portalCmsForm && portalCmsForm.chrome">
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div>
+                                            <div class="workbench-head-title">
+                                                <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-menu</v-icon>
+                                                Label Menu Navigasi (Desktop &amp; Mobile Drawer)
+                                            </div>
+                                            <div class="workbench-head-sub">
+                                                Seluruh nama tab navbar atas dan menu samping mobile berubah serentak mengikuti label di bawah ini.
+                                            </div>
+                                        </div>
+                                        <v-btn small height="30" class="ctrl-btn-outline" @click="restoreDefaultSection('chrome')">
+                                            <v-icon left x-small>mdi-restore</v-icon> Reset Default Navigasi &amp; Footer
+                                        </v-btn>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_home" label="Tab Beranda" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_facility" label="Tab Facility Booking" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_services" label="Tab Layanan (Navbar)" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_services_drawer" label="Tab Layanan (Drawer Mobile)" outlined dense maxlength="50"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_agenda" label="Tab Agenda &amp; Kalender" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_matrix" label="Tab Slot Ruangan" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_contact" label="Tab Kontak Kami" outlined dense maxlength="40"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_track" label="Aksi Lacak Booking (Drawer)" outlined dense maxlength="50"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6" md="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.nav_book" label="Aksi Reservasi (Drawer)" outlined dense maxlength="50"></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                    </div>
+                                </div>
+
+                                <div class="workbench-sheet mb-4">
+                                    <div class="workbench-head">
+                                        <div class="workbench-head-title">
+                                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-page-layout-footer</v-icon>
+                                            Teks &amp; Tautan Footer Portal Publik
+                                        </div>
+                                    </div>
+                                    <div class="workbench-body">
+                                        <v-row dense>
+                                            <v-col cols="12" sm="4">
+                                                <v-text-field v-model="portalCmsForm.chrome.footer_org_label" label="Nama Organisasi Footer" outlined dense maxlength="80"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="8">
+                                                <v-text-field v-model="portalCmsForm.chrome.footer_org_url" label="URL Tautan Organisasi (https://...)" outlined dense maxlength="500"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="6">
+                                                <v-text-field v-model="portalCmsForm.chrome.footer_tagline" label="Keterangan Divisi Footer" outlined dense maxlength="140"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="3">
+                                                <v-text-field v-model="portalCmsForm.chrome.footer_terms_label" label="Label Syarat &amp; Ketentuan" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                            <v-col cols="12" sm="3">
+                                                <v-text-field v-model="portalCmsForm.chrome.footer_privacy_label" label="Label Kebijakan Privasi" outlined dense maxlength="60"></v-text-field>
+                                            </v-col>
+                                        </v-row>
+                                        <div class="d-flex align-center justify-end flex-wrap pt-2" style="gap: 8px; border-top: 1px solid var(--border-color);">
+                                            <v-btn small height="32" class="ctrl-btn-outline" @click="openPublicPortalPreview('home')">
+                                                <v-icon left x-small>mdi-open-in-new</v-icon> Lihat Portal Publik
+                                            </v-btn>
+                                            <v-btn small height="32" class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
+                                                <v-icon left x-small>mdi-content-save-outline</v-icon> Simpan Perubahan
+                                            </v-btn>
+                                        </div>
+                                    </div>
+                                </div>
                             </template>
                         </div>
                     </div>
@@ -8925,7 +9338,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         'tv_signage': { tag: 'LAYAR TV LOBBY', title: 'Layar TV Jadwal Kegiatan Hari Ini', subtitle: 'Tampilan jadwal real-time Lantai 1 Gedung TDC PLN NPS beserta detail ruangan & QR Code presensi.', icon: 'mdi-television-classic' },
                         'bridge': { tag: 'BRIDGE DUAL-PORTAL', title: 'Sinkronisasi Jadwal Pelatihan <-> Ruang TDC', subtitle: 'Hubungkan agenda pelatihan Portal Monitoring Sertifikat secara langsung ke ruangan kelas TDC bebas bentrok.', icon: 'mdi-link-variant' },
                         'rooms': { tag: 'MASTER FASILITAS', title: 'Master Data Katalog Ruangan', subtitle: 'Kelola inventaris ruangan, kapasitas peserta, dan fasilitas pendukung diklat.', icon: 'mdi-office-building' },
-                        'portal_cms': { tag: 'CMS PORTAL PUBLIK', title: 'Beranda, Facility Booking, Carousel & Halaman', subtitle: 'Kelola profil Beranda (Profil TDC), halaman Facility Booking, carousel foto/video, serta halaman legal & info portal publik.', icon: 'mdi-web' },
+                        'portal_cms': { tag: 'KUSTOMISASI PORTAL', title: 'Kustomisasi Portal Publik', subtitle: 'Ubah seluruh judul, subjudul, tombol, SOP/K3, navigasi, footer, Kontak Kami & Brosur HD, logo header, carousel, dan halaman legal portal publik.', icon: 'mdi-tune-variant' },
                         'users': { tag: 'HAK AKSES DUAL-PORTAL', title: 'Manajemen Pengguna SSO & Dual-Role', subtitle: 'Kelola akun SSO NID, hak akses Portal Monitoring Sertifikat dan Manajemen TDC secara terpisah.', icon: 'mdi-account-multiple' },
                         'settings': { tag: 'INTEGRASI & SMTP', title: 'Pengaturan Sistem & Konfigurasi', subtitle: 'Kelola konfigurasi aplikasi, kontak instansi, dan integrasi notifikasi.', icon: 'mdi-cog' },
                         'backup': { tag: 'PEMULIHAN DATA', title: 'Backup & Pemulihan Basis Data', subtitle: 'Cadangkan dan unduh snapshot basis data TDC secara aman.', icon: 'mdi-database' },
@@ -10488,7 +10901,150 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         merged.helpdesk_categories = def.helpdesk_categories.slice();
                     }
                     obj.contact = merged;
+                    return this.ensurePortalCmsExtended(obj);
+                },
+                defaultServicesCms() {
+                    return {
+                        meta_code: 'KATALOG FASILITAS & STANDAR OPERASIONAL',
+                        meta_count_template: 'MENAMPILKAN {filtered_count} DARI {room_count} RUANGAN TERDAFTAR',
+                        hero_title: 'Layanan & Katalog',
+                        hero_title_accent: '{room_count} Ruangan TDC',
+                        hero_lead: 'Jelajahi spesifikasi tiap ruangan, cek agenda hari ini pada foto kartu, lalu pesan sesuai prosedur K3 & 5S.',
+                        cta_primary_label: 'Ajukan Reservasi',
+                        cta_secondary_label: 'Matriks Slot Hari Ini',
+                        search_placeholder: 'Cari nama ruangan, lantai, atau kapasitas (mis. Auditorium, PLTU, Workshop, 40)...',
+                        empty_title: 'Tidak Ada Ruangan Sesuai Filter',
+                        empty_subtitle: 'Atur ulang filter lantai, kategori fasilitas, atau kata kunci pencarian Anda.',
+                        empty_reset_label: 'Reset Filter Katalog',
+                        sop_summary_title: 'SOP · 4 Tahap Standar Peminjaman Ruangan TDC',
+                        sop_summary_meta: 'KLIK UNTUK BUKA',
+                        sop_cta_label: 'Ajukan Sekarang',
+                        sop_steps: [
+                            { title: 'Pengajuan Online', icon: 'mdi-calendar-plus', summary: 'Isi formulir reservasi minimal H-1 sebelum kegiatan beserta nama acara & kontak PIC.', detail: 'Gunakan Quick Slot Finder atau Matriks Slot untuk mengisi jam otomatis.' },
+                            { title: 'Verifikasi Jadwal', icon: 'mdi-clock-check-outline', summary: 'Validasi interval per 30 menit memblokir jadwal bentrok dan memeriksa kesiapan sarana.', detail: 'Sistem mengecek konflik lintas tanggal & jam operasional 08:00–16:00 WIB.' },
+                            { title: 'Konfirmasi & Email', icon: 'mdi-email-check-outline', summary: 'Operator / Admin TDC menerbitkan persetujuan dan notifikasi email resmi otomatis.', detail: 'Pantau perkembangan real-time lewat Kode Booking REV-... di Lacak Status.' },
+                            { title: 'Pelaksanaan & 5S', icon: 'mdi-shield-check-outline', summary: 'Lapor ke Sekretariat TDC sebelum mulai dan pastikan ruangan rapi pasca kegiatan.', detail: 'Matikan AC/proyektor & kembalikan layout meja sesuai standar K3 & 5S.' }
+                        ],
+                        k3_summary_title: 'REGULASI · Tata Tertib K3 & 5S Penggunaan Fasilitas',
+                        k3_summary_meta: '6 ATURAN WAJIB',
+                        k3_rules: [
+                            { idx: '01', title: 'Budaya K3 & No Smoking', desc: 'Dilarang keras merokok di seluruh area gedung, lorong, dan fasilitas workshop praktikum TDC.' },
+                            { idx: '02', title: 'Efisiensi Energi Listrik', desc: 'Wajib mematikan unit AC, proyektor, mik wireless, dan lampu penerangan saat meninggalkan ruangan.' },
+                            { idx: '03', title: 'Tanggung Jawab Sarana', desc: 'Pemohon bertanggung jawab penuh atas keutuhan proyektor, mik wireless, simulator, dan mebelair selama acara.' },
+                            { idx: '04', title: 'Pemberitahuan Pembatalan', desc: 'Pembatalan atau pergeseran jadwal wajib dikonfirmasi ke Sekretariat TDC minimal 12 jam sebelum mulai.' },
+                            { idx: '05', title: 'Kerapian Layout (5S)', desc: 'Kembalikan susunan meja, kursi, dan papan tulis ke konfigurasi standar setelah kegiatan berakhir.' },
+                            { idx: '06', title: 'Konsumsi & Sampah', desc: 'Sampah sisa konsumsi atau kotak snack wajib dibuang pada tempat sampah terpilah (Organik/Anorganik).' }
+                        ]
+                    };
+                },
+                defaultAgendaCms() {
+                    return {
+                        meta_code: 'AGENDA HARIAN & KALENDER KEGIATAN',
+                        hero_title: 'Agenda Harian &',
+                        hero_title_accent: 'Kalender TDC',
+                        hero_lead_fallback: 'Pantau linimasa pelatihan dan jadwal seluruh ruangan TDC secara real-time.',
+                        cta_primary_label: 'Ajukan Reservasi',
+                        cta_secondary_label: 'Matriks Slot 08–16',
+                        search_placeholder: 'Cari agenda, PIC...',
+                        list_kicker: 'DAFTAR TERSTRUKTUR',
+                        timeline_kicker: 'TIMELINE KEGIATAN',
+                        timeline_hint: 'KLIK BARIS UNTUK RINCIAN',
+                        legend_title: 'WARNA RUANGAN:',
+                        legend_note: 'Hanya status Disetujui',
+                        empty_title: 'Tidak Ada Kegiatan Sesuai Filter',
+                        empty_subtitle: 'Coba ubah cakupan ke "Bulan", ganti filter status atau kata kunci, atau ajukan pemakaian ruangan baru.'
+                    };
+                },
+                defaultMatrixCms() {
+                    return {
+                        meta_code: 'KETERSEDIAAN JAM OPERASIONAL',
+                        meta_count_template: '{free} / {total} SLOT TERSEDIA',
+                        hero_title: 'Matriks Slot',
+                        hero_title_accent: '08:00–16:00 WIB',
+                        hero_lead: 'Klik satu slot kosong atau seret (drag) rentang jam untuk langsung mengisi formulir peminjaman.',
+                        cta_primary_label: 'Reservasi Manual',
+                        cta_secondary_label: 'Agenda Hari Ini',
+                        table_room_header: 'KODE & FASILITAS RUANGAN',
+                        legend_free: 'Kosong',
+                        legend_busy: 'Terisi',
+                        legend_pending: 'Menunggu',
+                        legend_drag: 'Dipilih',
+                        drag_hint: 'LEPAS KLIK UNTUK MEMBUKA FORM RESERVASI'
+                    };
+                },
+                defaultChromeCms() {
+                    return {
+                        nav_home: 'Beranda',
+                        nav_facility: 'Facility Booking',
+                        nav_services: 'Layanan',
+                        nav_services_drawer: 'Layanan & Ruangan',
+                        nav_agenda: 'Agenda & Kalender',
+                        nav_matrix: 'Slot Ruangan',
+                        nav_contact: 'Kontak Kami',
+                        nav_track: 'Lacak Status Booking',
+                        nav_book: 'Reservasi Ruangan',
+                        footer_org_label: 'PT PLN NPS',
+                        footer_org_url: 'https://www.pln-npservices.com',
+                        footer_tagline: 'Divisi Training Development Center.',
+                        footer_terms_label: 'Syarat & Ketentuan',
+                        footer_privacy_label: 'Kebijakan Privasi'
+                    };
+                },
+                ensurePortalCmsExtended(obj) {
+                    if (!obj) return obj;
+                    if (obj.home && !obj.home.floor_explorer_all_label) {
+                        obj.home.floor_explorer_all_label = 'Semua ({room_count})';
+                    }
+                    if (obj.about) {
+                        if (!obj.about.catalog_doc_sub) obj.about.catalog_doc_sub = '41 program dalam 7 kategori (Simulator, Workshop, Control, Maintenance, Operation, O&M, Training Lainnya) • In-Class, In-House, Blended & Custom Training.';
+                        if (!obj.about.catalog_doc_cta_label) obj.about.catalog_doc_cta_label = 'Lihat Dokumen Asli (PDF)';
+                        if (!obj.about.curriculum_search_placeholder) obj.about.curriculum_search_placeholder = 'Saring silabus modul (mis. PLTU, PLTMG, K3, Proteksi, SCM, AVR)...';
+                    }
+                    const defS = this.defaultServicesCms();
+                    const sMerged = Object.assign({}, defS, obj.services || {});
+                    if (!Array.isArray(sMerged.sop_steps) || !sMerged.sop_steps.length) sMerged.sop_steps = defS.sop_steps.slice();
+                    if (!Array.isArray(sMerged.k3_rules) || !sMerged.k3_rules.length) sMerged.k3_rules = defS.k3_rules.slice();
+                    obj.services = sMerged;
+                    obj.agenda = Object.assign({}, this.defaultAgendaCms(), obj.agenda || {});
+                    obj.matrix = Object.assign({}, this.defaultMatrixCms(), obj.matrix || {});
+                    obj.chrome = Object.assign({}, this.defaultChromeCms(), obj.chrome || {});
                     return obj;
+                },
+                restoreDefaultSection(section) {
+                    if (!this.portalCmsForm) return;
+                    const map = {
+                        services: this.defaultServicesCms(),
+                        agenda: this.defaultAgendaCms(),
+                        matrix: this.defaultMatrixCms(),
+                        chrome: this.defaultChromeCms()
+                    };
+                    if (!map[section]) return;
+                    this.$set(this.portalCmsForm, section, map[section]);
+                    this.showNotification('Seksi "' + section + '" dikembalikan ke default. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                addPortalSopStep() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.services) return;
+                    if (!Array.isArray(this.portalCmsForm.services.sop_steps)) {
+                        this.$set(this.portalCmsForm.services, 'sop_steps', []);
+                    }
+                    this.portalCmsForm.services.sop_steps.push({
+                        title: 'Tahap Baru',
+                        icon: 'mdi-check-circle-outline',
+                        summary: 'Ringkasan prosedur tahap ini.',
+                        detail: 'Catatan teknis pelaksanaan.'
+                    });
+                },
+                addPortalK3Rule() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.services) return;
+                    if (!Array.isArray(this.portalCmsForm.services.k3_rules)) {
+                        this.$set(this.portalCmsForm.services, 'k3_rules', []);
+                    }
+                    const nextIdx = String(this.portalCmsForm.services.k3_rules.length + 1).padStart(2, '0');
+                    this.portalCmsForm.services.k3_rules.push({
+                        idx: nextIdx,
+                        title: 'Aturan Baru',
+                        desc: 'Deskripsi tata tertib keselamatan & kerapian.'
+                    });
                 },
                 restoreDefaultContactBrochure() {
                     if (!this.portalCmsForm || !this.portalCmsForm.contact) return;
@@ -10514,7 +11070,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     this.portalCmsForm.contact.helpdesk_categories.splice(idx, 1);
                 },
                 openPublicPortalPreview(tabName) {
-                    const hash = tabName === 'facility-booking' ? '#facility-booking' : (tabName === 'about' ? '#about' : (tabName === 'contact' ? '#contact' : ''));
+                    const allowed = new Set(['facility-booking', 'about', 'contact', 'services', 'agenda', 'matrix']);
+                    const hash = allowed.has(tabName) ? ('#' + tabName) : '';
                     const url = this.assetUrl('/') + hash;
                     window.open(url, '_blank', 'noopener,noreferrer');
                 },
