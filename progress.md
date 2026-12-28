@@ -5,6 +5,15 @@
 - **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
 - **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
 
+## 0.68. Pratinjau Visual Real-Time + Penanda Bernomor & Iframe Live di `Kustomisasi Portal` (`main`, `2026-12-28`)
+- **UI Console ([`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html) — `0` Perubahan Backend, `0` Migrasi DB, `0` CSS Gradient):**
+  - Menambahkan **Bar Kontrol Pratinjau Langsung Portal** tepat di bawah `v-tabs` dengan toggle **`Penanda Nomor: ON / OFF`** dan switch **`Mini Interaktif | Halaman Asli`** (same-origin `<iframe>` yang otomatis refresh lewat `cmsPreviewIframeBust` setiap selesai `savePortalCms()` / `resetPortalCms()`).
+  - Menambahkan **Pratinjau Blueprint Interaktif Real-Time** tepat di atas setiap seksi form: `Facility Booking & Carousel` (①–⑬), `Beranda (Profil TDC)` (①–⑪), `Halaman Legal & Info` (peta lokasi `/terms`, `/privacy`, `/today`, `/contact`), `Kontak Kami & Brosur HD` (①–⑨), `Layanan, Agenda & Slot` (3 pratinjau terpisah dengan `{room_count}` live dari `roomList.length`), serta `Navigasi & Footer` (①–⑩).
+  - Menghubungkan klik elemen bernomor di pratinjau (`focusCmsField()`) agar otomatis *scroll*, menyorot (`.cms-field-pulse`), dan memfokuskan kolom input `data-cms-spot="..."` yang sesuai di bawah (beserta sorotan balik saat hover/focus input).
+- **Verifikasi Gate (`AGENTS.md` §5 — Exit Code `0`):**
+  - Pembaruan asersi `test_09` di [`tests/test_portal_cms_media.py`](file:///home/dapp/Projects/Program_1/tests/test_portal_cms_media.py).
+  - Inline `<script>` `dashboard.html` (`5/5 OK`), targeted `pytest` (**19/19 PASS**), `node --test tests/frontend/*.test.mjs` (**36/36 PASS**), `CDN=0`, `GRAD=0`.
+
 ## 0.67. Kustomisasi Portal Publik Penuh (`services`, `agenda`, `matrix`, `chrome`) & `{room_count}` Dinamis (`main`, `2026-12-28`)
 - **Backend CMS ([`services/reservasi/portal_cms_service.py`](file:///home/dapp/Projects/Program_1/services/reservasi/portal_cms_service.py) — `0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**
   - Menambahkan 4 seksi baru ke `DEFAULT_PORTAL_CMS` & `normalize_and_validate_portal_cms()` (backward-compatible penuh):

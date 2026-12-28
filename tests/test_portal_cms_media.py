@@ -827,6 +827,10 @@ class TestPortalCmsAndMedia(unittest.TestCase):
             "portalCmsForm.agenda.hero_title",
             "portalCmsForm.matrix.hero_title",
             "portalCmsForm.chrome.nav_services",
+            "cms-pv-shell",
+            "cmsPreviewMode",
+            "focusCmsField",
+            "cmsLiveRoomCount",
         ):
             self.assertIn(needle, dash_src, f"dashboard.html wajib berisi {needle}")
 
