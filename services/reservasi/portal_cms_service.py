@@ -352,6 +352,41 @@ DEFAULT_PORTAL_CMS: Dict[str, Any] = {
             {"name": "PT Geo Dipa Energi (Persero)", "logo_url": "/assets/images/partners/geodipa_final.png?v=2"},
         ],
     },
+    "contact": {
+        "meta_code": "SEKRETARIAT & PUSAT BANTUAN RESMI",
+        "status_open_label": "SEKRETARIAT BUKA (WIB)",
+        "status_closed_label": "DI LUAR JAM LAYANAN (07:30–16:30 WIB)",
+        "hero_title": "Hubungi Sekretariat",
+        "hero_title_accent": "Divisi TDC",
+        "hero_lead": "Koordinasi penjadwalan pelatihan, simulator/workshop, serta informasi kemitraan PT PLN NPS.",
+        "cta_wa_label": "WhatsApp Sekretariat",
+        "cta_brochure_label": "Brosur HD",
+        "cta_catalog_label": "Katalog Ruangan",
+        "brochure_title": "Brosur Resmi Katalog Pelatihan TDC PLN NPS",
+        "brochure_url": "/assets/images/tdc_contact_brochure.jpg?v=2",
+        "directory_kicker": "SALURAN RESMI",
+        "directory_title": "Sekretariat & Lokasi Kantor",
+        "pic_section_label": "NARAHUBUNG & PIC RESERVASI",
+        "email_section_label": "ALAMAT EMAIL RESMI",
+        "headoffice_section_label": "KANTOR PUSAT & GEDUNG TDC",
+        "jakarta_section_label": "KANTOR JAKARTA & JAM LAYANAN",
+        "helpdesk_kicker": "HELPDESK SEKRETARIAT",
+        "helpdesk_title": "Kirim Pesan / Konsultasi Pemakaian Fasilitas",
+        "helpdesk_badge": "FORMULIR KONTAK",
+        "helpdesk_note": "* WAJIB DIISI • RESPONS VIA WHATSAPP ATAU EMAIL",
+        "helpdesk_submit_label": "Kirim Pesan ke Helpdesk",
+        "helpdesk_categories": [
+            "Pertanyaan Reservasi Ruangan",
+            "Permohonan Fasilitas Simulator & Workshop",
+            "Konfirmasi / Reschedule Jadwal",
+            "Kerjasama Program Pelatihan Diklat",
+            "Lainnya",
+        ],
+        "map_kicker": "KOORDINAT LOKASI · -7.37826, 112.73752",
+        "map_title": "Gedung Training Development Center — Kawasan Bandara Juanda, Sidoarjo",
+        "map_cta_label": "Buka Google Maps",
+        "map_url": "https://maps.app.goo.gl/qA8GqQG5VCTrZvja8",
+    },
 }
 
 
@@ -563,10 +598,12 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
     def_branding = DEFAULT_PORTAL_CMS["branding"]
     def_home = DEFAULT_PORTAL_CMS["home"]
     def_about = DEFAULT_PORTAL_CMS["about"]
+    def_contact = DEFAULT_PORTAL_CMS["contact"]
 
     in_branding = data.get("branding") if isinstance(data.get("branding"), dict) else {}
     in_home = data.get("home") if isinstance(data.get("home"), dict) else {}
     in_about = data.get("about") if isinstance(data.get("about"), dict) else {}
+    in_contact = data.get("contact") if isinstance(data.get("contact"), dict) else {}
 
     primary_logo_url = sanitize_media_url(in_branding.get("primary_logo_url") or def_branding["primary_logo_url"])
     secondary_logo_url = sanitize_media_url(in_branding.get("secondary_logo_url") or def_branding["secondary_logo_url"])
@@ -657,7 +694,58 @@ def normalize_and_validate_portal_cms(raw_payload: Any) -> Dict[str, Any]:
         "partners": _normalize_partners(in_about.get("partners"), def_about["partners"]),
     }
 
-    return {"branding": normalized_branding, "home": normalized_home, "about": normalized_about}
+    contact_brochure_url = sanitize_media_url(in_contact.get("brochure_url") or def_contact["brochure_url"])
+    if is_video_url(contact_brochure_url):
+        raise HTTPException(status_code=400, detail="Brosur HD wajib berupa file gambar (PNG, JPG, WEBP, atau GIF).")
+
+    raw_map_url = str(in_contact.get("map_url") or "").strip()
+    if raw_map_url:
+        map_url = sanitize_media_url(raw_map_url)
+        if not map_url.lower().startswith(("http://", "https://")):
+            raise HTTPException(status_code=400, detail="URL Google Maps harus diawali http:// atau https://.")
+    else:
+        map_url = def_contact["map_url"]
+
+    helpdesk_categories = _normalize_string_list(in_contact.get("helpdesk_categories"), def_contact["helpdesk_categories"])
+    if not helpdesk_categories:
+        helpdesk_categories = list(def_contact["helpdesk_categories"])
+
+    normalized_contact = {
+        "meta_code": _clean_text(in_contact.get("meta_code"), def_contact["meta_code"], max_len=100),
+        "status_open_label": _clean_text(in_contact.get("status_open_label"), def_contact["status_open_label"], max_len=80),
+        "status_closed_label": _clean_text(in_contact.get("status_closed_label"), def_contact["status_closed_label"], max_len=100),
+        "hero_title": _clean_text(in_contact.get("hero_title"), def_contact["hero_title"], max_len=120),
+        "hero_title_accent": _clean_text(in_contact.get("hero_title_accent"), def_contact["hero_title_accent"], max_len=60, allow_empty=True),
+        "hero_lead": _clean_text(in_contact.get("hero_lead"), def_contact["hero_lead"], max_len=400),
+        "cta_wa_label": _clean_text(in_contact.get("cta_wa_label"), def_contact["cta_wa_label"], max_len=60),
+        "cta_brochure_label": _clean_text(in_contact.get("cta_brochure_label"), def_contact["cta_brochure_label"], max_len=60),
+        "cta_catalog_label": _clean_text(in_contact.get("cta_catalog_label"), def_contact["cta_catalog_label"], max_len=60),
+        "brochure_title": _clean_text(in_contact.get("brochure_title"), def_contact["brochure_title"], max_len=140),
+        "brochure_url": contact_brochure_url or def_contact["brochure_url"],
+        "directory_kicker": _clean_text(in_contact.get("directory_kicker"), def_contact["directory_kicker"], max_len=80),
+        "directory_title": _clean_text(in_contact.get("directory_title"), def_contact["directory_title"], max_len=120),
+        "pic_section_label": _clean_text(in_contact.get("pic_section_label"), def_contact["pic_section_label"], max_len=80),
+        "email_section_label": _clean_text(in_contact.get("email_section_label"), def_contact["email_section_label"], max_len=80),
+        "headoffice_section_label": _clean_text(in_contact.get("headoffice_section_label"), def_contact["headoffice_section_label"], max_len=80),
+        "jakarta_section_label": _clean_text(in_contact.get("jakarta_section_label"), def_contact["jakarta_section_label"], max_len=80),
+        "helpdesk_kicker": _clean_text(in_contact.get("helpdesk_kicker"), def_contact["helpdesk_kicker"], max_len=80),
+        "helpdesk_title": _clean_text(in_contact.get("helpdesk_title"), def_contact["helpdesk_title"], max_len=140),
+        "helpdesk_badge": _clean_text(in_contact.get("helpdesk_badge"), def_contact["helpdesk_badge"], max_len=60),
+        "helpdesk_note": _clean_text(in_contact.get("helpdesk_note"), def_contact["helpdesk_note"], max_len=180),
+        "helpdesk_submit_label": _clean_text(in_contact.get("helpdesk_submit_label"), def_contact["helpdesk_submit_label"], max_len=80),
+        "helpdesk_categories": helpdesk_categories,
+        "map_kicker": _clean_text(in_contact.get("map_kicker"), def_contact["map_kicker"], max_len=100),
+        "map_title": _clean_text(in_contact.get("map_title"), def_contact["map_title"], max_len=160),
+        "map_cta_label": _clean_text(in_contact.get("map_cta_label"), def_contact["map_cta_label"], max_len=60),
+        "map_url": map_url,
+    }
+
+    return {
+        "branding": normalized_branding,
+        "home": normalized_home,
+        "about": normalized_about,
+        "contact": normalized_contact,
+    }
 
 
 def _collect_portal_media_refs(cms_data: Dict[str, Any]) -> Set[str]:
@@ -685,6 +773,9 @@ def _collect_portal_media_refs(cms_data: Dict[str, Any]) -> Set[str]:
     for pt in about.get("partners") or []:
         if isinstance(pt, dict):
             urls.append(str(pt.get("logo_url") or ""))
+    contact = cms_data.get("contact") or {}
+    if isinstance(contact, dict):
+        urls.append(str(contact.get("brochure_url") or ""))
 
     refs: Set[str] = set()
     for raw in urls:

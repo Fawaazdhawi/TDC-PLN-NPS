@@ -3,7 +3,18 @@
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
 - **Last Updated:** 2026-12-23 13:45:00
 - **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
-- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse.
+- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
+
+## 0.65. CMS Terpadu Kontak Kami & Brosur HD + Pembaruan Brosur Katalog Produk (`main`, `2026-12-28`)
+- **Aset Brosur HD Baru:** Mengganti [`frontend_tdc_public/assets/images/tdc_contact_brochure.jpg`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/images/tdc_contact_brochure.jpg) (`247.829` → `429.100 bytes`, `1024×1536` RGB JPEG) dengan brosur **TDC Training Product Catalog** terbaru (default URL `?v=2` untuk *cache-busting* browser).
+- **Backend CMS (`0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**
+  - [`services/reservasi/portal_cms_service.py`](file:///home/dapp/Projects/Program_1/services/reservasi/portal_cms_service.py): menambahkan seksi `contact` pada `DEFAULT_PORTAL_CMS` (header, kicker, badge buka/tutup, label CTA, `brochure_url`/`brochure_title`, label saluran resmi, header/catatan/tombol/daftar kategori **Helpdesk Sekretariat**, serta label & URL Google Maps), validasi ketat (blokir skema berbahaya & video pada `brochure_url`, wajib `http(s)://` pada `map_url`), dan mendaftarkan `contact.brochure_url` ke `_collect_portal_media_refs()` agar terlindungi dan dibersihkan GC saat reset.
+- **Portal Publik & Console Control Room:**
+  - [`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html): menambahkan computed `cmsContact()`, mengikat seluruh elemen halaman Kontak Kami (`#contact`) serta `openBrochure('contact')` ke `cmsContact` (data PIC/WA/Email/Alamat/Jam tetap via `contactDir` di Pengaturan).
+  - [`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html): menambahkan tab **`Kontak Kami & Brosur HD`** (Tab index `4`) di **CMS Terpadu Portal Publik** lengkap dengan pratinjau + unggah 1-klik **Brosur HD** (`contact_brochure`), editor header/saluran resmi/helpdesk/kategori/peta, pintasan dari tab **Beranda (Profil TDC)** & pintasan ke **Pengaturan** untuk ubah PIC/WA/Email/Alamat.
+- **Verifikasi Gate (`AGENTS.md` §5 — Exit Code `0`):**
+  - Test baru: `test_08_contact_cms_brochure_upload_validation_and_gc` di [`tests/test_portal_cms_media.py`](file:///home/dapp/Projects/Program_1/tests/test_portal_cms_media.py).
+  - `py_compile` (**PASS**), inline `<script>` (`4/4` index, `5/5` dashboard **OK**), `node --test tests/frontend/*.test.mjs` (**35/35 PASS**), targeted pytest (**44/44 PASS**), `run_all_tests.py` (**54/54 stage PASS**), CDN (**0**), CSS gradient riil (**0**).
 
 ## 0.64. Section Kode Ellipse (MSO765 / For NPS), Kamus 1.133 Kode Resmi, Fix `import_service.py` & Role `viewer_all` (`dev` → `main`, `2026-12-23`)
 - **Aset Kamus & Skema Database (Alembic `0010_ellipse_and_viewer_all` — PG 16 + SQLite Parity):**

@@ -4396,17 +4396,17 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 <div>
                                     <div class="workbench-head-title">
                                         <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-web</v-icon>
-                                        CMS Terpadu Portal Publik (Beranda, Slideshow, Tentang &amp; Halaman)
+                                        CMS Terpadu Portal Publik (Beranda, Tentang, Kontak Kami, Brosur &amp; Halaman)
                                     </div>
                                     <div class="workbench-head-sub">
-                                        Kelola carousel hero beranda, 100% teks &amp; media Beranda &amp; Tentang Kami (foto &le;5 MB, video &le;30 MB, dokumen katalog PDF/DOCX &le;15 MB), serta halaman legal/footer dalam satu panel.
+                                        Kelola carousel hero, teks &amp; media Beranda &amp; Tentang Kami, Kontak Kami &amp; Brosur HD (foto &le;5 MB, video &le;30 MB, PDF/DOCX &le;15 MB), logo header, serta halaman legal/footer dalam satu panel.
                                     </div>
                                 </div>
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
                                     <span class="ctrl-status-pill is-info ctrl-mono">
                                         {{ portalCmsLoading ? 'Memuat...' : 'Sinkron Real-Time' }}
                                     </span>
-                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview((portalCmsTab === 1 || portalCmsTab === 3) ? 'home' : 'facility-booking')">
+                                    <button type="button" class="ctrl-top-btn" @click="openPublicPortalPreview(portalCmsTab === 4 ? 'contact' : ((portalCmsTab === 1 || portalCmsTab === 3) ? 'home' : 'facility-booking'))">
                                         <v-icon x-small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-open-in-new</v-icon> Lihat Portal
                                     </button>
                                 </div>
@@ -4434,6 +4434,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 <v-tab class="font-weight-bold">
                                     <v-icon left small>mdi-image-edit-outline</v-icon>
                                     Logo &amp; Header
+                                </v-tab>
+                                <v-tab class="font-weight-bold">
+                                    <v-icon left small>mdi-card-account-phone-outline</v-icon>
+                                    Kontak Kami &amp; Brosur HD
                                 </v-tab>
                             </v-tabs>
                         </div>
@@ -4783,9 +4787,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     <div class="font-weight-bold caption mb-2" style="color: var(--text-heading);">Brosur Fasilitas</div>
                                                     <v-text-field v-model="portalCmsForm.about.brochure_title" label="Judul Modal Brosur" outlined dense></v-text-field>
                                                     <v-text-field v-model="portalCmsForm.about.brochure_url" label="URL Gambar Brosur" outlined dense></v-text-field>
-                                                    <v-btn small height="30" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === 'about_brochure'" @click="triggerPortalMediaUpload('about_brochure')">
-                                                        <v-icon left x-small>mdi-image-plus</v-icon> Unggah Gambar Brosur Baru
-                                                    </v-btn>
+                                                    <div class="d-flex align-center flex-wrap" style="gap: 6px;">
+                                                        <v-btn small height="30" class="ctrl-btn-outline" :loading="portalCmsUploadingKey === 'about_brochure'" @click="triggerPortalMediaUpload('about_brochure')">
+                                                            <v-icon left x-small>mdi-image-plus</v-icon> Unggah Gambar Brosur Baru
+                                                        </v-btn>
+                                                        <v-btn small height="30" class="ctrl-btn-outline" @click="portalCmsTab = 4">
+                                                            <v-icon left x-small>mdi-card-account-phone-outline</v-icon> Edit Brosur HD &amp; Kontak Kami &rarr;
+                                                        </v-btn>
+                                                    </div>
                                                 </div>
 
                                                 <div class="pa-3 rounded" style="border: 1px solid var(--border-color); background: var(--bg-subtle);">
@@ -5289,6 +5298,206 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     </v-btn>
                                                     <v-btn small height="32" class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
                                                         <v-icon left x-small>mdi-content-save-outline</v-icon> Simpan Logo &amp; Header
+                                                    </v-btn>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </v-col>
+                                </v-row>
+                            </template>
+                        </div>
+
+                        <!-- TAB 5: KONTAK KAMI & BROSUR HD -->
+                        <div v-show="portalCmsTab === 4">
+                            <div v-if="portalCmsLoading && (!portalCmsForm || !portalCmsForm.contact)" class="workbench-sheet pa-8 text-center mb-4">
+                                <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                                <div class="caption mt-2" style="color: var(--text-muted);">Memuat konfigurasi Kontak Kami &amp; Brosur HD...</div>
+                            </div>
+                            <template v-else-if="portalCmsForm && portalCmsForm.contact">
+                                <v-row dense>
+                                    <!-- KOLOM KIRI: BROSUR HD KONTAK KAMI -->
+                                    <v-col cols="12" lg="5" class="pa-2">
+                                        <div class="workbench-sheet fill-height">
+                                            <div class="workbench-head">
+                                                <div>
+                                                    <div class="workbench-head-title">
+                                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-file-image-outline</v-icon>
+                                                        Brosur HD (Kontak Kami)
+                                                    </div>
+                                                    <div class="workbench-head-sub">Gambar yang tampil saat pengunjung mengklik tombol <b>Brosur HD</b> di halaman Kontak Kami.</div>
+                                                </div>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <div class="mb-3 rounded d-flex align-center justify-center" style="min-height: 260px; max-height: 380px; overflow: hidden; border: 1px solid var(--border-color); background: var(--bg-subtle);">
+                                                    <img
+                                                        :src="assetUrl(portalCmsForm.contact.brochure_url || '/assets/images/tdc_contact_brochure.jpg?v=2')"
+                                                        :alt="portalCmsForm.contact.brochure_title || 'Brosur HD TDC'"
+                                                        style="max-width: 100%; max-height: 376px; object-fit: contain; display: block;"
+                                                    />
+                                                </div>
+                                                <div class="d-flex align-center flex-wrap mb-3" style="gap: 8px;">
+                                                    <v-btn small height="32" class="ctrl-btn-primary" :loading="portalCmsUploadingKey === 'contact_brochure'" @click="triggerPortalMediaUpload('contact_brochure', null, 'image/jpeg,image/png,image/webp,image/gif')">
+                                                        <v-icon left x-small>mdi-image-plus</v-icon> Unggah Gambar Brosur HD Baru
+                                                    </v-btn>
+                                                    <v-btn small height="32" class="ctrl-btn-outline" :disabled="portalCmsUploadingKey === 'contact_brochure'" @click="restoreDefaultContactBrochure()">
+                                                        <v-icon left x-small>mdi-restore</v-icon> Brosur Default
+                                                    </v-btn>
+                                                    <v-btn small height="32" class="ctrl-btn-outline" :href="assetUrl(portalCmsForm.contact.brochure_url || '/assets/images/tdc_contact_brochure.jpg?v=2')" target="_blank" rel="noopener noreferrer">
+                                                        <v-icon left x-small>mdi-open-in-new</v-icon> Pratinjau Penuh
+                                                    </v-btn>
+                                                </div>
+                                                <v-text-field v-model="portalCmsForm.contact.cta_brochure_label" label="Label Tombol Brosur" outlined dense maxlength="60"></v-text-field>
+                                                <v-text-field v-model="portalCmsForm.contact.brochure_title" label="Judul Modal Brosur HD" outlined dense maxlength="140"></v-text-field>
+                                                <v-text-field v-model="portalCmsForm.contact.brochure_url" label="URL Gambar Brosur HD" outlined dense hint="Terisi otomatis saat unggah gambar baru (JPG/PNG/WEBP, maks. 5 MB). Klik Simpan Perubahan untuk menerapkan." persistent-hint></v-text-field>
+                                            </div>
+                                        </div>
+                                    </v-col>
+
+                                    <!-- KOLOM KANAN: HEADER, SALURAN RESMI, HELPDESK & PETA -->
+                                    <v-col cols="12" lg="7" class="pa-2">
+                                        <div class="workbench-sheet mb-4">
+                                            <div class="workbench-head">
+                                                <div class="workbench-head-title">
+                                                    <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-text-box-outline</v-icon>
+                                                    Header &amp; Tombol Aksi Halaman Kontak Kami
+                                                </div>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.contact.meta_code" label="Label Kicker Atas" outlined dense maxlength="100"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="3">
+                                                        <v-text-field v-model="portalCmsForm.contact.status_open_label" label="Badge Saat Buka" outlined dense maxlength="80"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="3">
+                                                        <v-text-field v-model="portalCmsForm.contact.status_closed_label" label="Badge Di Luar Jam" outlined dense maxlength="100"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="8">
+                                                        <v-text-field v-model="portalCmsForm.contact.hero_title" label="Judul Utama Kontak Kami" outlined dense maxlength="120"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.contact.hero_title_accent" label="Aksen Judul" outlined dense maxlength="60"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12">
+                                                        <v-textarea v-model="portalCmsForm.contact.hero_lead" label="Keterangan / Subjudul Kontak Kami" outlined dense rows="2" maxlength="400"></v-textarea>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.contact.cta_wa_label" label="Label Tombol WhatsApp" outlined dense maxlength="60" hide-details></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.contact.cta_catalog_label" label="Label Tombol Katalog Ruangan" outlined dense maxlength="60" hide-details></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                            </div>
+                                        </div>
+
+                                        <div class="workbench-sheet mb-4">
+                                            <div class="workbench-head">
+                                                <div>
+                                                    <div class="workbench-head-title">
+                                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-phone-classic</v-icon>
+                                                        Label Saluran Resmi Sekretariat
+                                                    </div>
+                                                    <div class="workbench-head-sub">Judul &amp; sub-label kartu kiri. Untuk mengubah nomor WA, nama PIC, email, alamat &amp; jam layanan, buka Pengaturan.</div>
+                                                </div>
+                                                <v-btn small height="30" class="ctrl-btn-outline" @click="setView('settings')">
+                                                    <v-icon left x-small>mdi-cog-outline</v-icon> Ubah PIC / WA / Email &rarr;
+                                                </v-btn>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="5">
+                                                        <v-text-field v-model="portalCmsForm.contact.directory_kicker" label="Kicker Kartu Kiri" outlined dense maxlength="80"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="7">
+                                                        <v-text-field v-model="portalCmsForm.contact.directory_title" label="Judul Kartu Saluran Resmi" outlined dense maxlength="120"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.contact.pic_section_label" label="Label Baris PIC &amp; WhatsApp" outlined dense maxlength="80"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.contact.email_section_label" label="Label Baris Email Resmi" outlined dense maxlength="80"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.contact.headoffice_section_label" label="Label Baris Kantor Pusat" outlined dense maxlength="80" hide-details></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="6">
+                                                        <v-text-field v-model="portalCmsForm.contact.jakarta_section_label" label="Label Baris Kantor Jakarta &amp; Jam" outlined dense maxlength="80" hide-details></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                            </div>
+                                        </div>
+
+                                        <div class="workbench-sheet mb-4">
+                                            <div class="workbench-head">
+                                                <div class="workbench-head-title">
+                                                    <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-message-text-outline</v-icon>
+                                                    Helpdesk Sekretariat &amp; Kategori Pertanyaan
+                                                </div>
+                                                <v-btn x-small height="26" class="ctrl-btn-outline" @click="addContactHelpdeskCategory()">
+                                                    <v-icon left x-small>mdi-plus</v-icon> Tambah Kategori
+                                                </v-btn>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.contact.helpdesk_kicker" label="Kicker Helpdesk" outlined dense maxlength="80"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="5">
+                                                        <v-text-field v-model="portalCmsForm.contact.helpdesk_title" label="Judul Form Helpdesk" outlined dense maxlength="140"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="3">
+                                                        <v-text-field v-model="portalCmsForm.contact.helpdesk_badge" label="Badge Kanan" outlined dense maxlength="60"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="7">
+                                                        <v-text-field v-model="portalCmsForm.contact.helpdesk_note" label="Catatan Kaki Form" outlined dense maxlength="180"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="5">
+                                                        <v-text-field v-model="portalCmsForm.contact.helpdesk_submit_label" label="Label Tombol Kirim" outlined dense maxlength="80"></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                                <div class="caption font-weight-bold mb-2" style="color: var(--text-heading);">Daftar Kategori Pertanyaan (Dropdown Form)</div>
+                                                <div class="d-flex align-center mb-2" style="gap: 6px;" v-for="(catItem, catIdx) in portalCmsForm.contact.helpdesk_categories" :key="'cms-hcat-' + catIdx">
+                                                    <v-text-field v-model="portalCmsForm.contact.helpdesk_categories[catIdx]" outlined dense hide-details maxlength="120"></v-text-field>
+                                                    <button v-if="portalCmsForm.contact.helpdesk_categories.length > 1" type="button" class="ctrl-icon-btn" style="color: var(--err-red);" @click="removeContactHelpdeskCategory(catIdx)" aria-label="Hapus kategori">
+                                                        <v-icon small color="#C81E1E">mdi-delete-outline</v-icon>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="workbench-sheet">
+                                            <div class="workbench-head">
+                                                <div class="workbench-head-title">
+                                                    <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-map-marker-radius-outline</v-icon>
+                                                    Peta Lokasi Gedung TDC
+                                                </div>
+                                            </div>
+                                            <div class="workbench-body">
+                                                <v-row dense>
+                                                    <v-col cols="12" sm="5">
+                                                        <v-text-field v-model="portalCmsForm.contact.map_kicker" label="Label Koordinat" outlined dense maxlength="100"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="7">
+                                                        <v-text-field v-model="portalCmsForm.contact.map_title" label="Judul Lokasi Peta" outlined dense maxlength="160"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="4">
+                                                        <v-text-field v-model="portalCmsForm.contact.map_cta_label" label="Label Tombol Peta" outlined dense maxlength="60"></v-text-field>
+                                                    </v-col>
+                                                    <v-col cols="12" sm="8">
+                                                        <v-text-field v-model="portalCmsForm.contact.map_url" label="URL Google Maps (https://...)" outlined dense maxlength="500"></v-text-field>
+                                                    </v-col>
+                                                </v-row>
+                                                <div class="d-flex align-center justify-end flex-wrap pt-2" style="gap: 8px; border-top: 1px solid var(--border-color);">
+                                                    <v-btn small height="32" class="ctrl-btn-outline" @click="openPublicPortalPreview('contact')">
+                                                        <v-icon left x-small>mdi-open-in-new</v-icon> Lihat Halaman Kontak
+                                                    </v-btn>
+                                                    <v-btn small height="32" class="ctrl-btn-outline" @click="restoreDefaultContactCms()">
+                                                        <v-icon left x-small>mdi-restore</v-icon> Reset Default Kontak
+                                                    </v-btn>
+                                                    <v-btn small height="32" class="ctrl-btn-primary" @click="savePortalCms()" :loading="portalCmsSaving">
+                                                        <v-icon left x-small>mdi-content-save-outline</v-icon> Simpan Perubahan
                                                     </v-btn>
                                                 </div>
                                             </div>
@@ -10125,8 +10334,78 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     });
                     this.showNotification('Logo & nama header dikembalikan ke bawaan. Klik "Simpan Logo & Header" untuk menerapkan.', '#005A9C', 'mdi-restore');
                 },
+                defaultContactCms() {
+                    return {
+                        meta_code: 'SEKRETARIAT & PUSAT BANTUAN RESMI',
+                        status_open_label: 'SEKRETARIAT BUKA (WIB)',
+                        status_closed_label: 'DI LUAR JAM LAYANAN (07:30–16:30 WIB)',
+                        hero_title: 'Hubungi Sekretariat',
+                        hero_title_accent: 'Divisi TDC',
+                        hero_lead: 'Koordinasi penjadwalan pelatihan, simulator/workshop, serta informasi kemitraan PT PLN NPS.',
+                        cta_wa_label: 'WhatsApp Sekretariat',
+                        cta_brochure_label: 'Brosur HD',
+                        cta_catalog_label: 'Katalog Ruangan',
+                        brochure_title: 'Brosur Resmi Katalog Pelatihan TDC PLN NPS',
+                        brochure_url: '/assets/images/tdc_contact_brochure.jpg?v=2',
+                        directory_kicker: 'SALURAN RESMI',
+                        directory_title: 'Sekretariat & Lokasi Kantor',
+                        pic_section_label: 'NARAHUBUNG & PIC RESERVASI',
+                        email_section_label: 'ALAMAT EMAIL RESMI',
+                        headoffice_section_label: 'KANTOR PUSAT & GEDUNG TDC',
+                        jakarta_section_label: 'KANTOR JAKARTA & JAM LAYANAN',
+                        helpdesk_kicker: 'HELPDESK SEKRETARIAT',
+                        helpdesk_title: 'Kirim Pesan / Konsultasi Pemakaian Fasilitas',
+                        helpdesk_badge: 'FORMULIR KONTAK',
+                        helpdesk_note: '* WAJIB DIISI • RESPONS VIA WHATSAPP ATAU EMAIL',
+                        helpdesk_submit_label: 'Kirim Pesan ke Helpdesk',
+                        helpdesk_categories: [
+                            'Pertanyaan Reservasi Ruangan',
+                            'Permohonan Fasilitas Simulator & Workshop',
+                            'Konfirmasi / Reschedule Jadwal',
+                            'Kerjasama Program Pelatihan Diklat',
+                            'Lainnya'
+                        ],
+                        map_kicker: 'KOORDINAT LOKASI · -7.37826, 112.73752',
+                        map_title: 'Gedung Training Development Center — Kawasan Bandara Juanda, Sidoarjo',
+                        map_cta_label: 'Buka Google Maps',
+                        map_url: 'https://maps.app.goo.gl/qA8GqQG5VCTrZvja8'
+                    };
+                },
+                ensurePortalCmsContact(obj) {
+                    if (!obj) return obj;
+                    const def = this.defaultContactCms();
+                    const merged = Object.assign({}, def, obj.contact || {});
+                    if (!Array.isArray(merged.helpdesk_categories) || !merged.helpdesk_categories.length) {
+                        merged.helpdesk_categories = def.helpdesk_categories.slice();
+                    }
+                    obj.contact = merged;
+                    return obj;
+                },
+                restoreDefaultContactBrochure() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.contact) return;
+                    this.$set(this.portalCmsForm.contact, 'brochure_url', '/assets/images/tdc_contact_brochure.jpg?v=2');
+                    this.$set(this.portalCmsForm.contact, 'brochure_title', 'Brosur Resmi Katalog Pelatihan TDC PLN NPS');
+                    this.showNotification('Brosur HD dikembalikan ke default terbaru. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                restoreDefaultContactCms() {
+                    if (!this.portalCmsForm) return;
+                    this.$set(this.portalCmsForm, 'contact', this.defaultContactCms());
+                    this.showNotification('Konten Kontak Kami & Brosur HD dikembalikan ke default. Klik "Simpan Perubahan" untuk menerapkan.', '#005A9C', 'mdi-restore');
+                },
+                addContactHelpdeskCategory() {
+                    if (!this.portalCmsForm || !this.portalCmsForm.contact) return;
+                    if (!Array.isArray(this.portalCmsForm.contact.helpdesk_categories)) {
+                        this.$set(this.portalCmsForm.contact, 'helpdesk_categories', []);
+                    }
+                    this.portalCmsForm.contact.helpdesk_categories.push('Kategori Pertanyaan Baru');
+                },
+                removeContactHelpdeskCategory(idx) {
+                    if (!this.portalCmsForm || !this.portalCmsForm.contact) return;
+                    if ((this.portalCmsForm.contact.helpdesk_categories || []).length <= 1) return;
+                    this.portalCmsForm.contact.helpdesk_categories.splice(idx, 1);
+                },
                 openPublicPortalPreview(tabName) {
-                    const hash = tabName === 'facility-booking' ? '#facility-booking' : (tabName === 'about' ? '#about' : '');
+                    const hash = tabName === 'facility-booking' ? '#facility-booking' : (tabName === 'about' ? '#about' : (tabName === 'contact' ? '#contact' : ''));
                     const url = this.assetUrl('/') + hash;
                     window.open(url, '_blank', 'noopener,noreferrer');
                 },
@@ -10138,7 +10417,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         .then(res => {
                             this.portalCmsLoading = false;
                             if (res.data && res.data.status && res.data.data) {
-                                this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                                this.portalCmsForm = this.ensurePortalCmsContact(JSON.parse(JSON.stringify(res.data.data)));
                                 if (res.data.data.branding) {
                                     this.applyPortalBranding(res.data.data.branding);
                                 }
@@ -10182,12 +10461,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         .then(res => {
                             this.portalCmsSaving = false;
                             if (res.data && res.data.data) {
-                                this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                                this.portalCmsForm = this.ensurePortalCmsContact(JSON.parse(JSON.stringify(res.data.data)));
                                 if (res.data.data.branding) {
                                     this.applyPortalBranding(res.data.data.branding);
                                 }
                             }
-                            this.showNotification('Perubahan CMS & Identitas Header berhasil disimpan dan disinkronkan ke seluruh halaman.', '#16A34A', 'mdi-check-circle');
+                            this.showNotification('Perubahan CMS, Kontak Kami & Brosur HD berhasil disimpan dan disinkronkan ke seluruh halaman.', '#16A34A', 'mdi-check-circle');
                         })
                         .catch(err => {
                             this.portalCmsSaving = false;
@@ -10195,19 +10474,19 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         });
                 },
                 resetPortalCms() {
-                    if (!confirm('Kembalikan seluruh teks, logo header, foto, video, kurikulum, dan mitra Beranda & Tentang Kami ke pengaturan bawaan sistem?')) return;
+                    if (!confirm('Kembalikan seluruh teks, logo header, Kontak Kami, Brosur HD, foto, video, kurikulum, dan mitra ke pengaturan bawaan sistem?')) return;
                     this.portalCmsResetting = true;
                     axios.post('/api/admin/portal-cms/reset')
                         .then(res => {
                             this.portalCmsResetting = false;
                             if (res.data && res.data.data) {
-                                this.portalCmsForm = JSON.parse(JSON.stringify(res.data.data));
+                                this.portalCmsForm = this.ensurePortalCmsContact(JSON.parse(JSON.stringify(res.data.data)));
                                 if (res.data.data.branding) {
                                     this.applyPortalBranding(res.data.data.branding);
                                 }
                             }
                             this.portalCmsLastUploadStat = '';
-                            this.showNotification('Konten CMS & Logo Header dikembalikan ke default sistem.', '#005A9C', 'mdi-restore');
+                            this.showNotification('Konten CMS, Kontak Kami, Brosur HD & Logo Header dikembalikan ke default sistem.', '#005A9C', 'mdi-restore');
                         })
                         .catch(err => {
                             this.portalCmsResetting = false;
@@ -10331,6 +10610,12 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             this.$set(this.portalCmsForm.about, 'hero_media_poster_url', data.poster_url || '');
                         } else if (target.slotKind === 'about_brochure') {
                             this.$set(this.portalCmsForm.about, 'brochure_url', data.url);
+                        } else if (target.slotKind === 'contact_brochure') {
+                            if (data.media_type === 'video') {
+                                throw new Error('Brosur HD wajib berupa file gambar (JPG/PNG/WEBP/GIF).');
+                            }
+                            if (!this.portalCmsForm.contact) this.ensurePortalCmsContact(this.portalCmsForm);
+                            this.$set(this.portalCmsForm.contact, 'brochure_url', data.url);
                         } else if (target.slotKind === 'about_cluster' && target.idx !== null) {
                             const cl = this.portalCmsForm.about.clusters[target.idx];
                             if (cl) {

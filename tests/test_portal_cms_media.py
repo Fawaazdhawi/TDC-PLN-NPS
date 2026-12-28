@@ -669,6 +669,79 @@ class TestPortalCmsAndMedia(unittest.TestCase):
         self.assertEqual(r_reset.json()["data"]["branding"]["primary_logo_url"], "/assets/images/pln_logo.png")
         self.assertEqual(client.get(logo_url).status_code, 404)
 
+    def test_08_contact_cms_brochure_upload_validation_and_gc(self):
+        import json
+
+        # 1. Default kontak & brosur HD tersedia pada /api/home/portal-cms
+        r_pub = client.get("/api/home/portal-cms")
+        self.assertEqual(r_pub.status_code, 200, r_pub.text)
+        c0 = r_pub.json()["data"]["contact"]
+        self.assertEqual(c0["cta_brochure_label"], "Brosur HD")
+        self.assertTrue(c0["brochure_url"].startswith("/assets/images/tdc_contact_brochure.jpg"))
+        self.assertGreaterEqual(len(c0["helpdesk_categories"]), 5)
+
+        # 2. Validasi keamanan URL brosur (tolak JS/video) & map_url (wajib http/https)
+        cms = client.get("/api/admin/portal-cms", headers=self.admin_hdr).json()["data"]
+        bad_url = json.loads(json.dumps(cms))
+        bad_url["contact"]["brochure_url"] = "javascript:alert(1)"
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=bad_url).status_code, 400)
+
+        vid_url = json.loads(json.dumps(cms))
+        vid_url["contact"]["brochure_url"] = "/assets/media/tdc_beranda_hero.mp4"
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=vid_url).status_code, 400)
+
+        bad_map = json.loads(json.dumps(cms))
+        bad_map["contact"]["map_url"] = "/relative-not-http"
+        self.assertEqual(client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=bad_map).status_code, 400)
+
+        # 3. Upload gambar brosur HD baru -> simpan -> sinkron ke publik
+        jpg = _make_jpeg_bytes(size=(1024, 1536), color=(0, 90, 156))
+        r_up = client.post(
+            "/api/admin/portal-cms/upload-media",
+            headers=self.admin_hdr,
+            files={"file": ("brosur_kontak_hd.jpg", jpg, "image/jpeg")},
+        )
+        self.assertEqual(r_up.status_code, 200, r_up.text)
+        brochure_url = r_up.json()["data"]["url"]
+        self.assertTrue(brochure_url.startswith("/images/portal/"))
+
+        cms["contact"]["brochure_url"] = brochure_url
+        cms["contact"]["brochure_title"] = "Katalog Produk TDC Edisi 2027"
+        cms["contact"]["cta_brochure_label"] = "Unduh Brosur 2027"
+        cms["contact"]["directory_title"] = "Sekretariat & Layanan Resmi TDC"
+        cms["contact"]["helpdesk_title"] = "Formulir Konsultasi Pelatihan"
+        cms["contact"]["helpdesk_categories"] = ["Reservasi Ruangan", "Training Custom", "Lainnya"]
+
+        r_save = client.put("/api/admin/portal-cms", headers=self.admin_hdr, json=cms)
+        self.assertEqual(r_save.status_code, 200, r_save.text)
+        saved_c = r_save.json()["data"]["contact"]
+        self.assertEqual(saved_c["brochure_url"], brochure_url)
+        self.assertEqual(saved_c["cta_brochure_label"], "Unduh Brosur 2027")
+        self.assertEqual(saved_c["helpdesk_categories"], ["Reservasi Ruangan", "Training Custom", "Lainnya"])
+        self.assertEqual(client.get(brochure_url).status_code, 200)
+
+        r_pub2 = client.get("/api/home/portal-cms")
+        self.assertEqual(r_pub2.status_code, 200)
+        self.assertEqual(r_pub2.json()["data"]["contact"]["brochure_url"], brochure_url)
+        self.assertEqual(r_pub2.json()["data"]["contact"]["directory_title"], "Sekretariat & Layanan Resmi TDC")
+
+        # 4. Pastikan UI portal publik & dashboard console sudah terhubung
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for rel, needle in [
+            (os.path.join("views", "reservasi", "index.html"), "cmsContact.brochure_url"),
+            (os.path.join("views", "reservasi", "index.html"), "cmsContact.helpdesk_title"),
+            (os.path.join("views", "reservasi", "dashboard.html"), "portalCmsForm.contact.brochure_url"),
+            (os.path.join("views", "reservasi", "dashboard.html"), "contact_brochure"),
+        ]:
+            with open(os.path.join(repo_root, rel), "r", encoding="utf-8") as fh:
+                self.assertIn(needle, fh.read(), f"{rel} wajib berisi {needle}")
+
+        # 5. Reset -> file brosur unggahan lama dibersihkan GC (404) & kembali default
+        r_reset = client.post("/api/admin/portal-cms/reset", headers=self.admin_hdr)
+        self.assertEqual(r_reset.status_code, 200, r_reset.text)
+        self.assertTrue(r_reset.json()["data"]["contact"]["brochure_url"].startswith("/assets/images/tdc_contact_brochure.jpg"))
+        self.assertEqual(client.get(brochure_url).status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

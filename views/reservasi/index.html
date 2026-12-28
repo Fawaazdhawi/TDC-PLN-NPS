@@ -7447,13 +7447,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <section class="hm-subhero hm-subhero--compact">
                         <div class="hm-container">
                             <div class="hm-subhero__meta">
-                                <span class="hm-subhero__code">SEKRETARIAT &amp; PUSAT BANTUAN RESMI</span>
+                                <span class="hm-subhero__code">{{ cmsContact.meta_code }}</span>
                                 <div class="d-flex align-center" style="gap: 8px;">
                                     <span class="hm-status-dot"
                                         :class="isSekretariatOpenNow ? 'hm-status-dot--ok' : 'hm-status-dot--off'"></span>
                                     <span class="hm-mono-tag"
                                         :class="isSekretariatOpenNow ? 'hm-status-ok-text' : ''">
-                                        {{ isSekretariatOpenNow ? 'SEKRETARIAT BUKA (WIB)' : 'DI LUAR JAM LAYANAN (07:30–16:30 WIB)' }}
+                                        {{ isSekretariatOpenNow ? cmsContact.status_open_label : cmsContact.status_closed_label }}
                                     </span>
                                 </div>
                             </div>
@@ -7461,10 +7461,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <div class="hm-subhero__bar">
                                 <div>
                                     <h1 class="hm-subhero__title">
-                                        Hubungi Sekretariat <span class="hm-subhero__title-accent">Divisi TDC</span>
+                                        {{ cmsContact.hero_title }} <span v-if="cmsContact.hero_title_accent" class="hm-subhero__title-accent">{{ cmsContact.hero_title_accent }}</span>
                                     </h1>
                                     <p class="hm-subhero__lead">
-                                        Koordinasi penjadwalan pelatihan, simulator/workshop, serta informasi kemitraan PT PLN NPS.
+                                        {{ cmsContact.hero_lead }}
                                     </p>
                                     <div v-if="cmsPages.contact && cmsPages.contact.body"
                                         class="pa-4 mt-3 rounded caption hm-ink-2 cms-prose"
@@ -7476,13 +7476,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <a class="hm-key hm-key--gold hm-key--sm"
                                         :href="contactDir.whatsappHeroUrl"
                                         target="_blank" rel="noopener noreferrer">
-                                        <v-icon left x-small color="#072440">mdi-whatsapp</v-icon> WhatsApp Sekretariat
+                                        <v-icon left x-small color="#072440">mdi-whatsapp</v-icon> {{ cmsContact.cta_wa_label }}
                                     </a>
                                     <button type="button" class="hm-key hm-key--sm" @click="openBrochure('contact')">
-                                        Brosur HD
+                                        {{ cmsContact.cta_brochure_label }}
                                     </button>
                                     <button type="button" class="hm-key hm-key--sm" @click="setView('services')">
-                                        Katalog Ruangan &rarr;
+                                        {{ cmsContact.cta_catalog_label }} &rarr;
                                     </button>
                                 </div>
                             </div>
@@ -7496,17 +7496,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <aside class="hm-dispatch-dir" aria-label="Direktori Kontak Resmi TDC">
                                 <div class="hm-dispatch-dir__head" style="padding: 12px 16px;">
                                     <div>
-                                        <div class="hm-mono-tag">SALURAN RESMI</div>
+                                        <div class="hm-mono-tag">{{ cmsContact.directory_kicker }}</div>
                                         <div class="font-weight-bold hm-ink"
                                             style="font-family: var(--font-display); font-size: 15.5px;">
-                                            Sekretariat &amp; Lokasi Kantor
+                                            {{ cmsContact.directory_title }}
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- PIC WhatsApp -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">NARAHUBUNG &amp; PIC RESERVASI</div>
+                                    <div class="hm-dispatch-row__k">{{ cmsContact.pic_section_label }}</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <div class="hm-dispatch-row__v hm-mono-num hm-status-ok-text"
                                             style="font-size: 16px;">
@@ -7532,7 +7532,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <!-- Email Resmi -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">ALAMAT EMAIL RESMI</div>
+                                    <div class="hm-dispatch-row__k">{{ cmsContact.email_section_label }}</div>
                                     <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
                                         <span class="hm-dispatch-row__v hm-mono-num"
                                             style="color: var(--color-accent);">{{ contactDir.emailPrimary }}</span>
@@ -7551,7 +7551,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <!-- Head Office -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
                                     <div class="d-flex align-center justify-space-between">
-                                        <span class="hm-dispatch-row__k">KANTOR PUSAT &amp; GEDUNG TDC</span>
+                                        <span class="hm-dispatch-row__k">{{ cmsContact.headoffice_section_label }}</span>
                                         <button type="button" class="hm-seg-btn"
                                             style="min-height: 28px; padding: 0 9px; font-size: 11px;"
                                             @click="copyContactValue(contactDir.addressHeadOffice, 'Alamat Gedung TDC')">
@@ -7568,7 +7568,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
 
                                 <!-- Representative & Hours -->
                                 <div class="hm-dispatch-row" style="padding: 12px 16px;">
-                                    <div class="hm-dispatch-row__k">KANTOR JAKARTA &amp; JAM LAYANAN</div>
+                                    <div class="hm-dispatch-row__k">{{ cmsContact.jakarta_section_label }}</div>
                                     <div class="hm-dispatch-row__v" style="font-size: 13px;">
                                         {{ contactDir.addressJakarta }}
                                     </div>
@@ -7588,13 +7588,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             <section class="hm-titleblock" aria-label="Formulir Bantuan Reservasi TDC">
                                 <div class="hm-titleblock__head" style="padding: 12px 16px;">
                                     <div>
-                                        <div class="hm-mono-tag">HELPDESK SEKRETARIAT</div>
+                                        <div class="hm-mono-tag">{{ cmsContact.helpdesk_kicker }}</div>
                                         <h2 class="font-weight-bold hm-ink mb-0"
                                             style="font-family: var(--font-display); font-size: 16.5px;">
-                                            Kirim Pesan / Konsultasi Pemakaian Fasilitas
+                                            {{ cmsContact.helpdesk_title }}
                                         </h2>
                                     </div>
-                                    <span class="hm-mono-tag">FORMULIR KONTAK</span>
+                                    <span class="hm-mono-tag">{{ cmsContact.helpdesk_badge }}</span>
                                 </div>
 
                                 <form @submit.prevent="sendContactMessage" novalidate>
@@ -7628,11 +7628,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         <div class="hm-tb-cell hm-tb-cell--full">
                                             <label class="hm-tb-cell__label" for="hm-c-subjek">KATEGORI PERTANYAAN</label>
                                             <select id="hm-c-subjek" class="hm-tb-input" v-model="contactForm.subjek">
-                                                <option value="Pertanyaan Reservasi Ruangan">Pertanyaan Reservasi Ruangan</option>
-                                                <option value="Permohonan Fasilitas Simulator &amp; Workshop">Permohonan Fasilitas Simulator &amp; Workshop</option>
-                                                <option value="Konfirmasi / Reschedule Jadwal">Konfirmasi / Reschedule Jadwal</option>
-                                                <option value="Kerjasama Program Pelatihan Diklat">Kerjasama Program Pelatihan Diklat</option>
-                                                <option value="Lainnya">Lainnya</option>
+                                                <option v-for="(catOpt, catIdx) in cmsContact.helpdesk_categories" :key="'hcat-' + catIdx" :value="catOpt">{{ catOpt }}</option>
                                             </select>
                                         </div>
 
@@ -7650,12 +7646,12 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                             <span v-if="contactSuccess" class="hm-status-ok-text font-weight-bold">
                                                 &check; PESAN TERKIRIM KE SEKRETARIAT TDC
                                             </span>
-                                            <span v-else>* WAJIB DIISI &bull; RESPONS VIA WHATSAPP ATAU EMAIL</span>
+                                            <span v-else>{{ cmsContact.helpdesk_note }}</span>
                                         </div>
                                         <button type="submit" class="hm-key hm-key--primary hm-key--sm"
                                             :disabled="contactLoading">
                                             <v-icon left x-small dark>mdi-send</v-icon>
-                                            {{ contactLoading ? 'Mengirim...' : 'Kirim Pesan ke Helpdesk' }}
+                                            {{ contactLoading ? 'Mengirim...' : cmsContact.helpdesk_submit_label }}
                                         </button>
                                     </div>
                                 </form>
@@ -7666,16 +7662,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <section class="hm-map-frame" style="margin-top: 16px;" aria-label="Peta Lokasi Gedung TDC PLN NPS">
                             <div class="hm-map-frame__head">
                                 <div>
-                                    <div class="hm-mono-tag">KOORDINAT LOKASI &middot; -7.37826, 112.73752</div>
+                                    <div class="hm-mono-tag">{{ cmsContact.map_kicker }}</div>
                                     <div class="font-weight-bold hm-ink"
                                         style="font-family: var(--font-display); font-size: 15px;">
-                                        Gedung Training Development Center — Kawasan Bandara Juanda, Sidoarjo
+                                        {{ cmsContact.map_title }}
                                     </div>
                                 </div>
                                 <a class="hm-key hm-key--primary hm-key--sm"
-                                    href="https://maps.app.goo.gl/qA8GqQG5VCTrZvja8" target="_blank"
+                                    :href="cmsContact.map_url" target="_blank"
                                     rel="noopener noreferrer">
-                                    <v-icon left x-small dark>mdi-google-maps</v-icon> Buka Google Maps
+                                    <v-icon left x-small dark>mdi-google-maps</v-icon> {{ cmsContact.map_cta_label }}
                                 </a>
                             </div>
 
@@ -9568,6 +9564,53 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (!Array.isArray(merged.partners) || !merged.partners.length) merged.partners = defAbout.partners;
                 return merged;
             },
+            cmsContact() {
+                const defContact = {
+                    meta_code: 'SEKRETARIAT & PUSAT BANTUAN RESMI',
+                    status_open_label: 'SEKRETARIAT BUKA (WIB)',
+                    status_closed_label: 'DI LUAR JAM LAYANAN (07:30–16:30 WIB)',
+                    hero_title: 'Hubungi Sekretariat',
+                    hero_title_accent: 'Divisi TDC',
+                    hero_lead: 'Koordinasi penjadwalan pelatihan, simulator/workshop, serta informasi kemitraan PT PLN NPS.',
+                    cta_wa_label: 'WhatsApp Sekretariat',
+                    cta_brochure_label: 'Brosur HD',
+                    cta_catalog_label: 'Katalog Ruangan',
+                    brochure_title: 'Brosur Resmi Katalog Pelatihan TDC PLN NPS',
+                    brochure_url: '/assets/images/tdc_contact_brochure.jpg?v=2',
+                    directory_kicker: 'SALURAN RESMI',
+                    directory_title: 'Sekretariat & Lokasi Kantor',
+                    pic_section_label: 'NARAHUBUNG & PIC RESERVASI',
+                    email_section_label: 'ALAMAT EMAIL RESMI',
+                    headoffice_section_label: 'KANTOR PUSAT & GEDUNG TDC',
+                    jakarta_section_label: 'KANTOR JAKARTA & JAM LAYANAN',
+                    helpdesk_kicker: 'HELPDESK SEKRETARIAT',
+                    helpdesk_title: 'Kirim Pesan / Konsultasi Pemakaian Fasilitas',
+                    helpdesk_badge: 'FORMULIR KONTAK',
+                    helpdesk_note: '* WAJIB DIISI • RESPONS VIA WHATSAPP ATAU EMAIL',
+                    helpdesk_submit_label: 'Kirim Pesan ke Helpdesk',
+                    helpdesk_categories: [
+                        'Pertanyaan Reservasi Ruangan',
+                        'Permohonan Fasilitas Simulator & Workshop',
+                        'Konfirmasi / Reschedule Jadwal',
+                        'Kerjasama Program Pelatihan Diklat',
+                        'Lainnya'
+                    ],
+                    map_kicker: 'KOORDINAT LOKASI · -7.37826, 112.73752',
+                    map_title: 'Gedung Training Development Center — Kawasan Bandara Juanda, Sidoarjo',
+                    map_cta_label: 'Buka Google Maps',
+                    map_url: 'https://maps.app.goo.gl/qA8GqQG5VCTrZvja8'
+                };
+                const src = (this.portalCms && this.portalCms.contact) || {};
+                const merged = Object.assign({}, defContact, src);
+                if (!Array.isArray(merged.helpdesk_categories) || !merged.helpdesk_categories.length) {
+                    merged.helpdesk_categories = defContact.helpdesk_categories;
+                }
+                const rawMap = String(merged.map_url || '').trim();
+                if (!/^https?:\/\//i.test(rawMap)) {
+                    merged.map_url = defContact.map_url;
+                }
+                return merged;
+            },
             portalBrand() {
                 const defBrand = {
                     primary_logo_url: '/assets/images/pln_logo.png',
@@ -10924,8 +10967,10 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     this.brochureImage = this.assetUrl(aboutBrochure);
                     this.brochureTitle = aboutTitle;
                 } else {
-                    this.brochureImage = this.assetUrl('/assets/images/tdc_contact_brochure.jpg');
-                    this.brochureTitle = 'Brosur Resmi Kontak & Profil TDC PLN NPS';
+                    const contactBrochure = (this.cmsContact && this.cmsContact.brochure_url) || '/assets/images/tdc_contact_brochure.jpg?v=2';
+                    const contactTitle = (this.cmsContact && this.cmsContact.brochure_title) || 'Brosur Resmi Katalog Pelatihan TDC PLN NPS';
+                    this.brochureImage = this.assetUrl(contactBrochure);
+                    this.brochureTitle = contactTitle;
                 }
                 this.brochureDialog = true;
             },
