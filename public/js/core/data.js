@@ -163,6 +163,10 @@ export function mapPegawai(p) {
     subdit: p.subdit || '',
     fungsi: p.fungsi || '',
     jenjang: p.jenjang || '',
+    jumlah_sertifikasi: p.jumlah_sertifikasi ?? null,
+    jumlah_pelatihan: p.jumlah_pelatihan ?? null,
+    jumlah_riwayat: p.jumlah_riwayat ?? null,
+    sumber_info: p.sumber_info || '',
     deleted: !!p.is_deleted,
   };
 }

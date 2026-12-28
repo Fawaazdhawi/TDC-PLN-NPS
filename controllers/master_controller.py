@@ -282,6 +282,54 @@ def list_pegawai(
         .limit(eff_limit)
         .all()
     )
+    # Hitung agregat sertifikasi, pelatihan & riwayat per pegawai dalam 1 batch query (zero N+1)
+    peg_ids = [int(it.id_pegawai) for it in items]
+    sert_counts: Dict[int, int] = {}
+    pel_counts: Dict[int, int] = {}
+    riw_counts: Dict[int, int] = {}
+    if peg_ids:
+        from sqlalchemy import func as sa_func
+        from models import Pelatihan, RiwayatSertifikasi, Sertifikasi
+        for pid, cnt in (
+            db.query(Sertifikasi.id_pegawai, sa_func.count(Sertifikasi.id_sertifikasi))
+            .filter(Sertifikasi.id_pegawai.in_(peg_ids), Sertifikasi.deleted_at.is_(None))
+            .group_by(Sertifikasi.id_pegawai)
+            .all()
+        ):
+            sert_counts[int(pid)] = int(cnt or 0)
+        for pid, cnt in (
+            db.query(Pelatihan.id_pegawai, sa_func.count(Pelatihan.id_pelatihan))
+            .filter(Pelatihan.id_pegawai.in_(peg_ids), Pelatihan.deleted_at.is_(None))
+            .group_by(Pelatihan.id_pegawai)
+            .all()
+        ):
+            pel_counts[int(pid)] = int(cnt or 0)
+        for pid, cnt in (
+            db.query(RiwayatSertifikasi.id_pegawai, sa_func.count(RiwayatSertifikasi.id_riwayat))
+            .filter(RiwayatSertifikasi.id_pegawai.in_(peg_ids))
+            .group_by(RiwayatSertifikasi.id_pegawai)
+            .all()
+        ):
+            riw_counts[int(pid)] = int(cnt or 0)
+
+    data_out = []
+    for item in items:
+        d = item.to_dict()
+        pid = int(item.id_pegawai)
+        sc = sert_counts.get(pid, 0)
+        pc = pel_counts.get(pid, 0)
+        rc = riw_counts.get(pid, 0)
+        d["jumlah_sertifikasi"] = sc
+        d["jumlah_pelatihan"] = pc
+        d["jumlah_riwayat"] = rc
+        if is_synthetic_nid(item.nid):
+            d["sumber_info"] = "Tanpa NID Resmi (Eksternal / Sertifikat Pemerintah)"
+        elif (sc + pc + rc) == 0:
+            d["sumber_info"] = "Data Master SDM (belum ada file sertifikat)"
+        else:
+            d["sumber_info"] = "Data Master & Arsip Sertifikat"
+        data_out.append(d)
+
     pages = (total + eff_limit - 1) // eff_limit if total else 1
     return {
         "status": "success",
@@ -291,7 +339,7 @@ def list_pegawai(
         "page_size": eff_limit,
         "pages": pages,
         "has_more": (page * eff_limit) < total,
-        "data": [item.to_dict() for item in items],
+        "data": data_out,
     }
 
 

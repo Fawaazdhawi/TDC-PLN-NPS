@@ -103,29 +103,16 @@ export function activateView(v, { push = true } = {}) {
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 
-  // Handle dropdown sidebar Sertifikat Sertifikasi & Sertifikat Pelatihan
+  // Handle dropdown sidebar Sertifikat Sertifikasi
   const ddSertifikat = byId('nav-dropdown-sertifikat');
   const btnDdToggle = byId('nav-btn-sertifikat');
-  const ddPelatihan = byId('nav-dropdown-pelatihan');
-  const btnDdPelToggle = byId('nav-btn-pelatihan');
-  const isSertInt = (v === 'sertifikasi' || v === 'history');
-  const isSertExt = (v === 'sertifikatEksternal' && activeExtKat !== 'PELATIHAN');
-  const isPelInt = (v === 'pelatihan');
-  const isPelExt = (v === 'sertifikatEksternal' && activeExtKat === 'PELATIHAN');
+  const isSertView = (v === 'sertifikasi' || v === 'history' || v === 'sertifikatEksternal');
   if (ddSertifikat) {
-    if (isSertInt || isSertExt) {
+    if (isSertView) {
       ddSertifikat.classList.add('open');
       if (btnDdToggle) btnDdToggle.classList.add('active-parent');
     } else if (btnDdToggle) {
       btnDdToggle.classList.remove('active-parent');
-    }
-  }
-  if (ddPelatihan) {
-    if (isPelInt || isPelExt) {
-      ddPelatihan.classList.add('open');
-      if (btnDdPelToggle) btnDdPelToggle.classList.add('active-parent');
-    } else if (btnDdPelToggle) {
-      btnDdPelToggle.classList.remove('active-parent');
     }
   }
 
@@ -134,7 +121,7 @@ export function activateView(v, { push = true } = {}) {
   const title = byId('pageTitle');
   const dynTitle = v === 'sertifikatEksternal'
     ? (activeExtKat === 'SERTIFIKASI' ? 'Sertifikat Sertifikasi · Eksternal' : (activeExtKat === 'PELATIHAN' ? 'Sertifikat Pelatihan · Eksternal' : (VIEW_TITLES[v] || v)))
-    : (VIEW_TITLES[v] || v);
+    : (v === 'pelatihan' ? 'Sertifikat Pelatihan' : (VIEW_TITLES[v] || v));
   if (title) title.textContent = dynTitle;
   document.title = `${dynTitle || 'Monitoring'} · PLN NPS TDC`;
   if (push && location.hash !== `#${v}`) history.replaceState(null, '', `#${v}`);
@@ -160,17 +147,12 @@ function applyRoleToNav() {
   show('nav-reset', isAdmin());
   show('sec-pribadi', true);
 
-  // Tampilkan dropdown Sertifikat Sertifikasi & Sertifikat Pelatihan bila memiliki akses
+  // Tampilkan dropdown Sertifikat Sertifikasi bila memiliki akses ke internal atau eksternal
   const canSeeInternal = allowed.has('sertifikasi');
-  const canSeePelatihan = allowed.has('pelatihan');
   const canSeeEksternal = allowed.has('sertifikatEksternal');
   const ddSertifikat = byId('nav-dropdown-sertifikat');
   if (ddSertifikat) {
     ddSertifikat.style.display = (canSeeInternal || canSeeEksternal) ? '' : 'none';
-  }
-  const ddPelatihan = byId('nav-dropdown-pelatihan');
-  if (ddPelatihan) {
-    ddPelatihan.style.display = (canSeePelatihan || canSeeEksternal) ? '' : 'none';
   }
 
   const badge = byId('roleBadge');
@@ -462,7 +444,6 @@ export function initSession() {
       activateView(el.dataset.view);
     },
     toggleSidebarSertifikat,
-    toggleSidebarPelatihan,
     toggleDarkMode,
     toggleSidebar,
     toggleMobileNav: () => toggleMobileNav(),

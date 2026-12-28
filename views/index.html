@@ -142,33 +142,12 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             </button>
           </div>
         </div>
-        <div class="nav-dropdown" id="nav-dropdown-pelatihan">
-          <button type="button" class="nav-dropdown-toggle" id="nav-btn-pelatihan"
-            data-action="toggleSidebarPelatihan" title="Sertifikat Pelatihan">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-            </svg>
-            <span>Sertifikat Pelatihan</span>
-            <svg class="chevron-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="2.5">
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
-          </button>
-          <div class="nav-sub-menu" id="nav-submenu-pelatihan">
-            <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan"
-              title="Sertifikat Pelatihan Internal">
-              <span class="sub-dot"></span>
-              <span>Internal</span>
-            </button>
-            <button type="button" data-view="sertifikatEksternal" data-ext-kategori="PELATIHAN"
-              data-action="navigate" id="nav-pelatihanEksternal"
-              title="Sertifikat Pelatihan Eksternal">
-              <span class="sub-dot"></span>
-              <span>Eksternal</span>
-            </button>
-          </div>
-        </div>
+        <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan"
+          title="Sertifikat Pelatihan">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+          </svg><span>Sertifikat Pelatihan</span></button>
         <button type="button" data-view="kodeEllipse" data-action="navigate" id="nav-kodeEllipse"
           title="Kode Ellipse (MSO765 / For NPS)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -950,10 +929,10 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
         <section class="view" id="view-pelatihan" aria-label="Data pelatihan">
           <div class="segmented-tab-nav">
             <div class="tab-section-header">
-              <h3 style="margin:0;font-size:1.15rem;font-weight:700;color:var(--text-main,#0f172a);">Data Pelatihan
-                Pegawai</h3>
-              <span class="muted" style="font-size:0.83rem;">Daftar dan pemantauan riwayat pelatihan internal pegawai
-                PLN NPS</span>
+              <h3 style="margin:0;font-size:1.15rem;font-weight:700;color:var(--text-main,#0f172a);">Sertifikat
+                Pelatihan</h3>
+              <span class="muted" style="font-size:0.83rem;">Seluruh riwayat dan sertifikat pelatihan (internal,
+                non-NID, dan eksternal) dalam satu daftar terpadu</span>
             </div>
             <div class="tab-actions manage-only">
               <button type="button" class="btn btn-outline" data-action="openJadwalMingguanModal">

@@ -478,16 +478,10 @@ function syncExtKategoriChrome() {
   const ddSert = byId('nav-dropdown-sertifikat');
   const btnSert = byId('nav-btn-sertifikat');
   const navSertExt = byId('nav-sertifikatEksternal');
-  const ddPel = byId('nav-dropdown-pelatihan');
-  const btnPel = byId('nav-btn-pelatihan');
-  const navPelExt = byId('nav-pelatihanEksternal');
   if (isExtView) {
-    if (navSertExt) navSertExt.classList.toggle('active', kat !== 'PELATIHAN');
-    if (navPelExt) navPelExt.classList.toggle('active', kat === 'PELATIHAN');
-    if (btnSert) btnSert.classList.toggle('active-parent', kat !== 'PELATIHAN');
-    if (btnPel) btnPel.classList.toggle('active-parent', kat === 'PELATIHAN');
-    if (ddSert && kat !== 'PELATIHAN') ddSert.classList.add('open');
-    if (ddPel && kat === 'PELATIHAN') ddPel.classList.add('open');
+    if (navSertExt) navSertExt.classList.add('active');
+    if (btnSert) btnSert.classList.add('active-parent');
+    if (ddSert) ddSert.classList.add('open');
   }
 }
 

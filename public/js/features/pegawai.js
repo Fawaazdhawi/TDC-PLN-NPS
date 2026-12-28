@@ -39,20 +39,30 @@ let pegReqSeq = 0;
 
 function paintPegRows(tbl, pg, can, hasAnyData) {
   const certCount = {}; state.sertifikasi.forEach((s) => { if (!s.is_history) certCount[s.nid] = (certCount[s.nid] || 0) + 1; });
+  const pelCount = {}; state.pelatihan.forEach((l) => { pelCount[l.nid] = (pelCount[l.nid] || 0) + 1; });
   const allChecked = pg.items.length > 0 && pg.items.every((p) => state.selectedPeg.has(p.nid));
   tbl.innerHTML = `<thead><tr>${can ? `<th class="sel-col"><input type="checkbox" aria-label="Pilih semua" data-change="toggleSelectAllPeg" ${allChecked ? 'checked' : ''}></th>` : ''}
-    <th>Pegawai</th><th>Unit kerja</th><th>Jabatan</th><th>Email korporat</th><th class="num-col">Sertifikat</th><th>Aksi</th></tr></thead><tbody>${
-    pg.items.length ? pg.items.map((p) => `<tr>
+    <th>Pegawai</th><th>Unit kerja</th><th>Jabatan</th><th>Email korporat</th><th class="num-col">Sertifikat / Pelatihan</th><th>Aksi</th></tr></thead><tbody>${
+    pg.items.length ? pg.items.map((p) => {
+      const sc = p.jumlah_sertifikasi !== null && p.jumlah_sertifikasi !== undefined ? Number(p.jumlah_sertifikasi) : (certCount[p.nid] || 0);
+      const pc = p.jumlah_pelatihan !== null && p.jumlah_pelatihan !== undefined ? Number(p.jumlah_pelatihan) : (pelCount[p.nid] || 0);
+      const rc = Number(p.jumlah_riwayat || 0);
+      const totalDocs = sc + pc + rc;
+      const docCell = totalDocs > 0
+        ? `<b>${sc}</b> sert · ${pc} pel${rc > 0 ? `<small class="muted-block">+${rc} riwayat</small>` : ''}`
+        : `0<small class="muted-block" title="Tidak memiliki file sertifikat/pelatihan. Sumber data: Data Master SDM (Ellipse / pegawai.xls).">Belum ada file · Master SDM</small>`;
+      return `<tr>
       ${can ? `<td class="sel-col"><input type="checkbox" aria-label="Pilih ${esc(p.nama)}" data-change="toggleSelectPeg" data-nid="${esc(p.nid)}" ${state.selectedPeg.has(p.nid) ? 'checked' : ''}></td>` : ''}
       <td><button type="button" class="link-cell" data-action="openPersonil" data-nid="${esc(p.nid)}"><b>${esc(p.nama)}</b><small>${nidDisplayHtml(p.nid, esc)}</small></button></td>
       <td>${esc(p.unit || '-')}</td>
       <td>${p.kode_jabatan && p.kode_jabatan !== 'BELUM-DITENTUKAN' ? `${esc(p.jabatan)}<small class="muted-block">${esc(p.kode_jabatan)}</small>` : '<span class="kode-missing">Belum ditentukan</span>'}</td>
-      <td class="wrap-any">${esc(formatEmailDisplay(p.email, '-'))}</td><td class="num-col">${certCount[p.nid] || 0}</td>
+      <td class="wrap-any">${esc(formatEmailDisplay(p.email, '-'))}</td><td class="num-col">${docCell}</td>
       <td class="nowrap row-actions">
         <button class="btn btn-outline btn-sm" data-action="openPersonil" data-nid="${esc(p.nid)}">Detail</button>
         <button class="icon-btn" title="Ubah data pegawai" aria-label="Ubah" data-action="openPegawaiForm" data-nid="${esc(p.nid)}" ${can ? '' : 'hidden'}>${ICON.edit}</button>
         <button class="icon-btn danger" title="Hapus pegawai (dapat dipulihkan Admin)" aria-label="Hapus" data-action="hapusPegawai" data-nid="${esc(p.nid)}" ${can ? '' : 'hidden'}>${ICON.trash}</button>
-      </td></tr>`).join('') : emptyRow(can ? 7 : 6, hasAnyData ? 'Tidak ada pegawai yang cocok.' : 'Belum ada data pegawai. Tambahkan manual atau lewat Bulk Import.')}</tbody>`;
+      </td></tr>`;
+    }).join('') : emptyRow(can ? 7 : 6, hasAnyData ? 'Tidak ada pegawai yang cocok.' : 'Belum ada data pegawai. Tambahkan manual atau lewat Bulk Import.')}</tbody>`;
   byId('pegPager').innerHTML = pagerHtml('peg', pg);
   const bar = byId('pegBulkBar');
   if (bar) { bar.hidden = state.selectedPeg.size === 0; byId('pegBulkCount').textContent = `${state.selectedPeg.size} dipilih`; }
@@ -426,6 +436,15 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
       <div class="table-scroll-container-sm"><table class="mini-table"><thead><tr><th>Judul Pelatihan</th><th>Penyelenggara</th><th>Tanggal</th><th>PDF</th></tr></thead><tbody>${
         latRows.map((l) => `<tr><td>${esc(l.judul)}</td><td>${esc(l.provider)}</td><td class="nowrap">${fmtDate(l.tanggal_mulai)}</td><td>${pdfBtn(l, 'pelatihan')}</td></tr>`).join('') || emptyRow(4, 'Belum ada pelatihan.')}</tbody></table></div>
     </div>` : '';
+  const noDocsBanner = (aktif.length === 0 && hist.length === 0 && latRows.length === 0)
+    ? `<div class="cert-panel-box" style="padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div style="font-size:0.84rem;line-height:1.45;">
+          <b>Tidak memiliki file sertifikat atau pelatihan.</b>
+          <span class="muted"> Data pegawai ini berasal dari <b>${isSyntheticNid(p.nid) ? 'arsip Eksternal / Sertifikat Pemerintah (tanpa NID resmi)' : 'Data Master SDM (Ellipse / pegawai.xls)'}</b>. Bila peserta tercantum di berkas daftar hadir/SK/dokumen kolektif, bukti fisiknya dapat dicek di menu Lampiran Kegiatan.</span>
+        </div>
+        ${withActions ? `<button type="button" class="btn btn-outline btn-sm" data-action="navigate" data-view="lampiranKegiatan">Buka Lampiran Kegiatan</button>` : ''}
+      </div>`
+    : '';
   const bottomBlock = showSert && showLat
     ? `<div class="horiz-pair dossier-split">${sertHistSection}${latSection}</div>`
     : `${sertHistSection}${latSection}`;
@@ -499,6 +518,7 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
       <div class="dm-cell"><span>Email Korporat</span><b class="wrap-any">${esc(formatEmailDisplay(p.email, '-'))}</b></div>
       <div class="dm-cell"><span>Ringkasan Portofolio</span><b>${portfolioSummary}</b></div>
     </div>
+    ${noDocsBanner}
     ${sertAktifSection}
     ${bottomBlock}`;
 }
