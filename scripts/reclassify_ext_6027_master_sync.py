@@ -257,12 +257,14 @@ def main() -> int:
                 kat_updated += 1
 
         db.add(AuditLog(
-            actor_nid="SYSTEM_MAINTENANCE",
-            actor_role="admin",
-            action="RECLASSIFY_EXT_6027_MASTER_SYNC",
-            entity="sertifikat_eksternal",
-            entity_id="batch_20261228",
-            detail=(
+            nid="SYSTEM_MAINTENANCE",
+            nama="System Maintenance Script",
+            role="admin",
+            aksi="RECLASSIFY_EXT_6027_MASTER_SYNC",
+            entitas="sertifikat_eksternal",
+            entitas_id="batch_20261228",
+            modul="sertifikasi",
+            rincian=(
                 f"Reklasifikasi manifest Okt+pegawai.xls: moved={moved_ok} "
                 f"(sertifikasi={moved_sert}, pelatihan={moved_pel}), failed={failed_cnt}; "
                 f"remaining_eksternal={len(still_active)} "
