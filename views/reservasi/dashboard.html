@@ -14251,6 +14251,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             '<div class="sheet-main">' +
                                 '<div class="qr-col">' +
                                     '<div class="qr-card">' +
+                                        '<div class="eyebrow">PRESENSI DIGITAL PESERTA</div>' +
                                         '<img class="qr-img" src="' + qrDataUrl + '" alt="QR Code Presensi">' +
                                         '<div class="qr-cta">Pindai QR Code</div>' +
                                         '<div class="qr-sub">Gunakan kamera ponsel Anda</div>' +
@@ -14261,7 +14262,6 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                         '<span class="code-pill">' + esc(info.agenda_kode) + '</span>' +
                                         dayBadgeHtml +
                                     '</div>' +
-                                    '<div class="eyebrow">PRESENSI DIGITAL PESERTA</div>' +
                                     '<h1 style="font-size:' + titleFontPt + 'pt;">' + esc(titleText) + '</h1>' +
                                     '<div class="accent-rule"></div>' +
                                     '<div class="meta-list">' +
@@ -14304,7 +14304,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 : 'flex-direction: row; align-items: center; justify-content: space-between; gap: 12mm; padding: 36mm 18mm 40mm 16mm; height: 100%;') +
                         '}' +
                         '.qr-col { flex: ' + (isPortrait ? '0 0 auto; order: 2;' : '0 0 96mm;') + ' display: flex; justify-content: center; align-items: center; }' +
-                        '.qr-card { background: rgba(255, 255, 255, 0.96); border: 2px solid #005A9C; border-radius: 16px; padding: ' + (isPortrait ? '7mm 8mm 6mm;' : '6.5mm 6.5mm 5.5mm;') + ' text-align: center; }' +
+                        '.qr-card { background: rgba(255, 255, 255, 0.96); border: 2px solid #005A9C; border-radius: 16px; padding: ' + (isPortrait ? '6mm 8mm 6mm;' : '5.5mm 6.5mm 5.5mm;') + ' text-align: center; }' +
                         '.qr-img { width: ' + (isPortrait ? '76mm' : '74mm') + '; height: ' + (isPortrait ? '76mm' : '74mm') + '; display: block; image-rendering: pixelated; margin: 0 auto; }' +
                         '.qr-cta { margin-top: 3.5mm; font-size: ' + (isPortrait ? '14pt' : '13pt') + '; font-weight: 700; color: #072440; letter-spacing: 0.01em; }' +
                         '.qr-sub { margin-top: 1mm; font-size: 9.5pt; color: #475569; }' +
@@ -14313,7 +14313,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         '.code-pill { display: inline-block; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5pt; font-weight: 700; padding: 1.5mm 3.5mm; border: 1.5px solid #005A9C; color: #005A9C; background: #F0F9FF; border-radius: 5px; letter-spacing: 0.02em; }' +
                         '.day-pill { display: inline-block; font-size: 11pt; font-weight: 800; padding: 1.5mm 4.5mm; background: #072440; color: #FFCC00; border-radius: 5px; letter-spacing: 0.06em; }' +
                         '.day-pill-sub { color: #FFFFFF; font-weight: 600; font-size: 9.5pt; letter-spacing: 0.02em; }' +
-                        '.eyebrow { font-size: 10pt; font-weight: 700; letter-spacing: 0.14em; color: #005A9C; text-transform: uppercase; margin-bottom: 2.5mm; }' +
+                        '.eyebrow { font-size: ' + (isPortrait ? '10pt' : '9.5pt') + '; font-weight: 700; letter-spacing: 0.09em; color: #005A9C; text-transform: uppercase; margin-bottom: 3mm; line-height: 1.25; white-space: nowrap; }' +
                         'h1 { margin: 0; line-height: 1.2; font-weight: 800; color: #072440; word-break: break-word; }' +
                         '.accent-rule { width: 32mm; height: 1.4mm; background: #FFCC00; border-radius: 2px; margin: ' + (isPortrait ? '4.5mm auto 5mm;' : '4.5mm 0 5.5mm;') + ' }' +
                         '.meta-list { display: flex; flex-direction: column; gap: 2.8mm; font-size: ' + (isPortrait ? '12pt' : '12.5pt') + '; color: #1E293B; line-height: 1.4; ' + (isPortrait ? 'align-items: center;' : 'align-items: flex-start;') + ' }' +
