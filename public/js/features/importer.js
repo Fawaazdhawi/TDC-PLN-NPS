@@ -25,6 +25,7 @@ import { isSyntheticNid, nidDisplayHtml } from '../utils/filename.js';
 import { extractFilesFromDataTransfer, filterFilesByExtensions, getFileRelativePath } from '../utils/dropfiles.js';
 import { prepareUpload } from './pdf.js';
 import { renderResetZone } from './reset.js';
+import { initPegawaiImport, installPegawaiImportDropzone, renderPegawaiImportState } from './pegawai_import.js';
 
 let queue = [];       // [{ file, preview, committed }]
 let pdfQueue = [];    // [{ file, status, pesan }]
@@ -401,7 +402,8 @@ function installDropzones() {
 
 /** Daftarkan view import beserta dropzone dan aksi unggah Excel maupun PDF massal. */
 export function initImporter() {
-  registerView('import', () => { installDropzones(); updateModeHints(); renderQueue(); renderPdfQueue(); renderResetZone(); });
+  initPegawaiImport();
+  registerView('import', () => { installDropzones(); installPegawaiImportDropzone(); updateModeHints(); renderQueue(); renderPdfQueue(); renderPegawaiImportState(); renderResetZone(); });
   registerActions({
     pickImportFiles: (el) => { handleFiles(el.files || []); if (el) el.value = ''; },
     commitImport,

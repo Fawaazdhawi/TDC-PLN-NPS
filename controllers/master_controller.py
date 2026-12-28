@@ -21,7 +21,8 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 import re
 from typing import Optional, List
 from typing import Any, Dict
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -371,6 +372,94 @@ def sync_google_sheet_endpoint(
         user=current_user,
         dry_run=payload.dry_run,
     )
+
+
+@router.get("/api/pegawai/import/template", summary="Unduh Template Excel Baku Bulk Import Pegawai (berbasis pegawai.xls)")
+def download_pegawai_import_template(
+    _user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """Mengunduh Template Excel (.xlsx) Bulk Import Data Pegawai berbasis struktur `pegawai.xls`."""
+    from services.export_security import build_content_disposition
+    from services.pegawai_import_service import generate_pegawai_import_template
+
+    content = generate_pegawai_import_template()
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": build_content_disposition("Template_Bulk_Import_Pegawai_TDC.xlsx"),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/api/pegawai/import/preview", summary="Pratinjau Dry-Run Bulk Import Data Pegawai (.xls/.xlsx/.csv)")
+def preview_pegawai_bulk_import(
+    request: Request,
+    file: UploadFile = File(...),
+    merge_non_nid: bool = Query(True, description="Cocokkan & gabungkan otomatis pegawai NON-NID yang namanya unik (1-to-1)"),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """Pratinjau dry-run Bulk Import Data Pegawai (maks. 10 MB, tanpa mengubah database)."""
+    from services.pegawai_import_service import MAX_PEGAWAI_IMPORT_BYTES, run_pegawai_bulk_import
+
+    content = read_upload_bytes_sync(file, max_bytes=MAX_PEGAWAI_IMPORT_BYTES)
+    return run_pegawai_bulk_import(
+        content,
+        file.filename or "pegawai.xlsx",
+        user=current_user,
+        dry_run=True,
+        merge_non_nid=merge_non_nid,
+        request=request,
+    )
+
+
+@router.post("/api/pegawai/import", summary="Eksekusi Bulk Import Data Pegawai (.xls/.xlsx/.csv) & Timpa Duplikat")
+def execute_pegawai_bulk_import(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    dry_run: bool = Query(False, description="true = pratinjau saja tanpa menyimpan"),
+    merge_non_nid: bool = Query(True, description="Cocokkan & gabungkan otomatis pegawai NON-NID yang namanya unik (1-to-1)"),
+    async_job: bool = Query(False, description="true = jalankan import di TaskQueue secara asinkron"),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """
+    Bulk Import Data Pegawai (Master SDM) hingga 10 MB / 25.000 baris.
+    Duplikat NID ditimpa in-place sehingga relasi sertifikat & pelatihan tetap utuh.
+    """
+    from services.pegawai_import_service import MAX_PEGAWAI_IMPORT_BYTES, run_pegawai_bulk_import
+    from services.task_queue_backend import get_task_queue_backend
+
+    content = read_upload_bytes_sync(file, max_bytes=MAX_PEGAWAI_IMPORT_BYTES)
+    fname = file.filename or "pegawai.xlsx"
+    queue = get_task_queue_backend()
+    if async_job and not dry_run:
+        job_id = queue.enqueue(
+            run_pegawai_bulk_import,
+            content,
+            fname,
+            user=current_user,
+            dry_run=False,
+            merge_non_nid=merge_non_nid,
+            background_tasks=background_tasks,
+            task_name="bulk_import_pegawai",
+            owner_user_id=current_user.get("id_user"),
+        )
+        return {"status": "queued", "job_id": job_id, "message": "Bulk Import Pegawai dijadwalkan di TaskQueue."}
+
+    _, res = queue.run_tracked(
+        run_pegawai_bulk_import,
+        content,
+        fname,
+        user=current_user,
+        dry_run=dry_run,
+        merge_non_nid=merge_non_nid,
+        request=request,
+        task_name="bulk_import_pegawai_preview" if dry_run else "bulk_import_pegawai",
+        owner_user_id=current_user.get("id_user"),
+    )
+    return res
 
 
 @router.get("/api/pegawai/{id_pegawai}")

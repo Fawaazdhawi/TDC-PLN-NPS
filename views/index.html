@@ -2046,6 +2046,8 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <option value="">Semua unit</option>
                 </select>
                 <button type="button" class="btn btn-outline manage-only"
+                  data-action="openPegawaiBulkImport">Bulk Import Pegawai</button>
+                <button type="button" class="btn btn-outline manage-only"
                   data-action="openEllipseSyncModal">Sinkronisasi Mutasi SDM (Ellipse / GSheets)</button>
                 <button type="button" class="btn btn-primary manage-only" data-action="openPegawaiForm">+ Tambah
                   pegawai</button>
@@ -2080,6 +2082,16 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
 
         <!-- ===================== BULK IMPORT ===================== -->
         <section class="view" id="view-import" aria-label="Bulk import">
+          <div class="segmented-tab-nav">
+            <div class="tab-pill-group" role="tablist" aria-label="Pilih jenis Bulk Import">
+              <button type="button" class="tab-pill-btn active" id="importTabCert" role="tab" aria-selected="true"
+                data-action="switchImportSection" data-section="cert">Import Sertifikat &amp; Pelatihan</button>
+              <button type="button" class="tab-pill-btn" id="importTabPegawai" role="tab" aria-selected="false"
+                data-action="switchImportSection" data-section="pegawai">Import Data Pegawai (Master SDM)</button>
+            </div>
+          </div>
+
+          <div id="importPanelCert">
           <div class="workbench-sheet" style="margin-bottom:14px;">
             <div class="workbench-head">
               <div>
@@ -2189,6 +2201,53 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             <button type="button" class="btn btn-outline" data-action="cancelImport">Batal</button>
             <button type="button" class="btn btn-primary" id="btnCommitImport" data-action="commitImport">Simpan ke
               database</button>
+          </div>
+          </div>
+
+          <div id="importPanelPegawai" hidden>
+            <div class="workbench-sheet">
+              <div class="workbench-head">
+                <div>
+                  <h3>Bulk Import Data Pegawai (Master SDM)</h3>
+                  <span class="muted">Format berbasis <code>pegawai.xls</code> (<code>.xls</code> BIFF8, <code>.xlsx</code>, <code>.xlsm</code>, atau <code>.csv</code> hingga 10 MB / 25.000 baris). Duplikat NID otomatis ditimpa in-place sehingga seluruh sertifikat &amp; pelatihan eksisting tetap terhubung dan ikut diperbarui.</span>
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-primary btn-sm" data-action="downloadPegawaiTemplate">Unduh
+                    Template Pegawai (.xlsx)</button>
+                </div>
+              </div>
+              <div class="workbench-body">
+                <label class="upload-box dropzone" id="pegImportDropZone" for="pegImportFileInput">
+                  <b>Tarik &amp; letakkan berkas data pegawai (pegawai.xls / .xlsx / .csv) di sini, atau klik untuk memilih</b>
+                  <small>Mendukung langsung berkas <code>pegawai.xls</code> asli tanpa perlu dikonversi. Email pegawai lama tetap dipertahankan jika kolom EMAIL dikosongkan.</small>
+                  <input type="file" id="pegImportFileInput" class="visually-hidden" accept=".xls,.xlsx,.xlsm,.csv"
+                    data-change="pickPegawaiImportFile">
+                </label>
+                <div class="toolbar import-filter flush" style="margin-top:10px;gap:12px;flex-wrap:wrap;">
+                  <label class="check">
+                    <input type="checkbox" id="pegImportMergeNonNid" checked data-change="repreviewPegawaiImport">
+                    Cocokkan &amp; gabungkan otomatis pegawai Tanpa NID (<code>NON-NID</code>) yang namanya unik (1-to-1)
+                  </label>
+                  <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+                    <label for="pegImportRowFilter">Filter pratinjau baris:</label>
+                    <select id="pegImportRowFilter" data-change="rerenderPegawaiImport">
+                      <option value="">Semua baris</option>
+                      <option value="BARU">Baru</option>
+                      <option value="TIMPA">Duplikat (Timpa)</option>
+                      <option value="GABUNG_NON_NID">Gabung NON-NID</option>
+                      <option value="TIDAK_BERUBAH">Tetap (Cocok)</option>
+                      <option value="ERROR">Error</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="pegImportResults" aria-live="polite" style="margin-top:14px;"></div>
+            <div class="modal-actions" id="pegImportActions" hidden>
+              <button type="button" class="btn btn-outline" data-action="cancelPegawaiImport">Batal</button>
+              <button type="button" class="btn btn-primary" id="btnCommitPegawaiImport"
+                data-action="commitPegawaiImport">Simpan Data Pegawai ke Database</button>
+            </div>
           </div>
         </section>
 

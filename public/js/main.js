@@ -121,6 +121,9 @@ const ACTION_MODULE_HINTS = {
   exportForNpsExcel: 'kodeEllipse',
   openEllipseCatalogModal: 'kodeEllipse',
   openImportKomparasiModal: 'kodeEllipse',
+  openPegawaiBulkImport: 'import',
+  switchImportSection: 'import',
+  downloadPegawaiTemplate: 'import',
 };
 
 /** Menunda pemuatan modul fitur hingga aksi terkait pertama kali dipicu pengguna. */
