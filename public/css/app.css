@@ -316,22 +316,115 @@ html[data-theme="dark"] .tab-action-select {
 html[data-theme="dark"] .ellipse-nid-warn {
   color: #fcd34d;
 }
+.ellipse-toolbar-main {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.ellipse-toolbar-main > input[type="search"] {
+  flex: 1.25 1 180px;
+  min-width: 140px;
+  height: 32px;
+  font-size: 12.5px;
+  padding: 5px 9px;
+}
 .ellipse-code-select {
-  min-width: 190px;
-  max-width: 260px;
+  flex: 0.95 1 165px;
+  min-width: 135px;
+  max-width: 220px;
+  height: 32px;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  text-overflow: ellipsis;
+}
+.ellipse-code-input {
+  flex: 0 0 116px;
+  width: 116px;
+  height: 32px;
+  font-size: 12.5px;
+  padding: 5px 8px;
+  text-transform: uppercase;
+}
+.ellipse-bidang-select {
+  flex: 0.9 1 150px;
+  min-width: 120px;
+  max-width: 210px;
+  height: 32px;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  text-overflow: ellipsis;
+}
+.ellipse-inst-select {
+  flex: 0.75 1 132px;
+  min-width: 112px;
+  max-width: 175px;
+  height: 32px;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  text-overflow: ellipsis;
+}
+.ellipse-reset-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ellipse-toolbar-sub {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+.ellipse-toolbar-sub > select {
+  height: 32px;
+  font-size: 12px;
+  padding: 3px 8px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.ellipse-sub-select {
+  flex: 1 1 132px;
+  max-width: 172px;
+}
+.ellipse-unit-select {
+  flex: 1.45 1 170px;
+  max-width: 280px;
+}
+.ellipse-year-select {
+  flex: 0 0 124px;
+  width: 124px;
+}
+.ellipse-riwayat-check {
+  flex: 0 0 auto;
+  font-size: 12px;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 0 4px;
 }
 .ellipse-filter-export-btn {
+  flex: 0 0 auto;
   margin-left: auto;
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12px;
   white-space: nowrap;
+}
+@media (max-width: 1120px) {
+  .ellipse-toolbar-main,
+  .ellipse-toolbar-sub {
+    flex-wrap: wrap;
+  }
 }
 .ellipse-filter-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted, #475569);
-  padding: 6px 2px 0;
+  padding: 5px 2px 0;
 }
 .ellipse-filter-chip {
   display: inline-flex;

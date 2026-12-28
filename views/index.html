@@ -810,46 +810,46 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
           <!-- TAB 1: DATA MSO765 -->
           <div class="workbench-sheet ellipse-tab-panel" id="ellipse-panel-records">
             <div class="workbench-head stack">
-              <div class="toolbar toolbar-main flush">
-                <input type="search" id="ellipseRecSearch" placeholder="Cari NID, nama, kode Ellipse, judul sertifikat, nomor..." data-input="refreshEllipseRecords" data-debounce="250" aria-label="Cari data Kode Ellipse" style="flex:1;min-width:220px;">
+              <div class="toolbar toolbar-main ellipse-toolbar-main flush">
+                <input type="search" id="ellipseRecSearch" placeholder="Cari NID, nama, kode, judul, nomor..." data-input="refreshEllipseRecords" data-debounce="250" aria-label="Cari data Kode Ellipse">
                 <select id="ellipseRecCodeSelect" class="ellipse-code-select" data-change="onEllipseCodeSelectChange" aria-label="Pilih jenis resource code">
                   <option value="">Semua Resource Code</option>
                 </select>
-                <input type="text" id="ellipseRecCodeFilter" placeholder="Kode (A100, A106)" data-input="onEllipseCodeInputChange" data-debounce="250" aria-label="Filter resource code (bisa pisah koma)" title="Ketik 1 kode atau beberapa kode dipisahkan koma, mis. A100,A106" style="width:150px;text-transform:uppercase;">
-                <select id="ellipseRecBidangFilter" data-change="refreshEllipseRecords" aria-label="Filter bidang kerja">
+                <input type="text" id="ellipseRecCodeFilter" class="ellipse-code-input" placeholder="A100, A106" data-input="onEllipseCodeInputChange" data-debounce="250" aria-label="Filter resource code (bisa pisah koma)" title="Ketik 1 kode atau beberapa kode dipisahkan koma, mis. A100,A106">
+                <select id="ellipseRecBidangFilter" class="ellipse-bidang-select" data-change="refreshEllipseRecords" aria-label="Filter bidang kerja">
                   <option value="">Semua Bidang (A–Q)</option>
                 </select>
-                <select id="ellipseRecInstFilter" data-change="refreshEllipseRecords" aria-label="Filter institute code">
+                <select id="ellipseRecInstFilter" class="ellipse-inst-select" data-change="refreshEllipseRecords" aria-label="Filter institute code">
                   <option value="">Semua Institute</option>
                   <option value="D002">D002 (ESDM / DJK)</option>
                   <option value="D001">D001 (Kemnaker / K3 / SMK2)</option>
                 </select>
-                <button type="button" class="btn btn-outline btn-sm" data-action="resetEllipseRecFilters">Reset Filter</button>
+                <button type="button" class="btn btn-outline btn-sm ellipse-reset-btn" data-action="resetEllipseRecFilters">Reset Filter</button>
               </div>
-              <div class="toolbar toolbar-sub flush">
-                <select id="ellipseRecNidTypeFilter" data-change="refreshEllipseRecords" aria-label="Filter tipe NID">
+              <div class="toolbar toolbar-sub ellipse-toolbar-sub flush">
+                <select id="ellipseRecNidTypeFilter" class="ellipse-sub-select" data-change="refreshEllipseRecords" aria-label="Filter tipe NID">
                   <option value="all">Semua Tipe NID</option>
-                  <option value="organic">Organik (Akhiran 2 Huruf)</option>
+                  <option value="organic">Organik (2 Huruf)</option>
                   <option value="non_organic">Bukan 2 Huruf</option>
-                  <option value="invalid">Tanpa NID Valid (NON-NID)</option>
+                  <option value="invalid">Tanpa NID Valid</option>
                 </select>
-                <select id="ellipseRecStatusFilter" data-change="refreshEllipseRecords" aria-label="Filter status sertifikat">
+                <select id="ellipseRecStatusFilter" class="ellipse-sub-select" data-change="refreshEllipseRecords" aria-label="Filter status sertifikat">
                   <option value="all">Semua Status</option>
-                  <option value="BERLAKU">Masih Berlaku (Aktif / ≤60h / Tetap)</option>
+                  <option value="BERLAKU">Masih Berlaku (Aktif/≤60h/Tetap)</option>
                   <option value="AKTIF">Aktif</option>
                   <option value="WARNING">Segera Berakhir (≤ 60h)</option>
                   <option value="EXPIRED">Kedaluwarsa</option>
                   <option value="ALWAYS_ACTIVE">Berlaku Selamanya</option>
                 </select>
-                <select id="ellipseRecUnitFilter" data-change="refreshEllipseRecords" aria-label="Filter unit kerja">
+                <select id="ellipseRecUnitFilter" class="ellipse-unit-select" data-change="refreshEllipseRecords" aria-label="Filter unit kerja">
                   <option value="">Semua Unit Kerja</option>
                 </select>
-                <select id="ellipseRecYearFilter" data-change="refreshEllipseRecords" aria-label="Filter tahun">
+                <select id="ellipseRecYearFilter" class="ellipse-year-select" data-change="refreshEllipseRecords" aria-label="Filter tahun">
                   <option value="">Semua Tahun</option>
                 </select>
-                <label class="inline-check">
+                <label class="inline-check ellipse-riwayat-check" title="Sertakan riwayat perpanjangan sertifikat yang memiliki Kode Ellipse">
                   <input type="checkbox" id="ellipseRecIncludeRiwayat" data-change="refreshEllipseRecords">
-                  Sertakan Riwayat Perpanjangan
+                  Riwayat
                 </label>
                 <button type="button" class="btn btn-primary btn-sm ellipse-filter-export-btn" id="btnExportEllipseFiltered" data-action="exportForNpsFilteredExcel" title="Ekspor Excel mengikuti filter yang aktif saat ini. Jika semua filter diset ke 'Semua', seluruh data akan ikut terunduh.">Ekspor Sesuai Filter</button>
               </div>

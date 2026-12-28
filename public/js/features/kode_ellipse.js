@@ -188,9 +188,7 @@ function updateEllipseFilterStatus() {
   const incMissing = byId('ellipseExportIncludeMissing')?.checked !== false;
 
   if (btn) {
-    btn.textContent = labels.length
-      ? `Ekspor Sesuai Filter (${formatNum(total)})`
-      : `Ekspor Sesuai Filter (Semua: ${formatNum(total)})`;
+    btn.textContent = `Ekspor Sesuai Filter (${formatNum(total)})`;
   }
   if (!sumEl) return;
 

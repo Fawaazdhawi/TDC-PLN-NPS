@@ -217,10 +217,17 @@
   .tab-actions > .btn:first-child:nth-last-child(3) {
     grid-column: 1 / -1;
   }
-  .ellipse-code-select {
+  .ellipse-code-select,
+  .ellipse-code-input,
+  .ellipse-bidang-select,
+  .ellipse-inst-select,
+  .ellipse-sub-select,
+  .ellipse-unit-select,
+  .ellipse-year-select {
     width: 100%;
     max-width: none;
     min-width: 0;
+    flex: 1 1 100%;
   }
   .ellipse-filter-export-btn {
     margin-left: 0;
