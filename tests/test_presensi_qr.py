@@ -357,7 +357,10 @@ class TestPresensiQR(unittest.TestCase):
 
         rekap = client.get(f"/api/reservasi/presensi/{aid}/rekap", headers=self.admin_hdr)
         self.assertEqual(rekap.status_code, 200)
-        self.assertEqual(rekap.json()["summary"]["total_hadir"], 1)
+        rekap_json = rekap.json()
+        self.assertEqual(rekap_json["summary"]["total_hadir"], 1)
+        self.assertIn("room_lantai", rekap_json["agenda"])
+        self.assertIn("room_lokasi", rekap_json["agenda"])
 
     def test_03_wib_date_gate_enforcement(self):
         """Gate Hari-H WIB: tolak besok (upcoming), tolak kemarin (closed), izinkan Hari-H 1 hari & multi-hari."""

@@ -61,6 +61,7 @@ from services.reservasi.presensi_service import (
     purge_agenda_photos,
     purge_expired_photos,
     regenerate_agenda_presensi_token,
+    resolve_room_detail,
     resolve_room_info,
     sanitize_and_compress_presensi_photo,
     sanitize_and_compress_presensi_photo_sync,
@@ -689,7 +690,9 @@ def get_agenda_presensi_rekap(
         db.commit()
         db.refresh(agenda)
 
-    room_name, kapasitas = resolve_room_info(db, agenda.agenda_tempat)
+    room_detail = resolve_room_detail(db, agenda.agenda_tempat)
+    room_name = room_detail["room_nama"]
+    kapasitas = room_detail["kapasitas"]
     estimasi = _get_estimasi_peserta(db, agenda)
     gate = evaluate_presensi_gate(agenda)
 
@@ -836,6 +839,8 @@ def get_agenda_presensi_rekap(
             "agenda_kode": agenda.agenda_kode or f"REV-{agenda.agenda_id}",
             "agenda_nama": agenda.agenda_nama,
             "room_nama": room_name,
+            "room_lantai": room_detail["room_lantai"],
+            "room_lokasi": room_detail["room_lokasi"],
             "tgl_agenda": str(agenda.tgl_agenda or ""),
             "tgl_selesai": str(agenda.tgl_selesai or agenda.tgl_agenda or ""),
             "waktu": agenda.waktu or "08:00",
@@ -942,7 +947,9 @@ def export_presensi_excel(
     agenda = db.query(Agenda).filter(Agenda.agenda_id == agenda_id).first()
     if not agenda:
         raise HTTPException(status_code=404, detail="Agenda tidak ditemukan.")
-    room_name, kapasitas = resolve_room_info(db, agenda.agenda_tempat)
+    room_detail = resolve_room_detail(db, agenda.agenda_tempat)
+    room_name = room_detail["room_nama"]
+    kapasitas = room_detail["kapasitas"]
     estimasi = _get_estimasi_peserta(db, agenda)
 
     q = db.query(PresensiPeserta).filter(PresensiPeserta.agenda_id == agenda_id)
@@ -1025,7 +1032,9 @@ def download_presensi_handoff_zip(
     agenda = db.query(Agenda).filter(Agenda.agenda_id == agenda_id).first()
     if not agenda:
         raise HTTPException(status_code=404, detail="Agenda tidak ditemukan.")
-    room_name, kapasitas = resolve_room_info(db, agenda.agenda_tempat)
+    room_detail = resolve_room_detail(db, agenda.agenda_tempat)
+    room_name = room_detail["room_nama"]
+    kapasitas = room_detail["kapasitas"]
     estimasi = _get_estimasi_peserta(db, agenda)
 
     zip_bytes, filename, info = build_presensi_handoff_zip_bytes(

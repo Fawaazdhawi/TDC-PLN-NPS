@@ -1401,9 +1401,25 @@ def get_batch_presensi_counts(db: Session, agenda_ids: Sequence[int]) -> Dict[in
 
 def resolve_room_info(db: Session, agenda_tempat: Any) -> Tuple[str, Optional[int]]:
     """Mengembalikan `(room_name, kapasitas_num)` untuk satu agenda."""
+    detail = resolve_room_detail(db, agenda_tempat)
+    return detail["room_nama"], detail["kapasitas"]
+
+
+def resolve_room_detail(db: Session, agenda_tempat: Any) -> Dict[str, Any]:
+    """Mengembalikan metadata ruangan lengkap (`room_nama`, `kapasitas`, `room_lantai`, `room_lokasi`)."""
     raw = str(agenda_tempat or "").strip()
     if raw.isdigit():
         rm = db.query(Room).filter(Room.room_id == int(raw)).first()
         if rm:
-            return rm.room_nama, parse_room_capacity(rm.room_kapasitas)
-    return (raw or "Ruang TDC"), None
+            return {
+                "room_nama": rm.room_nama,
+                "kapasitas": parse_room_capacity(rm.room_kapasitas),
+                "room_lantai": str(rm.room_lantai).strip() if rm.room_lantai is not None else "",
+                "room_lokasi": str(rm.room_lokasi).strip() if rm.room_lokasi is not None else "",
+            }
+    return {
+        "room_nama": raw or "Ruang TDC",
+        "kapasitas": None,
+        "room_lantai": "",
+        "room_lokasi": "",
+    }

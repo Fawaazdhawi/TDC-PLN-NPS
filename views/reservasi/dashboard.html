@@ -3906,8 +3906,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     <v-btn x-small height="28" class="ctrl-btn-outline" @click="openPresensiDisplay()" :disabled="!presensiAgendaInfo.presensi_token">
                                                         <v-icon left x-small>mdi-television-play</v-icon> Tampil Layar Penuh
                                                     </v-btn>
-                                                    <v-btn x-small height="28" class="ctrl-btn-outline" @click="printPresensiDoorSign()" :disabled="!presensiAgendaInfo.presensi_token">
-                                                        <v-icon left x-small>mdi-printer-outline</v-icon> Cetak Papan Pintu (A4)
+                                                    <v-btn x-small height="28" class="ctrl-btn-outline" @click="openDoorSignDialog()" :disabled="!presensiAgendaInfo.presensi_token">
+                                                        <v-icon left x-small>mdi-printer-outline</v-icon> Cetak Papan Pintu
                                                     </v-btn>
                                                     <v-btn x-small height="28" text color="#005A9C" :href="presensiAgendaInfo.presensi_url" target="_blank" rel="noopener noreferrer" :disabled="!presensiAgendaInfo.presensi_url">
                                                         <v-icon left x-small>mdi-open-in-new</v-icon> Buka Form Publik
@@ -7817,6 +7817,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             <span v-if="presensiLastCheckin" class="ctrl-status-pill is-approved" style="font-size: 12px;">
                                 <span class="dot-indicator"></span>{{ presensiLastCheckin }}
                             </span>
+                            <v-btn small outlined dark @click="openDoorSignDialog()">
+                                <v-icon left small>mdi-printer-outline</v-icon> Cetak Papan Pintu
+                            </v-btn>
                             <v-btn small outlined dark @click="presensiDisplayDialog = false">
                                 <v-icon left small>mdi-close</v-icon> Tutup Layar
                             </v-btn>
@@ -7864,6 +7867,77 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         </div>
                     </div>
                 </div>
+            </v-dialog>
+
+            <!-- DIALOG OPSI CETAK PAPAN PINTU PRESENSI (DEFAULT LANDSCAPE + MULTI-HARI) -->
+            <v-dialog v-model="doorSignDialog" max-width="480px">
+                <v-card class="ctrl-modal-card" v-if="presensiAgendaInfo">
+                    <div class="ctrl-modal-head">
+                        <div class="d-flex align-center" style="gap: 8px;">
+                            <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-printer-outline</v-icon>
+                            <span>Cetak Papan Pintu Presensi</span>
+                        </div>
+                        <button type="button" class="ctrl-icon-btn" @click="doorSignDialog = false" aria-label="Tutup Opsi Cetak">
+                            <v-icon small>mdi-close</v-icon>
+                        </button>
+                    </div>
+                    <v-card-text class="pt-4 pb-3">
+                        <div class="mb-4">
+                            <div class="caption font-weight-bold mb-2" style="color: var(--text-heading); letter-spacing: 0.04em; text-transform: uppercase;">Orientasi Kertas</div>
+                            <v-radio-group v-model="doorSignOrientation" row hide-details class="mt-0 pt-0">
+                                <v-radio value="landscape" color="#005A9C">
+                                    <template v-slot:label>
+                                        <span class="body-2 font-weight-medium" style="color: var(--text-heading);">Landscape <span class="caption" style="color: var(--text-muted);">(Default)</span></span>
+                                    </template>
+                                </v-radio>
+                                <v-radio value="portrait" color="#005A9C">
+                                    <template v-slot:label>
+                                        <span class="body-2 font-weight-medium" style="color: var(--text-heading);">Portrait</span>
+                                    </template>
+                                </v-radio>
+                            </v-radio-group>
+                        </div>
+
+                        <div class="mb-4" v-if="doorSignDays.length > 1">
+                            <div class="caption font-weight-bold mb-2" style="color: var(--text-heading); letter-spacing: 0.04em; text-transform: uppercase;">
+                                Pilih Hari Pelaksanaan ({{ doorSignDays.length }} Hari)
+                            </div>
+                            <v-select
+                                v-model="doorSignDayMode"
+                                :items="doorSignDayOptions"
+                                item-text="label"
+                                item-value="value"
+                                outlined
+                                dense
+                                hide-details
+                                color="#005A9C"
+                            ></v-select>
+                            <div class="caption mt-1" style="color: var(--text-muted);">
+                                QR Code tetap sama di seluruh hari pelaksanaan; label <strong>Day 1, Day 2, dst.</strong> otomatis tercetak pada tiap lembar.
+                            </div>
+                        </div>
+
+                        <v-checkbox
+                            v-model="doorSignShowUrl"
+                            label="Tampilkan teks tautan URL presensi"
+                            dense
+                            hide-details
+                            color="#005A9C"
+                            class="mt-0 pt-0 mb-3"
+                        ></v-checkbox>
+
+                        <div class="pa-3" style="background: rgba(0, 90, 156, 0.06); border: 1px solid rgba(0, 90, 156, 0.22); border-radius: 6px; font-size: 12px; color: var(--text-body); line-height: 1.5;">
+                            <div class="font-weight-bold mb-1" style="color: var(--text-heading);">{{ doorSignSummaryText }}</div>
+                            <div>Saat dialog cetak browser terbuka, pastikan opsi <strong>Background graphics / Grafis latar belakang</strong> dicentang agar kop surat &amp; gelombang biru tercetak utuh.</div>
+                        </div>
+                    </v-card-text>
+                    <v-card-actions class="px-5 pb-4 pt-1 justify-end" style="gap: 8px;">
+                        <v-btn small text @click="doorSignDialog = false" :disabled="doorSignPrinting">Batal</v-btn>
+                        <v-btn small class="ctrl-btn-primary" @click="printPresensiDoorSign()" :loading="doorSignPrinting" :disabled="!presensiAgendaInfo.presensi_token">
+                            <v-icon left x-small>mdi-printer-outline</v-icon> Cetak Sekarang
+                        </v-btn>
+                    </v-card-actions>
+                </v-card>
             </v-dialog>
 
             <!-- DIALOG PREVIEW FOTO BUKTI KEHADIRAN (TERPROTEKSI RBAC BLOB FETCH) -->
@@ -8651,9 +8725,44 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 presensiPhotoLoading: false,
                 presensiPhotoError: '',
                 presensiPhotoBlobUrl: '',
-                presensiPhotoRecord: null
+                presensiPhotoRecord: null,
+                doorSignDialog: false,
+                doorSignOrientation: 'landscape',
+                doorSignDayMode: 'all',
+                doorSignShowUrl: true,
+                doorSignPrinting: false
             },
             computed: {
+                doorSignDays() {
+                    return this._getDoorSignDays(this.presensiAgendaInfo);
+                },
+                doorSignDayOptions() {
+                    const days = this.doorSignDays;
+                    if (days.length <= 1) return [];
+                    const opts = [
+                        { label: 'Semua Hari (Day 1 – Day ' + days.length + ', ' + days.length + ' halaman)', value: 'all' }
+                    ];
+                    days.forEach(d => {
+                        opts.push({
+                            label: 'Day ' + d.dayNum + ' — ' + d.labelShort,
+                            value: String(d.dayNum)
+                        });
+                    });
+                    return opts;
+                },
+                doorSignSummaryText() {
+                    const orient = this.doorSignOrientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape';
+                    const days = this.doorSignDays;
+                    if (days.length <= 1) {
+                        const dLabel = days.length === 1 ? (' — ' + days[0].labelShort) : '';
+                        return 'Ringkasan: ' + orient + ' • 1 halaman' + dLabel;
+                    }
+                    if (this.doorSignDayMode === 'all') {
+                        return 'Ringkasan: ' + orient + ' • ' + days.length + ' halaman (Day 1 – Day ' + days.length + ')';
+                    }
+                    const picked = days.find(d => String(d.dayNum) === String(this.doorSignDayMode)) || days[0];
+                    return 'Ringkasan: ' + orient + ' • 1 halaman (Day ' + picked.dayNum + ' / ' + days.length + ' — ' + picked.labelShort + ')';
+                },
                 smtpSourceLabel() {
                     if (this.emailTransportMode === 'google_oauth' && this.emailOAuthStatus && this.emailOAuthStatus.connected) {
                         return 'Google OAuth Aktif';
@@ -12580,6 +12689,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         agenda_kode: item.agenda_kode,
                         agenda_nama: item.agenda_nama,
                         room_nama: (item.room && item.room.room_nama) || 'Ruangan TDC',
+                        room_lantai: (item.room && item.room.room_lantai != null) ? String(item.room.room_lantai) : '',
+                        room_lokasi: (item.room && item.room.room_lokasi) || '',
                         tgl_agenda: item.tgl_agenda,
                         tgl_selesai: item.tgl_selesai,
                         waktu: item.waktu,
@@ -12629,65 +12740,279 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         .replace(/"/g, '&quot;')
                         .replace(/'/g, '&#39;');
                 },
-                printPresensiDoorSign() {
+                _parseIsoDateOnly(str) {
+                    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(str || '').trim());
+                    if (!m) return null;
+                    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+                },
+                _formatIndoDate(dt, withWeekday, shortMonth) {
+                    if (!dt) return '';
+                    const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+                    const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                    const bulanShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+                    const core = dt.getUTCDate() + ' ' + (shortMonth ? bulanShort[dt.getUTCMonth()] : bulan[dt.getUTCMonth()]) + ' ' + dt.getUTCFullYear();
+                    return withWeekday ? (hari[dt.getUTCDay()] + ', ' + core) : core;
+                },
+                _getDoorSignDays(info) {
+                    if (!info || !info.tgl_agenda) return [];
+                    const start = this._parseIsoDateOnly(info.tgl_agenda);
+                    if (!start) return [];
+                    const endRaw = info.tgl_selesai ? this._parseIsoDateOnly(info.tgl_selesai) : start;
+                    const end = (endRaw && endRaw.getTime() >= start.getTime()) ? endRaw : start;
+                    const maxDays = 60;
+                    const days = [];
+                    const cur = new Date(start.getTime());
+                    while (cur.getTime() <= end.getTime() && days.length < maxDays) {
+                        const iso = cur.toISOString().slice(0, 10);
+                        days.push({
+                            dayNum: days.length + 1,
+                            dateStr: iso,
+                            labelShort: this._formatIndoDate(cur, false, false),
+                            labelCompact: this._formatIndoDate(cur, false, true),
+                            labelLong: this._formatIndoDate(cur, true, false)
+                        });
+                        cur.setUTCDate(cur.getUTCDate() + 1);
+                    }
+                    return days;
+                },
+                _formatDoorSignRange(allDays) {
+                    if (!allDays || !allDays.length) return '';
+                    if (allDays.length === 1) return allDays[0].labelLong;
+                    const s = this._parseIsoDateOnly(allDays[0].dateStr);
+                    const e = this._parseIsoDateOnly(allDays[allDays.length - 1].dateStr);
+                    const bulanShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+                    if (s && e && s.getUTCFullYear() === e.getUTCFullYear() && s.getUTCMonth() === e.getUTCMonth()) {
+                        return s.getUTCDate() + ' – ' + e.getUTCDate() + ' ' + bulanShort[e.getUTCMonth()] + ' ' + e.getUTCFullYear();
+                    }
+                    return allDays[0].labelCompact + ' – ' + allDays[allDays.length - 1].labelCompact;
+                },
+                _formatDoorSignRoomLine(info) {
+                    const name = String((info && info.room_nama) || 'Ruangan TDC').trim();
+                    const lantaiRaw = String((info && info.room_lantai) || '').trim();
+                    if (!lantaiRaw) return name;
+                    if (/lantai|lt\.?/i.test(name)) return name;
+                    const lantaiClean = /^lantai\s+/i.test(lantaiRaw) ? lantaiRaw : ('Lantai ' + lantaiRaw.replace(/^lt\.?\s*/i, ''));
+                    return name + ', ' + lantaiClean;
+                },
+                _getTodayWibIso() {
+                    try {
+                        return new Intl.DateTimeFormat('en-CA', {
+                            timeZone: 'Asia/Jakarta',
+                            year: 'numeric',
+                            month: '2-digit',
+                            day: '2-digit'
+                        }).format(new Date());
+                    } catch (_e) {
+                        const now = new Date();
+                        return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+                    }
+                },
+                openDoorSignDialog() {
                     const info = this.presensiAgendaInfo;
                     if (!info || !info.presensi_token) return;
-                    axios.get('/api/reservasi/presensi/' + info.agenda_id + '/qr.png?v=' + this.presensiQrBust, { responseType: 'blob' })
-                        .then(res => {
-                            const reader = new FileReader();
-                            reader.onloadend = () => {
-                                const dataUrl = reader.result;
-                                const esc = this._escapeHtml;
-                                const tgl = info.tgl_selesai && info.tgl_selesai !== info.tgl_agenda
-                                    ? (info.tgl_agenda + ' s/d ' + info.tgl_selesai)
-                                    : info.tgl_agenda;
-                                const html = '<!doctype html><html lang="id"><head><meta charset="utf-8">' +
-                                    '<title>Door Sign Presensi - ' + esc(info.agenda_kode) + '</title>' +
-                                    '<style>' +
-                                    '@page { size: A4 portrait; margin: 16mm; }' +
-                                    'body { margin: 0; font-family: "Montserrat", "Segoe UI", Arial, sans-serif; color: #0F172A; background: #FFFFFF; }' +
-                                    '.sheet { border: 2px solid #072440; border-radius: 8px; overflow: hidden; }' +
-                                    '.brand { background: #072440; color: #FFFFFF; padding: 20px 28px; border-bottom: 5px solid #FFCC00; }' +
-                                    '.brand-kicker { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #FFCC00; font-weight: 700; }' +
-                                    '.brand-title { font-size: 22px; font-weight: 700; margin-top: 4px; }' +
-                                    '.content { padding: 28px; text-align: center; }' +
-                                    '.code { display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: 14px; font-weight: 700; padding: 4px 12px; border: 1px solid #005A9C; color: #005A9C; border-radius: 4px; margin-bottom: 12px; }' +
-                                    'h1 { font-size: 26px; line-height: 1.25; margin: 0 0 14px; color: #072440; }' +
-                                    '.meta { font-size: 16px; color: #334155; margin-bottom: 24px; line-height: 1.6; }' +
-                                    '.qr-box { display: inline-block; padding: 18px; border: 3px solid #072440; border-radius: 10px; background: #FFFFFF; }' +
-                                    '.qr-box img { width: 300px; height: 300px; display: block; image-rendering: pixelated; }' +
-                                    '.scan-cta { margin-top: 20px; font-size: 18px; font-weight: 700; color: #072440; }' +
-                                    '.scan-sub { margin-top: 6px; font-size: 13px; color: #475569; }' +
-                                    '.url-box { margin-top: 18px; padding: 10px 14px; background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; font-family: "IBM Plex Mono", monospace; font-size: 12px; word-break: break-all; color: #0F172A; }' +
-                                    '.foot { padding: 12px 28px; background: #F8FAFC; border-top: 1px solid #CBD5E1; font-size: 11px; color: #475569; display: flex; justify-content: space-between; }' +
-                                    '</style></head><body>' +
-                                    '<div class="sheet">' +
-                                    '<div class="brand"><div class="brand-kicker">PT PLN Nusantara Power Services &middot; Training &amp; Development Center</div><div class="brand-title">PRESENSI DIGITAL PESERTA</div></div>' +
-                                    '<div class="content">' +
-                                    '<div class="code">' + esc(info.agenda_kode) + '</div>' +
-                                    '<h1>' + esc(info.agenda_nama) + '</h1>' +
-                                    '<div class="meta"><strong>' + esc(info.room_nama) + '</strong><br>' + esc(tgl) + ' &bull; ' + esc(info.waktu) + ' - ' + esc(info.waktu_selesai) + ' WIB</div>' +
-                                    '<div class="qr-box"><img src="' + dataUrl + '" alt="QR Code Presensi"></div>' +
-                                    '<div class="scan-cta">Pindai QR Code dengan Kamera Ponsel Anda</div>' +
-                                    '<div class="scan-sub">Lengkapi Nama, NID/Eksternal, Unit/Instansi, Email, dan No. HP' + (info.presensi_wajib_foto ? ' beserta Foto Bukti Kehadiran.' : '.') + '</div>' +
-                                    '<div class="url-box">' + esc(info.presensi_url) + '</div>' +
+                    this.doorSignOrientation = 'landscape';
+                    this.doorSignShowUrl = true;
+                    const days = this._getDoorSignDays(info);
+                    if (days.length > 1) {
+                        const todayWib = this._getTodayWibIso();
+                        const match = days.find(d => d.dateStr === todayWib);
+                        this.doorSignDayMode = match ? String(match.dayNum) : 'all';
+                    } else {
+                        this.doorSignDayMode = '1';
+                    }
+                    this.doorSignDialog = true;
+                },
+                _blobToDataUrl(blob) {
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => resolve(reader.result);
+                        reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+                        reader.readAsDataURL(blob);
+                    });
+                },
+                _fetchDoorSignAssetDataUrl(url) {
+                    return fetch(url, { credentials: 'same-origin' })
+                        .then(r => r.ok ? r.blob() : null)
+                        .then(b => b ? this._blobToDataUrl(b) : '')
+                        .catch(() => '');
+                },
+                _buildDoorSignHtml(info, qrDataUrl, bgDataUrl, orientation, selectedDays, showUrl) {
+                    const esc = this._escapeHtml;
+                    const isPortrait = orientation === 'portrait';
+                    const pageSize = isPortrait ? '210mm 297mm' : '297mm 210mm';
+                    const allDays = this._getDoorSignDays(info);
+                    const totalDays = allDays.length;
+                    const roomLine = this._formatDoorSignRoomLine(info);
+                    const buildingLine = String((info && info.room_lokasi) || '').trim() || 'Gedung Training Development Center';
+                    const titleText = String(info.agenda_nama || '').trim();
+                    const tLen = titleText.length;
+                    const titleFontPt = isPortrait
+                        ? (tLen <= 28 ? 27 : (tLen <= 55 ? 23 : (tLen <= 85 ? 19 : 16)))
+                        : (tLen <= 28 ? 28 : (tLen <= 55 ? 23 : (tLen <= 85 ? 19 : 16)));
+                    const timeText = esc(info.waktu || '08:00') + ' - ' + esc(info.waktu_selesai || '16:00') + ' WIB';
+                    const rangeText = (totalDays > 1)
+                        ? this._formatDoorSignRange(allDays)
+                        : (totalDays === 1 ? allDays[0].labelLong : esc(info.tgl_agenda || ''));
+                    const originText = String((info.presensi_url || '').split('/presensi/')[0] || window.location.origin).replace(/\/+$/, '') + '/';
+
+                    const pinSvg = '<svg width="36" height="44" viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+                        '<ellipse cx="18" cy="40" rx="11" ry="3.2" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>' +
+                        '<path d="M18 2C10.27 2 4 8.12 4 15.67C4 25.44 18 39 18 39C18 39 32 25.44 32 15.67C32 8.12 25.73 2 18 2Z" fill="#EF4444" stroke="#1E293B" stroke-width="2.2" stroke-linejoin="round"/>' +
+                        '<circle cx="18" cy="15.5" r="6" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>' +
+                        '</svg>';
+
+                    const calSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+                    const clkSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+                    const locSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+
+                    const pagesToRender = (selectedDays && selectedDays.length > 0)
+                        ? selectedDays
+                        : [{ dayNum: 1, dateStr: info.tgl_agenda || '', labelShort: rangeText, labelLong: rangeText }];
+
+                    const pagesHtml = pagesToRender.map((dayObj, idx) => {
+                        const isMulti = totalDays > 1;
+                        const dayBadgeHtml = isMulti
+                            ? '<span class="day-pill">DAY ' + esc(dayObj.dayNum) + ' <span class="day-pill-sub">/ ' + esc(totalDays) + '</span></span>'
+                            : '';
+                        const dateDetail = isMulti
+                            ? ('<div><strong>' + esc(dayObj.labelLong) + '</strong></div><div class="meta-muted">Hari ke-' + esc(dayObj.dayNum) + ' dari ' + esc(totalDays) + ' &bull; Periode ' + esc(rangeText) + '</div>')
+                            : ('<strong>' + esc(dayObj.labelLong) + '</strong>');
+                        const fotoNote = info.presensi_wajib_foto ? ' beserta Foto Bukti Kehadiran.' : '.';
+                        const urlHtml = (showUrl && info.presensi_url)
+                            ? '<div class="url-box">' + esc(info.presensi_url) + '</div>'
+                            : '';
+                        const bgHtml = bgDataUrl
+                            ? '<img class="sheet-bg" src="' + bgDataUrl + '" alt="">'
+                            : '';
+                        const breakClass = idx < pagesToRender.length - 1 ? ' page-break' : '';
+
+                        return '<section class="sheet' + breakClass + '">' +
+                            bgHtml +
+                            '<div class="sheet-main">' +
+                                '<div class="qr-col">' +
+                                    '<div class="qr-card">' +
+                                        '<img class="qr-img" src="' + qrDataUrl + '" alt="QR Code Presensi">' +
+                                        '<div class="qr-cta">Pindai QR Code</div>' +
+                                        '<div class="qr-sub">Gunakan kamera ponsel Anda</div>' +
                                     '</div>' +
-                                    '<div class="foot"><span>Sistem Manajemen TDC PLN NPS</span><span>Aktif pada Hari-H Pelaksanaan (WIB)</span></div>' +
+                                '</div>' +
+                                '<div class="info-col">' +
+                                    '<div class="badge-row">' +
+                                        '<span class="code-pill">' + esc(info.agenda_kode) + '</span>' +
+                                        dayBadgeHtml +
                                     '</div>' +
-                                    '<script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>' +
-                                    '</body></html>';
-                                const blobUrl = window.URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-                                const win = window.open(blobUrl, '_blank', 'noopener,noreferrer,width=840,height=980');
-                                if (!win) {
-                                    window.URL.revokeObjectURL(blobUrl);
-                                    this.showNotification('Popup cetak diblokir browser. Izinkan popup untuk mencetak Door Sign.', '#B45309', 'mdi-alert');
-                                    return;
-                                }
-                                setTimeout(() => { try { window.URL.revokeObjectURL(blobUrl); } catch (_e) {} }, 60000);
-                            };
-                            reader.readAsDataURL(res.data);
+                                    '<div class="eyebrow">PRESENSI DIGITAL PESERTA</div>' +
+                                    '<h1 style="font-size:' + titleFontPt + 'pt;">' + esc(titleText) + '</h1>' +
+                                    '<div class="accent-rule"></div>' +
+                                    '<div class="meta-list">' +
+                                        '<div class="meta-item"><span class="meta-ico">' + calSvg + '</span><span>' + dateDetail + '</span></div>' +
+                                        '<div class="meta-item"><span class="meta-ico">' + clkSvg + '</span><span><strong>' + timeText + '</strong></span></div>' +
+                                        '<div class="meta-item"><span class="meta-ico">' + locSvg + '</span><span><strong>' + esc(roomLine) + '</strong></span></div>' +
+                                    '</div>' +
+                                    '<div class="scan-note">Lengkapi Nama, NID/Eksternal, Unit/Instansi, Email, dan No. HP' + fotoNote + '</div>' +
+                                    urlHtml +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="pin-block">' +
+                                '<div class="pin-svg">' + pinSvg + '</div>' +
+                                '<div class="pin-text">' +
+                                    '<div class="pin-room">' + esc(roomLine) + '</div>' +
+                                    '<div class="pin-sub">' + esc(buildingLine) + '</div>' +
+                                    '<div class="pin-sub">PT PLN Nusantara Power Services</div>' +
+                                '</div>' +
+                            '</div>' +
+                            '<div class="footer-url">' + esc(originText) + '</div>' +
+                        '</section>';
+                    }).join('');
+
+                    const titleSuffix = (totalDays > 1 && pagesToRender.length === 1)
+                        ? (' - Day ' + pagesToRender[0].dayNum)
+                        : '';
+
+                    return '<!doctype html><html lang="id"><head><meta charset="utf-8">' +
+                        '<title>Door Sign Presensi - ' + esc(info.agenda_kode) + esc(titleSuffix) + '</title>' +
+                        '<style>' +
+                        '@page { size: ' + pageSize + '; margin: 0; }' +
+                        '* { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }' +
+                        'html, body { margin: 0; padding: 0; background: #E2E8F0; font-family: "Montserrat", "Segoe UI", Arial, sans-serif; color: #0F172A; }' +
+                        '.sheet { position: relative; width: ' + (isPortrait ? '210mm' : '297mm') + '; height: ' + (isPortrait ? '297mm' : '210mm') + '; background: #FFFFFF; overflow: hidden; margin: 0 auto; }' +
+                        '.page-break { page-break-after: always; break-after: page; }' +
+                        '.sheet-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; z-index: 0; pointer-events: none; }' +
+                        '.sheet-main { position: relative; z-index: 1; display: flex; ' +
+                            (isPortrait
+                                ? 'flex-direction: column; align-items: center; justify-content: center; gap: 10mm; padding: 38mm 18mm 46mm; text-align: center; height: 100%;'
+                                : 'flex-direction: row; align-items: center; justify-content: space-between; gap: 12mm; padding: 36mm 18mm 40mm 16mm; height: 100%;') +
+                        '}' +
+                        '.qr-col { flex: ' + (isPortrait ? '0 0 auto; order: 2;' : '0 0 96mm;') + ' display: flex; justify-content: center; align-items: center; }' +
+                        '.qr-card { background: rgba(255, 255, 255, 0.96); border: 2px solid #005A9C; border-radius: 16px; padding: ' + (isPortrait ? '7mm 8mm 6mm;' : '6.5mm 6.5mm 5.5mm;') + ' text-align: center; }' +
+                        '.qr-img { width: ' + (isPortrait ? '76mm' : '74mm') + '; height: ' + (isPortrait ? '76mm' : '74mm') + '; display: block; image-rendering: pixelated; margin: 0 auto; }' +
+                        '.qr-cta { margin-top: 3.5mm; font-size: ' + (isPortrait ? '14pt' : '13pt') + '; font-weight: 700; color: #072440; letter-spacing: 0.01em; }' +
+                        '.qr-sub { margin-top: 1mm; font-size: 9.5pt; color: #475569; }' +
+                        '.info-col { flex: ' + (isPortrait ? '0 0 auto; order: 1; width: 100%;' : '1 1 auto; min-width: 0; text-align: left;') + ' background: rgba(255, 255, 255, 0.94); border: 1.5px solid #CBD5E1; border-radius: 16px; padding: ' + (isPortrait ? '8mm 9mm;' : '9mm 10mm;') + ' }' +
+                        '.badge-row { display: flex; align-items: center; flex-wrap: wrap; gap: 3mm; margin-bottom: 3.5mm; ' + (isPortrait ? 'justify-content: center;' : 'justify-content: flex-start;') + ' }' +
+                        '.code-pill { display: inline-block; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5pt; font-weight: 700; padding: 1.5mm 3.5mm; border: 1.5px solid #005A9C; color: #005A9C; background: #F0F9FF; border-radius: 5px; letter-spacing: 0.02em; }' +
+                        '.day-pill { display: inline-block; font-size: 11pt; font-weight: 800; padding: 1.5mm 4.5mm; background: #072440; color: #FFCC00; border-radius: 5px; letter-spacing: 0.06em; }' +
+                        '.day-pill-sub { color: #FFFFFF; font-weight: 600; font-size: 9.5pt; letter-spacing: 0.02em; }' +
+                        '.eyebrow { font-size: 10pt; font-weight: 700; letter-spacing: 0.14em; color: #005A9C; text-transform: uppercase; margin-bottom: 2.5mm; }' +
+                        'h1 { margin: 0; line-height: 1.2; font-weight: 800; color: #072440; word-break: break-word; }' +
+                        '.accent-rule { width: 32mm; height: 1.4mm; background: #FFCC00; border-radius: 2px; margin: ' + (isPortrait ? '4.5mm auto 5mm;' : '4.5mm 0 5.5mm;') + ' }' +
+                        '.meta-list { display: flex; flex-direction: column; gap: 2.8mm; font-size: ' + (isPortrait ? '12pt' : '12.5pt') + '; color: #1E293B; line-height: 1.4; ' + (isPortrait ? 'align-items: center;' : 'align-items: flex-start;') + ' }' +
+                        '.meta-item { display: flex; align-items: flex-start; gap: 2.8mm; ' + (isPortrait ? 'justify-content: center;' : '') + ' }' +
+                        '.meta-ico { flex: 0 0 auto; display: inline-flex; margin-top: 0.5mm; }' +
+                        '.meta-muted { color: #475569; font-size: 9.8pt; font-weight: 500; margin-top: 0.6mm; }' +
+                        '.scan-note { margin-top: 5mm; font-size: 10pt; color: #334155; line-height: 1.45; }' +
+                        '.url-box { margin-top: 3.5mm; padding: 2.2mm 3.5mm; background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 8.8pt; color: #0F172A; word-break: break-all; display: inline-block; max-width: 100%; }' +
+                        '.pin-block { position: absolute; z-index: 2; left: ' + (isPortrait ? '14mm' : '18mm') + '; bottom: ' + (isPortrait ? '20mm' : '21mm') + '; display: flex; align-items: center; gap: 3mm; }' +
+                        '.pin-svg { flex: 0 0 auto; display: flex; }' +
+                        '.pin-text { line-height: 1.3; }' +
+                        '.pin-room { font-size: 11.5pt; font-weight: 700; color: #072440; }' +
+                        '.pin-sub { font-size: 9.5pt; color: #1E293B; font-weight: 500; }' +
+                        '.footer-url { position: absolute; z-index: 2; right: ' + (isPortrait ? '12mm' : '18mm') + '; bottom: ' + (isPortrait ? '2.2mm' : '3.8mm') + '; width: ' + (isPortrait ? '130mm' : '195mm') + '; text-align: center; font-size: ' + (isPortrait ? '10.5pt' : '12.5pt') + '; font-weight: 700; color: #072440; letter-spacing: 0.02em; }' +
+                        '@media print { html, body { background: #FFFFFF; } .sheet { margin: 0; } }' +
+                        '</style></head><body>' +
+                        pagesHtml +
+                        '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script>' +
+                        '</body></html>';
+                },
+                printPresensiDoorSign(customOrientation, customDayMode) {
+                    const info = this.presensiAgendaInfo;
+                    if (!info || !info.presensi_token) return;
+                    const orientation = customOrientation || this.doorSignOrientation || 'landscape';
+                    const dayMode = customDayMode || this.doorSignDayMode || 'all';
+                    const showUrl = Boolean(this.doorSignShowUrl);
+                    const allDays = this._getDoorSignDays(info);
+                    let selectedDays = allDays;
+                    if (allDays.length > 1 && dayMode !== 'all') {
+                        const target = allDays.find(d => String(d.dayNum) === String(dayMode));
+                        selectedDays = target ? [target] : [allDays[0]];
+                    }
+                    const bgAssetPath = orientation === 'portrait'
+                        ? this.assetUrl('/assets/images/door_sign_bg_portrait.jpg')
+                        : this.assetUrl('/assets/images/door_sign_bg_landscape.jpg');
+
+                    this.doorSignPrinting = true;
+                    Promise.all([
+                        axios.get('/api/reservasi/presensi/' + info.agenda_id + '/qr.png?v=' + this.presensiQrBust, { responseType: 'blob' })
+                            .then(res => this._blobToDataUrl(res.data)),
+                        this._fetchDoorSignAssetDataUrl(bgAssetPath)
+                    ])
+                        .then(([qrDataUrl, bgDataUrl]) => {
+                            this.doorSignPrinting = false;
+                            const html = this._buildDoorSignHtml(info, qrDataUrl, bgDataUrl, orientation, selectedDays, showUrl);
+                            const blobUrl = window.URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+                            const winW = orientation === 'portrait' ? 840 : 1120;
+                            const winH = orientation === 'portrait' ? 980 : 820;
+                            const win = window.open(blobUrl, '_blank', 'noopener,noreferrer,width=' + winW + ',height=' + winH);
+                            if (!win) {
+                                window.URL.revokeObjectURL(blobUrl);
+                                this.showNotification('Popup cetak diblokir browser. Izinkan popup untuk mencetak Door Sign.', '#B45309', 'mdi-alert');
+                                return;
+                            }
+                            this.doorSignDialog = false;
+                            setTimeout(() => { try { window.URL.revokeObjectURL(blobUrl); } catch (_e) {} }, 60000);
                         })
                         .catch(err => {
+                            this.doorSignPrinting = false;
                             this.showNotification('Gagal menyiapkan Door Sign: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                         });
                 },
