@@ -3823,15 +3823,15 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                             <div class="workbench-subbar">
                                 <v-row dense align="center">
-                                    <v-col cols="12" md="4">
+                                    <v-col cols="12" sm="6" md="3">
                                         <v-text-field
                                             v-model="agendaSearch"
                                             prepend-inner-icon="mdi-magnify"
-                                            label="Cari kegiatan, pemohon, atau kode agenda..."
+                                            label="Cari kegiatan, pemohon, atau kode..."
                                             outlined dense hide-details clearable
                                         ></v-text-field>
                                     </v-col>
-                                    <v-col cols="12" sm="6" md="4">
+                                    <v-col cols="12" sm="6" md="3">
                                         <v-select
                                             v-model="agendaRoomFilter"
                                             :items="roomOptions"
@@ -3841,7 +3841,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             outlined dense hide-details
                                         ></v-select>
                                     </v-col>
-                                    <v-col cols="12" sm="6" md="4">
+                                    <v-col cols="12" sm="6" md="3">
                                         <v-select
                                             v-model="agendaStatusFilter"
                                             :items="[
@@ -3855,6 +3855,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             label="Filter Status"
                                             outlined dense hide-details
                                         ></v-select>
+                                    </v-col>
+                                    <v-col cols="12" sm="6" md="3">
+                                        <v-text-field
+                                            v-model="agendaDateFilter"
+                                            type="date"
+                                            label="Filter Tanggal Pelaksanaan"
+                                            outlined dense hide-details clearable
+                                        ></v-text-field>
                                     </v-col>
                                 </v-row>
                             </div>
@@ -9798,6 +9806,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 agendaSearch: '',
                 agendaRoomFilter: '',
                 agendaStatusFilter: '',
+                agendaDateFilter: '',
                 agendaCurrentPage: 1,
                 agendaPerPage: 15,
                 agendaDialog: false,
@@ -10275,6 +10284,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     const q = (this.agendaSearch || '').toLowerCase().trim();
                     const rf = this.agendaRoomFilter;
                     const sf = this.agendaStatusFilter;
+                    const df = (this.agendaDateFilter || '').trim();
 
                     return list.filter(item => {
                         let matchStatus = true;
@@ -10282,6 +10292,13 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                         let matchRoom = true;
                         if (rf) matchRoom = String(item.agenda_tempat) === String(rf) || (item.room_id && String(item.room_id) === String(rf));
+
+                        let matchDate = true;
+                        if (df) {
+                            const s = String(item.tgl_agenda || '').slice(0, 10);
+                            const e = String(item.tgl_selesai || item.tgl_agenda || '').slice(0, 10);
+                            matchDate = Boolean(s) && df >= s && df <= e;
+                        }
 
                         let matchSearch = true;
                         if (q) {
@@ -10292,7 +10309,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 (item.agenda_pic_kontak || '').toLowerCase().includes(q) ||
                                 (item.room_nama || item.agenda_tempat || '').toLowerCase().includes(q);
                         }
-                        return matchStatus && matchRoom && matchSearch;
+                        return matchStatus && matchRoom && matchDate && matchSearch;
                     });
                 },
                 paginatedAgendaList() {
@@ -10396,6 +10413,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 agendaSearch() { this.agendaCurrentPage = 1; },
                 agendaStatusFilter() { this.agendaCurrentPage = 1; },
                 agendaRoomFilter() { this.agendaCurrentPage = 1; },
+                agendaDateFilter() { this.agendaCurrentPage = 1; },
                 roomDialog(val) {
                     if (val) {
                         this.$nextTick(() => {
@@ -14196,34 +14214,40 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         .then(b => b ? this._blobToDataUrl(b) : '')
                         .catch(() => '');
                 },
-                _buildDoorSignHtml(info, qrDataUrl, bgDataUrl, orientation, selectedDays, showUrl) {
+                _buildDoorSignHtml(info, qrDataUrl, bgDataUrl, tdcLogoDataUrl, orientation, selectedDays, showUrl) {
                     const esc = this._escapeHtml;
                     const isPortrait = orientation === 'portrait';
                     const pageSize = isPortrait ? '210mm 297mm' : '297mm 210mm';
                     const allDays = this._getDoorSignDays(info);
                     const totalDays = allDays.length;
                     const roomLine = this._formatDoorSignRoomLine(info);
-                    const buildingLine = String((info && info.room_lokasi) || '').trim() || 'Gedung Training Development Center';
                     const titleText = String(info.agenda_nama || '').trim();
                     const tLen = titleText.length;
                     const titleFontPt = isPortrait
-                        ? (tLen <= 28 ? 27 : (tLen <= 55 ? 23 : (tLen <= 85 ? 19 : 16)))
-                        : (tLen <= 28 ? 28 : (tLen <= 55 ? 23 : (tLen <= 85 ? 19 : 16)));
+                        ? (tLen <= 28 ? 31 : (tLen <= 55 ? 25 : (tLen <= 85 ? 21 : 17)))
+                        : (tLen <= 28 ? 33 : (tLen <= 55 ? 27 : (tLen <= 85 ? 22 : 18)));
                     const timeText = esc(info.waktu || '08:00') + ' - ' + esc(info.waktu_selesai || '16:00') + ' WIB';
                     const rangeText = (totalDays > 1)
                         ? this._formatDoorSignRange(allDays)
                         : (totalDays === 1 ? allDays[0].labelLong : esc(info.tgl_agenda || ''));
-                    const originText = String((info.presensi_url || '').split('/presensi/')[0] || window.location.origin).replace(/\/+$/, '') + '/';
+                    const originRaw = String((info.presensi_url || '').split('/presensi/')[0] || window.location.origin).replace(/\/+$/, '') + '/';
+                    let footerUrlHtml = '<span class="u-name">' + esc(originRaw) + '</span>';
+                    const originMatch = /^(https?:\/\/)(tdc)(-?[^/.]+)?(\.[^/]+.*)?$/i.exec(originRaw);
+                    if (originMatch) {
+                        footerUrlHtml = '<span class="u-proto">' + esc(originMatch[1]) + '</span>' +
+                            '<span class="u-tdc">' + esc(originMatch[2]) + '</span>' +
+                            '<span class="u-name">' + esc(originMatch[3] || '') + '</span>' +
+                            '<span class="u-tld">' + esc(originMatch[4] || '') + '</span>';
+                    }
 
-                    const pinSvg = '<svg width="36" height="44" viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-                        '<ellipse cx="18" cy="40" rx="11" ry="3.2" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>' +
-                        '<path d="M18 2C10.27 2 4 8.12 4 15.67C4 25.44 18 39 18 39C18 39 32 25.44 32 15.67C32 8.12 25.73 2 18 2Z" fill="#EF4444" stroke="#1E293B" stroke-width="2.2" stroke-linejoin="round"/>' +
-                        '<circle cx="18" cy="15.5" r="6" fill="#FFFFFF" stroke="#1E293B" stroke-width="2"/>' +
+                    const boltSvg = '<svg viewBox="0 0 110 140" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+                        '<polygon points="68,6 18,73 51,73 34,134 92,60 58,60" fill="#FFCC00" stroke="#005A9C" stroke-width="4" stroke-linejoin="round"/>' +
                         '</svg>';
 
-                    const calSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
-                    const clkSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
-                    const locSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+                    const icoSz = isPortrait ? 18 : 20;
+                    const calSvg = '<svg width="' + icoSz + '" height="' + icoSz + '" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+                    const clkSvg = '<svg width="' + icoSz + '" height="' + icoSz + '" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+                    const locSvg = '<svg width="' + icoSz + '" height="' + icoSz + '" viewBox="0 0 24 24" fill="none" stroke="#005A9C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 
                     const pagesToRender = (selectedDays && selectedDays.length > 0)
                         ? selectedDays
@@ -14244,6 +14268,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         const bgHtml = bgDataUrl
                             ? '<img class="sheet-bg" src="' + bgDataUrl + '" alt="">'
                             : '';
+                        const footerLogoHtml = tdcLogoDataUrl
+                            ? '<div class="footer-logo-badge"><img class="footer-logo" src="' + tdcLogoDataUrl + '" alt="TDC PLN NPS"></div>'
+                            : '';
                         const breakClass = idx < pagesToRender.length - 1 ? ' page-break' : '';
 
                         return '<section class="sheet' + breakClass + '">' +
@@ -14258,30 +14285,28 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                     '</div>' +
                                 '</div>' +
                                 '<div class="info-col">' +
-                                    '<div class="badge-row">' +
-                                        '<span class="code-pill">' + esc(info.agenda_kode) + '</span>' +
-                                        dayBadgeHtml +
+                                    '<div class="info-bolt-wm" aria-hidden="true">' + boltSvg + '</div>' +
+                                    '<div class="info-content">' +
+                                        '<div class="badge-row">' +
+                                            '<span class="code-pill">' + esc(info.agenda_kode) + '</span>' +
+                                            dayBadgeHtml +
+                                        '</div>' +
+                                        '<h1 style="font-size:' + titleFontPt + 'pt;">' + esc(titleText) + '</h1>' +
+                                        '<div class="accent-rule"></div>' +
+                                        '<div class="meta-list">' +
+                                            '<div class="meta-item"><span class="meta-ico">' + calSvg + '</span><span>' + dateDetail + '</span></div>' +
+                                            '<div class="meta-item"><span class="meta-ico">' + clkSvg + '</span><span><strong>' + timeText + '</strong></span></div>' +
+                                            '<div class="meta-item"><span class="meta-ico">' + locSvg + '</span><span><strong>' + esc(roomLine) + '</strong></span></div>' +
+                                        '</div>' +
+                                        '<div class="scan-note">Lengkapi Nama, NID/Eksternal, Unit/Instansi, Email, dan No. HP' + fotoNote + '</div>' +
+                                        urlHtml +
                                     '</div>' +
-                                    '<h1 style="font-size:' + titleFontPt + 'pt;">' + esc(titleText) + '</h1>' +
-                                    '<div class="accent-rule"></div>' +
-                                    '<div class="meta-list">' +
-                                        '<div class="meta-item"><span class="meta-ico">' + calSvg + '</span><span>' + dateDetail + '</span></div>' +
-                                        '<div class="meta-item"><span class="meta-ico">' + clkSvg + '</span><span><strong>' + timeText + '</strong></span></div>' +
-                                        '<div class="meta-item"><span class="meta-ico">' + locSvg + '</span><span><strong>' + esc(roomLine) + '</strong></span></div>' +
-                                    '</div>' +
-                                    '<div class="scan-note">Lengkapi Nama, NID/Eksternal, Unit/Instansi, Email, dan No. HP' + fotoNote + '</div>' +
-                                    urlHtml +
                                 '</div>' +
                             '</div>' +
-                            '<div class="pin-block">' +
-                                '<div class="pin-svg">' + pinSvg + '</div>' +
-                                '<div class="pin-text">' +
-                                    '<div class="pin-room">' + esc(roomLine) + '</div>' +
-                                    '<div class="pin-sub">' + esc(buildingLine) + '</div>' +
-                                    '<div class="pin-sub">PT PLN Nusantara Power Services</div>' +
-                                '</div>' +
+                            '<div class="footer-bar-wrap">' +
+                                '<div class="footer-url-pill">' + footerUrlHtml + '</div>' +
+                                footerLogoHtml +
                             '</div>' +
-                            '<div class="footer-url">' + esc(originText) + '</div>' +
                         '</section>';
                     }).join('');
 
@@ -14300,34 +14325,47 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         '.sheet-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; z-index: 0; pointer-events: none; }' +
                         '.sheet-main { position: relative; z-index: 1; display: flex; ' +
                             (isPortrait
-                                ? 'flex-direction: column; align-items: center; justify-content: center; gap: 10mm; padding: 38mm 18mm 46mm; text-align: center; height: 100%;'
-                                : 'flex-direction: row; align-items: center; justify-content: space-between; gap: 12mm; padding: 36mm 18mm 40mm 16mm; height: 100%;') +
+                                ? 'flex-direction: column; align-items: center; justify-content: center; gap: 9mm; padding: 36mm 14mm 21mm; text-align: center; height: 100%;'
+                                : 'flex-direction: row; align-items: stretch; justify-content: space-between; gap: 11mm; padding: 36mm 14mm 23mm 14mm; height: 100%;') +
                         '}' +
-                        '.qr-col { flex: ' + (isPortrait ? '0 0 auto; order: 2;' : '0 0 96mm;') + ' display: flex; justify-content: center; align-items: center; }' +
-                        '.qr-card { background: rgba(255, 255, 255, 0.96); border: 2px solid #005A9C; border-radius: 16px; padding: ' + (isPortrait ? '6mm 8mm 6mm;' : '5.5mm 6.5mm 5.5mm;') + ' text-align: center; }' +
-                        '.qr-img { width: ' + (isPortrait ? '76mm' : '74mm') + '; height: ' + (isPortrait ? '76mm' : '74mm') + '; display: block; image-rendering: pixelated; margin: 0 auto; }' +
-                        '.qr-cta { margin-top: 3.5mm; font-size: ' + (isPortrait ? '14pt' : '13pt') + '; font-weight: 700; color: #072440; letter-spacing: 0.01em; }' +
-                        '.qr-sub { margin-top: 1mm; font-size: 9.5pt; color: #475569; }' +
-                        '.info-col { flex: ' + (isPortrait ? '0 0 auto; order: 1; width: 100%;' : '1 1 auto; min-width: 0; text-align: left;') + ' background: rgba(255, 255, 255, 0.94); border: 1.5px solid #CBD5E1; border-radius: 16px; padding: ' + (isPortrait ? '8mm 9mm;' : '9mm 10mm;') + ' }' +
-                        '.badge-row { display: flex; align-items: center; flex-wrap: wrap; gap: 3mm; margin-bottom: 3.5mm; ' + (isPortrait ? 'justify-content: center;' : 'justify-content: flex-start;') + ' }' +
-                        '.code-pill { display: inline-block; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10.5pt; font-weight: 700; padding: 1.5mm 3.5mm; border: 1.5px solid #005A9C; color: #005A9C; background: #F0F9FF; border-radius: 5px; letter-spacing: 0.02em; }' +
-                        '.day-pill { display: inline-block; font-size: 11pt; font-weight: 800; padding: 1.5mm 4.5mm; background: #072440; color: #FFCC00; border-radius: 5px; letter-spacing: 0.06em; }' +
-                        '.day-pill-sub { color: #FFFFFF; font-weight: 600; font-size: 9.5pt; letter-spacing: 0.02em; }' +
-                        '.eyebrow { font-size: ' + (isPortrait ? '10pt' : '9.5pt') + '; font-weight: 700; letter-spacing: 0.09em; color: #005A9C; text-transform: uppercase; margin-bottom: 3mm; line-height: 1.25; white-space: nowrap; }' +
-                        'h1 { margin: 0; line-height: 1.2; font-weight: 800; color: #072440; word-break: break-word; }' +
-                        '.accent-rule { width: 32mm; height: 1.4mm; background: #FFCC00; border-radius: 2px; margin: ' + (isPortrait ? '4.5mm auto 5mm;' : '4.5mm 0 5.5mm;') + ' }' +
-                        '.meta-list { display: flex; flex-direction: column; gap: 2.8mm; font-size: ' + (isPortrait ? '12pt' : '12.5pt') + '; color: #1E293B; line-height: 1.4; ' + (isPortrait ? 'align-items: center;' : 'align-items: flex-start;') + ' }' +
-                        '.meta-item { display: flex; align-items: flex-start; gap: 2.8mm; ' + (isPortrait ? 'justify-content: center;' : '') + ' }' +
-                        '.meta-ico { flex: 0 0 auto; display: inline-flex; margin-top: 0.5mm; }' +
-                        '.meta-muted { color: #475569; font-size: 9.8pt; font-weight: 500; margin-top: 0.6mm; }' +
-                        '.scan-note { margin-top: 5mm; font-size: 10pt; color: #334155; line-height: 1.45; }' +
-                        '.url-box { margin-top: 3.5mm; padding: 2.2mm 3.5mm; background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 6px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 8.8pt; color: #0F172A; word-break: break-all; display: inline-block; max-width: 100%; }' +
-                        '.pin-block { position: absolute; z-index: 2; left: ' + (isPortrait ? '14mm' : '18mm') + '; bottom: ' + (isPortrait ? '20mm' : '21mm') + '; display: flex; align-items: center; gap: 3mm; }' +
-                        '.pin-svg { flex: 0 0 auto; display: flex; }' +
-                        '.pin-text { line-height: 1.3; }' +
-                        '.pin-room { font-size: 11.5pt; font-weight: 700; color: #072440; }' +
-                        '.pin-sub { font-size: 9.5pt; color: #1E293B; font-weight: 500; }' +
-                        '.footer-url { position: absolute; z-index: 2; right: ' + (isPortrait ? '12mm' : '18mm') + '; bottom: ' + (isPortrait ? '2.2mm' : '3.8mm') + '; width: ' + (isPortrait ? '130mm' : '195mm') + '; text-align: center; font-size: ' + (isPortrait ? '10.5pt' : '12.5pt') + '; font-weight: 700; color: #072440; letter-spacing: 0.02em; }' +
+                        '.qr-col { flex: ' + (isPortrait ? '0 0 auto; order: 2;' : '0 0 112mm;') + ' display: flex; justify-content: center; align-items: center; }' +
+                        '.qr-card { width: ' + (isPortrait ? '108mm;' : '100%; height: 100%; display: flex; flex-direction: column; justify-content: center;') + ' background: rgba(255, 255, 255, 0.96); border: 2.2px solid #005A9C; border-radius: 18px; padding: ' + (isPortrait ? '6mm 7.5mm 5.5mm;' : '7mm 7.5mm 6.5mm;') + ' text-align: center; }' +
+                        '.qr-img { width: ' + (isPortrait ? '84mm' : '92mm') + '; height: ' + (isPortrait ? '84mm' : '92mm') + '; display: block; image-rendering: pixelated; margin: 0 auto; }' +
+                        '.qr-cta { margin-top: ' + (isPortrait ? '3.2mm;' : '4mm;') + ' font-size: ' + (isPortrait ? '15pt' : '15pt') + '; font-weight: 700; color: #072440; letter-spacing: 0.01em; }' +
+                        '.qr-sub { margin-top: 1mm; font-size: ' + (isPortrait ? '10pt' : '10.2pt') + '; color: #475569; }' +
+                        '.info-col { position: relative; overflow: hidden; flex: ' + (isPortrait ? '0 0 auto; order: 1; width: 100%;' : '1 1 auto; min-width: 0; text-align: left; display: flex; flex-direction: column; justify-content: center;') + ' background: rgba(255, 255, 255, 0.95); border: 1.5px solid #CBD5E1; border-radius: 18px; padding: ' + (isPortrait ? '8.5mm 9.5mm;' : '11mm 12mm;') + ' }' +
+                        '.info-content { position: relative; z-index: 1; }' +
+                        '.info-bolt-wm { position: absolute; z-index: 0; pointer-events: none; ' +
+                            (isPortrait
+                                ? 'right: 5mm; top: 53%; transform: translateY(-50%); width: 38mm; height: 48mm; opacity: 0.16;'
+                                : 'right: 7mm; top: 50%; transform: translateY(-48%); width: 47mm; height: 60mm; opacity: 0.20;') +
+                        '}' +
+                        '.info-bolt-wm svg { width: 100%; height: 100%; display: block; }' +
+                        '.badge-row { display: flex; align-items: center; flex-wrap: wrap; gap: 3.5mm; margin-bottom: 4.5mm; ' + (isPortrait ? 'justify-content: center;' : 'justify-content: flex-start;') + ' }' +
+                        '.code-pill { display: inline-block; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: ' + (isPortrait ? '11.5pt' : '11.8pt') + '; font-weight: 700; padding: 1.8mm 4mm; border: 1.5px solid #005A9C; color: #005A9C; background: #F0F9FF; border-radius: 6px; letter-spacing: 0.02em; }' +
+                        '.day-pill { display: inline-block; font-size: ' + (isPortrait ? '11.5pt' : '12pt') + '; font-weight: 800; padding: 1.8mm 5mm; background: #072440; color: #FFCC00; border-radius: 6px; letter-spacing: 0.06em; }' +
+                        '.day-pill-sub { color: #FFFFFF; font-weight: 600; font-size: 10pt; letter-spacing: 0.02em; }' +
+                        '.eyebrow { font-size: ' + (isPortrait ? '10.8pt' : '10.4pt') + '; font-weight: 700; letter-spacing: 0.09em; color: #005A9C; text-transform: uppercase; margin-bottom: 3.5mm; line-height: 1.25; white-space: nowrap; }' +
+                        'h1 { margin: 0; line-height: 1.18; font-weight: 800; color: #072440; word-break: break-word; }' +
+                        '.accent-rule { width: 38mm; height: 1.6mm; background: #FFCC00; border-radius: 2px; margin: ' + (isPortrait ? '5mm auto 6mm;' : '5.5mm 0 6.5mm;') + ' }' +
+                        '.meta-list { display: flex; flex-direction: column; gap: ' + (isPortrait ? '3.2mm' : '3.8mm') + '; font-size: ' + (isPortrait ? '13pt' : '14pt') + '; color: #0F172A; line-height: 1.4; ' + (isPortrait ? 'width: fit-content; margin: 0 auto; align-items: flex-start; text-align: left;' : 'align-items: flex-start;') + ' }' +
+                        '.meta-item { display: flex; align-items: flex-start; gap: 3.2mm; }' +
+                        '.meta-ico { flex: 0 0 auto; display: inline-flex; margin-top: 0.7mm; }' +
+                        '.meta-muted { color: #475569; font-size: ' + (isPortrait ? '10.2pt' : '10.8pt') + '; font-weight: 500; margin-top: 0.8mm; }' +
+                        '.scan-note { margin-top: ' + (isPortrait ? '5mm' : '6mm') + '; font-size: ' + (isPortrait ? '10.5pt' : '11pt') + '; color: #334155; line-height: 1.45; max-width: ' + (isPortrait ? '100%;' : '116mm;') + ' }' +
+                        '.url-box { margin-top: ' + (isPortrait ? '3.5mm' : '4mm') + '; padding: ' + (isPortrait ? '2.2mm 3.5mm' : '2.2mm 3mm') + '; background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 7px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: ' + (isPortrait ? '8.5pt' : '7.5pt') + '; color: #0F172A; word-break: break-all; display: inline-block; max-width: 100%; }' +
+                        '.footer-bar-wrap { position: absolute; z-index: 2; ' +
+                            (isPortrait
+                                ? 'left: 70mm; right: 4mm; bottom: 0.6mm; height: 10mm;'
+                                : 'left: 98mm; right: 5mm; bottom: 0.8mm; height: 14.3mm;') +
+                            ' display: flex; align-items: center; justify-content: center; }' +
+                        '.footer-url-pill { display: inline-flex; align-items: center; background: #072440; border: 1.2px solid #FFCC00; border-radius: 999px; padding: ' + (isPortrait ? '1mm 3.8mm;' : '1.5mm 5.5mm;') + ' font-size: ' + (isPortrait ? '8.8pt' : '11.5pt') + '; font-weight: 700; letter-spacing: 0.02em; line-height: 1.2; white-space: nowrap; ' + (isPortrait ? 'margin-right: 14mm;' : 'margin-right: 16mm;') + ' }' +
+                        '.u-proto { color: #7DD3FC; font-weight: 600; }' +
+                        '.u-tdc { color: #FFCC00; font-weight: 800; }' +
+                        '.u-name { color: #FFFFFF; font-weight: 700; }' +
+                        '.u-tld { color: #7DD3FC; font-weight: 600; }' +
+                        '.footer-logo-badge { position: absolute; right: 0; top: 50%; transform: translateY(-50%); background: rgba(255, 255, 255, 0.92); border-radius: ' + (isPortrait ? '4px' : '6px') + '; padding: ' + (isPortrait ? '0.8mm 1.8mm;' : '1.2mm 2.4mm;') + ' display: flex; align-items: center; justify-content: center; }' +
+                        '.footer-logo { height: ' + (isPortrait ? '5.4mm' : '8mm') + '; width: auto; display: block; opacity: 0.92; }' +
                         '@media print { html, body { background: #FFFFFF; } .sheet { margin: 0; } }' +
                         '</style></head><body>' +
                         pagesHtml +
@@ -14349,16 +14387,18 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     const bgAssetPath = orientation === 'portrait'
                         ? this.assetUrl('/assets/images/door_sign_bg_portrait.jpg')
                         : this.assetUrl('/assets/images/door_sign_bg_landscape.jpg');
+                    const tdcLogoPath = this.assetUrl('/assets/images/tdc_logo.png');
 
                     this.doorSignPrinting = true;
                     Promise.all([
                         axios.get('/api/reservasi/presensi/' + info.agenda_id + '/qr.png?v=' + this.presensiQrBust, { responseType: 'blob' })
                             .then(res => this._blobToDataUrl(res.data)),
-                        this._fetchDoorSignAssetDataUrl(bgAssetPath)
+                        this._fetchDoorSignAssetDataUrl(bgAssetPath),
+                        this._fetchDoorSignAssetDataUrl(tdcLogoPath)
                     ])
-                        .then(([qrDataUrl, bgDataUrl]) => {
+                        .then(([qrDataUrl, bgDataUrl, tdcLogoDataUrl]) => {
                             this.doorSignPrinting = false;
-                            const html = this._buildDoorSignHtml(info, qrDataUrl, bgDataUrl, orientation, selectedDays, showUrl);
+                            const html = this._buildDoorSignHtml(info, qrDataUrl, bgDataUrl, tdcLogoDataUrl, orientation, selectedDays, showUrl);
                             const blobUrl = window.URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
                             const winW = orientation === 'portrait' ? 840 : 1120;
                             const winH = orientation === 'portrait' ? 980 : 820;
