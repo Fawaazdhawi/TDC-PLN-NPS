@@ -30,11 +30,23 @@ let previewSeq = 0;
 
 export function findItem(id, kind) {
   if (kind === 'pelatihan') return state.pelatihan.find((x) => x.id === id);
-  if (kind === 'riwayat' && Array.isArray(state._riwayatCache)) {
-    const hit = state._riwayatCache.find((x) => x.id === id);
-    if (hit) return hit;
+  if (kind === 'riwayat') {
+    if (Array.isArray(state._riwayatCache)) {
+      const hit = state._riwayatCache.find((x) => x.id === id);
+      if (hit) return hit;
+    }
+    if (Array.isArray(state._ellipseCache)) {
+      const hit = state._ellipseCache.find((x) => x.id === id);
+      if (hit) return hit;
+    }
+    return undefined;
   }
-  return state.sertifikasi.find((x) => x.id === id);
+  const hit = state.sertifikasi.find((x) => x.id === id);
+  if (hit) return hit;
+  if (Array.isArray(state._ellipseCache)) {
+    return state._ellipseCache.find((x) => x.id === id);
+  }
+  return undefined;
 }
 
 function loadScript(src, integrity) {
@@ -156,7 +168,10 @@ async function stageFile(el) {
 }
 
 async function downloadItem(item, kind) {
-  if (!item) return;
+  if (!item) {
+    toast.err('Data dokumen tidak ditemukan untuk pratinjau PDF.', 'Pratinjau PDF');
+    return;
+  }
   if (!item.has_pdf || !item.file_pdf_path) { toast.info('Scan PDF untuk data ini belum diunggah.', 'Belum Ada Scan'); return; }
   try {
     const res = await api.get(`${item.file_pdf_path}?download=1`, { raw: true, timeout: 60000 });
@@ -364,7 +379,10 @@ export async function openPdfCanvasModal({ url, fetchBlob, fileName, headerHtml,
 async function previewPdf(el) {
   const kind = el.dataset.kind || 'sertifikasi';
   const item = findItem(el.dataset.id, kind);
-  if (!item) return;
+  if (!item) {
+    toast.err('Data dokumen tidak ditemukan untuk pratinjau PDF.', 'Pratinjau PDF');
+    return;
+  }
   const shouldPush = isModalOpen();
   const effectiveKind = item.is_history ? 'riwayat' : kind;
   const canEdit = canManage();
@@ -416,7 +434,10 @@ function openEditScan(el) {
 async function saveEditScan(el) {
   const kind = el.dataset.kind;
   const item = findItem(el.dataset.id, kind);
-  if (!item) return;
+  if (!item) {
+    toast.err('Data dokumen tidak ditemukan untuk pratinjau PDF.', 'Pratinjau PDF');
+    return;
+  }
   const file = stagedFile('fEditScan');
   if (!file) { toast.warn('Pilih berkas scan terlebih dahulu.'); return; }
   const { withBusy } = await import('../ui/modal.js');
@@ -433,6 +454,10 @@ async function saveEditScan(el) {
       toast.ok(res.message || 'Scan tersimpan.', 'Scan Tersimpan');
       const { syncData } = await import('../core/data.js');
       await syncData({ silent: true });
+      if (document.getElementById('view-kodeEllipse')?.classList.contains('active')) {
+        const { loadEllipseRecords } = await import('./kode_ellipse.js');
+        await loadEllipseRecords();
+      }
     } catch (e) { toast.err(e.message, 'Unggah Gagal'); }
   });
 }

@@ -9,7 +9,7 @@
  * ============================================================================ */
 
 import { api, apiUrl, filenameFromDisposition } from '../core/api.js';
-import { canManage } from '../core/store.js';
+import { canManage, state } from '../core/store.js';
 import { registerActions } from '../core/actions.js';
 import { registerView } from '../core/session.js';
 import { openModal, closeModal, withBusy } from '../ui/modal.js';
@@ -18,6 +18,7 @@ import { emptyRow } from '../ui/table.js';
 import { statusPill } from '../ui/charts.js';
 import { ICON } from '../ui/icons.js';
 import { esc, byId } from '../utils/html.js';
+import { buildFileName } from '../utils/filename.js';
 
 export const ELLIPSE_TABS = ['records', 'catalog', 'missing'];
 
@@ -133,10 +134,34 @@ export async function loadEllipseSummary() {
   }
 }
 
+export function mapEllipsePdfItem(r) {
+  const isRiwayat = r.source_table === 'riwayat';
+  const rawId = Number(r.id_sertifikasi);
+  return {
+    id: isRiwayat ? `RIW_${rawId}` : `SRT_${rawId}`,
+    id_sertifikasi: isRiwayat ? null : rawId,
+    id_riwayat: isRiwayat ? rawId : null,
+    id_pegawai: r.id_pegawai,
+    nid: r.nid || '',
+    nama: r.nama_lengkap || '',
+    unit: r.unit_kerja || '',
+    judul: r.judul_sertifikasi || r.ellipse_desc || '',
+    provider: r.lembaga_penerbit || '-',
+    tahun: r.tahun_sertifikasi || '',
+    is_history: isRiwayat,
+    has_pdf: Boolean(r.has_pdf),
+    file_pdf_path: r.has_pdf
+      ? (isRiwayat ? `/api/riwayat/${rawId}/download-pdf` : `/api/sertifikasi/${rawId}/download-pdf`)
+      : '',
+    file_name: buildFileName(r.nid, r.nama_lengkap, r.judul_sertifikasi || r.ellipse_desc || 'sertifikat'),
+  };
+}
+
 function renderRecordsTable() {
   const tbl = byId('ellipseRecordsTable');
   if (!tbl) return;
   const items = elState.records.items || [];
+  state._ellipseCache = items.map(mapEllipsePdfItem);
   if (!items.length) {
     tbl.innerHTML = `<tbody>${emptyRow(14, 'Tidak ada data Kode Ellipse yang cocok dengan filter.')}</tbody>`;
     renderPager('ellipseRecordsPager', elState.records, 'gotoEllipseRecPage');
@@ -160,7 +185,9 @@ function renderRecordsTable() {
     <th style="text-align:center;">PDF</th>
   </tr></thead><tbody>${items.map((r) => {
     const instCls = r.institute_code === 'D001' ? 'is-d001' : 'is-d002';
-    const kind = r.source_table === 'riwayat' ? 'riwayat' : 'sertifikasi';
+    const isRiwayat = r.source_table === 'riwayat';
+    const kind = isRiwayat ? 'riwayat' : 'sertifikasi';
+    const itemId = isRiwayat ? `RIW_${r.id_sertifikasi}` : `SRT_${r.id_sertifikasi}`;
     return `<tr>
       <td class="nowrap mono">
         <div><b>${esc(r.nid)}</b></div>
@@ -189,7 +216,7 @@ function renderRecordsTable() {
       </td>
       <td>${statusPill(r.status_masa_berlaku)}</td>
       <td style="text-align:center;">
-        <button type="button" class="icon-btn pdf ${r.has_pdf ? '' : 'no-pdf'}" title="${r.has_pdf ? 'Pratinjau PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(r.id_sertifikasi)}" data-kind="${kind}">${ICON.pdf}</button>
+        <button type="button" class="icon-btn pdf ${r.has_pdf ? '' : 'no-pdf'}" title="${r.has_pdf ? 'Pratinjau PDF' : 'Belum ada scan PDF'}" aria-label="Pratinjau PDF" data-action="previewPdf" data-id="${esc(itemId)}" data-kind="${kind}">${ICON.pdf}</button>
       </td>
     </tr>`;
   }).join('')}</tbody>`;

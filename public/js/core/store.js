@@ -47,4 +47,5 @@ export function resetData() {
   state.pegawai = []; state.sertifikasi = []; state.pelatihan = []; state.emailLogs = [];
   state.dashboard = null; state.jabatan = []; state.masterSertifikasi = [];
   state.selected.clear(); state.selectedLat.clear(); state.selectedPeg.clear();
+  state._ellipseCache = [];
 }
