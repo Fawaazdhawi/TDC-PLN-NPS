@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from config.database import SessionLocal, ensure_tables_and_seed  # noqa: E402
 from main import app  # noqa: E402
-from models import KodeJabatan, MasterJenisSertifikasi, MasterKodeEllipse, Pegawai, Pelatihan, Sertifikasi, SertifikatEksternal, User  # noqa: E402
+from models import KodeJabatan, MasterJenisSertifikasi, MasterKodeEllipse, Pegawai, Pelatihan, RiwayatSertifikasi, Sertifikasi, SertifikatEksternal, User  # noqa: E402
 from services.auth_service import hash_password  # noqa: E402
 from services.import_service import resolve_resource_and_institute  # noqa: E402
 from services.kode_ellipse_service import ensure_ellipse_catalog_seeded, is_organic_2letter_nid  # noqa: E402
@@ -74,8 +74,25 @@ class TestKodeEllipseAndViewerAll(unittest.TestCase):
             cls.p_vall, _ = _ensure_user("8891005W", "Viewer Semua", "viewerall.ell@plnnps.test", "viewer_all")
             cls.p_org, _ = _ensure_user("9016033PL", "Budi Organik", "budi.org@plnnps.test", "viewer", unit="UP Paiton")
             cls.p_nonorg, _ = _ensure_user("9620028APN", "Siti Penugasan", "siti.non@plnnps.test", "viewer", unit="UP Brantas")
+            cls.p_nonid, _ = _ensure_user("NON-NID-ABCD12345678", "Pegawai Tanpa NID", "nonid.ell@plnnps.test", "viewer", unit="UP Brantas")
 
-            # Seed sample sertifikasi (with RC, missing RC, permanent, and soft-deleted)
+            # Seed sample sertifikasi (with RC, missing RC, permanent, soft-deleted, NON-NID, stale inst, duplicate MSO, orphan riwayat)
+            del_parent = Sertifikasi(
+                id_pegawai=cls.p_org.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
+                nomor_sertifikat="DEL-ELL-001", judul_sertifikasi="Deleted Sertifikat", tahun_sertifikasi=2024,
+                tgl_terbit=date(2024, 1, 1), tgl_expired=date(2027, 1, 1), status_masa_berlaku="AKTIF",
+                resource_code="K002", institute_code="D002", deleted_at=date(2026, 1, 1),
+            )
+            db.add(del_parent)
+            db.flush()
+            db.add(RiwayatSertifikasi(
+                id_sertifikasi_asal=del_parent.id_sertifikasi, id_pegawai=cls.p_org.id_pegawai,
+                id_jenis_sertifikasi=mj.id_jenis_sertifikasi, nomor_sertifikat_lama="DEL-RIW-001",
+                judul_sertifikasi_lama="Deleted Parent Riwayat", tahun_sertifikasi_lama=2021,
+                tgl_terbit_lama=date(2021, 1, 1), tgl_expired_lama=date(2024, 1, 1),
+                resource_code="K002", institute_code="D002",
+            ))
+
             db.add_all([
                 Sertifikasi(
                     id_pegawai=cls.p_org.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
@@ -96,16 +113,34 @@ class TestKodeEllipseAndViewerAll(unittest.TestCase):
                     resource_code="E028", level_skp=None, institute_code="D001",
                 ),
                 Sertifikasi(
+                    id_pegawai=cls.p_nonid.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
+                    nomor_sertifikat="NONID-ELL-001", judul_sertifikasi="Ahli K3 Umum Tanpa NID", tahun_sertifikasi=2025,
+                    tgl_terbit=date(2025, 2, 1), tgl_expired=date(2028, 2, 1), status_masa_berlaku="AKTIF",
+                    resource_code="E009", level_skp=None, institute_code="D001",
+                ),
+                Sertifikasi(
+                    id_pegawai=cls.p_org.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
+                    nomor_sertifikat="STALE-BAKK-001", judul_sertifikasi="BAKK Stale D001", tahun_sertifikasi=2025,
+                    tgl_terbit=date(2025, 4, 1), tgl_expired=date(2028, 4, 1), status_masa_berlaku="AKTIF",
+                    resource_code="BAKK", level_skp="Level 3", institute_code="D001",
+                ),
+                Sertifikasi(
+                    id_pegawai=cls.p_org.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
+                    nomor_sertifikat="DUP-A100-001", judul_sertifikasi="PLTU Batubara Copy A", tahun_sertifikasi=2025,
+                    tgl_terbit=date(2025, 6, 1), tgl_expired=date(2028, 6, 1), status_masa_berlaku="AKTIF",
+                    resource_code="A100", level_skp="Level 6", institute_code="D002",
+                ),
+                Sertifikasi(
+                    id_pegawai=cls.p_org.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
+                    nomor_sertifikat="DUP-A100-002", judul_sertifikasi="PLTU Batubara Copy B", tahun_sertifikasi=2025,
+                    tgl_terbit=date(2025, 6, 1), tgl_expired=date(2028, 6, 1), status_masa_berlaku="AKTIF",
+                    resource_code="A100", level_skp="Level 6", institute_code="D002",
+                ),
+                Sertifikasi(
                     id_pegawai=cls.p_org.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
                     nomor_sertifikat="MISS-ELL-001", judul_sertifikasi="=cmd|Pembinaan Ahli K3 Umum", tahun_sertifikasi=2026,
                     tgl_terbit=date(2026, 2, 1), tgl_expired=date(2029, 2, 1), status_masa_berlaku="AKTIF",
                     resource_code=None, level_skp=None, institute_code="D001",
-                ),
-                Sertifikasi(
-                    id_pegawai=cls.p_org.id_pegawai, id_jenis_sertifikasi=mj.id_jenis_sertifikasi,
-                    nomor_sertifikat="DEL-ELL-001", judul_sertifikasi="Deleted Sertifikat", tahun_sertifikasi=2024,
-                    tgl_terbit=date(2024, 1, 1), tgl_expired=date(2027, 1, 1), status_masa_berlaku="AKTIF",
-                    resource_code="K002", institute_code="D002", deleted_at=date(2026, 1, 1),
                 ),
             ])
             db.add(Pelatihan(
@@ -188,12 +223,30 @@ class TestKodeEllipseAndViewerAll(unittest.TestCase):
         self.assertIn("E028", codes)
         self.assertNotIn("K002", codes)  # soft-deleted excluded
 
-        # Organic vs Non-organic filter (SQLite parity)
+        # Organic vs Non-organic vs Invalid (NON-NID) filter (SQLite parity)
         r_org = self.client.get("/api/kode-ellipse/records?nid_type=organic", headers=self.admin_hdr).json()
-        self.assertTrue(all(it["is_organic_nid"] for it in r_org["data"]))
+        self.assertTrue(all(it["is_organic_nid"] and it["is_valid_mso_nid"] for it in r_org["data"]))
         r_non = self.client.get("/api/kode-ellipse/records?nid_type=non_organic", headers=self.admin_hdr).json()
-        self.assertTrue(all(not it["is_organic_nid"] for it in r_non["data"]))
+        self.assertTrue(all(not it["is_organic_nid"] and it["is_valid_mso_nid"] for it in r_non["data"]))
         self.assertTrue(any(it["resource_code"] == "E028" and it["exp_date"] is None for it in r_non["data"]))
+        r_inv = self.client.get("/api/kode-ellipse/records?nid_type=invalid", headers=self.admin_hdr).json()
+        self.assertTrue(any(it["nid"] == "NON-NID-ABCD12345678" and not it["is_valid_mso_nid"] for it in r_inv["data"]))
+
+        # Canonical MasterKodeEllipse institute_code overrides stale D001 on BAKK -> D002
+        r_bakk = self.client.get("/api/kode-ellipse/records?resource_code=BAKK&institute_code=D002", headers=self.admin_hdr).json()
+        self.assertEqual(r_bakk["total"], 1)
+        self.assertEqual(r_bakk["data"][0]["institute_code"], "D002")
+        r_bakk_old = self.client.get("/api/kode-ellipse/records?resource_code=BAKK&institute_code=D001", headers=self.admin_hdr).json()
+        self.assertEqual(r_bakk_old["total"], 0)
+
+        # Soft-deleted parent's RiwayatSertifikasi excluded even when include_riwayat=true
+        r_riw = self.client.get("/api/kode-ellipse/records?include_riwayat=true&resource_code=K002", headers=self.admin_hdr).json()
+        self.assertEqual(r_riw["total"], 0)
+
+        # Summary KPI tracks invalid_nid_count separately
+        kpi = self.client.get("/api/kode-ellipse/summary", headers=self.admin_hdr).json()["kpi"]
+        self.assertEqual(kpi["invalid_nid_count"], 1)
+        self.assertEqual(kpi["organic_2letter_count"] + kpi["non_organic_count"] + kpi["invalid_nid_count"], kpi["total_with_code"])
 
         # Verify 10 MSO765 fields
         aa02 = next(it for it in r_org["data"] if it["resource_code"] == "AA02")
@@ -206,15 +259,43 @@ class TestKodeEllipseAndViewerAll(unittest.TestCase):
         self.assertEqual(aa02["primary"], "N")
 
     def test_04_export_for_nps_and_formula_safety(self):
-        r = self.client.get("/api/kode-ellipse/export-for-nps?sheet_mode=by_institute&include_missing=true", headers=self.staff_hdr)
+        r = self.client.get("/api/kode-ellipse/export-for-nps?sheet_mode=by_institute&include_missing=true&include_riwayat=true", headers=self.staff_hdr)
         self.assertEqual(r.status_code, 200)
         self.assertIn("For_NPS_", r.headers.get("content-disposition", ""))
         wb = openpyxl.load_workbook(io.BytesIO(r.content), data_only=True)
         self.assertIn("DJK", wb.sheetnames)
         self.assertIn("K3 & BNSP", wb.sheetnames)
         self.assertIn("K3 & BNSP (Bukan 2 Huruf)", wb.sheetnames)
+        self.assertIn("Tidak ada NID", wb.sheetnames)
         self.assertIn("Tidak ada Resource Code", wb.sheetnames)
+
+        # NON-NID-* MUST NOT appear in any MSO765 upload sheet
+        for sn in ("DJK", "K3 & BNSP", "DJK (Bukan 2 Huruf)", "K3 & BNSP (Bukan 2 Huruf)"):
+            if sn not in wb.sheetnames:
+                continue
+            nids = [str(row[0].value or "") for row in wb[sn].iter_rows(min_row=2)]
+            self.assertFalse(any(n.startswith("NON-NID") for n in nids), f"NON-NID leaked into {sn}")
+
+        # NON-NID-* MUST appear in 'Tidak ada NID'
+        no_nid_vals = [str(row[1].value or "") for row in wb["Tidak ada NID"].iter_rows(min_row=2)]
+        self.assertIn("NON-NID-ABCD12345678", no_nid_vals)
+
+        # Canonical SSOT institute_code: BAKK must be in DJK with D002 (NOT K3 & BNSP)
         ws_djk = wb["DJK"]
+        djk_rows = [list(c.value for c in row) for row in ws_djk.iter_rows(min_row=2)]
+        bakk_rows = [row for row in djk_rows if row[2] == "BAKK"]
+        self.assertEqual(len(bakk_rows), 1)
+        self.assertEqual(bakk_rows[0][8], "D002")
+        k3_codes = [row[2].value for row in wb["K3 & BNSP"].iter_rows(min_row=2)]
+        self.assertNotIn("BAKK", k3_codes)
+
+        # Duplicate exact 10-col MSO765 rows (DUP-A100-001 & DUP-A100-002) deduplicated to 1 row
+        a100_rows = [row for row in djk_rows if row[2] == "A100"]
+        self.assertEqual(len(a100_rows), 1)
+
+        # Soft-deleted parent's RiwayatSertifikasi (K002) excluded from export
+        self.assertFalse(any(row[2] == "K002" for row in djk_rows))
+
         headers = [c.value for c in next(ws_djk.iter_rows(min_row=1, max_row=1))]
         self.assertEqual(headers, [
             "NID", "RESOURCE CLASS", "RESOURCE CODE", "COMPETENCY LEVEL",
@@ -224,6 +305,13 @@ class TestKodeEllipseAndViewerAll(unittest.TestCase):
         miss_titles = [row[0].value for row in ws_miss.iter_rows(min_row=2)]
         self.assertTrue(any(str(t).startswith("'=cmd|") for t in miss_titles if t))
         wb.close()
+
+        # Verify q filter is honored on include_missing=true
+        r_q = self.client.get("/api/kode-ellipse/export-for-nps?q=NO_MATCH_XYZ_999&include_missing=true", headers=self.staff_hdr)
+        self.assertEqual(r_q.status_code, 200)
+        wb_q = openpyxl.load_workbook(io.BytesIO(r_q.content), data_only=True)
+        self.assertNotIn("Tidak ada Resource Code", wb_q.sheetnames)
+        wb_q.close()
 
     def test_05_catalog_upsert_and_missing_auto_suggest_assign(self):
         # Catalog CRUD

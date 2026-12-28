@@ -5,6 +5,22 @@
 - **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
 - **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
 
+## 0.66. Audit Forensik Kode Ellipse MSO765, Pemisahan `NON-NID-*`, SSOT `institute_code`, Deduplikasi Ekspor & Styling Dropdown (`main`, `2026-12-28`)
+- **Temuan Audit pada `For_NPS_1226.xlsx` (`26.522` baris ber-kode, `0` kode fiktif/halusinasi vs `1.133` kode resmi `Komparasi Kode Baru Sertifikasi NPS 0726.xlsx`):**
+  1. `13` baris `NON-NID-*` ikut masuk ke sheet MSO765 (`2` DJK, `11` K3 & BNSP).
+  2. `607` baris memiliki `institute_code` tersimpan yang tidak cocok dengan SSOT `MasterKodeEllipse` (mis. `BAKK`, `BABA`, `DA01`, `BAK5`, `A115`, `A106`, `E095`).
+  3. `3.440` kelompok baris (`3.964` baris ekstra) identik pada seluruh kolom MSO765 di ekspor.
+  4. `RiwayatSertifikasi` tidak memfilter `Sertifikasi.deleted_at IS NULL`, serta filter `q` belum diterapkan pada `include_riwayat` dan `include_missing` di ekspor.
+- **Perbaikan Backend ([`services/kode_ellipse_service.py`](file:///home/dapp/Projects/Program_1/services/kode_ellipse_service.py)):**
+  - Menambahkan `is_valid_mso_nid()` & `NO_NID_HEADERS` (paritas `cert_slicer/src/certslice/mso.py`), memisahkan `NON-NID-*`/NID invalid dari semua sheet MSO765 ke sheet peringatan **`Tidak ada NID`**, menambahkan `nid_type=invalid` (PG + SQLite parity), serta KPI `invalid_nid_count`.
+  - Menggunakan resolusi SSOT kanonis `_resolve_effective_institute()` / `_effective_institute_expr()` (`MasterKodeEllipse.institute_code` → `stored` → prefix fallback) pada summary, records, filter, riwayat, dan ekspor.
+  - Deduplikasi baris identik MSO765 per sheet saat ekspor + catatan audit (`deduped_count`, `no_nid_count`), filter `Sertifikasi.deleted_at IS NULL` pada query riwayat, dan penerapan filter `q` pada `include_riwayat` & `include_missing`.
+- **Perbaikan UI ([`views/index.html`](file:///home/dapp/Projects/Program_1/views/index.html), [`public/css/app.css`](file:///home/dapp/Projects/Program_1/public/css/app.css), [`public/css/responsive.css`](file:///home/dapp/Projects/Program_1/public/css/responsive.css), [`public/js/features/kode_ellipse.js`](file:///home/dapp/Projects/Program_1/public/js/features/kode_ellipse.js)):**
+  - Menyelaraskan `#ellipseExportMode` (`.tab-action-select` dengan chevron SVG inline, light/dark mode, zero CSS gradient) dan `+ Tanpa Kode` (`.tab-action-check`) dengan design system Monitoring TDC & layout mobile.
+  - Menambahkan opsi filter `Tanpa NID Valid (NON-NID)`, catatan `kpi.invalid_nid_count`, dan badge `.ellipse-nid-warn`.
+- **Verifikasi Gate (`AGENTS.md` §5 — Exit Code `0`, `0` Hard-Locked Core Files Diubah, `0` Migrasi DB):**
+  - `tests/test_kode_ellipse_and_viewer_all.py` (**6/6 PASS**), `node --test tests/frontend/*.test.mjs` (**35/35 PASS**), `py_compile` (**PASS**), `run_all_tests.py` (**100% PASS** Day 1–Wave 12), `CDN=0`, `REAL_GRADIENT=0`, `impeccable detect --no-advisory public/css/` (**exit 0**).
+
 ## 0.65. CMS Terpadu Kontak Kami & Brosur HD + Pembaruan Brosur Katalog Produk (`main`, `2026-12-28`)
 - **Aset Brosur HD Baru:** Mengganti [`frontend_tdc_public/assets/images/tdc_contact_brochure.jpg`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/images/tdc_contact_brochure.jpg) (`247.829` → `429.100 bytes`, `1024×1536` RGB JPEG) dengan brosur **TDC Training Product Catalog** terbaru (default URL `?v=2` untuk *cache-busting* browser).
 - **Backend CMS (`0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**

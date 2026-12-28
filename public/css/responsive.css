@@ -199,6 +199,15 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
   }
+  .tab-actions > select,
+  .tab-actions > .tab-action-select {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+  .tab-actions > .tab-action-check {
+    justify-content: center;
+  }
   .tab-actions > .btn {
     width: 100%;
     justify-content: center;

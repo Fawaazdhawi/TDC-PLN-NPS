@@ -87,12 +87,12 @@ function renderKpi() {
   if (!el || !elState.summary?.kpi) return;
   const k = elState.summary.kpi;
   el.innerHTML = [
-    ['aktif', '<span class="dot-indicator aktif"></span> Ber-Kode Ellipse', `${formatNum(k.total_with_code)} (${k.coverage_pct ?? 0}%)`],
-    ['', 'Kode Unik Terpakai', `${formatNum(k.distinct_codes_used)} / ${formatNum(k.total_master_codes)}`],
-    ['', 'Organik (2 Huruf) / Lainnya', `${formatNum(k.organic_2letter_count)} / ${formatNum(k.non_organic_count)}`],
-    ['', 'D002 (ESDM) / D001 (K3)', `${formatNum(k.d002_count)} / ${formatNum(k.d001_count)}`],
-    [k.total_missing_code ? 'warn' : '', 'Belum Ada Kode', formatNum(k.total_missing_code)],
-  ].map(([cls, label, val]) => `<div class="kpi ${cls}"><div class="label">${label}</div><div class="num" style="font-size:20px;">${val}</div></div>`).join('');
+    ['aktif', '<span class="dot-indicator aktif"></span> Ber-Kode Ellipse', `${formatNum(k.total_with_code)} (${k.coverage_pct ?? 0}%)`, ''],
+    ['', 'Kode Unik Terpakai', `${formatNum(k.distinct_codes_used)} / ${formatNum(k.total_master_codes)}`, ''],
+    ['', 'Organik (2 Huruf) / Lainnya', `${formatNum(k.organic_2letter_count)} / ${formatNum(k.non_organic_count)}`, k.invalid_nid_count > 0 ? `+${formatNum(k.invalid_nid_count)} tanpa NID valid` : ''],
+    ['', 'D002 (ESDM) / D001 (K3)', `${formatNum(k.d002_count)} / ${formatNum(k.d001_count)}`, ''],
+    [k.total_missing_code ? 'warn' : '', 'Belum Ada Kode', formatNum(k.total_missing_code), ''],
+  ].map(([cls, label, val, note]) => `<div class="kpi ${cls}"${note ? ` title="${esc(note)}"` : ''}><div class="label">${label}</div><div class="num" style="font-size:20px;">${val}</div>${note ? `<small class="muted-block ellipse-nid-warn">${esc(note)}</small>` : ''}</div>`).join('');
 
   const missBadge = byId('ellipseMissingTabBadge');
   if (missBadge) missBadge.textContent = formatNum(k.total_missing_code);
@@ -164,7 +164,9 @@ function renderRecordsTable() {
     return `<tr>
       <td class="nowrap mono">
         <div><b>${esc(r.nid)}</b></div>
-        <small class="muted-block">${r.is_organic_nid ? 'Organik 2H' : 'Non-2H'}${r.source_table === 'riwayat' ? ' · Riwayat' : ''}</small>
+        ${r.is_valid_mso_nid === false
+          ? `<small class="muted-block ellipse-nid-warn">Tanpa NID Valid${r.source_table === 'riwayat' ? ' · Riwayat' : ''}</small>`
+          : `<small class="muted-block">${r.is_organic_nid ? 'Organik 2H' : 'Non-2H'}${r.source_table === 'riwayat' ? ' · Riwayat' : ''}</small>`}
       </td>
       <td class="mono" style="text-align:center;">${esc(r.resource_class || 'C')}</td>
       <td class="nowrap">

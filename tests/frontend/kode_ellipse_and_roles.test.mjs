@@ -22,7 +22,14 @@ test('Kode Ellipse UI uses zero inline event handlers and exposes all 3 sub-tabs
   assert.match(html, /id="ellipse-panel-records"/);
   assert.match(html, /id="ellipse-panel-catalog"/);
   assert.match(html, /id="ellipse-panel-missing"/);
+  assert.match(html, /id="ellipseExportMode"[^>]*class="tab-action-select"/);
+  assert.match(html, /class="inline-check tab-action-check"/);
+  assert.match(html, /value="invalid"/);
   assert.doesNotMatch(html, /\son(click|change|input|submit)=/i);
+
+  const css = fs.readFileSync(path.join(ROOT, 'public/css/app.css'), 'utf8');
+  assert.match(css, /\.tab-action-select\b/);
+  assert.doesNotMatch(css, /(linear|radial|conic)-gradient/i);
 
   const modSrc = fs.readFileSync(path.join(ROOT, 'public/js/features/kode_ellipse.js'), 'utf8');
   assert.match(modSrc, /export function initKodeEllipse/);

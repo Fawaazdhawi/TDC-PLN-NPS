@@ -791,11 +791,11 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <button type="button" class="tab-pill-btn" id="ellipse-tab-missing" data-action="setEllipseTab" data-tab="missing">Belum Ada Kode <span class="badge-subtle" id="ellipseMissingTabBadge">0</span></button>
             </div>
             <div class="tab-actions manage-only">
-              <select id="ellipseExportMode" aria-label="Mode sheet ekspor For NPS" style="height:36px;">
+              <select id="ellipseExportMode" class="tab-action-select" aria-label="Mode sheet ekspor For NPS">
                 <option value="by_institute">Sheet: DJK / K3 &amp; BNSP (MSO765)</option>
                 <option value="by_nid">Sheet: Organik / Bukan 2 Huruf</option>
               </select>
-              <label class="inline-check" style="margin:0 4px;">
+              <label class="inline-check tab-action-check">
                 <input type="checkbox" id="ellipseExportIncludeMissing" checked>
                 + Tanpa Kode
               </label>
@@ -826,6 +826,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <option value="all">Semua Tipe NID</option>
                   <option value="organic">Organik (Akhiran 2 Huruf)</option>
                   <option value="non_organic">Bukan 2 Huruf</option>
+                  <option value="invalid">Tanpa NID Valid (NON-NID)</option>
                 </select>
                 <select id="ellipseRecStatusFilter" data-change="refreshEllipseRecords" aria-label="Filter status sertifikat">
                   <option value="all">Semua Status</option>

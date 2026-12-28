@@ -65,6 +65,16 @@ MISSING_RC_HEADERS: List[str] = [
     "Nomor Sertifikat",
 ]
 
+NO_NID_HEADERS: List[str] = [
+    "Nama Pegawai",
+    "NID Tercatat",
+    "Unit Kerja",
+    "Level",
+    "Judul Sertifikat",
+    "Resource Code",
+    "Nomor Sertifikat",
+]
+
 MAX_ELLIPSE_EXPORT_ROWS = 50_000
 
 BIDANG_LABELS: Dict[str, str] = {
@@ -107,6 +117,7 @@ _KOMPARASI_BLOCK_DEFS = [
 ]
 
 _ORGANIC_2LETTER_RE = re.compile(r"^\d{5,10}[A-Za-z]{2}$")
+_VALID_MSO_NID_DIGITS_RE = re.compile(r"\d{5,}")
 _VALID_RC_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{1,19}$")
 _PLANT_TAG_RE = re.compile(r"\b(PLTGU|PLTMG|PLTU|PLTG|PLTA|PLTD|PLTP|PLTS|PLTM|PLTB|PLTN)\b", re.IGNORECASE)
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -139,6 +150,17 @@ def _load_static_catalog() -> List[Dict[str, Any]]:
         raw = json.loads(ELLIPSE_CATALOG_JSON_PATH.read_text(encoding="utf-8"))
         _STATIC_CATALOG_CACHE = raw if isinstance(raw, list) else []
     return _STATIC_CATALOG_CACHE
+
+
+def is_valid_mso_nid(nid: Optional[str]) -> bool:
+    if not nid:
+        return False
+    s = str(nid).strip()
+    if not s or s.upper() in ("-", "NONE", "NULL", "N/A"):
+        return False
+    if s.upper().startswith("NON-NID"):
+        return False
+    return bool(_VALID_MSO_NID_DIGITS_RE.search(s))
 
 
 def is_organic_2letter_nid(nid: Optional[str]) -> bool:
@@ -182,15 +204,45 @@ def _compute_status(tgl_expired: Optional[date], today: date) -> Tuple[str, bool
     return "AKTIF", False
 
 
+def _resolve_effective_institute(
+    rc_clean: str,
+    stored_inst: Optional[str],
+    master_inst: Optional[str] = None,
+) -> str:
+    return (
+        _norm_code(master_inst)
+        or _norm_code(stored_inst)
+        or ("D001" if rc_clean.startswith(("E", "PK")) else "D002")
+    )
+
+
+def _effective_institute_expr(rc_expr, stored_col, master_col):
+    return func.upper(
+        func.trim(
+            func.coalesce(
+                master_col,
+                stored_col,
+                case(
+                    (or_(rc_expr.like("E%"), rc_expr.like("PK%")), "D001"),
+                    else_="D002",
+                ),
+            )
+        )
+    )
+
+
 def _match_nid_type(nid: Optional[str], nid_type: str) -> bool:
     nt = (nid_type or "all").strip().lower()
     if nt in ("", "all"):
         return True
-    org = is_organic_2letter_nid(nid)
+    valid = is_valid_mso_nid(nid)
+    if nt in ("invalid", "non_nid", "tanpa_nid"):
+        return not valid
+    org = valid and is_organic_2letter_nid(nid)
     if nt in ("organic", "organik", "2letter"):
         return org
     if nt in ("non_organic", "non-organic", "bukan_2_huruf"):
-        return not org
+        return valid and not is_organic_2letter_nid(nid)
     return True
 
 
@@ -280,12 +332,14 @@ def _format_record_row(
     bidang_kode: Optional[str],
     bidang_nama: Optional[str],
     today: date,
+    master_institute_code: Optional[str] = None,
 ) -> Dict[str, Any]:
     rc_clean = _norm_code(resource_code)
-    ic_clean = _norm_code(institute_code) or ("D001" if rc_clean.startswith(("E", "PK")) else "D002")
+    ic_clean = _resolve_effective_institute(rc_clean, institute_code, master_institute_code)
     st, is_perm = _compute_status(tgl_expired, today)
     eff_int = date_to_yyyymmdd(tgl_terbit)
     exp_int = None if is_perm else date_to_yyyymmdd(tgl_expired)
+    valid_nid = is_valid_mso_nid(nid)
     return {
         "source_table": source_table,
         "id_sertifikasi": record_id,
@@ -314,7 +368,8 @@ def _format_record_row(
         "status_masa_berlaku": st,
         "is_permanent": is_perm,
         "has_pdf": bool(has_pdf),
-        "is_organic_nid": is_organic_2letter_nid(nid),
+        "is_valid_mso_nid": valid_nid,
+        "is_organic_nid": valid_nid and is_organic_2letter_nid(nid),
         "ellipse_desc": ellipse_desc or "",
         "bidang_kode": bidang_kode or "",
         "bidang_nama": bidang_nama or "",
@@ -326,6 +381,21 @@ def get_ellipse_summary(db: Session) -> Dict[str, Any]:
 
     total_master = ensure_ellipse_catalog_seeded(db)
     today = today_wib()
+
+    # Load master catalog map first so institute_code uses canonical SSOT
+    master_rows = (
+        db.query(
+            MasterKodeEllipse.resource_code,
+            MasterKodeEllipse.bidang_kode,
+            MasterKodeEllipse.bidang_nama,
+            MasterKodeEllipse.judul_kompetensi,
+            MasterKodeEllipse.institute_code,
+        )
+        .filter(MasterKodeEllipse.is_active == 1)
+        .all()
+    )
+    master_map = {r[0]: r for r in master_rows}
+    master_inst_map = {r[0].upper(): r[4] for r in master_rows if r[0]}
 
     # 1. Aggregated counts for active sertifikasi (1 SQL query)
     rows_agg = (
@@ -350,6 +420,7 @@ def get_ellipse_summary(db: Session) -> Dict[str, Any]:
     missing_code = 0
     organic_cnt = 0
     non_organic_cnt = 0
+    invalid_nid_cnt = 0
     d001_cnt = 0
     d002_cnt = 0
     aktif_warn_cnt = 0
@@ -370,11 +441,13 @@ def get_ellipse_summary(db: Session) -> Dict[str, Any]:
             continue
         with_code += 1
         rc_counts[rc_clean] = rc_counts.get(rc_clean, 0) + 1
-        if is_organic_2letter_nid(nid):
+        if not is_valid_mso_nid(nid):
+            invalid_nid_cnt += 1
+        elif is_organic_2letter_nid(nid):
             organic_cnt += 1
         else:
             non_organic_cnt += 1
-        ic_clean = _norm_code(ic) or ("D001" if rc_clean.startswith(("E", "PK")) else "D002")
+        ic_clean = _resolve_effective_institute(rc_clean, ic, master_inst_map.get(rc_clean))
         if ic_clean == "D001":
             d001_cnt += 1
         else:
@@ -388,31 +461,19 @@ def get_ellipse_summary(db: Session) -> Dict[str, Any]:
         else:
             expired_cnt += 1
 
-    # 2. Riwayat count with RC (1 SQL query)
+    # 2. Riwayat count with RC (exclude soft-deleted parent sertifikasi & pegawai)
     riwayat_with_code = int(
         db.query(func.count(RiwayatSertifikasi.id_riwayat))
         .join(Pegawai, RiwayatSertifikasi.id_pegawai == Pegawai.id_pegawai)
+        .join(Sertifikasi, RiwayatSertifikasi.id_sertifikasi_asal == Sertifikasi.id_sertifikasi)
         .filter(
             Pegawai.deleted_at.is_(None),
+            Sertifikasi.deleted_at.is_(None),
             _has_rc_filter(RiwayatSertifikasi.resource_code),
         )
         .scalar()
         or 0
     )
-
-    # 3. Master catalog map for bidang & top codes (1 SQL query)
-    master_rows = (
-        db.query(
-            MasterKodeEllipse.resource_code,
-            MasterKodeEllipse.bidang_kode,
-            MasterKodeEllipse.bidang_nama,
-            MasterKodeEllipse.judul_kompetensi,
-            MasterKodeEllipse.institute_code,
-        )
-        .filter(MasterKodeEllipse.is_active == 1)
-        .all()
-    )
-    master_map = {r[0]: r for r in master_rows}
 
     bidang_counts: Dict[str, Dict[str, Any]] = {}
     for code, b_kode, b_nama, _judul, _ic in master_rows:
@@ -442,6 +503,7 @@ def get_ellipse_summary(db: Session) -> Dict[str, Any]:
             "total_master_codes": len(master_rows) or total_master,
             "organic_2letter_count": organic_cnt,
             "non_organic_count": non_organic_cnt,
+            "invalid_nid_count": invalid_nid_cnt,
             "d001_count": d001_cnt,
             "d002_count": d002_cnt,
             "aktif_warning_count": aktif_warn_cnt,
@@ -494,6 +556,7 @@ def _query_ellipse_sertifikasi_rows(
             MasterKodeEllipse.judul_kompetensi,
             MasterKodeEllipse.bidang_kode,
             MasterKodeEllipse.bidang_nama,
+            MasterKodeEllipse.institute_code,
         )
         .join(Pegawai, Sertifikasi.id_pegawai == Pegawai.id_pegawai)
         .outerjoin(MasterKodeEllipse, rc_expr == MasterKodeEllipse.resource_code)
@@ -510,7 +573,9 @@ def _query_ellipse_sertifikasi_rows(
         qry = qry.filter(MasterKodeEllipse.bidang_kode == bidang_kode.strip().upper())
     if institute_code and institute_code.strip().upper() in ("D001", "D002"):
         ic_up = institute_code.strip().upper()
-        qry = qry.filter(func.upper(func.trim(Sertifikasi.institute_code)) == ic_up)
+        qry = qry.filter(
+            _effective_institute_expr(rc_expr, Sertifikasi.institute_code, MasterKodeEllipse.institute_code) == ic_up
+        )
     units = _normalize_units_param(unit_kerja)
     if units:
         qry = qry.filter(Pegawai.unit_kerja.in_(units))
@@ -539,13 +604,34 @@ def _query_ellipse_sertifikasi_rows(
     needs_py_nid_filter = False
     if nt in ("organic", "organik", "2letter"):
         if is_pg:
-            from sqlalchemy import literal_column
-            qry = qry.filter(Pegawai.nid.op("~")(r"^[0-9]{5,10}[A-Za-z]{2}$"))
+            qry = qry.filter(
+                and_(
+                    ~func.upper(func.trim(Pegawai.nid)).like("NON-NID%"),
+                    Pegawai.nid.op("~")(r"^[0-9]{5,10}[A-Za-z]{2}$"),
+                )
+            )
         else:
             needs_py_nid_filter = True
     elif nt in ("non_organic", "non-organic", "bukan_2_huruf"):
         if is_pg:
-            qry = qry.filter(~Pegawai.nid.op("~")(r"^[0-9]{5,10}[A-Za-z]{2}$"))
+            qry = qry.filter(
+                and_(
+                    ~func.upper(func.trim(Pegawai.nid)).like("NON-NID%"),
+                    Pegawai.nid.op("~")(r"[0-9]{5,}"),
+                    ~Pegawai.nid.op("~")(r"^[0-9]{5,10}[A-Za-z]{2}$"),
+                )
+            )
+        else:
+            needs_py_nid_filter = True
+    elif nt in ("invalid", "non_nid", "tanpa_nid"):
+        if is_pg:
+            qry = qry.filter(
+                or_(
+                    Pegawai.nid.is_(None),
+                    func.upper(func.trim(Pegawai.nid)).like("NON-NID%"),
+                    ~Pegawai.nid.op("~")(r"[0-9]{5,}"),
+                )
+            )
         else:
             needs_py_nid_filter = True
 
@@ -626,6 +712,7 @@ def list_ellipse_records(
                 bidang_kode=r[16],
                 bidang_nama=r[17],
                 today=today,
+                master_institute_code=r[18],
             ))
     else:
         from models import Sertifikasi
@@ -658,6 +745,7 @@ def list_ellipse_records(
                 bidang_kode=r[16],
                 bidang_nama=r[17],
                 today=today,
+                master_institute_code=r[18],
             ))
 
         if include_riwayat:
@@ -682,11 +770,14 @@ def list_ellipse_records(
                     MasterKodeEllipse.judul_kompetensi,
                     MasterKodeEllipse.bidang_kode,
                     MasterKodeEllipse.bidang_nama,
+                    MasterKodeEllipse.institute_code,
                 )
                 .join(Pegawai, RiwayatSertifikasi.id_pegawai == Pegawai.id_pegawai)
+                .join(Sertifikasi, RiwayatSertifikasi.id_sertifikasi_asal == Sertifikasi.id_sertifikasi)
                 .outerjoin(MasterKodeEllipse, rc_r_expr == MasterKodeEllipse.resource_code)
                 .filter(
                     Pegawai.deleted_at.is_(None),
+                    Sertifikasi.deleted_at.is_(None),
                     _has_rc_filter(RiwayatSertifikasi.resource_code),
                 )
             )
@@ -695,7 +786,10 @@ def list_ellipse_records(
             if bidang_kode and bidang_kode.strip():
                 rq = rq.filter(MasterKodeEllipse.bidang_kode == bidang_kode.strip().upper())
             if institute_code and institute_code.strip().upper() in ("D001", "D002"):
-                rq = rq.filter(func.upper(func.trim(RiwayatSertifikasi.institute_code)) == institute_code.strip().upper())
+                ic_up = institute_code.strip().upper()
+                rq = rq.filter(
+                    _effective_institute_expr(rc_r_expr, RiwayatSertifikasi.institute_code, MasterKodeEllipse.institute_code) == ic_up
+                )
             units = _normalize_units_param(unit_kerja)
             if units:
                 rq = rq.filter(Pegawai.unit_kerja.in_(units))
@@ -739,6 +833,7 @@ def list_ellipse_records(
                     bidang_kode=r[16],
                     bidang_nama=r[17],
                     today=today,
+                    master_institute_code=r[18],
                 ))
 
         total = len(items)
@@ -759,7 +854,14 @@ def list_ellipse_records(
     }
 
 
-def _write_wo_sheet(wb: openpyxl.Workbook, title: str, headers: List[str], rows: Iterable[List[Any]], warn: bool = False) -> None:
+def _write_wo_sheet(
+    wb: openpyxl.Workbook,
+    title: str,
+    headers: List[str],
+    rows: Iterable[List[Any]],
+    warn: bool = False,
+    widths: Optional[List[int]] = None,
+) -> None:
     safe_title = re.sub(r"[\\/*?:\[\]]", "_", title).strip()[:31] or "Sheet"
     ws = wb.create_sheet(title=safe_title)
     fill_color = "FFF2CC" if warn else "DCE6F1"
@@ -772,8 +874,8 @@ def _write_wo_sheet(wb: openpyxl.Workbook, title: str, headers: List[str], rows:
     thin = Side(style="thin", color="D9D9D9")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    widths = [16, 16, 16, 18, 15, 14, 14, 12, 16, 11] if not warn else [40, 12, 14, 16, 28, 28, 24]
-    for idx, w in enumerate(widths, start=1):
+    col_widths = widths or ([16, 16, 16, 18, 15, 14, 14, 12, 16, 11] if not warn else [40, 12, 14, 16, 28, 28, 24])
+    for idx, w in enumerate(col_widths, start=1):
         ws.column_dimensions[get_column_letter(idx)].width = w
 
     ws.append([
@@ -781,11 +883,13 @@ def _write_wo_sheet(wb: openpyxl.Workbook, title: str, headers: List[str], rows:
         for h in headers
     ])
 
+    is_no_nid_sheet = warn and headers == NO_NID_HEADERS
+    left_cols = (1, 2, 3, 5, 7) if is_no_nid_sheet else ((1, 5, 6, 7) if warn else ())
     for r in rows:
         safe_r = sanitize_spreadsheet_row(r)
         styled = []
         for c_idx, val in enumerate(safe_r, start=1):
-            al = data_align_left if (warn and c_idx in (1, 5, 6, 7)) else data_align_center
+            al = data_align_left if c_idx in left_cols else data_align_center
             styled.append(make_write_only_cell(ws, val, font=data_font, alignment=al, border=border, sanitize=False))
         ws.append(styled)
 
@@ -824,14 +928,13 @@ def export_for_nps_workbook(
         tahun=tahun,
         today=today,
     )
-    rows = (
-        qry.order_by(Sertifikasi.resource_code.asc(), Pegawai.nid.asc(), Sertifikasi.tgl_terbit.desc())
-        .limit(MAX_ELLIPSE_EXPORT_ROWS)
-        .all()
-    )
+    rows_q = qry.order_by(Sertifikasi.resource_code.asc(), Pegawai.nid.asc(), Sertifikasi.tgl_terbit.desc())
+    rows = rows_q.all() if _needs_py else rows_q.limit(MAX_ELLIPSE_EXPORT_ROWS).all()
 
     records: List[Dict[str, Any]] = []
     for r in rows:
+        if len(records) >= MAX_ELLIPSE_EXPORT_ROWS:
+            break
         if not _match_nid_type(r[2], nid_type):
             continue
         records.append(_format_record_row(
@@ -855,6 +958,7 @@ def export_for_nps_workbook(
             bidang_kode=r[16],
             bidang_nama=r[17],
             today=today,
+            master_institute_code=r[18],
         ))
 
     if include_riwayat and len(records) < MAX_ELLIPSE_EXPORT_ROWS:
@@ -881,24 +985,49 @@ def export_for_nps_workbook(
                 MasterKodeEllipse.judul_kompetensi,
                 MasterKodeEllipse.bidang_kode,
                 MasterKodeEllipse.bidang_nama,
+                MasterKodeEllipse.institute_code,
             )
             .join(Pegawai, RiwayatSertifikasi.id_pegawai == Pegawai.id_pegawai)
+            .join(Sertifikasi, RiwayatSertifikasi.id_sertifikasi_asal == Sertifikasi.id_sertifikasi)
             .outerjoin(MasterKodeEllipse, rc_r_expr == MasterKodeEllipse.resource_code)
-            .filter(Pegawai.deleted_at.is_(None), _has_rc_filter(RiwayatSertifikasi.resource_code))
+            .filter(
+                Pegawai.deleted_at.is_(None),
+                Sertifikasi.deleted_at.is_(None),
+                _has_rc_filter(RiwayatSertifikasi.resource_code),
+            )
         )
         if resource_code and resource_code.strip():
             rq = rq.filter(rc_r_expr == resource_code.strip().upper())
         if bidang_kode and bidang_kode.strip():
             rq = rq.filter(MasterKodeEllipse.bidang_kode == bidang_kode.strip().upper())
         if institute_code and institute_code.strip().upper() in ("D001", "D002"):
-            rq = rq.filter(func.upper(func.trim(RiwayatSertifikasi.institute_code)) == institute_code.strip().upper())
+            ic_up = institute_code.strip().upper()
+            rq = rq.filter(
+                _effective_institute_expr(rc_r_expr, RiwayatSertifikasi.institute_code, MasterKodeEllipse.institute_code) == ic_up
+            )
         units = _normalize_units_param(unit_kerja)
         if units:
             rq = rq.filter(Pegawai.unit_kerja.in_(units))
         if tahun is not None:
             rq = rq.filter(RiwayatSertifikasi.tahun_sertifikasi_lama == int(tahun))
         rq = _apply_status_filter_sql(rq, RiwayatSertifikasi.tgl_expired_lama, status_filter, today)
-        for r in rq.limit(remain).all():
+        clean_q = (q or "").strip()
+        if clean_q:
+            like = f"%{escape_like(clean_q)}%"
+            rq = rq.filter(
+                or_(
+                    Pegawai.nid.ilike(like, escape="\\"),
+                    Pegawai.nama_lengkap.ilike(like, escape="\\"),
+                    RiwayatSertifikasi.resource_code.ilike(like, escape="\\"),
+                    RiwayatSertifikasi.judul_sertifikasi_lama.ilike(like, escape="\\"),
+                    RiwayatSertifikasi.nomor_sertifikat_lama.ilike(like, escape="\\"),
+                    MasterKodeEllipse.judul_kompetensi.ilike(like, escape="\\"),
+                )
+            )
+        riw_rows = rq.all() if _needs_py else rq.limit(remain).all()
+        for r in riw_rows:
+            if len(records) >= MAX_ELLIPSE_EXPORT_ROWS:
+                break
             if not _match_nid_type(r[2], nid_type):
                 continue
             records.append(_format_record_row(
@@ -922,13 +1051,50 @@ def export_for_nps_workbook(
                 bidang_kode=r[16],
                 bidang_nama=r[17],
                 today=today,
+                master_institute_code=r[18],
             ))
 
     wb = openpyxl.Workbook(write_only=True)
     buckets: Dict[str, List[List[Any]]] = {}
+    no_nid_rows: List[List[Any]] = []
+    seen_export_keys = set()
+    deduped_count = 0
     mode = (sheet_mode or "by_institute").strip().lower()
 
     for rec in records:
+        if not rec["is_valid_mso_nid"]:
+            no_nid_rows.append([
+                rec["nama_lengkap"],
+                rec["nid"] or "-",
+                rec["unit_kerja"] or "-",
+                rec["level_skp"] or "-",
+                rec["judul_sertifikasi"],
+                rec["resource_code"],
+                rec["nomor_sertifikat"],
+            ])
+            continue
+
+        if mode == "by_nid":
+            s_name = "Organik (2 Huruf)" if rec["is_organic_nid"] else "Bukan 2 Huruf"
+        else:
+            base = "K3 & BNSP" if rec["institute_code"] == "D001" else "DJK"
+            s_name = base if rec["is_organic_nid"] else f"{base} (Bukan 2 Huruf)"
+
+        dedup_key = (
+            s_name,
+            rec["nid"].strip().upper(),
+            rec["resource_code"],
+            rec["competency_level"],
+            rec["effective_date"],
+            rec["gained_date"],
+            rec["exp_date"],
+            rec["institute_code"],
+        )
+        if dedup_key in seen_export_keys:
+            deduped_count += 1
+            continue
+        seen_export_keys.add(dedup_key)
+
         row_vals = [
             rec["nid"],
             "C",
@@ -941,11 +1107,6 @@ def export_for_nps_workbook(
             rec["institute_code"],
             "N",
         ]
-        if mode == "by_nid":
-            s_name = "Organik (2 Huruf)" if rec["is_organic_nid"] else "Bukan 2 Huruf"
-        else:
-            base = "K3 & BNSP" if rec["institute_code"] == "D001" else "DJK"
-            s_name = base if rec["is_organic_nid"] else f"{base} (Bukan 2 Huruf)"
         buckets.setdefault(s_name, []).append(row_vals)
 
     sheet_order = (
@@ -958,6 +1119,17 @@ def export_for_nps_workbook(
         if buckets.get(s_name):
             _write_wo_sheet(wb, s_name, MSO765_HEADERS, buckets[s_name], warn=False)
             created += 1
+
+    if no_nid_rows:
+        _write_wo_sheet(
+            wb,
+            "Tidak ada NID",
+            NO_NID_HEADERS,
+            no_nid_rows,
+            warn=True,
+            widths=[28, 22, 24, 14, 38, 16, 24],
+        )
+        created += 1
 
     missing_count = 0
     if include_missing:
@@ -983,6 +1155,19 @@ def export_for_nps_workbook(
         if tahun is not None:
             mq = mq.filter(Sertifikasi.tahun_sertifikasi == int(tahun))
         mq = _apply_status_filter_sql(mq, Sertifikasi.tgl_expired, status_filter, today)
+        clean_q = (q or "").strip()
+        if clean_q:
+            like = f"%{escape_like(clean_q)}%"
+            mq = mq.filter(
+                or_(
+                    Pegawai.nid.ilike(like, escape="\\"),
+                    Pegawai.nama_lengkap.ilike(like, escape="\\"),
+                    Pegawai.unit_kerja.ilike(like, escape="\\"),
+                    Sertifikasi.judul_sertifikasi.ilike(like, escape="\\"),
+                    Sertifikasi.nomor_sertifikat.ilike(like, escape="\\"),
+                    Sertifikasi.peran_skp.ilike(like, escape="\\"),
+                )
+            )
         m_rows = [
             [
                 mr[0] or "",
@@ -1012,7 +1197,11 @@ def export_for_nps_workbook(
             "EXPORT_ELLIPSE_FOR_NPS",
             "Kode Ellipse",
             filename,
-            f"Ekspor MSO765 '{filename}': {len(records)} baris ber-kode, {missing_count} belum ber-kode (mode={mode}).",
+            (
+                f"Ekspor MSO765 '{filename}': {len(records) - len(no_nid_rows) - deduped_count} baris unik, "
+                f"{deduped_count} duplikat diringkas, {len(no_nid_rows)} tanpa NID valid, "
+                f"{missing_count} belum ber-kode (mode={mode})."
+            ),
             current_user,
             request=request,
             db=db,
