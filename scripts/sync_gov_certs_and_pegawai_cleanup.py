@@ -488,7 +488,7 @@ def main() -> int:
             nid="SYSTEM_MAINTENANCE",
             nama="System Maintenance Script",
             role="admin",
-            aksi="SYNC_GOV_CERTS_PELATIHAN_AND_PEGAWAI_CLEANUP",
+            aksi="SYNC_GOV_PELATIHAN_CLEANUP_V2",
             entitas="sertifikat_eksternal",
             entitas_id="batch_20261228_v2",
             modul="sertifikasi",
