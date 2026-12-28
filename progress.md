@@ -5,6 +5,19 @@
 - **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
 - **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
 
+## 0.72. Penguatan Anti-Halusinasi TDC Copilot AI & Redirect Otomatis ke Kontak Kami (`main`, `2026-12-28`)
+- **Backend Guardrail & Routing ([`services/ai_copilot_service.py`](file:///home/dapp/Projects/Program_1/services/ai_copilot_service.py), [`services/ai_tools_registry.py`](file:///home/dapp/Projects/Program_1/services/ai_tools_registry.py)):**
+  - Menambahkan aturan **`ATURAN ANTI-HALUSINASI (MUTLAK — PRIORITAS TERTINGGI)`** di `_build_system_prompt()` yang membatasi jawaban hanya pada fakta eksplisit hasil tool/konteks sistem terverifikasi (melarang menebak topik umum non-TDC, nominal harga/tarif rupiah, nama instruktur, jadwal/ruangan/sertifikat di luar tool, dan kebijakan internal tak tertulis).
+  - Menetapkan `FALLBACK_REFUSAL_REPLY` persis: `"Maaf, saya tidak dapat menjawab itu. Mohon tanyakan langsung ke resepsionis atau ke kontak yang tersedia."` beserta kewajiban memanggil `generate_ui_navigation_action(target_portal='reservasi', view='contact')`.
+  - Menurunkan `generationConfig.temperature` menjadi **`0.0`** pada mode `chat` maupun `agent` untuk respons deterministik dan meminimalkan halusinasi.
+  - Menambahkan detektor `_is_refusal_reply()` & `_ensure_contact_redirect_action()` sehingga setiap penolakan (termasuk respons kosong) **selalu** melampirkan tepat 1 tombol navigasi `Buka Halaman Kontak Kami` (`/?view=contact`) tanpa duplikasi, dan mengganti fallback kosong lama menjadi `FALLBACK_REFUSAL_REPLY`.
+  - Memperluas `_TRAINING_INFO_RE` untuk pertanyaan seputar resepsionis/telepon/email/jam kerja/jam layanan/sekretariat agar diarahkan ke `training_info` (memiliki `get_tdc_website_info`), serta mendaftarkan label `contact: "Buka Halaman Kontak Kami"` di `generate_ui_navigation_action`.
+- **Frontend Widget ([`frontend_tdc_public/assets/js/tdc_copilot.js`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/js/tdc_copilot.js)):**
+  - Memperbarui pesan sambutan awal agar tegas menjelaskan bahwa TDC Copilot hanya menjawab berdasarkan data resmi TDC yang tersedia dan mengarahkan ke resepsionis/Kontak Kami bila tidak dapat menjawab.
+- **Verifikasi Gate (`AGENTS.md` §5 — Exit Code `0`, `0` Hard-Locked Core Files Diubah, `0` Migrasi DB):**
+  - Test baru: `test_09_anti_hallucination_grounding_and_contact_redirect` di [`tests/test_ai_copilot_rbac.py`](file:///home/dapp/Projects/Program_1/tests/test_ai_copilot_rbac.py).
+  - `py_compile` & `node --check` (**PASS**), targeted `pytest` (**27/27 PASS**), `node --test tests/frontend/*.test.mjs` (**42/42 PASS**), `run_all_tests.py` (**100% PASS** Day 1–Wave 12), `CDN=0`, `GRAD=0`.
+
 ## 0.71. Bulk Import Data Pegawai (Master SDM) Berbasis `pegawai.xls` + Template Excel & Pencocokan Sertifikat (`main`, `2026-12-28`)
 - **Pure-Python `.xls` Reader ([`services/xls_biff_reader.py`](file:///home/dapp/Projects/Program_1/services/xls_biff_reader.py)):**
   - Parser in-memory tanpa dependency C/`xlrd` dan tanpa tulis file ke disk untuk `.xls` BIFF8 OLE2 (seperti `pegawai.xls`), HTML-table-as-`.xls`, serta SpreadsheetML XML-as-`.xls` (blokir `DOCTYPE`/`ENTITY`, batas sektor/FAT/rows/cols aman).

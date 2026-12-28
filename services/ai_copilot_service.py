@@ -67,6 +67,48 @@ RATE_LIMITS_PER_MIN = {
 }
 GUEST_DAILY_LIMIT = 25
 MAX_USER_MESSAGE_CHARS = 1000
+FALLBACK_REFUSAL_REPLY = (
+    "Maaf, saya tidak dapat menjawab itu. "
+    "Mohon tanyakan langsung ke resepsionis atau ke kontak yang tersedia."
+)
+_REFUSAL_REPLY_RE = re.compile(
+    r"(maaf,\s*saya\s+tidak\s+(?:dapat|bisa)\s+menjawab|"
+    r"tidak\s+(?:dapat|bisa)\s+menjawab\s+(?:itu|pertanyaan)|"
+    r"tanyakan\s+langsung\s+ke\s+resepsionis|"
+    r"tidak\s+memiliki\s+(?:informasi|data)\s+(?:tersebut|resmi|yang\s+cukup|mengenai)|"
+    r"di\s+luar\s+(?:cakupan|jangkauan|pengetahuan)\s+data|"
+    r"tidak\s+dapat\s+memastikan\s+informasi|"
+    r"data\s+(?:tersebut\s+)?belum\s+tersedia\s+di\s+sistem)",
+    re.IGNORECASE,
+)
+
+
+def _build_contact_ui_action() -> Dict[str, Any]:
+    return {
+        "type": "navigate",
+        "portal": "reservasi",
+        "view": "contact",
+        "params": {"view": "contact"},
+        "url": "/?view=contact",
+        "label": "Buka Halaman Kontak Kami",
+    }
+
+
+def _is_refusal_reply(text: str) -> bool:
+    return bool(text and _REFUSAL_REPLY_RE.search(text))
+
+
+def _ensure_contact_redirect_action(reply_text: str, ui_actions: List[Dict[str, Any]]) -> None:
+    if not _is_refusal_reply(reply_text):
+        return
+    already_has_contact = any(
+        isinstance(a, dict)
+        and str(a.get("portal") or "").lower() == "reservasi"
+        and str(a.get("view") or "").lower() == "contact"
+        for a in ui_actions
+    )
+    if not already_has_contact:
+        ui_actions.append(_build_contact_ui_action())
 
 _QUOTA_LOCK = threading.Lock()
 _MINUTE_WINDOWS: Dict[str, Deque[float]] = {}
@@ -349,7 +391,7 @@ _RESERVASI_READ_RE = re.compile(
     re.IGNORECASE,
 )
 _TRAINING_INFO_RE = re.compile(
-    r"\b(training|pelatihan|katalog|silabus|kurikulum|materi|durasi|simulator|workshop|control|maintenance|operation|plc|scada|dcs|avr|boiler|turbin|vibration|balancing|switchgear|solar|wind|hydro|gas\s+engine|fire\s+rescue|asset\s+management|outage|reliability|realiability|supply\s+chain|in-?house|in-?class|blended|custom\s+training|biaya\s+training|ketentuan\s+pelatihan|tentang\s+tdc|tentang\s+kami|profil\s+tdc|viola|perpustakaan|mitra|brosur|alamat|kontak|whatsapp)\b",
+    r"\b(training|pelatihan|katalog|silabus|kurikulum|materi|durasi|simulator|workshop|control|maintenance|operation|plc|scada|dcs|avr|boiler|turbin|vibration|balancing|switchgear|solar|wind|hydro|gas\s+engine|fire\s+rescue|asset\s+management|outage|reliability|realiability|supply\s+chain|in-?house|in-?class|blended|custom\s+training|biaya\s+training|ketentuan\s+pelatihan|tentang\s+tdc|tentang\s+kami|profil\s+tdc|viola|perpustakaan|mitra|brosur|alamat|kontak|whatsapp|resepsionis|telp|telepon|no\.?\s*hp|email|hubungi|kantor|lokasi|jam\s+kerja|jam\s+buka|jam\s+layanan|call\s+center|sekretariat)\b",
     re.IGNORECASE,
 )
 _CLOSING_THANKS_RE = re.compile(
@@ -515,13 +557,18 @@ def _build_system_prompt(portal: str, mode: str, caps: Dict[str, Any], has_tools
         f"Peran tervalidasi server: {caps['tier_label']} (NID: {caps['nid'] or 'Tamu'}).\n"
         f"{mode_rule}\n"
         f"Panduan navigasi UI resmi (untuk tombol pintas interaktif, WAJIB panggil tool `generate_ui_navigation_action`, JANGAN membuat link/tombol sendiri di teks):\n"
-        f"- Portal /: menu 'Ajukan Reservasi' (target_portal='reservasi', view='book'), 'Lacak Status Pengajuan' (view='track'), 'Dokumen Katalog Pelatihan TDC' (view='training_catalog'), 'Matriks Slot Harian' (view='matrix'), & 'Katalog Ruangan' (view='services').\n"
+        f"- Portal /: menu 'Ajukan Reservasi' (target_portal='reservasi', view='book'), 'Lacak Status Pengajuan' (view='track'), 'Dokumen Katalog Pelatihan TDC' (view='training_catalog'), 'Matriks Slot Harian' (view='matrix'), 'Katalog Ruangan' (view='services'), & 'Kontak Kami' (view='contact').\n"
         f"- /dashboard: tab 'Persetujuan & Antrean' (target_portal='dashboard', view='approvals'), 'Kelola Agenda' (view='agenda'), 'Jadwal Bridge' (view='bridge').\n"
         f"- /monitoring: 'Ringkasan Eksekutif' (target_portal='monitoring', view='dashboard'), 'Sertifikat Internal' (view='sertifikasi'), 'Sertifikat Eksternal' (view='sertifikatEksternal'), 'Direktori Pegawai' (view='pegawai').\n"
         f"Dua sumber pengetahuan resmi publik (TERSEDIA UNTUK TAMU DAN SEMUA PERAN — gunakan tool sebelum menjawab!):\n"
         f"A) `search_tdc_training_catalog`: Katalog Resmi Pelatihan TDC dari database (41 program dalam 7 kategori: Simulator, Workshop, Control, Maintenance, Operation, Operation & Maintenance, Training Lainnya — lengkap dengan durasi, materi/silabus, ketentuan pelaksanaan/biaya/In-Class/In-House/Blended, & opsi custom training). Jika user ingin melihat dokumen aslinya, panggil juga `generate_ui_navigation_action(target_portal='reservasi', view='training_catalog')`.\n"
         f"B) `get_tdc_website_info`: Isi live website Portal TDC (Beranda/Profil TDC, indikator, klaster fasilitas Simulator/Workshop/Auditorium/VIOLA VR/Perpustakaan, kurikulum beranda, mitra industri, kontak/alamat/WhatsApp, & halaman CMS aktif).\n"
-        f"Aturan wajib:\n"
+        f"ATURAN ANTI-HALUSINASI (MUTLAK — PRIORITAS TERTINGGI):\n"
+        f"- Anda HANYA boleh menjawab menggunakan fakta eksplisit yang benar-benar ada di hasil tool percakapan ini, konteks sistem terverifikasi di atas, atau daftar navigasi UI resmi di atas.\n"
+        f"- DILARANG KERAS berhalusinasi, menebak, mengarang, mengekstrapolasi, atau menjawab dari pengetahuan umum di luar data resmi Divisi TDC (termasuk: topik umum non-TDC, nominal/angka harga/tarif rupiah yang tidak ada di sistem, nama instruktur/trainer yang tidak tercantum di tool, jadwal/ruangan/agenda/sertifikat yang tidak muncul di tool, serta kebijakan internal yang tidak tertulis di data tool).\n"
+        f"- Untuk biaya/ketentuan pelatihan, hanya sampaikan poin ketentuan yang dikembalikan oleh `search_tdc_training_catalog` — jangan pernah mengarang nominal harga atau tarif.\n"
+        f"- Jika pertanyaan meminta informasi yang TIDAK tersedia di hasil tool, hasil tool kosong/error, di luar cakupan layanan TDC, atau Anda ragu sedikit pun, WAJIB langsung menjawab persis: \"{FALLBACK_REFUSAL_REPLY}\" DAN panggil `generate_ui_navigation_action(target_portal='reservasi', view='contact')` agar tombol Kontak Kami muncul otomatis. Jangan menambahkan tebakan fakta lain di luar data resmi.\n"
+        f"Aturan wajib lainnya:\n"
         f"1) Bahasa Indonesia padat & murni Markdown. DILARANG KERAS menulis tag HTML (<div>, <button>, <a>, onclick=, style=) atau blok JSON parameter/navigasi di teks balasan — tombol dan kartu konfirmasi dirender otomatis oleh antarmuka dari hasil tool.\n"
         f"2) Jangan mengarang data ruangan/agenda/sertifikat dan selalu baca seluruh riwayat percakapan (termasuk catatan `[Info Sistem: ...]`) agar tidak menanyakan ulang data yang sudah diberikan user atau membuat ulang kartu yang sudah dieksekusi.\n"
         f"3) Aturan draf reservasi (`create_reservation_preview`): wajib pastikan nama ruangan valid, tanggal/jam, nama kegiatan, nama & email pemohon (auto-fill jika user login), kategori (`INTERNAL` vs `EKSTERNAL`), serta `agenda_pic_instansi` bila `EKSTERNAL`. "
@@ -828,7 +875,7 @@ async def _run_gemini_turn(
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
             "generationConfig": {
-                "temperature": 0.15 if mode == "agent" else 0.25,
+                "temperature": 0.0,
                 "maxOutputTokens": max_tokens,
                 "thinkingConfig": {"thinkingLevel": thinking_level},
             },
@@ -906,7 +953,9 @@ async def _run_gemini_turn(
         elif last_tool_error:
             reply_text = f"Maaf, permintaan belum dapat diproses: {last_tool_error}"
         else:
-            reply_text = "Permintaan telah diproses berdasarkan data sistem TDC."
+            reply_text = FALLBACK_REFUSAL_REPLY
+
+    _ensure_contact_redirect_action(reply_text, ui_actions)
 
     return {
         "reply": reply_text,

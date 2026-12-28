@@ -466,6 +466,7 @@ def _tool_generate_ui_navigation(db: Session, caps: Dict[str, Any], _user: Any, 
         "calendar": "Buka Kalender Agenda",
         "services": "Buka Katalog Ruangan",
         "about": "Buka Profil & Fasilitas TDC",
+        "contact": "Buka Halaman Kontak Kami",
     }
     dash_labels = {
         "approvals": "Buka Antrean Persetujuan Admin",
@@ -1345,7 +1346,7 @@ TOOL_SPECS: Dict[str, Dict[str, Any]] = {
                 "target_portal": {"type": "string", "enum": ["reservasi", "dashboard", "monitoring"]},
                 "view": {
                 "type": "string",
-                "description": "Nama view tujuan (portal /: book, track, training_catalog, services, matrix, agenda, about; /dashboard: overview, approvals, agenda, bridge, settings; /monitoring: dashboard, sertifikasi, sertifikatEksternal, pegawai)",
+                "description": "Nama view tujuan (portal /: book, track, training_catalog, services, matrix, agenda, about, contact; /dashboard: overview, approvals, agenda, bridge, settings; /monitoring: dashboard, sertifikasi, sertifikatEksternal, pegawai)",
             },
                 "search_query": {"type": "string", "description": "Kata kunci filter awal (opsional)"},
                 "date": {"type": "string", "description": "Tanggal target YYYY-MM-DD (opsional)"},

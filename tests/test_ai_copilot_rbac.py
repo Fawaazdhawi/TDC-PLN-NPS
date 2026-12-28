@@ -785,6 +785,148 @@ class TestAiCopilotRbacAndQuota(unittest.TestCase):
             self.assertIn("Peserta: 999 orang", joined_sum)
             self.assertTrue(pa_ext.get("warnings"), "Harus ada peringatan kapasitas jika peserta > kapasitas ruangan")
 
+    def test_09_anti_hallucination_grounding_and_contact_redirect(self):
+        guest_caps = reg.resolve_copilot_caps(None, "127.0.0.1")
+
+        # 1) System prompt wajib berisi aturan anti-halusinasi & kalimat penolakan persis + redirect Kontak Kami
+        for mode in ("chat", "agent"):
+            sp = cop_svc._build_system_prompt("reservasi", mode, guest_caps, True)
+            self.assertIn("ATURAN ANTI-HALUSINASI", sp)
+            self.assertIn(cop_svc.FALLBACK_REFUSAL_REPLY, sp)
+            self.assertIn("view='contact'", sp)
+            self.assertIn("DILARANG KERAS berhalusinasi", sp)
+
+        # 2) Pertanyaan seputar resepsionis/kontak/jam layanan diarahkan ke training_info (memiliki get_tdc_website_info)
+        for q in (
+            "Bagaimana jam kerja resepsionis TDC?",
+            "Nomor telepon kantor TDC berapa?",
+            "Hubungi siapa untuk info pelatihan?",
+        ):
+            self.assertEqual(
+                cop_svc.classify_auto_intent(q, [], "reservasi", guest_caps),
+                ("chat", "training_info"),
+                q,
+            )
+
+        # 3) generate_ui_navigation_action mendukung view='contact' -> /?view=contact
+        with SessionLocal() as db:
+            nav_contact = reg.execute_tool_call(
+                "generate_ui_navigation_action",
+                {"target_portal": "reservasi", "view": "contact"},
+                db,
+                guest_caps,
+                None,
+                "chat",
+            )
+            self.assertTrue(nav_contact["allowed"])
+            self.assertEqual(nav_contact["ui_action"]["url"], "/?view=contact")
+            self.assertEqual(nav_contact["ui_action"]["view"], "contact")
+            self.assertEqual(nav_contact["ui_action"]["label"], "Buka Halaman Kontak Kami")
+
+        # 4) Temperature wajib 0.0 (deterministik) & respons kosong mengembalikan kalimat penolakan + tombol Kontak Kami
+        captured = []
+
+        async def _fake_empty(url, payload, headers, timeout=35.0):
+            captured.append(payload)
+            return _FakeHttpResp(
+                200,
+                {"candidates": [{"content": {"parts": []}}], "usageMetadata": {"totalTokenCount": 8}},
+            )
+
+        with patch.object(cop_svc, "_post_json_with_ipv4_fallback", side_effect=_fake_empty):
+            r_empty = client.post(
+                "/api/ai/chat",
+                headers={"X-AI-Provider": "gemini", "X-AI-Api-Key": "AIzaAntiHallucinationTest"},
+                json={"message": "Siapa presiden saat ini?", "mode": "chat", "portal": "reservasi", "history": []},
+            )
+        self.assertEqual(r_empty.status_code, 200, r_empty.text)
+        body_empty = r_empty.json()
+        self.assertEqual(captured[-1]["generationConfig"]["temperature"], 0.0)
+        self.assertEqual(body_empty["reply"], cop_svc.FALLBACK_REFUSAL_REPLY)
+        self.assertTrue(
+            any(a.get("portal") == "reservasi" and a.get("view") == "contact" for a in body_empty["ui_actions"]),
+            body_empty["ui_actions"],
+        )
+
+        # 5) Jika LLM menolak menjawab tanpa memanggil tool contact, backend tetap otomatis menambahkan tombol Kontak Kami
+        async def _fake_refusal(url, payload, headers, timeout=35.0):
+            captured.append(payload)
+            return _FakeHttpResp(
+                200,
+                {
+                    "candidates": [
+                        {"content": {"parts": [{"text": cop_svc.FALLBACK_REFUSAL_REPLY}]}}
+                    ],
+                    "usageMetadata": {"totalTokenCount": 12},
+                },
+            )
+
+        with patch.object(cop_svc, "_post_json_with_ipv4_fallback", side_effect=_fake_refusal):
+            r_ref = client.post(
+                "/api/ai/chat",
+                headers={"X-AI-Provider": "gemini", "X-AI-Api-Key": "AIzaAntiHallucinationTest"},
+                json={"message": "Berapa harga pelatihan PLC dalam rupiah?", "mode": "agent", "portal": "reservasi", "history": []},
+            )
+        self.assertEqual(r_ref.status_code, 200, r_ref.text)
+        body_ref = r_ref.json()
+        self.assertEqual(captured[-1]["generationConfig"]["temperature"], 0.0)
+        contact_btns = [a for a in body_ref["ui_actions"] if a.get("portal") == "reservasi" and a.get("view") == "contact"]
+        self.assertEqual(len(contact_btns), 1, body_ref["ui_actions"])
+
+        # 6) Jika LLM sudah memanggil generate_ui_navigation_action(view='contact'), tombol tidak boleh duplikat
+        step_n = {"i": 0}
+
+        async def _fake_refusal_with_nav(url, payload, headers, timeout=35.0):
+            step_n["i"] += 1
+            if step_n["i"] == 1:
+                return _FakeHttpResp(
+                    200,
+                    {
+                        "candidates": [
+                            {
+                                "content": {
+                                    "parts": [
+                                        {
+                                            "functionCall": {
+                                                "name": "generate_ui_navigation_action",
+                                                "args": {"target_portal": "reservasi", "view": "contact"},
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ],
+                        "usageMetadata": {"totalTokenCount": 15},
+                    },
+                )
+            return _FakeHttpResp(
+                200,
+                {
+                    "candidates": [
+                        {"content": {"parts": [{"text": cop_svc.FALLBACK_REFUSAL_REPLY}]}}
+                    ],
+                    "usageMetadata": {"totalTokenCount": 10},
+                },
+            )
+
+        with patch.object(cop_svc, "_post_json_with_ipv4_fallback", side_effect=_fake_refusal_with_nav):
+            r_dup = client.post(
+                "/api/ai/chat",
+                headers={"X-AI-Provider": "gemini", "X-AI-Api-Key": "AIzaAntiHallucinationTest"},
+                json={"message": "Siapa nama trainer minggu depan?", "mode": "chat", "portal": "reservasi", "history": []},
+            )
+        self.assertEqual(r_dup.status_code, 200, r_dup.text)
+        contact_btns_dup = [a for a in r_dup.json()["ui_actions"] if a.get("portal") == "reservasi" and a.get("view") == "contact"]
+        self.assertEqual(len(contact_btns_dup), 1, r_dup.json()["ui_actions"])
+
+        # 7) Jawaban faktual yang memuat kata "kontak" tidak boleh salah memicu tombol penolakan
+        non_refusal_actions = []
+        cop_svc._ensure_contact_redirect_action(
+            "Berikut kontak resmi sekretariat TDC: 0812 3486 9737.",
+            non_refusal_actions,
+        )
+        self.assertEqual(non_refusal_actions, [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

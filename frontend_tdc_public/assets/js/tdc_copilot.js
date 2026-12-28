@@ -1018,7 +1018,7 @@
         return {
             role: 'assistant',
             isWelcome: true,
-            content: 'Halo! Saya **TDC Copilot** terpadu: tanyakan panduan langkah manual, cek jadwal/sertifikat, atau minta buatkan draf reservasi otomatis dengan konfirmasi aman (masuk antrean persetujuan Admin TDC).\nHak akses data dan alat mengikuti akun aktif Anda di backend.',
+            content: 'Halo! Saya **TDC Copilot**. Saya hanya menjawab berdasarkan data resmi TDC yang tersedia (panduan, katalog pelatihan, jadwal, ruangan, atau sertifikat). Jika ada pertanyaan yang tidak dapat saya jawab, saya akan mengarahkan Anda ke resepsionis atau halaman Kontak Kami.\nHak akses data dan alat mengikuti akun aktif Anda di backend.',
         };
     }
 
