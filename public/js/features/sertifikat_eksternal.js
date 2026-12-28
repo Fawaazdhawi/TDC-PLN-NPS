@@ -441,6 +441,56 @@ function filterExtCertificates() {
   loadExternalCertificates();
 }
 
+function setExtKategoriFilter(el) {
+  const kat = String(el?.dataset?.kategori || '').toUpperCase();
+  state.extKategoriFilter = (kat === 'SERTIFIKASI' || kat === 'PELATIHAN') ? kat : '';
+  extState.page = 1;
+  extState.selectedIds.clear();
+  syncExtKategoriChrome();
+  loadExternalCertificates();
+}
+
+function syncExtKategoriChrome() {
+  const kat = String(state.extKategoriFilter || '').toUpperCase();
+  $$('.ext-kat-btn').forEach((b) => {
+    const bk = String(b.dataset.kategori || '').toUpperCase();
+    b.classList.toggle('active', bk === kat);
+  });
+  const tagEl = byId('extContextTag');
+  const descEl = byId('extContextDesc');
+  const titleEl = byId('pageTitle');
+  const isExtView = byId('view-sertifikatEksternal')?.classList.contains('active');
+  if (tagEl && descEl) {
+    if (kat === 'SERTIFIKASI') {
+      tagEl.textContent = 'SERTIFIKAT SERTIFIKASI · EKSTERNAL';
+      descEl.textContent = 'Arsip sertifikat sertifikasi kompetensi, lisensi K3/BNSP/DJK, dan penunjukan peserta eksternal atau non-master.';
+      if (titleEl && isExtView) titleEl.textContent = 'Sertifikat Sertifikasi · Eksternal';
+    } else if (kat === 'PELATIHAN') {
+      tagEl.textContent = 'SERTIFIKAT PELATIHAN · EKSTERNAL';
+      descEl.textContent = 'Arsip sertifikat pelatihan, diklat, workshop, seminar, dan program pengembangan peserta eksternal atau non-master.';
+      if (titleEl && isExtView) titleEl.textContent = 'Sertifikat Pelatihan · Eksternal';
+    } else {
+      tagEl.textContent = 'DATA SERTIFIKAT EKSTERNAL';
+      descEl.textContent = 'Daftar dan pemantauan seluruh sertifikat sertifikasi & pelatihan peserta eksternal resmi PLN NPS & Danantara Indonesia.';
+      if (titleEl && isExtView) titleEl.textContent = 'Sertifikat Eksternal';
+    }
+  }
+  const ddSert = byId('nav-dropdown-sertifikat');
+  const btnSert = byId('nav-btn-sertifikat');
+  const navSertExt = byId('nav-sertifikatEksternal');
+  const ddPel = byId('nav-dropdown-pelatihan');
+  const btnPel = byId('nav-btn-pelatihan');
+  const navPelExt = byId('nav-pelatihanEksternal');
+  if (isExtView) {
+    if (navSertExt) navSertExt.classList.toggle('active', kat !== 'PELATIHAN');
+    if (navPelExt) navPelExt.classList.toggle('active', kat === 'PELATIHAN');
+    if (btnSert) btnSert.classList.toggle('active-parent', kat !== 'PELATIHAN');
+    if (btnPel) btnPel.classList.toggle('active-parent', kat === 'PELATIHAN');
+    if (ddSert && kat !== 'PELATIHAN') ddSert.classList.add('open');
+    if (ddPel && kat === 'PELATIHAN') ddPel.classList.add('open');
+  }
+}
+
 function resetExtFilter() {
   const s = byId('extSearch'); if (s) s.value = '';
   const j = byId('extJudulFilter'); if (j) j.value = '';
@@ -578,6 +628,7 @@ async function exportExtExcel() {
     const status = byId('extStatusFilter')?.value || '';
     const tahun = byId('extYearFilter')?.value || '';
     const sourceOrigin = byId('extSourceFilter')?.value || '';
+    const kat = String(state.extKategoriFilter || '').toUpperCase();
 
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -586,6 +637,7 @@ async function exportExtExcel() {
     if (status) params.set('status', status);
     if (tahun) params.set('tahun', tahun);
     if (sourceOrigin) params.set('source_origin', sourceOrigin);
+    if (kat) params.set('kategori', kat);
 
     toast.info('Menyiapkan berkas Excel rekap sertifikat...', 'Export Excel');
     const res = await api.get(`/api/sertifikat-eksternal/export-excel?${params.toString()}`, { raw: true });
@@ -615,7 +667,13 @@ function gotoExtPage(el) {
 /** Daftarkan view sertifikatEksternal/generateSertifikat dan seluruh handler generate, TTD, serta template. */
 export function initSertifikatEksternal() {
   window.switchExtSubMenu = switchExtSubMenu;
+  window.addEventListener('tdc:ext-kategori-change', () => {
+    extState.page = 1;
+    extState.selectedIds.clear();
+    syncExtKategoriChrome();
+  });
   registerView('sertifikatEksternal', () => {
+    syncExtKategoriChrome();
     loadExternalCertificates();
   });
   registerView('generateSertifikat', () => {
@@ -661,6 +719,7 @@ export function initSertifikatEksternal() {
     gotoGenerateSertifikat,
     switchExtSubMenu,
     openExtDataSubMenu,
+    setExtKategoriFilter,
     onGenSingleKategoriChange,
     onToggleSingleIncludeInstansi,
     onPickInternalPegawai,
@@ -1133,6 +1192,13 @@ async function openEditExtModal(el) {
         </h4>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:12px;margin-bottom:10px;">
           <div>
+            <label for="editExtKategori" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Kategori Eksternal</label>
+            <select id="editExtKategori" style="width:100%;">
+              <option value="SERTIFIKASI" ${String(item.kategori_sertifikat || '').toUpperCase() === 'SERTIFIKASI' ? 'selected' : ''}>Sertifikat Sertifikasi (Kompetensi / Lisensi)</option>
+              <option value="PELATIHAN" ${String(item.kategori_sertifikat || 'PELATIHAN').toUpperCase() !== 'SERTIFIKASI' ? 'selected' : ''}>Sertifikat Pelatihan (Diklat / Workshop / Seminar)</option>
+            </select>
+          </div>
+          <div>
             <label for="editExtKlasifikasi" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.8rem;">Keterangan / Klasifikasi Data</label>
             <select id="editExtKlasifikasi" data-change="onEditExtKlasifikasiChange" style="width:100%;">
               <option value="EKSTERNAL" selected>Tetap di Sertifikat Eksternal</option>
@@ -1380,6 +1446,7 @@ async function submitEditExtCert() {
     jabatan_penandatangan: signerJabatan,
     id_template: idTemplate,
     id_dokumen_ttd: editSigId,
+    kategori_sertifikat: byId('editExtKategori')?.value || undefined,
     regenerate_pdf: regeneratePdf,
   };
 
@@ -2054,6 +2121,8 @@ export async function loadExternalCertificates() {
   const status = byId('extStatusFilter')?.value || '';
   const tahun = byId('extYearFilter')?.value || '';
   const sourceOrigin = byId('extSourceFilter')?.value || '';
+  const kat = String(state.extKategoriFilter || '').toUpperCase();
+  syncExtKategoriChrome();
 
   const params = new URLSearchParams({
     page: String(extState.page || 1),
@@ -2065,6 +2134,7 @@ export async function loadExternalCertificates() {
   if (status) params.set('status', status);
   if (tahun) params.set('tahun', tahun);
   if (sourceOrigin) params.set('source_origin', sourceOrigin);
+  if (kat) params.set('kategori', kat);
 
   try {
     const res = await api.get(`/api/sertifikat-eksternal?${params.toString()}`);
@@ -2094,6 +2164,12 @@ function renderExtKpi() {
   const warnCnt = Number(k.total_warning || 0);
   const expCnt = Number(k.total_expired || 0);
   const noPdfCnt = Number(k.total_no_pdf || 0);
+  const allEkst = byId('extCatAllCnt');
+  const sertEkst = byId('extCatSertCnt');
+  const pelEkst = byId('extCatPelCnt');
+  if (allEkst) allEkst.textContent = Number(k.total_all_eksternal ?? totalSert).toLocaleString('id-ID');
+  if (sertEkst) sertEkst.textContent = Number(k.total_sertifikasi ?? 0).toLocaleString('id-ID');
+  if (pelEkst) pelEkst.textContent = Number(k.total_pelatihan ?? 0).toLocaleString('id-ID');
 
   el.innerHTML = [
     ['', 'Total Sertifikat', totalSert],
@@ -2259,6 +2335,7 @@ function renderExtTable() {
                   <b>${esc(item.nama_peserta)}</b>
                 </button>
                 ${renderExtSourceBadge(item.source_origin)}
+                <span class="badge-subtle">${String(item.kategori_sertifikat || 'PELATIHAN').toUpperCase() === 'SERTIFIKASI' ? 'Sertifikasi' : 'Pelatihan'}</span>
               </div>
               <small class="muted-block">${esc(item.instansi || '—')}${item.nid ? ` · NID ${esc(item.nid)}` : ''}${item.email ? ` · ${esc(item.email)}` : ''}</small>
             </td>
@@ -2821,6 +2898,14 @@ function openExtBulkEditModal() {
           <input type="text" id="bulkEditExtSignerJabatan" placeholder="Biarkan kosong jika tetap" style="width:100%;" autocomplete="off">
         </div>
         <div>
+          <label for="bulkEditExtKategori" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Kategori Eksternal (Opsional)</label>
+          <select id="bulkEditExtKategori" style="width:100%;">
+            <option value="">-- Tidak Diubah --</option>
+            <option value="SERTIFIKASI">Sertifikat Sertifikasi</option>
+            <option value="PELATIHAN">Sertifikat Pelatihan</option>
+          </select>
+        </div>
+        <div>
           <label for="bulkEditExtMasa" style="display:block;margin-bottom:4px;font-weight:600;font-size:0.82rem;">Masa Berlaku (Opsional)</label>
           <select id="bulkEditExtMasa" style="width:100%;">
             <option value="">-- Tidak Diubah --</option>
@@ -2854,6 +2939,7 @@ async function submitExtBulkEdit(btn) {
   const signerNama = (byId('bulkEditExtSignerNama')?.value || '').trim();
   const signerJabatan = (byId('bulkEditExtSignerJabatan')?.value || '').trim();
   const masa = byId('bulkEditExtMasa')?.value;
+  const katVal = byId('bulkEditExtKategori')?.value;
   const regenStudioPdf = Boolean(byId('bulkEditExtRegenStudioPdf')?.checked);
 
   if (nid && isSyntheticNidValue(nid)) {
@@ -2867,6 +2953,7 @@ async function submitExtBulkEdit(btn) {
   if (peny) body.penyelenggara = peny;
   if (signerNama) body.nama_penandatangan = signerNama;
   if (signerJabatan) body.jabatan_penandatangan = signerJabatan;
+  if (katVal === 'SERTIFIKASI' || katVal === 'PELATIHAN') body.kategori_sertifikat = katVal;
   if (masa !== undefined && masa !== '') body.masa_berlaku_tahun = parseInt(masa, 10);
 
   if (Object.keys(body).length <= 1) {

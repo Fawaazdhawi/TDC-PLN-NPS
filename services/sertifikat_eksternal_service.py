@@ -3354,6 +3354,16 @@ def add_years_safe(d: date, years: int) -> date:
 add_years_safely = add_years_safe
 
 
+def normalize_kategori_sertifikat(raw: Optional[str], default: str = "PELATIHAN") -> str:
+    """Normalisasi kategori sertifikat eksternal ke nilai kanonis SERTIFIKASI atau PELATIHAN."""
+    val = str(raw or "").strip().upper()
+    if val in ("SERTIFIKASI", "SERTIFIKAT_SERTIFIKASI", "CERT", "CERTIFICATION", "KOMPETENSI", "LISENSI"):
+        return "SERTIFIKASI"
+    if val in ("PELATIHAN", "SERTIFIKAT_PELATIHAN", "TRAINING", "DIKLAT"):
+        return "PELATIHAN"
+    return default
+
+
 def create_single_certificate(db: Session, payload: Dict[str, Any], current_user: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Membuat 1 sertifikat eksternal, meng-generate PDF, dan menyimpannya di DB."""
     nama_peserta = (payload.get("nama_peserta") or "").strip()
@@ -3441,6 +3451,7 @@ def create_single_certificate(db: Session, payload: Dict[str, Any], current_user
         id_template=id_template_fk,
         id_dokumen_ttd=id_dokumen_ttd,
         qr_token=generate_qr_token(),
+        kategori_sertifikat=normalize_kategori_sertifikat(payload.get("kategori_sertifikat"), default="PELATIHAN"),
         created_by=current_user.get("id_user") if current_user else None,
     )
     db.add(cert_record)
@@ -3607,6 +3618,15 @@ def update_certificate(
     cert.nama_penandatangan = (data.get("nama_penandatangan") or cert.nama_penandatangan or "WILLY SISKA").strip()[:150]
     cert.jabatan_penandatangan = (data.get("jabatan_penandatangan") or cert.jabatan_penandatangan or "Director Human Capital").strip()[:150]
     cert.unit_penandatangan = (data.get("unit_penandatangan") or cert.unit_penandatangan or "PT PLN Nusantara Power Services").strip()[:150]
+    if "kategori_sertifikat" in data and data.get("kategori_sertifikat") is not None:
+        raw_kat = str(data.get("kategori_sertifikat") or "").strip().upper()
+        if raw_kat in ("SERTIFIKASI", "PELATIHAN"):
+            cert.kategori_sertifikat = raw_kat
+        elif raw_kat:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="kategori_sertifikat harus bernilai 'SERTIFIKASI' atau 'PELATIHAN'.",
+            )
 
     resolved_tpl_render = cert.id_template
     if "id_template" in data:
@@ -3841,6 +3861,7 @@ def list_certificates(
     status_filter: str = "",
     tahun: str = "",
     source_origin: str = "",
+    kategori: str = "",
     page: int = 1,
     per_page: int = 20,
 ) -> Dict[str, Any]:
@@ -3849,6 +3870,16 @@ def list_certificates(
     query = db.query(SertifikatEksternal).filter(active_filter)
     today = today_wib()
     warn_cutoff = today + timedelta(days=60)
+    kat_filter = ""
+    if kategori and kategori.strip():
+        rk = kategori.strip().upper()
+        if rk in ("SERTIFIKASI", "PELATIHAN"):
+            kat_filter = rk
+    scope_filter = (
+        and_(active_filter, SertifikatEksternal.kategori_sertifikat == kat_filter)
+        if kat_filter
+        else active_filter
+    )
 
     cond_always = or_(
         SertifikatEksternal.masa_berlaku_tahun == 0,
@@ -3931,6 +3962,9 @@ def list_certificates(
         else:
             query = query.filter(SertifikatEksternal.source_origin == so)
 
+    if kat_filter:
+        query = query.filter(SertifikatEksternal.kategori_sertifikat == kat_filter)
+
     total_records = query.count()
 
     # Pagination
@@ -3940,7 +3974,7 @@ def list_certificates(
 
     items = query.order_by(SertifikatEksternal.id_sertifikat_eksternal.desc()).offset(offset).limit(per_page).all()
 
-    # Konsolidasi agregat KPI dinamis berbasis WIB ke dalam 1 query tunggal CASE WHEN
+    # Konsolidasi agregat KPI dinamis berbasis WIB ke dalam 1 query tunggal CASE WHEN (sesuai kategori aktif)
     kpi_row = db.query(
         func.count(SertifikatEksternal.id_sertifikat_eksternal),
         func.count(func.distinct(SertifikatEksternal.nama_peserta)),
@@ -3950,7 +3984,15 @@ def list_certificates(
         func.coalesce(func.sum(case((cond_warning, 1), else_=0)), 0),
         func.coalesce(func.sum(case((cond_expired, 1), else_=0)), 0),
         func.coalesce(func.sum(case((cond_no_pdf, 1), else_=0)), 0),
+    ).filter(scope_filter).one()
+    cat_row = db.query(
+        func.count(SertifikatEksternal.id_sertifikat_eksternal),
+        func.coalesce(func.sum(case((SertifikatEksternal.kategori_sertifikat == "SERTIFIKASI", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((SertifikatEksternal.kategori_sertifikat == "PELATIHAN", 1), else_=0)), 0),
     ).filter(active_filter).one()
+    total_all_eksternal = int(cat_row[0] or 0)
+    total_sertifikasi = int(cat_row[1] or 0)
+    total_pelatihan = int(cat_row[2] or 0)
     total_all = int(kpi_row[0] or 0)
     total_peserta = int(kpi_row[1] or 0)
     total_mitra = int(kpi_row[2] or 0)
@@ -3965,7 +4007,7 @@ def list_certificates(
         SertifikatEksternal.judul_pelatihan,
         SertifikatEksternal.instansi,
         SertifikatEksternal.tgl_terbit,
-    ).filter(active_filter).distinct().all()
+    ).filter(scope_filter).distinct().all()
     all_judul = {r[0] for r in opt_rows if r[0]}
     all_instansi = {r[1] for r in opt_rows if r[1]}
     all_tahun = sorted({r[2].year for r in opt_rows if r[2] is not None}, reverse=True)
@@ -3985,6 +4027,9 @@ def list_certificates(
             "total_warning": total_warning,
             "total_expired": total_expired,
             "total_no_pdf": total_no_pdf,
+            "total_all_eksternal": total_all_eksternal,
+            "total_sertifikasi": total_sertifikasi,
+            "total_pelatihan": total_pelatihan,
         },
         "filter_options": {
             "judul": sorted(all_judul),
@@ -6180,14 +6225,15 @@ def bulk_update_certificates(
     has_instansi = "instansi" in payload and payload.get("instansi") is not None
     has_peny = "penyelenggara" in payload and payload.get("penyelenggara") is not None
     has_masa = "masa_berlaku_tahun" in payload and payload.get("masa_berlaku_tahun") is not None
+    has_kategori = "kategori_sertifikat" in payload and payload.get("kategori_sertifikat") is not None
     has_signer_nama = "nama_penandatangan" in payload and payload.get("nama_penandatangan") is not None
     has_signer_jab = "jabatan_penandatangan" in payload and payload.get("jabatan_penandatangan") is not None
     regen_studio_pdf = bool(payload.get("regenerate_studio_pdf"))
 
-    if not any((has_nid, has_nama, has_instansi, has_peny, has_masa, has_signer_nama, has_signer_jab)):
+    if not any((has_nid, has_nama, has_instansi, has_peny, has_masa, has_kategori, has_signer_nama, has_signer_jab)):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Minimal satu field metadata (nid, nama_peserta, instansi, penyelenggara, masa_berlaku_tahun, nama_penandatangan, atau jabatan_penandatangan) wajib diisi.",
+            detail="Minimal satu field metadata (nid, nama_peserta, instansi, penyelenggara, masa_berlaku_tahun, kategori_sertifikat, nama_penandatangan, atau jabatan_penandatangan) wajib diisi.",
         )
 
     clean_nid_val: Optional[str] = None
@@ -6224,6 +6270,13 @@ def bulk_update_certificates(
         masa_val = int(payload.get("masa_berlaku_tahun"))
         if masa_val < 0 or masa_val > 100:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Masa berlaku tahun harus di antara 0 sampai 100.")
+
+    clean_kategori_val: Optional[str] = None
+    if has_kategori:
+        rk = str(payload.get("kategori_sertifikat") or "").strip().upper()
+        if rk not in ("SERTIFIKASI", "PELATIHAN"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="kategori_sertifikat harus bernilai 'SERTIFIKASI' atau 'PELATIHAN'.")
+        clean_kategori_val = rk
 
     clean_signer_nama_val: Optional[str] = None
     if has_signer_nama:
@@ -6295,6 +6348,8 @@ def bulk_update_certificates(
             cert.nama_penandatangan = clean_signer_nama_val
         if has_signer_jab and clean_signer_jab_val is not None:
             cert.jabatan_penandatangan = clean_signer_jab_val
+        if has_kategori and clean_kategori_val is not None:
+            cert.kategori_sertifikat = clean_kategori_val
         if has_masa and masa_val is not None:
             cert.masa_berlaku_tahun = masa_val
             if masa_val > 0:
@@ -6558,6 +6613,7 @@ def demote_from_internal(
                         catatan=f"[Demote dari Internal] Sumber: Sertifikasi #{src.id_sertifikasi}",
                         is_revoked=False,
                         source_origin="DEMOTED_INTERNAL_SERTIFIKASI",
+                        kategori_sertifikat="SERTIFIKASI",
                         source_meta_json=json.dumps(meta, ensure_ascii=False, sort_keys=True),
                         created_by=actor_user_id,
                     )
@@ -6662,6 +6718,7 @@ def demote_from_internal(
                         catatan=f"[Demote dari Internal] Sumber: Pelatihan #{src.id_pelatihan}",
                         is_revoked=bool(src.is_revoked),
                         source_origin="DEMOTED_INTERNAL_PELATIHAN",
+                        kategori_sertifikat="PELATIHAN",
                         source_meta_json=json.dumps(meta, ensure_ascii=False, sort_keys=True),
                         created_by=actor_user_id,
                     )

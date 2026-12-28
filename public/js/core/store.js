@@ -26,6 +26,7 @@ export const state = {
   selModeLat: false,
   sertRange: null,     // filter sisa hari / status dari kartu Top Panel
   historyTab: 'archived_expired', // sub-tab aktif di Riwayat & Arsip
+  extKategoriFilter: '', // '' | 'SERTIFIKASI' | 'PELATIHAN'
   page: { sert: 1, lat: 1, peg: 1, riw: 1, user: 1, ellipse: 1, ellipseCat: 1, ellipseMiss: 1 },
   pagination: { sertifikasi: null, pelatihan: null, riwayat: null, pegawai: null },
 };

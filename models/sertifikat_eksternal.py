@@ -82,6 +82,7 @@ class SertifikatEksternal(Base):
     revoked_at = Column(DateTime, nullable=True)
     revoked_reason = Column(String(255), nullable=True)
     source_origin = Column(String(40), nullable=True, index=True)
+    kategori_sertifikat = Column(String(20), nullable=False, default="PELATIHAN", server_default="PELATIHAN", index=True)
     source_meta_json = Column(Text, nullable=True)
     deleted_at = Column(DateTime, nullable=True, index=True)
     created_by = Column(Integer, nullable=True)
@@ -152,6 +153,7 @@ class SertifikatEksternal(Base):
             "revoked_at": iso_utc(self.revoked_at) if self.revoked_at else None,
             "revoked_reason": self.revoked_reason or "",
             "source_origin": self.source_origin or "STUDIO_EKSTERNAL",
+            "kategori_sertifikat": (self.kategori_sertifikat or "PELATIHAN").strip().upper(),
             "source_meta": self._safe_source_meta(),
             "has_pdf": bool(self.id_dokumen or self.file_pdf_path),
             "file_pdf_path": (

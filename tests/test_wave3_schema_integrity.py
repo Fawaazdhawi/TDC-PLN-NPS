@@ -82,7 +82,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 cfg.attributes["connection"] = conn
                 command.upgrade(cfg, "head")
                 ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver, "0010_ellipse_and_viewer_all")
+                self.assertEqual(ver, "0011_ext_kategori_sertifikat")
 
                 insp = sa_inspect(conn)
                 tables = set(insp.get_table_names())
@@ -169,6 +169,12 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 ext_cols = {c["name"] for c in insp.get_columns("sertifikat_eksternal")}
                 self.assertTrue({"source_origin", "source_meta_json", "deleted_at"}.issubset(ext_cols))
 
+                # Downgrade -1 -> 0010_ellipse_and_viewer_all
+                command.downgrade(cfg, "-1")
+                ver_down_0010 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                self.assertEqual(ver_down_0010, "0010_ellipse_and_viewer_all")
+                self.assertNotIn("kategori_sertifikat", {c["name"] for c in sa_inspect(conn).get_columns("sertifikat_eksternal")})
+
                 # Downgrade -1 -> 0009_tdc_training_catalog
                 command.downgrade(cfg, "-1")
                 ver_down_0009 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -213,10 +219,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertNotIn("email_log_reservasi", tables_down)
                 self.assertNotIn("jadwal_pelatihan_mingguan", tables_down)
 
-                # Upgrade kembali ke head -> 0010_ellipse_and_viewer_all
+                # Upgrade kembali ke head -> 0011_ext_kategori_sertifikat
                 command.upgrade(cfg, "head")
                 ver_up2 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver_up2, "0010_ellipse_and_viewer_all")
+                self.assertEqual(ver_up2, "0011_ext_kategori_sertifikat")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 

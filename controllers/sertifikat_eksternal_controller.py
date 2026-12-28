@@ -66,6 +66,7 @@ def _check_api_verify_rate(request: Request, limit: int = 90, window_sec: int = 
 
 class SingleGenerateRequest(BaseModel):
     nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat (kosongkan untuk otomatis)")
+    kategori_sertifikat: Optional[str] = Field(default="PELATIHAN", description="Kategori sertifikat (SERTIFIKASI | PELATIHAN)")
     nama_peserta: str = Field(..., description="Nama lengkap peserta eksternal")
     nid: Optional[str] = Field(default="", description="NID peserta jika ada")
     instansi: Optional[str] = Field(default="", description="Instansi / Perusahaan / Lembaga asal (opsional)")
@@ -99,6 +100,7 @@ class TemplateMetadataUpdateRequest(BaseModel):
 
 class UpdateCertificateRequest(BaseModel):
     nomor_sertifikat: Optional[str] = Field(default="", description="Nomor sertifikat")
+    kategori_sertifikat: Optional[str] = Field(default=None, description="Kategori sertifikat (SERTIFIKASI | PELATIHAN)")
     nama_peserta: str = Field(..., description="Nama lengkap peserta")
     nid: Optional[str] = Field(default="", description="NID peserta jika ada")
     instansi: Optional[str] = Field(default="", description="Instansi / Perusahaan (opsional)")
@@ -150,6 +152,7 @@ class BulkUpdateExternalRequest(BaseModel):
     instansi: Optional[str] = Field(default=None, description="Instansi / perusahaan asal baru")
     penyelenggara: Optional[str] = Field(default=None, description="Penyelenggara baru")
     masa_berlaku_tahun: Optional[int] = Field(default=None, description="Masa berlaku tahun (0 = Selamanya)")
+    kategori_sertifikat: Optional[str] = Field(default=None, description="Kategori sertifikat (SERTIFIKASI | PELATIHAN)")
     nama_penandatangan: Optional[str] = Field(default=None, description="Nama atasan / penandatangan baru")
     jabatan_penandatangan: Optional[str] = Field(default=None, description="Jabatan penandatangan baru")
     regenerate_studio_pdf: bool = Field(default=False, description="Regenerate PDF khusus sertifikat hasil Studio Eksternal")
@@ -183,6 +186,7 @@ def get_external_certificates(
     status: str = Query("", description="Filter status (AKTIF, ALWAYS_ACTIVE, WARNING, EXPIRED)"),
     tahun: str = Query("", description="Filter tahun terbit"),
     source_origin: str = Query("", description="Filter sumber asal sertifikat"),
+    kategori: str = Query("", description="Filter kategori sertifikat (SERTIFIKASI | PELATIHAN)"),
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -196,6 +200,7 @@ def get_external_certificates(
         status_filter=status,
         tahun=tahun,
         source_origin=source_origin,
+        kategori=kategori,
         page=page,
         per_page=per_page,
     )
@@ -569,6 +574,7 @@ def export_certificates_to_excel(
     status: str = Query("", description="Filter status"),
     tahun: str = Query("", description="Filter tahun"),
     source_origin: str = Query("", description="Filter sumber asal"),
+    kategori: str = Query("", description="Filter kategori sertifikat (SERTIFIKASI | PELATIHAN)"),
     db: Session = Depends(get_db),
     current_user: Dict[str, Any] = Depends(require_manajemen_access),
 ):
@@ -587,6 +593,7 @@ def export_certificates_to_excel(
             status_filter=status,
             tahun=tahun,
             source_origin=source_origin,
+            kategori=kategori,
             page=curr_page,
             per_page=200,
         )
@@ -603,11 +610,11 @@ def export_certificates_to_excel(
     ws = wb.create_sheet(title="Sertifikat Eksternal TDC")
 
     headers = [
-        "No", "Nomor Sertifikat", "Nama Peserta", "Instansi / Perusahaan",
+        "No", "Kategori", "Nomor Sertifikat", "Nama Peserta", "Instansi / Perusahaan",
         "Email", "No. Telepon", "Judul Pelatihan", "Pelaksanaan",
         "Tanggal Terbit", "Masa Berlaku", "Status", "Predikat",
     ]
-    widths = [6, 24, 28, 28, 28, 18, 36, 22, 16, 16, 16, 22]
+    widths = [6, 15, 24, 28, 28, 28, 18, 36, 22, 16, 16, 16, 22]
     for col_idx, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(col_idx)].width = w
 
@@ -622,6 +629,7 @@ def export_certificates_to_excel(
     for i, item in enumerate(items, start=1):
         ws.append(sanitize_spreadsheet_row([
             i,
+            item.get("kategori_sertifikat") or "PELATIHAN",
             item["nomor_sertifikat"],
             item["nama_peserta"],
             item["instansi"],

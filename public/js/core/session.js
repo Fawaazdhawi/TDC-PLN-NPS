@@ -92,30 +92,51 @@ export function activateView(v, { push = true } = {}) {
   if (!allowed.includes(v)) v = HOME[state.role] || 'dataPribadi';
   if (isMobileNav()) toggleMobileNav(false);
   const navView = v === 'history' ? 'sertifikasi' : v;
+  const activeExtKat = String(state.extKategoriFilter || '').toUpperCase();
   $$('.nav button[data-view]').forEach((b) => {
-    const on = b.dataset.view === navView;
+    let on = b.dataset.view === navView;
+    if (navView === 'sertifikatEksternal' && b.dataset.view === 'sertifikatEksternal') {
+      const btnKat = String(b.dataset.extKategori || '').toUpperCase();
+      on = activeExtKat ? btnKat === activeExtKat : btnKat === 'SERTIFIKASI';
+    }
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 
-  // Handle dropdown sidebar Sertifikat
+  // Handle dropdown sidebar Sertifikat Sertifikasi & Sertifikat Pelatihan
   const ddSertifikat = byId('nav-dropdown-sertifikat');
   const btnDdToggle = byId('nav-btn-sertifikat');
-  const isSertView = (v === 'sertifikasi' || v === 'history' || v === 'sertifikatEksternal');
+  const ddPelatihan = byId('nav-dropdown-pelatihan');
+  const btnDdPelToggle = byId('nav-btn-pelatihan');
+  const isSertInt = (v === 'sertifikasi' || v === 'history');
+  const isSertExt = (v === 'sertifikatEksternal' && activeExtKat !== 'PELATIHAN');
+  const isPelInt = (v === 'pelatihan');
+  const isPelExt = (v === 'sertifikatEksternal' && activeExtKat === 'PELATIHAN');
   if (ddSertifikat) {
-    if (isSertView) {
+    if (isSertInt || isSertExt) {
       ddSertifikat.classList.add('open');
       if (btnDdToggle) btnDdToggle.classList.add('active-parent');
-    } else {
-      if (btnDdToggle) btnDdToggle.classList.remove('active-parent');
+    } else if (btnDdToggle) {
+      btnDdToggle.classList.remove('active-parent');
+    }
+  }
+  if (ddPelatihan) {
+    if (isPelInt || isPelExt) {
+      ddPelatihan.classList.add('open');
+      if (btnDdPelToggle) btnDdPelToggle.classList.add('active-parent');
+    } else if (btnDdPelToggle) {
+      btnDdPelToggle.classList.remove('active-parent');
     }
   }
 
   $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${v}`));
   $$('.tab-pill-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   const title = byId('pageTitle');
-  if (title) title.textContent = VIEW_TITLES[v] || v;
-  document.title = `${VIEW_TITLES[v] || 'Monitoring'} · PLN NPS TDC`;
+  const dynTitle = v === 'sertifikatEksternal'
+    ? (activeExtKat === 'SERTIFIKASI' ? 'Sertifikat Sertifikasi · Eksternal' : (activeExtKat === 'PELATIHAN' ? 'Sertifikat Pelatihan · Eksternal' : (VIEW_TITLES[v] || v)))
+    : (VIEW_TITLES[v] || v);
+  if (title) title.textContent = dynTitle;
+  document.title = `${dynTitle || 'Monitoring'} · PLN NPS TDC`;
   if (push && location.hash !== `#${v}`) history.replaceState(null, '', `#${v}`);
   if (renderers[v]) {
     renderers[v]();
@@ -139,12 +160,17 @@ function applyRoleToNav() {
   show('nav-reset', isAdmin());
   show('sec-pribadi', true);
 
-  // Tampilkan container dropdown Sertifikat bila memiliki akses ke internal atau eksternal
+  // Tampilkan dropdown Sertifikat Sertifikasi & Sertifikat Pelatihan bila memiliki akses
   const canSeeInternal = allowed.has('sertifikasi');
+  const canSeePelatihan = allowed.has('pelatihan');
   const canSeeEksternal = allowed.has('sertifikatEksternal');
   const ddSertifikat = byId('nav-dropdown-sertifikat');
   if (ddSertifikat) {
     ddSertifikat.style.display = (canSeeInternal || canSeeEksternal) ? '' : 'none';
+  }
+  const ddPelatihan = byId('nav-dropdown-pelatihan');
+  if (ddPelatihan) {
+    ddPelatihan.style.display = (canSeePelatihan || canSeeEksternal) ? '' : 'none';
   }
 
   const badge = byId('roleBadge');
@@ -370,6 +396,17 @@ function toggleSidebarSertifikat() {
   if (dd) dd.classList.toggle('open');
 }
 
+function toggleSidebarPelatihan() {
+  const sb = document.querySelector('.sidebar');
+  const dd = byId('nav-dropdown-pelatihan');
+  if (sb && sb.classList.contains('collapsed')) {
+    toggleSidebar();
+    if (dd) dd.classList.add('open');
+    return;
+  }
+  if (dd) dd.classList.toggle('open');
+}
+
 /** Inisialisasi listener idle timer, tema, tombol navigasi, dan registrasi aksi sesi. */
 export function initSession() {
   setUnauthorizedHandler(() => { if (state.currentUser) doLogout('Sesi login berakhir. Silakan masuk kembali.'); });
@@ -417,8 +454,15 @@ export function initSession() {
   window.addEventListener('hashchange', () => { if (state.currentUser) activateView((location.hash || '').replace('#', ''), { push: false }); });
   registerActions({
     doLogout: () => doLogout(''),
-    navigate: (el) => activateView(el.dataset.view),
+    navigate: (el) => {
+      if (el.dataset.view === 'sertifikatEksternal' && el.dataset.extKategori !== undefined) {
+        state.extKategoriFilter = String(el.dataset.extKategori || '').toUpperCase();
+        window.dispatchEvent(new CustomEvent('tdc:ext-kategori-change', { detail: state.extKategoriFilter }));
+      }
+      activateView(el.dataset.view);
+    },
     toggleSidebarSertifikat,
+    toggleSidebarPelatihan,
     toggleDarkMode,
     toggleSidebar,
     toggleMobileNav: () => toggleMobileNav(),

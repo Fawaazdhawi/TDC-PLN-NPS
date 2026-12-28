@@ -115,14 +115,14 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
           </svg><span>Dashboard Eksekutif</span></button>
         <div class="nav-dropdown" id="nav-dropdown-sertifikat">
           <button type="button" class="nav-dropdown-toggle" id="nav-btn-sertifikat"
-            data-action="toggleSidebarSertifikat" title="Sertifikat">
+            data-action="toggleSidebarSertifikat" title="Sertifikat Sertifikasi">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
               <polyline points="14 2 14 8 20 8"></polyline>
               <line x1="16" y1="13" x2="8" y2="13"></line>
               <line x1="16" y1="17" x2="8" y2="17"></line>
             </svg>
-            <span>Sertifikat</span>
+            <span>Sertifikat Sertifikasi</span>
             <svg class="chevron-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="2.5">
               <polyline points="6 9 12 15 18 9"></polyline>
@@ -130,12 +130,40 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
           </button>
           <div class="nav-sub-menu" id="nav-submenu-sertifikat">
             <button type="button" data-view="sertifikasi" data-action="navigate" id="nav-sertifikasi"
-              title="Data Sertifikasi Internal">
+              title="Sertifikat Sertifikasi Internal">
               <span class="sub-dot"></span>
               <span>Internal</span>
             </button>
-            <button type="button" data-view="sertifikatEksternal" data-action="navigate" id="nav-sertifikatEksternal"
-              title="Data Sertifikat Eksternal">
+            <button type="button" data-view="sertifikatEksternal" data-ext-kategori="SERTIFIKASI"
+              data-action="navigate" id="nav-sertifikatEksternal"
+              title="Sertifikat Sertifikasi Eksternal">
+              <span class="sub-dot"></span>
+              <span>Eksternal</span>
+            </button>
+          </div>
+        </div>
+        <div class="nav-dropdown" id="nav-dropdown-pelatihan">
+          <button type="button" class="nav-dropdown-toggle" id="nav-btn-pelatihan"
+            data-action="toggleSidebarPelatihan" title="Sertifikat Pelatihan">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+            </svg>
+            <span>Sertifikat Pelatihan</span>
+            <svg class="chevron-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2.5">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <div class="nav-sub-menu" id="nav-submenu-pelatihan">
+            <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan"
+              title="Sertifikat Pelatihan Internal">
+              <span class="sub-dot"></span>
+              <span>Internal</span>
+            </button>
+            <button type="button" data-view="sertifikatEksternal" data-ext-kategori="PELATIHAN"
+              data-action="navigate" id="nav-pelatihanEksternal"
+              title="Sertifikat Pelatihan Eksternal">
               <span class="sub-dot"></span>
               <span>Eksternal</span>
             </button>
@@ -155,11 +183,6 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
             </polygon>
           </svg><span>Generate Sertifikat</span></button>
-        <button type="button" data-view="pelatihan" data-action="navigate" id="nav-pelatihan" title="Data Pelatihan">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-          </svg><span>Data Pelatihan</span></button>
         <button type="button" data-view="lampiranKegiatan" data-action="navigate" id="nav-lampiranKegiatan" title="Lampiran Kegiatan">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
@@ -1052,9 +1075,8 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
         <section class="view" id="view-sertifikatEksternal" aria-label="Data Sertifikat Eksternal">
           <div class="context-toolbar">
             <div class="context-toolbar-left">
-              <span class="context-tag">DATA SERTIFIKAT EKSTERNAL</span>
-              <p class="context-desc">Daftar dan pemantauan sertifikat pelatihan peserta eksternal resmi PLN NPS &amp;
-                Danantara Indonesia.</p>
+              <span class="context-tag" id="extContextTag">DATA SERTIFIKAT EKSTERNAL</span>
+              <p class="context-desc" id="extContextDesc">Daftar dan pemantauan sertifikat sertifikasi &amp; pelatihan peserta eksternal resmi PLN NPS &amp; Danantara Indonesia.</p>
             </div>
             <div class="context-filter" style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-outline requires-edit" data-action="openDemoteFromInternalModal"
@@ -1082,6 +1104,12 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
 
           <!-- 1. DATA SERTIFIKAT EKSTERNAL -->
           <div id="subviewExtData">
+            <!-- Kategori Switcher Eksternal (Sertifikasi vs Pelatihan) -->
+            <div class="tab-pill-group" id="extKategoriTabs" style="margin-bottom:12px;">
+              <button type="button" class="tab-pill-btn ext-kat-btn active" data-action="setExtKategoriFilter" data-kategori="">Semua <span class="badge-subtle" id="extCatAllCnt">0</span></button>
+              <button type="button" class="tab-pill-btn ext-kat-btn" data-action="setExtKategoriFilter" data-kategori="SERTIFIKASI">Sertifikasi <span class="badge-subtle" id="extCatSertCnt">0</span></button>
+              <button type="button" class="tab-pill-btn ext-kat-btn" data-action="setExtKategoriFilter" data-kategori="PELATIHAN">Pelatihan <span class="badge-subtle" id="extCatPelCnt">0</span></button>
+            </div>
             <!-- KPI GRID -->
             <div class="kpi-grid kpi-5 telemetry-ledger" id="extKpiGrid" style="margin-bottom:16px;"></div>
 
