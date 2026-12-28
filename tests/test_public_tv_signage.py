@@ -226,7 +226,10 @@ class TestPublicTvSignage(unittest.TestCase):
         self.assertIsNone(re.search(r"https?://(cdn|fonts|cdnjs|unpkg)", tv_src))
         self.assertIsNone(re.search(r"(linear|radial|conic)-gradient", tv_src))
 
-        # Default light mode + query param + live sync + 12/halaman
+        # Default light mode + query param + live sync + 12/halaman + judul baru & day selector
+        self.assertIn("Jadwal Kegiatan - Training Development Center", tv_src)
+        self.assertIn("tvUpcomingDays", tv_src)
+        self.assertIn("selectTvDate", tv_src)
         self.assertIn("qTheme === 'dark' ? 'dark' : 'light'", tv_src)
         self.assertIn("kioskMode", tv_src)
         self.assertIn("tvPerPage: 12", tv_src)
@@ -240,8 +243,15 @@ class TestPublicTvSignage(unittest.TestCase):
         self.assertIn("visibilitychange", tv_src)
         self.assertIn("wakeLock", tv_src)
 
-        # Dashboard control room default light mode + tombol salin & buka link publik TV
+        # Dashboard control room default light mode + tombol salin & buka link publik TV + HD letterhead anti-stretch
         dash_src = _read("views/reservasi/dashboard.html")
+        self.assertIn("Jadwal Kegiatan - Training Development Center", dash_src)
+        self.assertIn("tvUpcomingDays", dash_src)
+        self.assertIn("selectTvDate", dash_src)
+        self.assertIn("logo_danantara_hd.png", dash_src)
+        self.assertIn("logo_pln_nps_hd.png", dash_src)
+        self.assertNotIn("door_sign_bg_landscape.jpg", dash_src)
+        self.assertNotIn("door_sign_bg_portrait.jpg", dash_src)
         self.assertIn("tvTheme: 'light'", dash_src)
         self.assertIn("copyPublicTvUrl", dash_src)
         self.assertIn("openPublicTvPage", dash_src)
@@ -412,6 +422,78 @@ assert.strictEqual(promptCalls[0].val, 'http://tdc-npservices.com/dev/tv');
 """
         res = subprocess.run([node, "-e", node_test_script], cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
+
+
+    def test_07_public_signage_future_date_preview_and_validation(self):
+        today_dt = today_wib()
+        tomorrow_str = (today_dt + timedelta(days=1)).isoformat()
+        plus2_str = (today_dt + timedelta(days=2)).isoformat()
+        yesterday_str = (today_dt - timedelta(days=1)).isoformat()
+        far_future_str = (today_dt + timedelta(days=40)).isoformat()
+
+        created_room_id = None
+        created_agenda_ids = []
+        try:
+            with SessionLocal() as db:
+                room = Room(
+                    room_nama="Ruang Preview Besok",
+                    room_kapasitas="25",
+                    room_lantai="2",
+                    room_lokasi="Gedung TDC",
+                )
+                db.add(room)
+                db.flush()
+                created_room_id = room.room_id
+
+                ag_tom = Agenda(
+                    agenda_kode="PUBTV-TOMORROW-01",
+                    agenda_nama="Workshop Besok Uji",
+                    agenda_tempat=str(room.room_id),
+                    room_id=room.room_id,
+                    tgl_agenda=tomorrow_str,
+                    tgl_selesai=plus2_str,
+                    waktu="08:00",
+                    waktu_selesai="16:00",
+                    agenda_pic_nama="Instruktur Besok",
+                    jenis_agenda=1,
+                )
+                db.add(ag_tom)
+                db.flush()
+                created_agenda_ids.append(ag_tom.agenda_id)
+                db.commit()
+
+            get_state_backend().delete_prefix("rl:public_signage:")
+            r_tom = client.get("/api/public/signage/today", params={"date": tomorrow_str})
+            self.assertEqual(r_tom.status_code, 200, r_tom.text)
+            body = r_tom.json()
+            self.assertFalse(body.get("is_today"))
+            self.assertEqual(body.get("target_date"), tomorrow_str)
+            self.assertEqual(body.get("day_offset"), 1)
+            tom_item = next((it for it in body.get("items", []) if it.get("agenda_kode") == "PUBTV-TOMORROW-01"), None)
+            self.assertIsNotNone(tom_item)
+            self.assertEqual(tom_item["time_status"], "upcoming")
+            self.assertEqual(body["summary"]["ongoing"], 0)
+            self.assertEqual(body["summary"]["finished"], 0)
+            self.assertGreaterEqual(body["summary"]["upcoming"], 1)
+
+            upcoming_days = body.get("upcoming_days") or []
+            self.assertEqual(len(upcoming_days), 7)
+            self.assertEqual(upcoming_days[0]["label"], "Hari Ini")
+            self.assertEqual(upcoming_days[1]["label"], "Besok")
+            self.assertGreaterEqual(upcoming_days[1]["count"], 1)
+            self.assertGreaterEqual(upcoming_days[2]["count"], 1)
+
+            # Validasi tanggal tidak valid / lampau / > 30 hari
+            self.assertEqual(client.get("/api/public/signage/today", params={"date": "bukan-tanggal"}).status_code, 400)
+            self.assertEqual(client.get("/api/public/signage/today", params={"date": yesterday_str}).status_code, 400)
+            self.assertEqual(client.get("/api/public/signage/today", params={"date": far_future_str}).status_code, 400)
+        finally:
+            with SessionLocal() as db:
+                if created_agenda_ids:
+                    db.query(Agenda).filter(Agenda.agenda_id.in_(created_agenda_ids)).delete(synchronize_session=False)
+                if created_room_id is not None:
+                    db.query(Room).filter(Room.room_id == created_room_id).delete(synchronize_session=False)
+                db.commit()
 
 
 if __name__ == "__main__":

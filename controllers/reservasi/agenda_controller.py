@@ -2033,6 +2033,12 @@ _SIGNAGE_MONTHS_ID = (
     "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 )
+_SIGNAGE_MONTHS_SHORT_ID = (
+    "", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+    "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+)
+_SIGNAGE_PREVIEW_DAYS = 7
+_SIGNAGE_MAX_FUTURE_DAYS = 30
 _SIGNAGE_GATE_LABELS = {
     "open": "Dibuka Hari Ini",
     "upcoming": "Belum Dibuka",
@@ -2096,13 +2102,47 @@ def _serialize_signage_room(room_obj: Optional[Room], agenda: Agenda) -> Dict[st
     }
 
 
-# Menyusun payload jadwal agenda hari ini (WIB) untuk layar TV lobi tanpa PII sensitif
-def _build_signage_today_payload(db: Session, *, public_mode: bool = False) -> Dict[str, Any]:
+def _format_signage_long_date(dt_obj: date) -> str:
+    return f"{_SIGNAGE_DAYS_ID[dt_obj.weekday()]}, {dt_obj.day} {_SIGNAGE_MONTHS_ID[dt_obj.month]} {dt_obj.year}"
+
+
+def _parse_signage_target_date(raw_date: Optional[str], today_dt: date) -> date:
+    s = str(raw_date or "").strip()
+    if not s:
+        return today_dt
+    try:
+        parsed = date.fromisoformat(s[:10])
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Format tanggal tidak valid. Gunakan YYYY-MM-DD.")
+    if len(s) != 10:
+        raise HTTPException(status_code=400, detail="Format tanggal tidak valid. Gunakan YYYY-MM-DD.")
+    delta_days = (parsed - today_dt).days
+    if delta_days < 0 or delta_days > _SIGNAGE_MAX_FUTURE_DAYS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Tanggal hanya dapat dilihat mulai hari ini hingga {_SIGNAGE_MAX_FUTURE_DAYS} hari ke depan.",
+        )
+    return parsed
+
+
+# Menyusun payload jadwal agenda (default hari ini WIB, opsional ?date=YYYY-MM-DD) untuk layar TV lobi tanpa PII sensitif
+def _build_signage_today_payload(
+    db: Session,
+    *,
+    public_mode: bool = False,
+    target_date_str: Optional[str] = None,
+) -> Dict[str, Any]:
     now_dt = now_wib()
     today_dt = now_dt.date()
     today_str = today_dt.isoformat()
+    target_dt = _parse_signage_target_date(target_date_str, today_dt)
+    target_str = target_dt.isoformat()
+    day_offset = (target_dt - today_dt).days
+    is_today = day_offset == 0
+
     now_minutes = now_dt.hour * 60 + now_dt.minute
-    today_label = f"{_SIGNAGE_DAYS_ID[today_dt.weekday()]}, {today_dt.day} {_SIGNAGE_MONTHS_ID[today_dt.month]} {today_dt.year}"
+    today_label = _format_signage_long_date(today_dt)
+    target_label = _format_signage_long_date(target_dt)
     server_time_wib = now_dt.strftime("%H:%M:%S WIB")
 
     effective_end_date = case(
@@ -2115,7 +2155,7 @@ def _build_signage_today_payload(db: Session, *, public_mode: bool = False) -> D
             PresensiPeserta.agenda_id.label("agenda_id"),
             func.count(PresensiPeserta.presensi_id).label("total_hadir"),
             func.coalesce(
-                func.sum(case((PresensiPeserta.tgl_presensi == today_str, 1), else_=0)),
+                func.sum(case((PresensiPeserta.tgl_presensi == target_str, 1), else_=0)),
                 0,
             ).label("hadir_hari_ini"),
         )
@@ -2123,7 +2163,7 @@ def _build_signage_today_payload(db: Session, *, public_mode: bool = False) -> D
         .subquery()
     )
 
-    today_rows = (
+    target_rows = (
         db.query(
             Agenda,
             Room,
@@ -2137,8 +2177,8 @@ def _build_signage_today_payload(db: Session, *, public_mode: bool = False) -> D
         .outerjoin(pres_agg, pres_agg.c.agenda_id == Agenda.agenda_id)
         .filter(
             Agenda.jenis_agenda == 1,
-            Agenda.tgl_agenda <= today_str,
-            effective_end_date >= today_str,
+            Agenda.tgl_agenda <= target_str,
+            effective_end_date >= target_str,
         )
         .order_by(Agenda.waktu.asc(), Agenda.agenda_id.asc())
         .limit(100)
@@ -2149,8 +2189,8 @@ def _build_signage_today_payload(db: Session, *, public_mode: bool = False) -> D
     summary = {"total": 0, "ongoing": 0, "upcoming_soon": 0, "upcoming": 0, "finished": 0}
     priority_order = {"ongoing": 0, "upcoming_soon": 1, "upcoming": 2, "finished": 3}
 
-    for ag, rm_obj, total_hadir, hadir_hari_ini in today_rows:
-        time_status = _classify_signage_time_status(ag.waktu, ag.waktu_selesai, now_minutes)
+    for ag, rm_obj, total_hadir, hadir_hari_ini in target_rows:
+        time_status = _classify_signage_time_status(ag.waktu, ag.waktu_selesai, now_minutes) if is_today else "upcoming"
         summary["total"] += 1
         summary[time_status] += 1
 
@@ -2197,59 +2237,113 @@ def _build_signage_today_payload(db: Session, *, public_mode: bool = False) -> D
 
     items.sort(key=lambda it: (priority_order.get(it["time_status"], 9), _safe_hhmm_minutes(it["waktu"], 480), it["agenda_id"]))
 
-    next_rows = (
-        db.query(Agenda, Room)
-        .outerjoin(
-            Room,
-            (Room.room_id == Agenda.room_id) | (func.cast(Room.room_id, String) == Agenda.agenda_tempat),
-        )
+    # Satu query ringan untuk menghitung badge jumlah kegiatan 7 hari ke depan (Hari Ini, Besok, Rabu, ...)
+    window_end_dt = today_dt + timedelta(days=_SIGNAGE_PREVIEW_DAYS - 1)
+    window_end_str = window_end_dt.isoformat()
+    window_rows = (
+        db.query(Agenda.tgl_agenda, effective_end_date.label("eff_end"))
         .filter(
             Agenda.jenis_agenda == 1,
-            Agenda.tgl_agenda > today_str,
+            Agenda.tgl_agenda <= window_end_str,
+            effective_end_date >= today_str,
         )
-        .order_by(Agenda.tgl_agenda.asc(), Agenda.waktu.asc(), Agenda.agenda_id.asc())
-        .limit(3)
+        .limit(500)
         .all()
     )
-    next_upcoming = []
-    for ag, rm_obj in next_rows:
-        pic_name = str(ag.agenda_pic_nama or "").strip() or "Sekretariat TDC"
-        next_upcoming.append({
-            "agenda_id": ag.agenda_id,
-            "agenda_kode": ag.agenda_kode or f"REV-{ag.agenda_id}",
-            "agenda_nama": ag.agenda_nama,
-            "tgl_agenda": str(ag.tgl_agenda or ""),
-            "tgl_selesai": str(ag.tgl_selesai or ag.tgl_agenda or ""),
-            "waktu": (ag.waktu or "08:00")[:5],
-            "waktu_selesai": (ag.waktu_selesai or "17:00")[:5],
-            "agenda_pic_nama": pic_name,
-            "room": _serialize_signage_room(rm_obj, ag),
+    day_counts = {i: 0 for i in range(_SIGNAGE_PREVIEW_DAYS)}
+    day_iso_list = [(today_dt + timedelta(days=i)).isoformat() for i in range(_SIGNAGE_PREVIEW_DAYS)]
+    for row_start, row_end in window_rows:
+        s_str = str(row_start or "")[:10]
+        e_str = str(row_end or row_start or "")[:10]
+        if not s_str:
+            continue
+        for i, d_iso in enumerate(day_iso_list):
+            if s_str <= d_iso <= e_str:
+                day_counts[i] += 1
+
+    upcoming_days = []
+    for i in range(_SIGNAGE_PREVIEW_DAYS):
+        d_obj = today_dt + timedelta(days=i)
+        day_name = _SIGNAGE_DAYS_ID[d_obj.weekday()]
+        short_date = f"{d_obj.day} {_SIGNAGE_MONTHS_SHORT_ID[d_obj.month]}"
+        if i == 0:
+            label = "Hari Ini"
+        elif i == 1:
+            label = "Besok"
+        else:
+            label = day_name
+        upcoming_days.append({
+            "date": day_iso_list[i],
+            "offset": i,
+            "label": label,
+            "day_name": day_name,
+            "short_date": short_date,
+            "full_label": _format_signage_long_date(d_obj),
+            "count": day_counts[i],
         })
+
+    # Query agenda terdekat berikutnya hanya saat tanggal terpilih kosong (menjaga budget SQL <= 4)
+    next_upcoming = []
+    if len(items) == 0:
+        next_rows = (
+            db.query(Agenda, Room)
+            .outerjoin(
+                Room,
+                (Room.room_id == Agenda.room_id) | (func.cast(Room.room_id, String) == Agenda.agenda_tempat),
+            )
+            .filter(
+                Agenda.jenis_agenda == 1,
+                Agenda.tgl_agenda > target_str,
+            )
+            .order_by(Agenda.tgl_agenda.asc(), Agenda.waktu.asc(), Agenda.agenda_id.asc())
+            .limit(3)
+            .all()
+        )
+        for ag, rm_obj in next_rows:
+            pic_name = str(ag.agenda_pic_nama or "").strip() or "Sekretariat TDC"
+            next_upcoming.append({
+                "agenda_id": ag.agenda_id,
+                "agenda_kode": ag.agenda_kode or f"REV-{ag.agenda_id}",
+                "agenda_nama": ag.agenda_nama,
+                "tgl_agenda": str(ag.tgl_agenda or ""),
+                "tgl_selesai": str(ag.tgl_selesai or ag.tgl_agenda or ""),
+                "waktu": (ag.waktu or "08:00")[:5],
+                "waktu_selesai": (ag.waktu_selesai or "17:00")[:5],
+                "agenda_pic_nama": pic_name,
+                "room": _serialize_signage_room(rm_obj, ag),
+            })
 
     return {
         "status": True,
         "today_wib": today_str,
         "today_label": today_label,
+        "target_date": target_str,
+        "target_label": target_label,
+        "is_today": is_today,
+        "day_offset": day_offset,
         "server_time_wib": server_time_wib,
         "summary": summary,
         "items": items,
         "next_upcoming": next_upcoming,
+        "upcoming_days": upcoming_days,
     }
 
 
-# Menyediakan jadwal agenda hari ini (WIB) untuk layar TV lobi tanpa membocorkan data kontak/PII sensitif
-@router.get("/api/reservasi/signage/today", summary="Jadwal Kegiatan Hari Ini untuk Layar TV Lobi (Tanpa PII Sensitif)")
+# Menyediakan jadwal agenda hari ini / hari mendatang (WIB) untuk layar TV lobi tanpa membocorkan data kontak/PII sensitif
+@router.get("/api/reservasi/signage/today", summary="Jadwal Kegiatan Hari Ini & Mendatang untuk Layar TV Lobi (Tanpa PII Sensitif)")
 def get_signage_today(
+    date: Optional[str] = Query(None, description="Tanggal target YYYY-MM-DD (default hari ini WIB, maks +30 hari)"),
     db: Session = Depends(get_db),
     current_user=Depends(require_reservasi_analytics),
 ):
-    return _build_signage_today_payload(db, public_mode=False)
+    return _build_signage_today_payload(db, public_mode=False, target_date_str=date)
 
 
 # Endpoint publik tanpa login untuk Layar TV Digital Signage lobi (anti-PII + rate-limit 120/menit/IP)
-@router.get("/api/public/signage/today", summary="Jadwal Kegiatan Hari Ini Publik untuk Layar TV Lobi (Tanpa Login & Tanpa PII)")
+@router.get("/api/public/signage/today", summary="Jadwal Kegiatan Hari Ini & Mendatang Publik untuk Layar TV Lobi (Tanpa Login & Tanpa PII)")
 def get_public_signage_today(
     request: Request,
+    date: Optional[str] = Query(None, description="Tanggal target YYYY-MM-DD (default hari ini WIB, maks +30 hari)"),
     db: Session = Depends(get_db),
 ):
     from fastapi.responses import JSONResponse
@@ -2267,7 +2361,7 @@ def get_public_signage_today(
                 detail="Terlalu banyak permintaan jadwal TV publik. Silakan coba lagi sebentar.",
             )
 
-    payload = _build_signage_today_payload(db, public_mode=True)
+    payload = _build_signage_today_payload(db, public_mode=True, target_date_str=date)
     return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
 
 
