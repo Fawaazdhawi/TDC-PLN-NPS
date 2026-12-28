@@ -183,6 +183,85 @@ def _norm_code(val: Optional[str]) -> str:
     return (val or "").strip().upper()
 
 
+def _parse_resource_codes(resource_code: Optional[str]) -> List[str]:
+    if not resource_code:
+        return []
+    seen = set()
+    out: List[str] = []
+    for tok in re.split(r"[,;\s]+", str(resource_code)):
+        code = _norm_code(tok)
+        if code and code != "-" and code not in seen:
+            seen.add(code)
+            out.append(code)
+    return out
+
+
+def _sanitize_export_tag(val: str, max_len: int = 18) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "", str(val or "").strip())
+    return cleaned[:max_len]
+
+
+def _build_export_filename(
+    today: date,
+    *,
+    rc_list: List[str],
+    bidang_kode: str,
+    institute_code: str,
+    nid_type: str,
+    status_filter: str,
+    units: List[str],
+    tahun: Optional[int],
+    q: str,
+    include_riwayat: bool,
+) -> str:
+    base = f"For_NPS_{today.strftime('%m%y')}"
+    tags: List[str] = []
+    if rc_list:
+        if len(rc_list) <= 2:
+            tags.extend(_sanitize_export_tag(c, 12) for c in rc_list)
+        else:
+            tags.append(f"{len(rc_list)}Kode")
+    if bidang_kode and bidang_kode.strip():
+        tags.append(f"Bid{_sanitize_export_tag(bidang_kode, 4)}")
+    if institute_code and institute_code.strip().upper() in ("D001", "D002"):
+        tags.append(institute_code.strip().upper())
+    nt = (nid_type or "all").strip().lower()
+    if nt not in ("", "all"):
+        nt_map = {
+            "organic": "Organik",
+            "organik": "Organik",
+            "2letter": "Organik",
+            "non_organic": "Non2H",
+            "non-organic": "Non2H",
+            "bukan_2_huruf": "Non2H",
+            "invalid": "TanpaNID",
+            "non_nid": "TanpaNID",
+            "tanpa_nid": "TanpaNID",
+        }
+        tags.append(nt_map.get(nt, "NID"))
+    st = (status_filter or "all").strip().upper()
+    if st not in ("", "ALL"):
+        tags.append(_sanitize_export_tag(st, 12))
+    if units:
+        if len(units) == 1:
+            tags.append(_sanitize_export_tag(units[0], 16))
+        else:
+            tags.append(f"{len(units)}Unit")
+    if tahun is not None:
+        tags.append(str(int(tahun)))
+    if include_riwayat:
+        tags.append("Riw")
+    if q and q.strip() and not tags:
+        tags.append("Filtered")
+    elif q and q.strip():
+        tags.append("Q")
+    safe_tags = [t for t in tags if t]
+    if not safe_tags:
+        return f"{base}.xlsx"
+    suffix = "_".join(safe_tags)[:48].rstrip("_")
+    return f"{base}_{suffix}.xlsx" if suffix else f"{base}.xlsx"
+
+
 def _has_rc_filter(col):
     norm = func.trim(col)
     return and_(col.isnot(None), norm != "", norm != "-")
@@ -492,6 +571,17 @@ def get_ellipse_summary(db: Session) -> Dict[str, Any]:
             "count": cnt,
         })
 
+    used_codes = []
+    for code, cnt in sorted(rc_counts.items(), key=lambda x: x[0]):
+        m = master_map.get(code)
+        used_codes.append({
+            "resource_code": code,
+            "judul_kompetensi": m[3] if m else code,
+            "bidang_kode": m[1] if m else "",
+            "institute_code": m[4] if m else "",
+            "count": cnt,
+        })
+
     return {
         "status": "success",
         "kpi": {
@@ -516,6 +606,7 @@ def get_ellipse_summary(db: Session) -> Dict[str, Any]:
             "units": sorted(units_set),
             "years": sorted(years_set, reverse=True),
             "top_codes": top_codes,
+            "used_codes": used_codes,
         },
     }
 
@@ -567,8 +658,11 @@ def _query_ellipse_sertifikasi_rows(
         )
     )
 
-    if resource_code and resource_code.strip():
-        qry = qry.filter(rc_expr == resource_code.strip().upper())
+    rc_list = _parse_resource_codes(resource_code)
+    if len(rc_list) == 1:
+        qry = qry.filter(rc_expr == rc_list[0])
+    elif len(rc_list) > 1:
+        qry = qry.filter(rc_expr.in_(rc_list))
     if bidang_kode and bidang_kode.strip():
         qry = qry.filter(MasterKodeEllipse.bidang_kode == bidang_kode.strip().upper())
     if institute_code and institute_code.strip().upper() in ("D001", "D002"):
@@ -781,8 +875,11 @@ def list_ellipse_records(
                     _has_rc_filter(RiwayatSertifikasi.resource_code),
                 )
             )
-            if resource_code and resource_code.strip():
-                rq = rq.filter(rc_r_expr == resource_code.strip().upper())
+            rc_list = _parse_resource_codes(resource_code)
+            if len(rc_list) == 1:
+                rq = rq.filter(rc_r_expr == rc_list[0])
+            elif len(rc_list) > 1:
+                rq = rq.filter(rc_r_expr.in_(rc_list))
             if bidang_kode and bidang_kode.strip():
                 rq = rq.filter(MasterKodeEllipse.bidang_kode == bidang_kode.strip().upper())
             if institute_code and institute_code.strip().upper() in ("D001", "D002"):
@@ -961,6 +1058,9 @@ def export_for_nps_workbook(
             master_institute_code=r[18],
         ))
 
+    rc_list = _parse_resource_codes(resource_code)
+    units_norm = _normalize_units_param(unit_kerja)
+
     if include_riwayat and len(records) < MAX_ELLIPSE_EXPORT_ROWS:
         remain = MAX_ELLIPSE_EXPORT_ROWS - len(records)
         from models import MasterKodeEllipse
@@ -996,8 +1096,10 @@ def export_for_nps_workbook(
                 _has_rc_filter(RiwayatSertifikasi.resource_code),
             )
         )
-        if resource_code and resource_code.strip():
-            rq = rq.filter(rc_r_expr == resource_code.strip().upper())
+        if len(rc_list) == 1:
+            rq = rq.filter(rc_r_expr == rc_list[0])
+        elif len(rc_list) > 1:
+            rq = rq.filter(rc_r_expr.in_(rc_list))
         if bidang_kode and bidang_kode.strip():
             rq = rq.filter(MasterKodeEllipse.bidang_kode == bidang_kode.strip().upper())
         if institute_code and institute_code.strip().upper() in ("D001", "D002"):
@@ -1005,9 +1107,8 @@ def export_for_nps_workbook(
             rq = rq.filter(
                 _effective_institute_expr(rc_r_expr, RiwayatSertifikasi.institute_code, MasterKodeEllipse.institute_code) == ic_up
             )
-        units = _normalize_units_param(unit_kerja)
-        if units:
-            rq = rq.filter(Pegawai.unit_kerja.in_(units))
+        if units_norm:
+            rq = rq.filter(Pegawai.unit_kerja.in_(units_norm))
         if tahun is not None:
             rq = rq.filter(RiwayatSertifikasi.tahun_sertifikasi_lama == int(tahun))
         rq = _apply_status_filter_sql(rq, RiwayatSertifikasi.tgl_expired_lama, status_filter, today)
@@ -1132,7 +1233,12 @@ def export_for_nps_workbook(
         created += 1
 
     missing_count = 0
-    if include_missing:
+    has_code_specific_filter = bool(
+        rc_list
+        or (bidang_kode and bidang_kode.strip())
+        or (institute_code and institute_code.strip().upper() in ("D001", "D002"))
+    )
+    if include_missing and not has_code_specific_filter:
         mq = (
             db.query(
                 Sertifikasi.judul_sertifikasi,
@@ -1149,9 +1255,8 @@ def export_for_nps_workbook(
                 _missing_rc_filter(Sertifikasi.resource_code),
             )
         )
-        units = _normalize_units_param(unit_kerja)
-        if units:
-            mq = mq.filter(Pegawai.unit_kerja.in_(units))
+        if units_norm:
+            mq = mq.filter(Pegawai.unit_kerja.in_(units_norm))
         if tahun is not None:
             mq = mq.filter(Sertifikasi.tahun_sertifikasi == int(tahun))
         mq = _apply_status_filter_sql(mq, Sertifikasi.tgl_expired, status_filter, today)
@@ -1168,8 +1273,11 @@ def export_for_nps_workbook(
                     Sertifikasi.peran_skp.ilike(like, escape="\\"),
                 )
             )
-        m_rows = [
-            [
+        m_rows = []
+        for mr in mq.order_by(Sertifikasi.judul_sertifikasi.asc()).limit(MAX_ELLIPSE_EXPORT_ROWS).all():
+            if not _match_nid_type(mr[2], nid_type):
+                continue
+            m_rows.append([
                 mr[0] or "",
                 "",
                 mr[1] or "-",
@@ -1177,9 +1285,7 @@ def export_for_nps_workbook(
                 mr[3] or "",
                 mr[4] or "",
                 mr[5] or "",
-            ]
-            for mr in mq.order_by(Sertifikasi.judul_sertifikasi.asc()).limit(MAX_ELLIPSE_EXPORT_ROWS).all()
-        ]
+            ])
         missing_count = len(m_rows)
         if m_rows:
             _write_wo_sheet(wb, "Tidak ada Resource Code", MISSING_RC_HEADERS, m_rows, warn=True)
@@ -1191,16 +1297,47 @@ def export_for_nps_workbook(
     buf = io.BytesIO()
     wb.save(buf)
 
-    filename = f"For_NPS_{today.strftime('%m%y')}.xlsx"
+    filename = _build_export_filename(
+        today,
+        rc_list=rc_list,
+        bidang_kode=bidang_kode,
+        institute_code=institute_code,
+        nid_type=nid_type,
+        status_filter=status_filter,
+        units=units_norm,
+        tahun=tahun,
+        q=q,
+        include_riwayat=include_riwayat,
+    )
     if current_user is not None:
+        filter_parts: List[str] = []
+        if rc_list:
+            filter_parts.append(f"kode={','.join(rc_list)}")
+        if bidang_kode and bidang_kode.strip():
+            filter_parts.append(f"bidang={bidang_kode.strip().upper()}")
+        if institute_code and institute_code.strip().upper() in ("D001", "D002"):
+            filter_parts.append(f"inst={institute_code.strip().upper()}")
+        if (nid_type or "all").strip().lower() not in ("", "all"):
+            filter_parts.append(f"nid={nid_type.strip().lower()}")
+        if (status_filter or "all").strip().upper() not in ("", "ALL"):
+            filter_parts.append(f"status={status_filter.strip().upper()}")
+        if units_norm:
+            filter_parts.append(f"unit={','.join(units_norm[:3])}{'...' if len(units_norm) > 3 else ''}")
+        if tahun is not None:
+            filter_parts.append(f"tahun={int(tahun)}")
+        if include_riwayat:
+            filter_parts.append("riwayat=ya")
+        if q and q.strip():
+            filter_parts.append(f"q='{q.strip()[:40]}'")
+        filter_note = f" | filter: {'; '.join(filter_parts)}" if filter_parts else " | keseluruhan"
         record_audit(
             "EXPORT_ELLIPSE_FOR_NPS",
             "Kode Ellipse",
-            filename,
+            filename[:40],
             (
                 f"Ekspor MSO765 '{filename}': {len(records) - len(no_nid_rows) - deduped_count} baris unik, "
                 f"{deduped_count} duplikat diringkas, {len(no_nid_rows)} tanpa NID valid, "
-                f"{missing_count} belum ber-kode (mode={mode})."
+                f"{missing_count} belum ber-kode (mode={mode}{filter_note})."
             ),
             current_user,
             request=request,

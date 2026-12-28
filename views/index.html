@@ -797,11 +797,11 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                 <option value="by_institute">Sheet: DJK / K3 &amp; BNSP (MSO765)</option>
                 <option value="by_nid">Sheet: Organik / Bukan 2 Huruf</option>
               </select>
-              <label class="inline-check tab-action-check">
-                <input type="checkbox" id="ellipseExportIncludeMissing" checked>
-                + Tanpa Kode
+              <label class="inline-check tab-action-check" title="Jika dicentang, file Excel juga menyertakan sheet kuning 'Tidak ada Resource Code' berisi daftar sertifikat yang belum punya Kode Ellipse. Jika tidak dicentang, Excel hanya berisi data yang sudah ber-kode (siap upload MSO765).">
+                <input type="checkbox" id="ellipseExportIncludeMissing" data-change="onEllipseIncludeMissingChange" checked>
+                + Sheet Belum Ber-Kode
               </label>
-              <button type="button" class="btn btn-primary" data-action="exportForNpsExcel">Ekspor For NPS 0726.xlsx</button>
+              <button type="button" class="btn btn-primary" data-action="exportForNpsAllExcel" title="Ekspor seluruh data Kode Ellipse tanpa terpengaruh filter tabel di bawah.">Ekspor Keseluruhan</button>
             </div>
           </div>
 
@@ -812,7 +812,10 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             <div class="workbench-head stack">
               <div class="toolbar toolbar-main flush">
                 <input type="search" id="ellipseRecSearch" placeholder="Cari NID, nama, kode Ellipse, judul sertifikat, nomor..." data-input="refreshEllipseRecords" data-debounce="250" aria-label="Cari data Kode Ellipse" style="flex:1;min-width:220px;">
-                <input type="text" id="ellipseRecCodeFilter" placeholder="Kode (mis. PK21)" data-input="refreshEllipseRecords" data-debounce="250" aria-label="Filter resource code" style="width:140px;text-transform:uppercase;">
+                <select id="ellipseRecCodeSelect" class="ellipse-code-select" data-change="onEllipseCodeSelectChange" aria-label="Pilih jenis resource code">
+                  <option value="">Semua Resource Code</option>
+                </select>
+                <input type="text" id="ellipseRecCodeFilter" placeholder="Kode (A100, A106)" data-input="onEllipseCodeInputChange" data-debounce="250" aria-label="Filter resource code (bisa pisah koma)" title="Ketik 1 kode atau beberapa kode dipisahkan koma, mis. A100,A106" style="width:150px;text-transform:uppercase;">
                 <select id="ellipseRecBidangFilter" data-change="refreshEllipseRecords" aria-label="Filter bidang kerja">
                   <option value="">Semua Bidang (A–Q)</option>
                 </select>
@@ -848,6 +851,10 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
                   <input type="checkbox" id="ellipseRecIncludeRiwayat" data-change="refreshEllipseRecords">
                   Sertakan Riwayat Perpanjangan
                 </label>
+                <button type="button" class="btn btn-primary btn-sm ellipse-filter-export-btn" id="btnExportEllipseFiltered" data-action="exportForNpsFilteredExcel" title="Ekspor Excel mengikuti filter yang aktif saat ini. Jika semua filter diset ke 'Semua', seluruh data akan ikut terunduh.">Ekspor Sesuai Filter</button>
+              </div>
+              <div class="ellipse-filter-status" id="ellipseRecFilterSummary" aria-live="polite">
+                Menampilkan semua data ber-kode · <b>Ekspor Sesuai Filter</b> akan mengunduh semuanya jika semua filter diset ke Semua.
               </div>
             </div>
             <div class="table-scroll-container flush">

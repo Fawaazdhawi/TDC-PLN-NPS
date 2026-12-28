@@ -316,6 +316,39 @@ html[data-theme="dark"] .tab-action-select {
 html[data-theme="dark"] .ellipse-nid-warn {
   color: #fcd34d;
 }
+.ellipse-code-select {
+  min-width: 190px;
+  max-width: 260px;
+}
+.ellipse-filter-export-btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ellipse-filter-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted, #475569);
+  padding: 6px 2px 0;
+}
+.ellipse-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #7dd3fc;
+}
+html[data-theme="dark"] .ellipse-filter-chip {
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(14, 165, 233, 0.4);
+}
 .badge-inst {
   display: inline-flex;
   align-items: center;

@@ -217,6 +217,16 @@
   .tab-actions > .btn:first-child:nth-last-child(3) {
     grid-column: 1 / -1;
   }
+  .ellipse-code-select {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .ellipse-filter-export-btn {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
+  }
 
   /* Action Queue & KPI Cards */
   .action-grid {

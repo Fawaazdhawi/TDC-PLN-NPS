@@ -313,6 +313,49 @@ class TestKodeEllipseAndViewerAll(unittest.TestCase):
         self.assertNotIn("Tidak ada Resource Code", wb_q.sheetnames)
         wb_q.close()
 
+        # Verify summary exposes full used_codes list sorted by resource_code
+        summary = self.client.get("/api/kode-ellipse/summary", headers=self.staff_hdr).json()
+        used_codes = [c["resource_code"] for c in summary["filter_options"]["used_codes"]]
+        self.assertIn("A100", used_codes)
+        self.assertIn("BAKK", used_codes)
+        self.assertEqual(used_codes, sorted(used_codes))
+
+        # Verify multi-code filter works on both records and export (and omits 'Tidak ada Resource Code')
+        r_multi = self.client.get("/api/kode-ellipse/records?resource_code=A100,BAKK", headers=self.staff_hdr).json()
+        self.assertEqual({it["resource_code"] for it in r_multi["data"]}, {"A100", "BAKK"})
+
+        r_exp_multi = self.client.get(
+            "/api/kode-ellipse/export-for-nps?resource_code=A100,BAKK&include_missing=true",
+            headers=self.staff_hdr,
+        )
+        self.assertEqual(r_exp_multi.status_code, 200)
+        self.assertIn("A100_BAKK", r_exp_multi.headers.get("content-disposition", ""))
+        wb_m = openpyxl.load_workbook(io.BytesIO(r_exp_multi.content), data_only=True)
+        self.assertIn("DJK", wb_m.sheetnames)
+        self.assertNotIn("Tidak ada Resource Code", wb_m.sheetnames)
+        exported_codes = {row[2].value for row in wb_m["DJK"].iter_rows(min_row=2)}
+        self.assertEqual(exported_codes, {"A100", "BAKK"})
+        wb_m.close()
+
+        # Verify filtered export by unit + year + status + nid_type
+        r_exp_f = self.client.get(
+            "/api/kode-ellipse/export-for-nps?unit_kerja=UP+Brantas&tahun=2026&status=ALWAYS_ACTIVE&nid_type=non_organic&include_missing=true",
+            headers=self.staff_hdr,
+        )
+        self.assertEqual(r_exp_f.status_code, 200)
+        cd = r_exp_f.headers.get("content-disposition", "")
+        self.assertIn("For_NPS_", cd)
+        self.assertIn("2026", cd)
+        wb_f = openpyxl.load_workbook(io.BytesIO(r_exp_f.content), data_only=True)
+        self.assertIn("K3 & BNSP (Bukan 2 Huruf)", wb_f.sheetnames)
+        self.assertNotIn("DJK", wb_f.sheetnames)
+        wb_f.close()
+
+        # Verify unfiltered export keeps clean default filename For_NPS_MMYY.xlsx
+        r_exp_all = self.client.get("/api/kode-ellipse/export-for-nps", headers=self.staff_hdr)
+        self.assertEqual(r_exp_all.status_code, 200)
+        self.assertRegex(r_exp_all.headers.get("content-disposition", ""), r"For_NPS_\d{4}\.xlsx")
+
     def test_05_catalog_upsert_and_missing_auto_suggest_assign(self):
         # Catalog CRUD
         rc_new = "TST99"

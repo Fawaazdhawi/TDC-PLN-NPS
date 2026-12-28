@@ -1483,10 +1483,10 @@ def get_kode_ellipse_summary_endpoint(
 @router.get("/kode-ellipse/records", summary="Daftar Data Kode Ellipse Format 10 Kolom MSO765 (Admin/Staff)")
 def list_kode_ellipse_records_endpoint(
     q: str = Query("", description="Pencarian NID, nama, kode, judul, nomor"),
-    resource_code: str = Query("", description="Filter kode Ellipse spesifik"),
+    resource_code: str = Query("", description="Filter kode Ellipse spesifik (bisa multi pisah koma, mis. A100,A106)"),
     bidang_kode: str = Query("", description="Filter bidang kerja A–Q"),
     institute_code: str = Query("", description="Filter D001 / D002"),
-    nid_type: str = Query("all", description="all | organic | non_organic"),
+    nid_type: str = Query("all", description="all | organic | non_organic | invalid"),
     status_filter: str = Query("all", alias="status", description="all | AKTIF | WARNING | EXPIRED | ALWAYS_ACTIVE | BERLAKU"),
     unit_kerja: Optional[List[str]] = Query(None, description="Filter unit kerja (bisa multi)"),
     tahun: Optional[int] = Query(None, description="Filter tahun sertifikasi"),

@@ -113,13 +113,95 @@ function hydrateFilterDropdowns() {
   const bidang = opt.bidang || [];
   const units = opt.units || [];
   const years = opt.years || [];
+  const usedCodes = opt.used_codes || opt.top_codes || [];
 
   fillSelect('ellipseRecBidangFilter', 'Semua Bidang (A–Q)', bidang, (b) => b.kode, (b) => `${b.kode} · ${b.nama} (${formatNum(b.used_records)})`);
   fillSelect('ellipseCatBidangFilter', 'Semua Bidang (A–Q)', bidang, (b) => b.kode, (b) => `${b.kode} · ${b.nama} (${formatNum(b.catalog_count)})`);
+  fillSelect('ellipseRecCodeSelect', 'Semua Resource Code', usedCodes, (c) => c.resource_code, (c) => {
+    const desc = (c.judul_kompetensi || '').trim();
+    const shortDesc = desc.length > 34 ? `${desc.slice(0, 34)}…` : desc;
+    return shortDesc && shortDesc !== c.resource_code
+      ? `${c.resource_code} · ${shortDesc} (${formatNum(c.count)})`
+      : `${c.resource_code} (${formatNum(c.count)})`;
+  });
   fillSelect('ellipseRecUnitFilter', 'Semua Unit Kerja', units, (u) => u, (u) => u);
   fillSelect('ellipseMissUnitFilter', 'Semua Unit Kerja', units, (u) => u, (u) => u);
   fillSelect('ellipseRecYearFilter', 'Semua Tahun', years, (y) => y, (y) => y);
   fillSelect('ellipseMissYearFilter', 'Semua Tahun', years, (y) => y, (y) => y);
+  syncEllipseCodeSelectFromInput();
+  updateEllipseFilterStatus();
+}
+
+function syncEllipseCodeSelectFromInput() {
+  const sel = byId('ellipseRecCodeSelect');
+  const inp = byId('ellipseRecCodeFilter');
+  if (!sel || !inp) return;
+  const raw = (inp.value || '').trim().toUpperCase();
+  if (!raw) {
+    sel.value = '';
+    return;
+  }
+  const hasMatch = [...sel.options].some((opt) => opt.value === raw);
+  sel.value = hasMatch ? raw : '';
+}
+
+export function getActiveEllipseFilterLabels() {
+  const labels = [];
+  const q = (byId('ellipseRecSearch')?.value || '').trim();
+  const code = (byId('ellipseRecCodeFilter')?.value || '').trim().toUpperCase();
+  const bidang = byId('ellipseRecBidangFilter')?.value || '';
+  const inst = byId('ellipseRecInstFilter')?.value || '';
+  const nidType = byId('ellipseRecNidTypeFilter')?.value || 'all';
+  const statusVal = byId('ellipseRecStatusFilter')?.value || 'all';
+  const unit = byId('ellipseRecUnitFilter')?.value || '';
+  const year = byId('ellipseRecYearFilter')?.value || '';
+  const riw = Boolean(byId('ellipseRecIncludeRiwayat')?.checked);
+
+  if (q) labels.push(`Cari: "${q}"`);
+  if (code) labels.push(`Kode: ${code}`);
+  if (bidang) labels.push(`Bidang ${bidang}`);
+  if (inst) labels.push(`Institute ${inst}`);
+  if (nidType && nidType !== 'all') {
+    const nidMap = {
+      organic: 'NID Organik (2 Huruf)',
+      non_organic: 'NID Bukan 2 Huruf',
+      invalid: 'Tanpa NID Valid',
+    };
+    labels.push(nidMap[nidType] || nidType);
+  }
+  if (statusVal && statusVal !== 'all') labels.push(`Status: ${statusVal}`);
+  if (unit) labels.push(`Unit: ${unit}`);
+  if (year) labels.push(`Tahun: ${year}`);
+  if (riw) labels.push('+ Riwayat');
+  return labels;
+}
+
+function updateEllipseFilterStatus() {
+  const sumEl = byId('ellipseRecFilterSummary');
+  const btn = byId('btnExportEllipseFiltered');
+  const labels = getActiveEllipseFilterLabels();
+  const total = Number(elState.records.total || 0);
+  const codeVal = (byId('ellipseRecCodeFilter')?.value || '').trim();
+  const bidangVal = byId('ellipseRecBidangFilter')?.value || '';
+  const instVal = byId('ellipseRecInstFilter')?.value || '';
+  const hasCodeSpecific = Boolean(codeVal || bidangVal || instVal);
+  const incMissing = byId('ellipseExportIncludeMissing')?.checked !== false;
+
+  if (btn) {
+    btn.textContent = labels.length
+      ? `Ekspor Sesuai Filter (${formatNum(total)})`
+      : `Ekspor Sesuai Filter (Semua: ${formatNum(total)})`;
+  }
+  if (!sumEl) return;
+
+  if (!labels.length) {
+    sumEl.innerHTML = `Filter saat ini: <b>Semua data ber-kode (${formatNum(total)} baris)</b> · Tombol <b>Ekspor Sesuai Filter</b> akan mengunduh semuanya.`;
+  } else {
+    const missNote = incMissing && hasCodeSpecific
+      ? ' · <span class="muted">Sheet Belum Ber-Kode dilewati karena filter kode/bidang/institute aktif.</span>'
+      : '';
+    sumEl.innerHTML = `Filter aktif: ${labels.map((l) => `<span class="ellipse-filter-chip">${esc(l)}</span>`).join(' ')} · <b>${formatNum(total)} baris</b> siap diekspor.${missNote}`;
+  }
 }
 
 export async function loadEllipseSummary() {
@@ -241,6 +323,7 @@ export async function loadEllipseRecords(page = elState.records.page) {
       pages: res.pages || 1,
     };
     renderRecordsTable();
+    updateEllipseFilterStatus();
   } catch (e) {
     if (seq !== recSeq) return;
     if (tbl) tbl.innerHTML = `<tbody>${emptyRow(14, e.message || 'Gagal memuat data.')}</tbody>`;
@@ -437,14 +520,7 @@ export function setEllipseTab(tabName) {
   else if (next === 'missing') loadEllipseMissing(elState.missing.page);
 }
 
-async function exportForNpsExcel(btn) {
-  const sheetMode = byId('ellipseExportMode')?.value || 'by_institute';
-  const includeMissing = byId('ellipseExportIncludeMissing')?.checked !== false;
-  const qs = buildRecordFilterParams(1, 50);
-  qs.delete('page');
-  qs.delete('limit');
-  qs.set('sheet_mode', sheetMode);
-  qs.set('include_missing', includeMissing ? 'true' : 'false');
+async function _downloadForNpsExcel(btn, qs, labelToast) {
   await withBusy(btn, 'Menyiapkan Excel...', async () => {
     try {
       const resp = await fetch(apiUrl(`/api/kode-ellipse/export-for-nps?${qs.toString()}`), {
@@ -468,12 +544,36 @@ async function exportForNpsExcel(btn) {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      toast.ok(`Berkas ${fname} berhasil diunduh.`, 'Ekspor For NPS');
+      toast.ok(`Berkas ${fname} berhasil diunduh.`, labelToast);
     } catch (e) {
       toast.err(e.message || 'Gagal mengekspor Excel For NPS.', 'Ekspor Gagal');
     }
   });
 }
+
+async function exportForNpsAllExcel(btn) {
+  const sheetMode = byId('ellipseExportMode')?.value || 'by_institute';
+  const includeMissing = byId('ellipseExportIncludeMissing')?.checked !== false;
+  const qs = buildEllipseQueryParams({
+    sheet_mode: sheetMode,
+    include_missing: includeMissing ? 'true' : 'false',
+  });
+  await _downloadForNpsExcel(btn, qs, 'Ekspor Keseluruhan');
+}
+
+async function exportForNpsFilteredExcel(btn) {
+  const sheetMode = byId('ellipseExportMode')?.value || 'by_institute';
+  const includeMissing = byId('ellipseExportIncludeMissing')?.checked !== false;
+  const qs = buildRecordFilterParams(1, 50);
+  qs.delete('page');
+  qs.delete('limit');
+  qs.set('sheet_mode', sheetMode);
+  qs.set('include_missing', includeMissing ? 'true' : 'false');
+  const hasFilter = getActiveEllipseFilterLabels().length > 0;
+  await _downloadForNpsExcel(btn, qs, hasFilter ? 'Ekspor Sesuai Filter' : 'Ekspor Semua Data');
+}
+
+const exportForNpsExcel = exportForNpsFilteredExcel;
 
 function openEllipseCatalogModal(el) {
   const code = (el?.dataset?.code || '').trim().toUpperCase();
@@ -621,14 +721,32 @@ async function submitAssignEllipse(btn) {
 }
 
 function resetEllipseRecFilters() {
-  ['ellipseRecSearch', 'ellipseRecCodeFilter', 'ellipseRecBidangFilter', 'ellipseRecInstFilter', 'ellipseRecUnitFilter', 'ellipseRecYearFilter'].forEach((id) => {
+  ['ellipseRecSearch', 'ellipseRecCodeSelect', 'ellipseRecCodeFilter', 'ellipseRecBidangFilter', 'ellipseRecInstFilter', 'ellipseRecUnitFilter', 'ellipseRecYearFilter'].forEach((id) => {
     const el = byId(id);
     if (el) el.value = '';
   });
   const nidSel = byId('ellipseRecNidTypeFilter'); if (nidSel) nidSel.value = 'all';
   const stSel = byId('ellipseRecStatusFilter'); if (stSel) stSel.value = 'all';
   const riwChk = byId('ellipseRecIncludeRiwayat'); if (riwChk) riwChk.checked = false;
+  updateEllipseFilterStatus();
   loadEllipseRecords(1);
+}
+
+function onEllipseCodeSelectChange(el) {
+  const inp = byId('ellipseRecCodeFilter');
+  if (inp) inp.value = (el?.value || '').toUpperCase();
+  updateEllipseFilterStatus();
+  loadEllipseRecords(1);
+}
+
+function onEllipseCodeInputChange() {
+  syncEllipseCodeSelectFromInput();
+  updateEllipseFilterStatus();
+  loadEllipseRecords(1);
+}
+
+function onEllipseIncludeMissingChange() {
+  updateEllipseFilterStatus();
 }
 
 function applyEllipseSuggestion(el) {
@@ -682,19 +800,25 @@ function toggleSelectAllEllipseMissing(el) {
 }
 
 function filterEllipseByCode(el) {
+  const code = (el.dataset.code || '').toUpperCase();
   const inp = byId('ellipseRecCodeFilter');
-  if (inp) inp.value = (el.dataset.code || '').toUpperCase();
+  if (inp) inp.value = code;
+  syncEllipseCodeSelectFromInput();
+  updateEllipseFilterStatus();
   loadEllipseRecords(1);
 }
 
 function jumpEllipseCodeToRecords(el) {
+  const code = (el.dataset.code || '').toUpperCase();
   const inp = byId('ellipseRecCodeFilter');
-  if (inp) inp.value = (el.dataset.code || '').toUpperCase();
+  if (inp) inp.value = code;
+  syncEllipseCodeSelectFromInput();
+  updateEllipseFilterStatus();
   setEllipseTab('records');
 }
 
 function handleSetEllipseTab(el) { setEllipseTab(el.dataset.tab); }
-function handleRefreshEllipseRecords() { loadEllipseRecords(1); }
+function handleRefreshEllipseRecords() { updateEllipseFilterStatus(); loadEllipseRecords(1); }
 function handleGotoEllipseRecPage(el) { loadEllipseRecords(Number(el.dataset.page) || 1); }
 function handleRefreshEllipseCatalog() { loadEllipseCatalog(1); }
 function handleGotoEllipseCatPage(el) { loadEllipseCatalog(Number(el.dataset.page) || 1); }
@@ -720,6 +844,11 @@ export function initKodeEllipse() {
     refreshEllipseMissing: handleRefreshEllipseMissing,
     gotoEllipseMissPage: handleGotoEllipseMissPage,
     exportForNpsExcel,
+    exportForNpsAllExcel,
+    exportForNpsFilteredExcel,
+    onEllipseCodeSelectChange,
+    onEllipseCodeInputChange,
+    onEllipseIncludeMissingChange,
     openEllipseCatalogModal,
     saveEllipseCatalog,
     openImportKomparasiModal,
