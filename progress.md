@@ -5,6 +5,19 @@
 - **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
 - **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
 
+## 0.74. Deploy AI Copilot `581cdd4`, Pemindahan Sertifikat Pemerintah ke Internal, Penyatuan `Sertifikat Pelatihan`, & Pembersihan `pegawai.xls` (`main`, `2026-12-28`)
+- **AI Copilot (`581cdd4`) Live:** Container `app` di VPS direbuild dari `main` (`443dc42` / `9f5b331`); terverifikasi `FALLBACK_REFUSAL_REPLY` hadir **3×** di dalam container aktif (sebelumnya `0`).
+- **Sidebar & UI (`views/index.html`, `public/js/core/session.js`, `public/js/core/data.js`, `public/js/features/pegawai.js`, `controllers/master_controller.py`):**
+  - **`Sertifikat Pelatihan`** dijadikan **1 menu tunggal terpadu** (tanpa sub-menu Internal/Eksternal); **`Sertifikat Sertifikasi`** tetap memiliki *Internal* & *Eksternal*.
+  - `GET /api/pegawai` kini menghitung `jumlah_sertifikasi`, `jumlah_pelatihan`, `jumlah_riwayat`, dan `sumber_info` secara batch SQL (zero N+1); tabel `Data Pegawai` & modal detail menampilkan angka riil serta banner penjelasan untuk pegawai tanpa file sertifikat (`Data Master SDM (Ellipse / pegawai.xls)` + tombol ke `Lampiran Kegiatan`).
+- **Eksekusi Database Live (`scripts/sync_gov_certs_and_pegawai_cleanup.py`, backup `main_pre_gov_sync_20261228.sql.gz` & `main_post_gov_sync_20261228.sql.gz` `15M` + `sync_gov_and_pegawai_20261228_rollback.json`):**
+  - `2.501` sertifikasi instansi pemerintah/nasional (`ESDM`, `DJK`, `SKP`, `ELESKA/HAKIT`, `Kemnaker/trans`, `Disnaker`, `BNSP`, `LSP`, `LSK`, `PJK3 K3`, `PLN`) dipindahkan ke internal `sertifikasi` (`530` NID resmi + `1.971` `NON-NID-*`, termasuk `SUHARDI` ESDM & `MOCHAMMAD IMAM SAPUTRO` Kemnaker).
+  - `2.061` sertifikat pelatihan/training (`2.032` dari `PELATIHAN` + `29` judul `Pelatihan`/`Training`/`Course`/`Pembekalan` dari `SERTIFIKASI`) disatukan ke tabel `pelatihan` (`394` NID resmi + `1.667` `NON-NID-*`).
+  - Tersisa **`64`** sertifikat swasta/internasional non-pemerintah di `sertifikat_eksternal` (`SERTIFIKASI=64`, `PELATIHAN=0`), dan **100% pesertanya terdata di `Data Pegawai`**.
+  - Perbaikan `pegawai.xls`: `0024081FUP` → `AJI PRASTYO`, `9525039POC` → `GINANJAR WAHYU SAPUTRO`, `9225040POC` → `EDY KARONA BUKIT`, swap `SUDIRMAN`/`6914003DRI` → `nid=6914003DRI, nama=SUDIRMAN`, soft-delete `9226004ILO` (`????? ?????? ???`) & `UJITETAP`. **Sisa `pegawai_with_qmark = 0`**.
+  - Total DB live akhir: `sertifikasi_active=32.681`, `pelatihan_active=25.934`, `sertifikat_eksternal_active=64`, `pegawai_active=16.817` (`2.065` `NON-NID-*`). `AuditLog #68943`.
+- **Verifikasi:** `py_compile`, `pytest` (**29/29 PASS**), `node --test` (**42/42 PASS**), `CDN=0`, `GRAD=0`, `/livez` & `/readyz` OK, `/monitoring` HTTP `200`.
+
 ## 0.73. Reklasifikasi 6.027 Sertifikat Eksternal (Data Master Okt 2026 & `pegawai.xls`) + Pemisahan Sidebar `Sertifikat Sertifikasi` / `Sertifikat Pelatihan` (Alembic `0011`, `main`, `2026-12-28`)
 - **Temuan Forensik (`6.027` sertifikat eksternal aktif):**
   - Seluruh **13.779** NID resmi dari `Data Master_V9 Oktober 2026` (`ready_sync.xlsx` + `publish.xlsm` termasuk sheet unit) dan `pegawai.xls` (termasuk `980` NID alfanumerik `FJ2`) sudah ada 100% di tabel `pegawai`.
