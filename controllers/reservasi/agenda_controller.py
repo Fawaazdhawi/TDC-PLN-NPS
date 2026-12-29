@@ -268,6 +268,36 @@ def _validate_datetime_range(tgl_start: str, tgl_end: str, waktu_start: str, wak
         raise HTTPException(status_code=400, detail="Waktu selesai kegiatan harus lebih besar dari waktu mulai")
 
 
+def _check_start_in_past(tgl_start: str, waktu_start: str) -> Optional[str]:
+    """Kembalikan pesan error Bahasa Indonesia jika tanggal/jam mulai sudah lewat (WIB), atau None jika masih valid."""
+    tgl_clean = (tgl_start or "").strip()
+    w_clean = (waktu_start or "08:00").strip()
+    d_start = datetime.strptime(tgl_clean, "%Y-%m-%d").date()
+    ws_min = _parse_hhmm_to_minutes(w_clean, "waktu mulai")
+
+    now_dt = now_wib()
+    now_date = now_dt.date()
+    now_min = now_dt.hour * 60 + now_dt.minute
+    if d_start < now_date:
+        return (
+            f"Tanggal mulai ({tgl_clean}) sudah berlalu. "
+            "Reservasi hanya dapat diajukan untuk waktu yang akan datang (WIB)."
+        )
+    if d_start == now_date and ws_min <= now_min:
+        return (
+            f"Jam mulai ({w_clean} WIB) pada hari ini sudah lewat "
+            f"(saat ini pukul {now_dt.strftime('%H:%M')} WIB). "
+            "Silakan pilih jam yang lebih akhir atau tanggal berikutnya."
+        )
+    return None
+
+
+def _validate_not_in_past(tgl_start: str, waktu_start: str) -> None:
+    msg = _check_start_in_past(tgl_start, waktu_start)
+    if msg:
+        raise HTTPException(status_code=400, detail=msg)
+
+
 # Memeriksa tumpang tindih tanggal dan jam pemakaian ruangan terhadap agenda aktif/pending
 def check_room_conflict(
     db: Session,
@@ -688,13 +718,25 @@ def check_availability(
     db: Session = Depends(get_db),
     current_user: Optional[Dict[str, Any]] = Depends(get_tdc_user_optional),
 ):
+    w_start_clean = waktu or "08:00"
+    w_end_clean = waktu_selesai or "17:00"
+    tgl_end_clean = tgl_selesai or tgl_agenda
+    _validate_datetime_range(tgl_agenda, tgl_end_clean, w_start_clean, w_end_clean)
+    past_msg = _check_start_in_past(tgl_agenda, w_start_clean)
+    if past_msg:
+        return {
+            "status": True,
+            "available": False,
+            "is_past": True,
+            "message": past_msg,
+        }
     conflict = check_room_conflict(
         db=db,
         room_id=room_id,
         tgl_start=tgl_agenda,
-        tgl_end=tgl_selesai or tgl_agenda,
-        waktu_start=waktu or "08:00",
-        waktu_end=waktu_selesai or "17:00",
+        tgl_end=tgl_end_clean,
+        waktu_start=w_start_clean,
+        waktu_end=w_end_clean,
         exclude_id=exclude_id,
     )
     if conflict:
@@ -985,6 +1027,9 @@ def save_agenda(
         return {"status": False, "message": "Format alamat email pemohon tidak valid.", "data": {"agenda_pic_email": "Format email tidak valid"}}
 
     _validate_datetime_range(tgl_awal, tgl_akhir, w_start, w_end)
+    is_public_portal_route = request.url.path.rstrip("/").endswith("/home/agenda/save")
+    if is_public_portal_route or not _can_operate(current_user):
+        _validate_not_in_past(tgl_awal, w_start)
     tempat_val = payload.agenda_tempat if payload.agenda_tempat is not None else (payload.room_id or "9")
 
     _lock_room_row(db, str(tempat_val))
@@ -1149,6 +1194,8 @@ def update_agenda(id: int, payload: AgendaUpdateRequest, request: Request, db: S
     target_w_end = payload.waktu_selesai if payload.waktu_selesai is not None else (agenda.waktu_selesai or "17:00")
 
     _validate_datetime_range(target_tgl_start, target_tgl_end, target_w_start, target_w_end)
+    if not is_op:
+        _validate_not_in_past(target_tgl_start, target_w_start)
     target_status = payload.jenis_agenda if (is_op and payload.jenis_agenda is not None) else agenda.jenis_agenda
     if target_status != 2:
         _lock_room_row(db, str(target_room))

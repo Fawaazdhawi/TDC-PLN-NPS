@@ -4121,6 +4121,19 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 6l8-8M0 8l8-8M6 10l8-8' stroke='%23FBBF24' stroke-opacity='0.28' stroke-width='2'/%3E%3C/svg%3E");
         }
 
+        .hm-slot-cell--past {
+            background: rgba(148, 163, 184, 0.14);
+            border: 1px dashed rgba(100, 116, 139, 0.35);
+            color: #64748B;
+            cursor: not-allowed;
+        }
+
+        .theme--dark .hm-slot-cell--past {
+            background: rgba(148, 163, 184, 0.10);
+            border-color: rgba(148, 163, 184, 0.28);
+            color: #94A3B8;
+        }
+
         /* ============================================================== */
         /* VIEW 6: KONTAK KAMI (DISPATCH DIRECTORY & BLUEPRINT TITLE-BLOCK)*/
         /* ============================================================== */
@@ -5911,7 +5924,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         </div>
 
                         <v-btn block large color="#005A9C" dark class="font-weight-bold mb-2"
-                            @click="openBookingWithSlot(selectedRoomDetail, today, finderStart || '08:00', finderEnd || '12:00'); roomDrawer = false;">
+                            @click="openBookingForRoom(selectedRoomDetail); roomDrawer = false;">
                             <v-icon left small>mdi-calendar-plus</v-icon> Pesan Ruangan Ini
                         </v-btn>
                         <v-btn v-if="isLoggedIn" block outlined color="primary" class="font-weight-bold"
@@ -5953,12 +5966,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                     <div class="hm-finder__row">
                                         <div class="hm-field">
                                             <label for="hmFinderDate">{{ cmsHome.finder_date_label }}</label>
-                                            <input id="hmFinderDate" v-model="finderDate" type="date" />
+                                            <input id="hmFinderDate" v-model="finderDate" type="date" :min="minBookingDate" />
                                         </div>
                                         <div class="hm-field">
                                             <label for="hmFinderStart">{{ cmsHome.finder_start_label }}</label>
                                             <select id="hmFinderStart" v-model="finderStart">
-                                                <option v-for="t in finderStartOptions" :key="'fs-'+t" :value="t">{{ t
+                                                <option v-for="t in finderStartOptions" :key="'fs-'+t" :value="t"
+                                                    :disabled="finderDate === minBookingDate && isMatrixSlotPast(finderDate, t)">{{ t
                                                     }}</option>
                                             </select>
                                         </div>
@@ -7375,7 +7389,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                         <td v-for="(slot, sIdx) in rm.slots" :key="sIdx" class="hm-switchboard-td"
                                             :class="{ 'hm-switchboard-td--now': isCurrentWibHour(slot.hour) }">
                                             <!-- Slot Kosong (Click / Drag to Select) -->
-                                            <div v-if="slot.available" role="button" tabindex="0"
+                                            <div v-if="slot.available && !isMatrixSlotPast(matrixDate, slot.hour)" role="button" tabindex="0"
                                                 @mousedown.prevent="onMatrixSlotMouseDown(rm, slot, sIdx, $event)"
                                                 @mouseenter="onMatrixSlotMouseEnter(rm, slot, sIdx)"
                                                 @mouseup="onMatrixSlotMouseUp(rm, slot, sIdx)"
@@ -7385,6 +7399,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                 :title="isSlotInDragRange(rm.room_id, sIdx) ? 'Lepas klik untuk memesan durasi ini' : 'Klik atau seret (drag) untuk pesan: ' + slot.hour + ' - ' + getNextHour(sIdx)">
                                                 <span v-if="isSlotInDragRange(rm.room_id, sIdx)">&check;</span>
                                                 <span v-else>+</span>
+                                            </div>
+
+                                            <!-- Slot Waktu Sudah Lewat -->
+                                            <div v-else-if="slot.available"
+                                                class="hm-slot-cell hm-slot-cell--past"
+                                                aria-disabled="true"
+                                                :title="'Waktu sudah lewat (' + slot.hour + ' WIB)'">
+                                                <span>&ndash;</span>
                                             </div>
 
                                             <!-- Slot Terisi / Pending -->
@@ -7709,7 +7731,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                             v-on="on" :error-messages="tgl_agendaError" outlined
                                                             dense></v-text-field>
                                                     </template>
-                                                    <v-date-picker v-model="tglMulaiAgenda" @change="onDateStartChange"
+                                                    <v-date-picker v-model="tglMulaiAgenda" :min="minBookingDate" @change="onDateStartChange"
                                                         color="primary"></v-date-picker>
                                                 </v-menu>
                                             </v-col>
@@ -7727,7 +7749,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                             v-bind="attrs" v-on="on" :error-messages="tgl_selesaiError"
                                                             outlined dense></v-text-field>
                                                     </template>
-                                                    <v-date-picker v-model="tglSelesaiAgenda" :min="tglMulaiAgenda"
+                                                    <v-date-picker v-model="tglSelesaiAgenda" :min="tglMulaiAgenda || minBookingDate"
                                                         @change="onDateEndChange" color="primary"></v-date-picker>
                                                 </v-menu>
                                             </v-col>
@@ -7749,7 +7771,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                             v-bind="attrs" v-on="on" :error-messages="waktuError"
                                                             outlined dense></v-text-field>
                                                     </template>
-                                                    <v-time-picker v-if="time" v-model="waktu" full-width
+                                                    <v-time-picker v-if="time" v-model="waktu" :min="minStartTimeForSelectedDate" full-width
                                                         @click:minute="$refs.time.save(waktu); checkRoomAvailability();"
                                                         format="24hr" color="primary"></v-time-picker>
                                                 </v-menu>
@@ -7769,7 +7791,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                             :error-messages="waktu_selesaiError" outlined
                                                             dense></v-text-field>
                                                     </template>
-                                                    <v-time-picker v-if="time1" v-model="waktuSelesai" full-width
+                                                    <v-time-picker v-if="time1" v-model="waktuSelesai" :min="minEndTimeForSelectedDate" full-width
                                                         @click:minute="$refs.time1.save(waktuSelesai); checkRoomAvailability();"
                                                         format="24hr" color="primary"></v-time-picker>
                                                 </v-menu>
@@ -8940,6 +8962,50 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             return `${yyyy}-${mm}-${dd}`;
         }
 
+        function _hmGetWibNowInfo() {
+            const wib = new Date(Date.now() + 7 * 3600000);
+            const fmtDate = (dt) => `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+            const tmr = new Date(wib.getTime() + 86400000);
+            const hour = wib.getUTCHours();
+            const minute = wib.getUTCMinutes();
+            return {
+                todayStr: fmtDate(wib),
+                tomorrowStr: fmtDate(tmr),
+                hour,
+                minute,
+                totalMin: hour * 60 + minute,
+                hhmm: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+            };
+        }
+
+        function _hmIsStartInPastWib(dateStr, timeStr) {
+            if (!dateStr) return false;
+            const info = _hmGetWibNowInfo();
+            const ds = String(dateStr).trim().slice(0, 10);
+            if (ds < info.todayStr) return true;
+            if (ds > info.todayStr) return false;
+            const startMin = _hmToMinutes(timeStr || '08:00');
+            return startMin <= info.totalMin;
+        }
+
+        function _hmDefaultBookingSlotWib() {
+            const info = _hmGetWibNowInfo();
+            if (info.hour < 16) {
+                const startH = Math.max(8, info.hour + 1);
+                const endH = Math.min(17, startH + 2);
+                return {
+                    date: info.todayStr,
+                    start: `${String(startH).padStart(2, '0')}:00`,
+                    end: `${String(Math.max(endH, startH + 1)).padStart(2, '0')}:00`,
+                };
+            }
+            return {
+                date: info.tomorrowStr,
+                start: '08:00',
+                end: '16:00',
+            };
+        }
+
         function _hmToMinutes(timeStr) {
             if (!timeStr) return 0;
             const parts = String(timeStr).trim().split(':');
@@ -9874,7 +9940,29 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 if (!this.finderDate || !this.finderStart || !this.finderEnd || _hmToMinutes(this.finderEnd) <= _hmToMinutes(this.finderStart)) {
                     return [];
                 }
+                if (_hmIsStartInPastWib(this.finderDate, this.finderStart)) {
+                    return [];
+                }
                 return list.filter(rm => !_hmRoomHasConflict(rm, this.events, this.finderDate, this.finderStart, this.finderEnd));
+            },
+            minBookingDate() {
+                void this.liveNowMinute;
+                return _hmGetWibNowInfo().todayStr;
+            },
+            minStartTimeForSelectedDate() {
+                void this.liveNowMinute;
+                const info = _hmGetWibNowInfo();
+                if (this.tglMulaiAgenda !== info.todayStr) return undefined;
+                const nextMin = Math.min(23 * 60 + 59, info.totalMin + 1);
+                const hh = String(Math.floor(nextMin / 60)).padStart(2, '0');
+                const mm = String(nextMin % 60).padStart(2, '0');
+                return `${hh}:${mm}`;
+            },
+            minEndTimeForSelectedDate() {
+                if (this.tglSelesaiAgenda && this.tglMulaiAgenda && this.tglSelesaiAgenda === this.tglMulaiAgenda) {
+                    return this.waktu || undefined;
+                }
+                return undefined;
             },
             homeMatrixPreviewRooms() {
                 const rows = Array.isArray(this.matrixData) ? this.matrixData.slice() : [];
@@ -10653,17 +10741,28 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 this.selectedRoomDetail = room;
                 this.roomDrawer = true;
             },
+            openBookingForRoom(room) {
+                const defSlot = _hmDefaultBookingSlotWib();
+                this.openBookingWithSlot(room, defSlot.date, defSlot.start, defSlot.end);
+            },
             openBookingWithSlot(room, dateStr, startTime, endTime) {
+                const targetDate = dateStr || _hmDefaultBookingSlotWib().date;
+                const targetStart = startTime || '08:00';
+                const targetEnd = endTime || '12:00';
+                if (_hmIsStartInPastWib(targetDate, targetStart)) {
+                    this.snackbar = true;
+                    this.snackbarMessage = 'Waktu mulai sudah lewat (WIB). Silakan pilih jam yang lebih akhir atau tanggal berikutnya.';
+                    return;
+                }
                 this.bookingStep = 1;
                 if (room && room.room_id) {
                     this.tempatAgenda = room.room_id;
                 }
-                const targetDate = dateStr || _hmGetLocalToday();
                 this.tglAgenda = [targetDate, targetDate];
                 this.tglMulaiAgenda = targetDate;
                 this.tglSelesaiAgenda = targetDate;
-                this.waktu = startTime || '08:00';
-                this.waktuSelesai = endTime || '12:00';
+                this.waktu = targetStart;
+                this.waktuSelesai = targetEnd;
                 this.modalAddOpen();
                 if (room && room.room_nama) {
                     this.snackbar = true;
@@ -11180,9 +11279,18 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 }
                 return '17:00';
             },
+            isMatrixSlotPast(dateStr, slotHour) {
+                void this.liveNowMinute;
+                return _hmIsStartInPastWib(dateStr, slotHour);
+            },
             onMatrixSlotMouseDown(room, slot, sIdx, event) {
                 if (event && event.button !== 0) return;
                 if (!slot || !slot.available) return;
+                if (_hmIsStartInPastWib(this.matrixDate, slot.hour)) {
+                    this.snackbar = true;
+                    this.snackbarMessage = 'Waktu mulai sudah lewat (WIB). Silakan pilih jam yang lebih akhir atau tanggal berikutnya.';
+                    return;
+                }
                 this.matrixDrag.isDragging = true;
                 this.matrixDrag.roomId = room.room_id;
                 this.matrixDrag.startSlotIdx = sIdx;
@@ -11194,7 +11302,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const max = Math.max(this.matrixDrag.startSlotIdx, sIdx);
                 let valid = true;
                 for (let i = min; i <= max; i++) {
-                    if (!room.slots[i] || !room.slots[i].available) {
+                    if (!room.slots[i] || !room.slots[i].available || _hmIsStartInPastWib(this.matrixDate, room.slots[i].hour)) {
                         valid = false;
                         break;
                     }
@@ -11230,6 +11338,11 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 }
 
                 const startHour = this.operatingHours[startIdx];
+                if (_hmIsStartInPastWib(this.matrixDate, startHour)) {
+                    this.snackbar = true;
+                    this.snackbarMessage = 'Waktu mulai sudah lewat (WIB). Silakan pilih jam yang lebih akhir atau tanggal berikutnya.';
+                    return;
+                }
                 const endHourNum = parseInt(this.operatingHours[endIdx].split(':')[0], 10) + 1;
                 const endHour = String(Math.min(endHourNum, 17)).padStart(2, '0') + ':00';
 
@@ -12096,6 +12209,8 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const tglMulai = this.tglMulaiAgenda || (Array.isArray(this.tglAgenda) ? this.tglAgenda[0] : this.tglAgenda) || '';
                 const tglAkhir = this.tglSelesaiAgenda || (Array.isArray(this.tglAgenda) ? (this.tglAgenda[1] || this.tglAgenda[0]) : this.tglAgenda) || tglMulai;
 
+                this.tgl_agendaError = '';
+                this.waktuError = '';
                 if (!this.tempatAgenda || !tglMulai) {
                     this.conflictState = { checked: false, hasConflict: false, message: '' };
                     return;
@@ -12104,6 +12219,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const wStart = this.waktu || '08:00';
                 const wEnd = this.waktuSelesai || '17:00';
 
+                if (_hmIsStartInPastWib(tglMulai, wStart)) {
+                    const pastMsg = 'Jadwal sudah lewat (WIB). Silakan pilih jam yang lebih akhir atau tanggal berikutnya.';
+                    this.conflictState = { checked: true, hasConflict: true, message: pastMsg };
+                    if (tglMulai < _hmGetWibNowInfo().todayStr) {
+                        this.tgl_agendaError = pastMsg;
+                    } else {
+                        this.waktuError = pastMsg;
+                    }
+                    return;
+                }
                 if (tglAkhir < tglMulai) {
                     this.conflictState = { checked: true, hasConflict: true, message: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.' };
                     return;
@@ -12143,11 +12268,20 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 }
                 this.autofillActive = false;
                 this.conflictState = { checked: false, hasConflict: false, message: '' };
-                const today = _hmGetLocalToday();
-                if (!this.tglMulaiAgenda) this.tglMulaiAgenda = today;
-                if (!this.tglSelesaiAgenda) this.tglSelesaiAgenda = today;
-                if (!this.waktu) this.waktu = '08:00';
-                if (!this.waktuSelesai) this.waktuSelesai = '16:00';
+                const defSlot = _hmDefaultBookingSlotWib();
+                if (!this.tglMulaiAgenda || _hmIsStartInPastWib(this.tglMulaiAgenda, this.waktu || '08:00')) {
+                    this.tglMulaiAgenda = defSlot.date;
+                    this.tglSelesaiAgenda = defSlot.date;
+                    this.tglAgenda = [defSlot.date, defSlot.date];
+                    this.waktu = defSlot.start;
+                    this.waktuSelesai = defSlot.end;
+                } else {
+                    if (!this.tglSelesaiAgenda || this.tglSelesaiAgenda < this.tglMulaiAgenda) {
+                        this.tglSelesaiAgenda = this.tglMulaiAgenda;
+                    }
+                    if (!this.waktu) this.waktu = defSlot.start;
+                    if (!this.waktuSelesai) this.waktuSelesai = defSlot.end;
+                }
                 if (this.isLoggedIn && this.currentUser) {
                     if (!this.picNama) this.picNama = this.currentUser.fullname || this.currentUser.username || '';
                     if (!this.picEmail && this.currentUser.email) this.picEmail = this.currentUser.email;
@@ -12217,6 +12351,17 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 }
                 const tglMulai = this.tglMulaiAgenda || (Array.isArray(this.tglAgenda) ? this.tglAgenda[0] : this.tglAgenda);
                 const tglAkhir = this.tglSelesaiAgenda || (Array.isArray(this.tglAgenda) ? (this.tglAgenda[1] || this.tglAgenda[0]) : this.tglAgenda) || tglMulai;
+                if (_hmIsStartInPastWib(tglMulai, this.waktu || '08:00')) {
+                    const pastMsg = 'Jadwal sudah lewat (WIB). Silakan pilih jam yang lebih akhir atau tanggal berikutnya.';
+                    if (tglMulai < _hmGetWibNowInfo().todayStr) {
+                        this.tgl_agendaError = pastMsg;
+                    } else {
+                        this.waktuError = pastMsg;
+                    }
+                    this.snackbar = true;
+                    this.snackbarMessage = pastMsg;
+                    return;
+                }
                 if (tglAkhir < tglMulai || (tglMulai === tglAkhir && (this.waktuSelesai || '17:00') <= (this.waktu || '08:00'))) {
                     this.snackbar = true;
                     this.snackbarMessage = 'Rentang tanggal atau jam selesai harus lebih akhir dari waktu mulai.';

@@ -7550,9 +7550,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                             @click:append="showOAuthClientSecret = !showOAuthClientSecret"
                                                             outlined dense class="mb-2">
                                                         </v-text-field>
-                                                        <v-btn height="32" small class="ctrl-btn-outline" @click="saveGoogleOAuthAppConfig()" :loading="oauthAppSaving">
-                                                            <v-icon left x-small>mdi-content-save</v-icon> Perbarui Kredensial OAuth
-                                                        </v-btn>
+                                                        <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                                            <v-btn height="32" small class="ctrl-btn-outline" @click="saveGoogleOAuthAppConfig()" :loading="oauthAppSaving">
+                                                                <v-icon left x-small>mdi-content-save</v-icon> Perbarui Kredensial OAuth
+                                                            </v-btn>
+                                                            <v-btn height="32" small class="ctrl-btn-outline" :href="assetUrl('/assets/docs/Panduan_Google_OAuth_TDC_PLN.pdf')" download="Panduan_Google_OAuth_TDC_PLN.pdf" target="_blank" rel="noopener noreferrer">
+                                                                <v-icon left x-small color="#C81E1E">mdi-file-pdf-box</v-icon> Unduh Panduan PDF
+                                                            </v-btn>
+                                                        </div>
                                                     </div>
                                                 </details>
                                             </template>
@@ -7605,9 +7610,14 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                             @click:append="showOAuthClientSecret = !showOAuthClientSecret"
                                                             outlined dense class="mb-2">
                                                         </v-text-field>
-                                                        <v-btn height="32" small class="ctrl-btn-outline" @click="saveGoogleOAuthAppConfig()" :loading="oauthAppSaving">
-                                                            <v-icon left x-small>mdi-content-save</v-icon> Simpan Perubahan Kredensial
-                                                        </v-btn>
+                                                        <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                                            <v-btn height="32" small class="ctrl-btn-outline" @click="saveGoogleOAuthAppConfig()" :loading="oauthAppSaving">
+                                                                <v-icon left x-small>mdi-content-save</v-icon> Simpan Perubahan Kredensial
+                                                            </v-btn>
+                                                            <v-btn height="32" small class="ctrl-btn-outline" :href="assetUrl('/assets/docs/Panduan_Google_OAuth_TDC_PLN.pdf')" download="Panduan_Google_OAuth_TDC_PLN.pdf" target="_blank" rel="noopener noreferrer">
+                                                                <v-icon left x-small color="#C81E1E">mdi-file-pdf-box</v-icon> Unduh Panduan PDF
+                                                            </v-btn>
+                                                        </div>
                                                     </div>
                                                 </details>
                                             </template>
@@ -7654,13 +7664,16 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <v-btn height="34" small class="ctrl-btn-primary" @click="saveGoogleOAuthAppConfig()" :loading="oauthAppSaving">
                                                             <v-icon left x-small>mdi-content-save</v-icon> Simpan Kredensial &amp; Aktifkan Pop-up Google
                                                         </v-btn>
+                                                        <v-btn height="34" small class="ctrl-btn-outline" :href="assetUrl('/assets/docs/Panduan_Google_OAuth_TDC_PLN.pdf')" download="Panduan_Google_OAuth_TDC_PLN.pdf" target="_blank" rel="noopener noreferrer">
+                                                            <v-icon left x-small color="#C81E1E">mdi-file-pdf-box</v-icon> Unduh Panduan Bergambar (PDF)
+                                                        </v-btn>
                                                         <v-btn height="34" small class="ctrl-btn-outline" @click="emailSenderModeTab = 'smtp'">
                                                             <v-icon left x-small>mdi-server-network</v-icon> Atau Pakai SMTP Manual
                                                         </v-btn>
                                                     </div>
 
                                                     <details class="ctrl-guide-details mb-0">
-                                                        <summary>Panduan 3 Langkah Ambil Client ID di Google Cloud Console (Dengan Link Langsung)</summary>
+                                                        <summary>Panduan 6 Langkah Ambil Client ID di Google Cloud Console (UI 2026 &amp; Link Langsung)</summary>
                                                         <div class="ctrl-guide-body">
                                                             <div class="mb-2 pa-2 rounded" style="border: 1px solid var(--border-color); background: var(--bg-card); font-size: 12px; line-height: 1.55;">
                                                                 <strong>Checklist Sebelum Mulai (Wajib agar tidak diblokir Google):</strong>
@@ -7668,12 +7681,16 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                                     <li>Pastikan akun Google yang dipakai <strong>sudah mengaktifkan Verifikasi 2 Langkah (2FA)</strong> di <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">Pengaturan Keamanan Akun Google</a>.</li>
                                                                     <li>Pastikan akun memiliki akses membuat/mengelola project di Google Cloud (bila kuota project baru penuh, <strong>boleh pakai project yang sudah tersedia</strong> — selama tidak mengganggu nama layar izin aplikasi lain).</li>
                                                                     <li>Jika memakai email <strong>Google Workspace perusahaan</strong> dan akses Google Cloud diblokir organisasi, gunakan akun Google khusus IT/Admin yang diizinkan atau pakai tab <strong>SMTP Manual</strong> sementara.</li>
+                                                                    <li>Lebih nyaman pakai gambar? Klik tombol <strong>Unduh Panduan Bergambar (PDF)</strong> di atas (19 halaman, 1 screenshot per halaman, lengkap dengan link aktif).</li>
                                                                 </ul>
                                                             </div>
                                                             <ol>
-                                                                <li><strong>Aktifkan Gmail API:</strong> Buka <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">halaman Gmail API</a> &rarr; pilih project Anda di tombol pojok kiri atas (atau buat baru jika kuota masih tersedia) &rarr; klik <strong>Enable</strong>. <em>(Jika di project tersebut sudah tertulis <strong>API Enabled</strong>, langsung lanjut ke langkah 2.)</em></li>
-                                                                <li><strong>Atur Layar Izin &amp; Scope:</strong> Buka <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">Google Auth Platform (Overview)</a> &rarr; isi nama aplikasi &amp; email &rarr; di menu <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">Audience</a> pilih <strong>Internal</strong> (jika Google Workspace organisasi) atau <strong>External &rarr; Publish App (In Production)</strong> agar token <strong>tidak kedaluwarsa tiap 7 hari</strong> dan semua akun Gmail bisa langsung 1-klik. Lalu di <a href="https://console.cloud.google.com/auth/scopes" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">Data Access (Scopes)</a> tambahkan scope <code class="ctrl-mono">gmail.send</code> &amp; <code class="ctrl-mono">userinfo.email</code>.</li>
-                                                                <li><strong>Buat Client ID &amp; Secret:</strong> Buka <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">halaman Clients</a> (atau <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">Credentials</a>) &rarr; klik <strong>Create client / OAuth client ID (Web application)</strong> &rarr; tempelkan <strong>Authorized Redirect URI</strong> di atas &rarr; salin &amp; tempel <strong>Client ID &amp; Client Secret</strong> ke form ini sekali saja.</li>
+                                                                <li><strong>Aktifkan Gmail API:</strong> Buka <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">halaman Gmail API</a> &rarr; pilih project Anda di tombol pojok kiri atas (atau buat baru jika kuota masih tersedia) &rarr; klik <strong>Enable</strong>. <em>(Lewati jika sudah tertulis <strong>API Enabled</strong>.)</em></li>
+                                                                <li><strong>Lengkapi Branding:</strong> Buka <a href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">halaman Branding</a> &rarr; isi <strong>App name</strong> (<code class="ctrl-mono">Portal TDC PLN</code>), pilih <strong>User support email</strong>, <strong>biarkan App logo kosong</strong>, isi <strong>Application home page</strong> &amp; <strong>privacy policy</strong> (<code class="ctrl-mono">https://tdc-npservices.com</code>), pastikan <strong>Authorized domain</strong> <code class="ctrl-mono">tdc-npservices.com</code>, isi email developer &rarr; klik <strong>Save</strong>.</li>
+                                                                <li><strong>Publish App (Audience):</strong> Buka <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">halaman Audience</a> &rarr; pilih <strong>Internal</strong> (jika Google Workspace organisasi) atau <strong>External &rarr; Publish App (In Production)</strong> &rarr; <strong>Confirm</strong> hingga status menjadi <strong>In production</strong> (agar token tidak kedaluwarsa tiap 7 hari dan semua akun Gmail bisa 1-klik).</li>
+                                                                <li><strong>Tambah Izin (Data Access):</strong> Buka <a href="https://console.cloud.google.com/auth/scopes" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">halaman Data Access</a> &rarr; klik <strong>Add or remove scopes</strong> &rarr; centang <strong>3 izin saja</strong>: <code class="ctrl-mono">gmail.send</code>, <code class="ctrl-mono">userinfo.email</code>, dan <code class="ctrl-mono">openid</code> &rarr; klik <strong>Update</strong> &rarr; klik <strong>Continue</strong> &rarr; scroll bawah &amp; klik <strong>Save</strong> <em>(abaikan kotak Demo Video)</em>.</li>
+                                                                <li><strong>Buat Client ID &amp; Secret:</strong> Buka <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">halaman Clients</a> &rarr; klik <strong>Create client</strong> &rarr; pilih <strong>Web application</strong> &rarr; biarkan <em>Authorized JavaScript origins</em> kosong &rarr; pada <strong>Authorized redirect URIs</strong> klik <strong>+ Add URI</strong> &amp; tempel URI di atas &rarr; jangan centang <em>AI-powered agent</em> &rarr; klik <strong>Create</strong> &rarr; salin <strong>Client ID</strong> &amp; <strong>Client Secret</strong> sebelum klik <strong>OK</strong>.</li>
+                                                                <li><strong>Simpan di Website:</strong> Tempel <strong>Client ID</strong> &amp; <strong>Client Secret</strong> ke form di atas lalu klik <strong>Simpan Kredensial &amp; Aktifkan Pop-up Google</strong>.</li>
                                                             </ol>
                                                         </div>
                                                     </details>

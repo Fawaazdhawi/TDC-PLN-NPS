@@ -22,7 +22,7 @@ import random
 import sys
 import unittest
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from PIL import Image
@@ -33,7 +33,7 @@ import tests._isolated_env  # noqa: F401,E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 from config.database import SessionLocal  # noqa: E402
-from config.timeutil import today_wib  # noqa: E402
+from config.timeutil import WIB, today_wib  # noqa: E402
 from main import app  # noqa: E402
 from models import JadwalPelatihanMingguan  # noqa: E402
 from models.tdc_reservasi import Agenda, PresensiMedia, PresensiPeserta, Room  # noqa: E402
@@ -1111,23 +1111,25 @@ class TestPresensiQR(unittest.TestCase):
             )
             self.assertEqual(r_bad.status_code, 400, f"Val {bad_val} harus 400: {r_bad.text}")
 
-        # Ajukan reservasi dengan estimasi_peserta = 17
-        r_save = client.post(
-            "/api/home/agenda/save",
-            headers=self.viewer_hdr,
-            json={
-                "agenda_nama": "Pelatihan Target 17 Orang",
-                "agenda_tempat": str(rm),
-                "tgl_agenda": self.today_str,
-                "tgl_selesai": self.today_str,
-                "waktu": "08:00",
-                "waktu_selesai": "12:00",
-                "agenda_pic_nama": "Pemohon Estimasi",
-                "agenda_pic_kontak": "081234567891",
-                "agenda_pic_email": "pemohon.est@pln-npservices.com",
-                "estimasi_peserta": 17,
-            },
-        )
+        # Ajukan reservasi dengan estimasi_peserta = 17 (pakai jam simulasi 07:00 WIB agar deterministik kapan saja)
+        morning_wib = datetime(self.today.year, self.today.month, self.today.day, 7, 0, tzinfo=WIB)
+        with patch("controllers.reservasi.agenda_controller.now_wib", return_value=morning_wib):
+            r_save = client.post(
+                "/api/home/agenda/save",
+                headers=self.viewer_hdr,
+                json={
+                    "agenda_nama": "Pelatihan Target 17 Orang",
+                    "agenda_tempat": str(rm),
+                    "tgl_agenda": self.today_str,
+                    "tgl_selesai": self.today_str,
+                    "waktu": "08:00",
+                    "waktu_selesai": "12:00",
+                    "agenda_pic_nama": "Pemohon Estimasi",
+                    "agenda_pic_kontak": "081234567891",
+                    "agenda_pic_email": "pemohon.est@pln-npservices.com",
+                    "estimasi_peserta": 17,
+                },
+            )
         self.assertEqual(r_save.status_code, 200, r_save.text)
         saved_data = r_save.json()["data"]
         aid = saved_data["agenda_id"]
