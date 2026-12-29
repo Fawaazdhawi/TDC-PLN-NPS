@@ -7523,6 +7523,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     <v-btn v-if="emailOAuthStatus.last_error" height="34" small class="ctrl-btn-primary" @click="startGoogleOAuth()" :loading="emailOAuthStarting">
                                                         <v-icon left x-small>mdi-google</v-icon> Hubungkan Ulang (Pop-up)
                                                     </v-btn>
+                                                    <v-btn v-else height="34" small class="ctrl-btn-outline" @click="startGoogleOAuth()" :loading="emailOAuthStarting">
+                                                        <v-icon left x-small color="#005A9C">mdi-google</v-icon> Ganti Akun Google (Pop-up)
+                                                    </v-btn>
                                                     <v-btn height="34" small outlined color="#C81E1E" @click="disconnectGoogleOAuth()" :loading="emailOAuthDisconnecting">
                                                         <v-icon left x-small>mdi-link-off</v-icon> Putuskan Akun Google
                                                     </v-btn>
@@ -7532,7 +7535,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     <summary>Kelola Kredensial Aplikasi OAuth (Client ID &amp; Secret)</summary>
                                                     <div class="ctrl-guide-body pt-2">
                                                         <div class="d-flex align-center justify-space-between flex-wrap mb-2" style="gap: 6px; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card);">
-                                                            <span class="caption ctrl-mono" style="overflow-wrap: anywhere;">{{ emailOAuthStatus.redirect_uri }}</span>
+                                                            <span class="caption ctrl-mono" style="overflow-wrap: anywhere;">{{ oauthRedirectUriDisplay }}</span>
                                                             <button type="button" class="ctrl-top-btn" @click="copyOAuthRedirectUri()">
                                                                 <v-icon x-small>mdi-content-copy</v-icon> Salin URI
                                                             </button>
@@ -7563,16 +7566,20 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <span class="caption ctrl-mono" style="color: var(--ok-green);">Kredensial OAuth Siap</span>
                                                     </div>
                                                     <p class="caption mb-2" style="color: var(--text-main); line-height: 1.55;">
-                                                        Klik tombol di bawah untuk membuka jendela <strong>pop-up login Google</strong>. Pilih akun Gmail pengirim lalu klik <em>Izinkan</em> &mdash; tanpa perlu membuat App Password atau menyentuh file <code class="ctrl-mono">.env</code>.
+                                                        <strong>1. Klik tombol di bawah</strong> &rarr; <strong>2. Pilih akun Gmail Anda di pop-up Google</strong> &rarr; <strong>3. Klik <em>Izinkan</em></strong> (pop-up otomatis menutup &amp; pengiriman email langsung aktif). Tanpa perlu App Password atau menyentuh file <code class="ctrl-mono">.env</code>.
                                                     </p>
-                                                    <div class="caption" style="color: var(--text-muted); line-height: 1.5;">
+                                                    <div class="caption mb-2" style="color: var(--text-muted); line-height: 1.5;">
                                                         <v-icon x-small color="#005A9C" class="mr-1">mdi-shield-check-outline</v-icon>
                                                         <strong>Privasi Terjaga (Least-Privilege):</strong> Aplikasi hanya meminta izin <em>kirim email</em> (<code class="ctrl-mono">gmail.send</code>) &mdash; tidak dapat membaca kotak masuk maupun melihat kata sandi akun Anda.
+                                                    </div>
+                                                    <div class="caption" style="color: var(--text-muted); line-height: 1.5;">
+                                                        <v-icon x-small color="#B45309" class="mr-1">mdi-information-outline</v-icon>
+                                                        Catatan: Jika Google menampilkan peringatan &ldquo;Google belum memverifikasi aplikasi ini&rdquo;, cukup klik <strong>Lanjutan (Advanced)</strong> &rarr; <em>Buka situs ini</em> &rarr; <em>Lanjutkan</em> (hanya muncul sekali).
                                                     </div>
                                                 </div>
                                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
                                                     <v-btn height="36" small class="ctrl-btn-primary" @click="startGoogleOAuth()" :loading="emailOAuthStarting">
-                                                        <v-icon left small>mdi-google</v-icon> Hubungkan Akun Google (Pop-up)
+                                                        <v-icon left small>mdi-google</v-icon> Hubungkan Akun Google (1-Klik Pop-up)
                                                     </v-btn>
                                                     <v-btn height="36" small class="ctrl-btn-outline" @click="emailSenderModeTab = 'smtp'">
                                                         Gunakan SMTP Manual
@@ -7583,7 +7590,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     <summary>Ubah Client ID / Client Secret Google OAuth</summary>
                                                     <div class="ctrl-guide-body pt-2">
                                                         <div class="d-flex align-center justify-space-between flex-wrap mb-2" style="gap: 6px; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-card);">
-                                                            <span class="caption ctrl-mono" style="overflow-wrap: anywhere;">{{ emailOAuthStatus.redirect_uri }}</span>
+                                                            <span class="caption ctrl-mono" style="overflow-wrap: anywhere;">{{ oauthRedirectUriDisplay }}</span>
                                                             <button type="button" class="ctrl-top-btn" @click="copyOAuthRedirectUri()">
                                                                 <v-icon x-small>mdi-content-copy</v-icon> Salin URI
                                                             </button>
@@ -7610,17 +7617,17 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                     <div class="d-flex align-center mb-1" style="gap: 6px;">
                                                         <v-icon small color="#005A9C">mdi-google</v-icon>
                                                         <span class="subtitle-2 font-weight-bold" style="color: var(--text-heading);">
-                                                            Setup 1 Kali Kredensial Google OAuth (Langsung dari Dashboard)
+                                                            Setup 1 Kali Kredensial Aplikasi Google OAuth (Khusus Developer / IT)
                                                         </span>
                                                     </div>
                                                     <p class="caption mb-3" style="color: var(--text-main); line-height: 1.55;">
-                                                        Tempelkan <strong>Client ID</strong> &amp; <strong>Client Secret</strong> dari Google Cloud Console di bawah ini (tersimpan terenkripsi di database, <strong>tanpa perlu edit <code class="ctrl-mono">.env</code></strong>). Setelah disimpan sekali, semua Admin cukup klik tombol <strong>Pop-up Login Google</strong>.
+                                                        Pengaturan ini cukup dilakukan <strong>sekali saja oleh Developer / IT</strong> (tersimpan terenkripsi di database, tanpa perlu edit <code class="ctrl-mono">.env</code>). Setelah disimpan, setiap Admin hanya akan melihat <strong>1 tombol Pop-up Login Google</strong> tanpa perlu membuka Google Cloud lagi. Sementara belum diisi, Anda juga bisa langsung memakai tab <strong>SMTP Manual</strong>.
                                                     </p>
 
                                                     <div class="mb-3" style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 5px; background: var(--bg-card);">
                                                         <div class="caption font-weight-bold mb-1" style="color: var(--text-muted);">Authorized Redirect URI (salin ke Google Cloud Console):</div>
                                                         <div class="d-flex align-center justify-space-between flex-wrap" style="gap: 8px;">
-                                                            <code class="ctrl-mono" style="font-size: 11.5px; overflow-wrap: anywhere;">{{ (emailOAuthStatus && emailOAuthStatus.redirect_uri) || 'http://127.0.0.1:8090/api/settings/email-oauth/callback' }}</code>
+                                                            <code class="ctrl-mono" style="font-size: 11.5px; overflow-wrap: anywhere;">{{ oauthRedirectUriDisplay }}</code>
                                                             <button type="button" class="ctrl-top-btn" @click="copyOAuthRedirectUri()">
                                                                 <v-icon x-small>mdi-content-copy</v-icon> Salin URI
                                                             </button>
@@ -7656,9 +7663,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                         <summary>Panduan 3 Langkah Ambil Client ID di Google Cloud Console</summary>
                                                         <div class="ctrl-guide-body">
                                                             <ol>
-                                                                <li>Buka <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">Google Cloud Console</a> &rarr; aktifkan <strong>Gmail API</strong>.</li>
-                                                                <li>Di <em>OAuth Consent Screen</em> (External &rarr; Testing), tambahkan scope <code class="ctrl-mono">gmail.send</code> &amp; <code class="ctrl-mono">userinfo.email</code>, lalu masukkan email Gmail Admin Anda di <strong>Test Users</strong>.</li>
-                                                                <li>Buka <em>Credentials &rarr; Create Credentials &rarr; OAuth client ID (Web application)</em>, tempelkan <strong>Authorized Redirect URI</strong> di atas, lalu tempel <strong>Client ID &amp; Client Secret</strong> ke form di atas.</li>
+                                                                <li>Buka <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer" style="color: var(--pln-blue);">Google Cloud Console</a> &rarr; buat/pilih project &rarr; aktifkan <strong>Gmail API</strong>.</li>
+                                                                <li>Di <em>Google Auth Platform / OAuth Consent Screen</em>, pilih <strong>Internal</strong> (jika Google Workspace organisasi) atau <strong>External &rarr; Publish App (In Production)</strong> agar token <strong>tidak kedaluwarsa tiap 7 hari</strong> dan semua akun Gmail bisa langsung 1-klik; tambahkan scope <code class="ctrl-mono">gmail.send</code> &amp; <code class="ctrl-mono">userinfo.email</code>.</li>
+                                                                <li>Buka <em>Clients / Credentials &rarr; Create OAuth client ID (Web application)</em>, tempelkan <strong>Authorized Redirect URI</strong> di atas, lalu tempel <strong>Client ID &amp; Client Secret</strong> ke form ini sekali saja.</li>
                                                             </ol>
                                                         </div>
                                                     </details>
@@ -10615,6 +10622,15 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     }
                     return (this.smtpConfigStatus && this.smtpConfigStatus.has_password) ? 'is-approved' : 'is-pending';
                 },
+                oauthRedirectUriDisplay() {
+                    if (this.emailOAuthStatus && this.emailOAuthStatus.redirect_uri) {
+                        return this.emailOAuthStatus.redirect_uri;
+                    }
+                    const base = (typeof window !== 'undefined' && window.location && window.location.origin)
+                        ? window.location.origin
+                        : '';
+                    return base + '/api/settings/email-oauth/callback';
+                },
                 presensiApprovedAgendas() {
                     const list = this.agendaList || [];
                     const now = new Date();
@@ -13207,7 +13223,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     });
                 },
                 copyOAuthRedirectUri() {
-                    const uri = (this.emailOAuthStatus && this.emailOAuthStatus.redirect_uri) || (window.location.origin + '/api/settings/email-oauth/callback');
+                    const uri = this.oauthRedirectUriDisplay;
                     this._copyTextWithFallback(uri, 'Redirect URI disalin ke clipboard.', 'Gagal menyalin otomatis. Salin Redirect URI secara manual:');
                 },
                 saveGoogleOAuthAppConfig() {
@@ -13236,7 +13252,17 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     this.emailOAuthStarting = true;
                     let popupWin = null;
                     try {
-                        popupWin = window.open('about:blank', 'tdc_google_oauth_popup', 'width=540,height=680,menubar=no,toolbar=no,status=no,resizable=yes,scrollbars=yes');
+                        const popupW = 540;
+                        const popupH = 680;
+                        const screenW = (window.screen && window.screen.width) || 1280;
+                        const screenH = (window.screen && window.screen.height) || 800;
+                        const left = Math.max(0, Math.round((screenW - popupW) / 2));
+                        const top = Math.max(0, Math.round((screenH - popupH) / 2));
+                        popupWin = window.open(
+                            'about:blank',
+                            'tdc_google_oauth_popup',
+                            `width=${popupW},height=${popupH},left=${left},top=${top},menubar=no,toolbar=no,status=no,resizable=yes,scrollbars=yes`
+                        );
                     } catch {}
                     const usePopup = Boolean(popupWin && !popupWin.closed);
                     axios.post('/api/settings/email-oauth/start', { popup: usePopup })

@@ -600,7 +600,13 @@ def email_oauth_callback(
 
     is_popup = bool(state_data.get("popup"))
     if error:
-        reason_raw = f"Otorisasi Google dibatalkan atau ditolak ({error})."
+        if error.strip().lower() == "access_denied":
+            reason_raw = (
+                "Otorisasi Google dibatalkan atau ditolak (access_denied). "
+                "Jika memakai email Google Workspace perusahaan, pastikan aplikasi diizinkan oleh Admin IT atau gunakan tab SMTP Manual."
+            )
+        else:
+            reason_raw = f"Otorisasi Google dibatalkan atau ditolak ({error})."
         if is_popup:
             nonce = _mint_popup_nonce("error", reason_val=reason_raw)
             return RedirectResponse(url=f"/oauth-popup-result?oauth=error&nonce={nonce}", status_code=302)

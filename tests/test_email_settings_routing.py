@@ -682,6 +682,44 @@ class TestUnifiedEmailSettingsAndRouting(unittest.TestCase):
             self.assertTrue(r_st["configured_app"])
             self.assertEqual(r_st["client_id"], "ui-saved-client.apps.googleusercontent.com")
 
+    def test_09_google_oauth_popup_access_denied_and_dashboard_ux(self):
+        client = TestClient(app)
+        oauth_env = {
+            "GOOGLE_OAUTH_CLIENT_ID": "ux-check-client.apps.googleusercontent.com",
+            "GOOGLE_OAUTH_CLIENT_SECRET": "GOCSPX-ux-check-secret",
+        }
+        with patch.dict(os.environ, oauth_env):
+            r_start = client.post("/api/settings/email-oauth/start", headers=self.admin_hdr, json={"popup": True})
+            self.assertEqual(r_start.status_code, 200, r_start.text)
+            q_params = urllib.parse.parse_qs(urllib.parse.urlparse(r_start.json()["auth_url"]).query)
+            state_tok = q_params["state"][0]
+
+            r_cb = client.get(
+                "/api/settings/email-oauth/callback",
+                params={"error": "access_denied", "state": state_tok},
+                headers=self.admin_hdr,
+                follow_redirects=False,
+            )
+            self.assertEqual(r_cb.status_code, 302)
+            loc = r_cb.headers["location"]
+            self.assertTrue(loc.startswith("/oauth-popup-result?oauth=error&nonce="), loc)
+
+            r_pop = client.get(loc)
+            self.assertEqual(r_pop.status_code, 200)
+            self.assertIn("access_denied", r_pop.text)
+            self.assertIn("Google Workspace", r_pop.text)
+
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        dashboard_path = os.path.join(project_root, "views", "reservasi", "dashboard.html")
+        with open(dashboard_path, "r", encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn("Ganti Akun Google (Pop-up)", html)
+        self.assertIn("Hubungkan Akun Google (1-Klik Pop-up)", html)
+        self.assertIn("oauthRedirectUriDisplay", html)
+        self.assertIn("Lanjutan (Advanced)", html)
+        self.assertIn("Publish App (In Production)", html)
+        self.assertNotIn("'http://127.0.0.1:8090/api/settings/email-oauth/callback'", html)
+
 
 if __name__ == "__main__":
     unittest.main()
