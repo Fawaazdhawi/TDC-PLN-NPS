@@ -33,13 +33,17 @@ from sqlalchemy.orm import joinedload
 
 from config.timeutil import today_wib
 from services.nid_utils import (
+    extract_compound_nid_name,
     format_nid_display,
+    is_invalid_pegawai_nid,
+    is_junk_pegawai_name,
     is_missing_nid_token,
     is_placeholder_email,
     is_synthetic_nid,
     make_synthetic_email,
     make_synthetic_nid,
     normalize_person_name,
+    validate_person_name,
 )
 from services.upload_security import (
     raise_http_for_upload_error,
@@ -877,6 +881,17 @@ def _resolve_row_nid(raw_nid: Any, raw_nama: Any) -> Tuple[str, bool]:
     raw_nid_u = _cell_str(raw_nid).upper()
     nama_clean = re.sub(r"\s+", " ", _cell_str(raw_nama))
     if is_missing_nid_token(raw_nid_u):
+        compound = extract_compound_nid_name(nama_clean)
+        if compound is not None:
+            nid_cand, nama_cand, _ = compound
+            if (
+                not is_invalid_pegawai_nid(nid_cand)
+                and is_junk_pegawai_name(nama_cand, nid_cand, allow_hr_disambiguator=False, strict_digits=True) is None
+            ):
+                return nid_cand, False
+            return "", False
+        if nama_clean and is_junk_pegawai_name(nama_clean, allow_hr_disambiguator=False, strict_digits=True) is not None:
+            return "", False
         if nama_clean and normalize_person_name(nama_clean):
             return make_synthetic_nid(nama_clean), True
         return "", False
@@ -984,6 +999,15 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
 
     nid, is_non_nid = _resolve_row_nid(row.get("NID"), row.get("Nama_Pegawai"))
     nama = re.sub(r"\s+", " ", _cell_str(row.get("Nama_Pegawai")))
+    raw_nid_missing = is_missing_nid_token(row.get("NID"))
+    compound_tail = ""
+    if raw_nid_missing and not is_non_nid and nid:
+        compound = extract_compound_nid_name(nama)
+        if compound is not None:
+            _cnid, cnama, ctail = compound
+            if _cnid == nid:
+                nama = cnama
+                compound_tail = ctail
     email = _cell_str(row.get("Email_Korporat")).lower()
     if email in ("-", "--", "none", "null", "n/a", "na", "tidak ada"):
         email = ""
@@ -1044,8 +1068,27 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         err("NID", "NID wajib diisi")
     elif not re.fullmatch(r"[A-Z0-9][A-Z0-9.\-]{2,29}", nid):
         err("NID", f"NID '{nid}' tidak valid (huruf/angka, 3–30 karakter)")
+    elif not is_non_nid:
+        nid_guard_err = is_invalid_pegawai_nid(nid)
+        if nid_guard_err:
+            err("NID", nid_guard_err)
     if not nama:
         err("Nama_Pegawai", "Nama pegawai wajib diisi")
+    else:
+        nama_clean_val, nama_guard_err = validate_person_name(
+            nama,
+            nid=nid if not is_non_nid else None,
+            allow_hr_disambiguator=False,
+            allow_placeholder_prefix=is_mso765,
+            strict_digits=True,
+        )
+        if nama_guard_err:
+            err("Nama_Pegawai", nama_guard_err)
+        elif nama_clean_val:
+            nama = nama_clean_val
+
+    if compound_tail and (not judul or judul.upper() in ("CERTIFICATE", "SERTIFIKAT", "SKP", "", "NONE", "-")):
+        judul = compound_tail
 
     # Resolusi Resource Code & Institute Code
     resource_code, institute_code = resolve_resource_and_institute(
@@ -1678,6 +1721,17 @@ def run_external_import(
 
             if not nama or nama == "-":
                 err("Nama_Peserta", "Nama peserta eksternal wajib diisi")
+            else:
+                ext_nama_clean, ext_nama_err = validate_person_name(
+                    nama,
+                    nid=nid or None,
+                    allow_hr_disambiguator=False,
+                    strict_digits=True,
+                )
+                if ext_nama_err:
+                    err("Nama_Peserta", ext_nama_err)
+                elif ext_nama_clean:
+                    nama = ext_nama_clean
             if not judul or judul == "-":
                 err("Judul_Pelatihan", "Judul sertifikat / pelatihan wajib diisi")
             else:

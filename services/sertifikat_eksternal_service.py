@@ -5689,6 +5689,16 @@ def _resolve_or_create_official_pegawai(
     eff_nama = (nama_lengkap or "").strip() or (fallback_cert.nama_peserta or "").strip()
     if not eff_nama:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nama lengkap pegawai baru wajib diisi.")
+    from services.nid_utils import is_junk_pegawai_name
+
+    nama_err = is_junk_pegawai_name(
+        eff_nama,
+        clean_nid,
+        allow_hr_disambiguator=True,
+        strict_digits=False,
+    )
+    if nama_err:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=nama_err)
 
     eff_unit = ((unit_kerja or "").strip() or (fallback_cert.instansi or "").strip() or "PT PLN Nusantara Power Services")[:100]
 

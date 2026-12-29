@@ -497,7 +497,7 @@ class TestEksternalReklasifikasi(unittest.TestCase):
                 "nid": nid_new_auto,
                 "target_type": "pelatihan",
                 "create_pegawai_if_missing": True,
-                "nama_lengkap": f"Pegawai Baru {self.tag}",
+                "nama_lengkap": "Pegawai Baru Reklasifikasi",
                 "unit_kerja": "UPDK Keramasan",
                 "email_korporat": f"peg.baru.{self.tag.lower()}@plnnusantarapower.co.id",
                 "id_jabatan": self.id_jabatan,

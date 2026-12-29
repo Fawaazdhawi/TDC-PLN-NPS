@@ -139,3 +139,13 @@ def format_email_display(email: Any, fallback: str = "-") -> str:
     if raw.upper() in MISSING_EMAIL_TOKENS or is_placeholder_email(raw):
         return fallback
     return raw.lower()
+
+
+# Re-export SSOT validator nama & NID pegawai untuk kompatibilitas lintas modul
+from services.name_validation import (  # noqa: E402,F401
+    extract_compound_nid_name,
+    is_invalid_pegawai_nid,
+    is_junk_pegawai_name,
+    validate_person_name,
+)
+

@@ -43,7 +43,12 @@ from models import (  # noqa: E402
     Sertifikasi,
     SertifikatEksternal,
 )
-from services.nid_utils import is_synthetic_nid, make_synthetic_email, make_synthetic_nid  # noqa: E402
+from services.nid_utils import (  # noqa: E402
+    is_junk_pegawai_name,
+    is_synthetic_nid,
+    make_synthetic_email,
+    make_synthetic_nid,
+)
 from services.sertifikat_eksternal_service import (  # noqa: E402
     _parse_pelatihan_dates_from_ext,
     _parse_source_meta,
@@ -202,6 +207,9 @@ def get_or_create_syn_pegawai(
     syn_by_norm: Dict[str, int],
     created_log: List[Dict[str, Any]],
 ) -> int:
+    junk_err = is_junk_pegawai_name(nama, allow_hr_disambiguator=False, strict_digits=True)
+    if junk_err:
+        raise ValueError(f"Menolak pembuatan pegawai NON-NID dari nama tidak valid: {junk_err}")
     nn = norm_name(nama) or (nama or "").strip().upper()
     if nn in syn_by_norm:
         return syn_by_norm[nn]

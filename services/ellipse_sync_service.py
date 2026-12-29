@@ -347,6 +347,11 @@ def sync_ellipse_master_sdm(
     from config.database import SessionLocal, init_database
     from models import Pegawai, KodeJabatan, Sertifikasi, Pelatihan, EllipseSyncConfig
     from services.audit_service import record_audit
+    from services.nid_utils import (
+        is_invalid_pegawai_nid,
+        is_synthetic_nid,
+        validate_person_name,
+    )
 
     rows = read_ellipse_rows(content, filename)
     init_database()
@@ -355,6 +360,7 @@ def sync_ellipse_master_sdm(
     added_list: List[Dict[str, Any]] = []
     mutated_list: List[Dict[str, Any]] = []
     deactivated_list: List[Dict[str, Any]] = []
+    skipped_invalid: List[Dict[str, str]] = []
     unchanged_count = 0
     updated_unit_count = 0
     updated_jabatan_count = 0
@@ -406,8 +412,25 @@ def sync_ellipse_master_sdm(
 
             peg = peg_by_nid.get(nid)
             if peg is None:
+                if is_synthetic_nid(nid):
+                    skipped_invalid.append({"nid": nid, "nama": nama, "alasan": "NID sintetis NON-NID tidak diizinkan."})
+                    continue
+                nid_err = is_invalid_pegawai_nid(nid)
+                if nid_err:
+                    skipped_invalid.append({"nid": nid, "nama": nama, "alasan": nid_err})
+                    continue
                 if not nama:
                     continue
+                nama_clean_val, nama_err = validate_person_name(
+                    nama,
+                    nid=nid,
+                    allow_hr_disambiguator=True,
+                    strict_digits=True,
+                )
+                if nama_err:
+                    skipped_invalid.append({"nid": nid, "nama": nama, "alasan": nama_err})
+                    continue
+                nama = nama_clean_val or nama
                 jab_obj = _resolve_or_create_jabatan(
                     db, jab_by_kode, jab_by_nama, nama_jab_baru, kode_jab_baru, unit_baru or direktorat or ""
                 )
@@ -473,8 +496,18 @@ def sync_ellipse_master_sdm(
                 peg.id_jabatan = new_jab_obj.id_jabatan
                 updated_jabatan_count += 1
             if nama and nama != peg.nama_lengkap:
-                changes.append(f"Nama: '{peg.nama_lengkap}' → '{nama}'")
-                peg.nama_lengkap = nama[:150]
+                nama_clean_upd, nama_upd_err = validate_person_name(
+                    nama,
+                    nid=nid,
+                    allow_hr_disambiguator=True,
+                    strict_digits=True,
+                )
+                if nama_upd_err:
+                    skipped_invalid.append({"nid": nid, "nama": nama, "alasan": f"Perubahan nama dilewati: {nama_upd_err}"})
+                else:
+                    eff_nama_upd = nama_clean_upd or nama
+                    changes.append(f"Nama: '{peg.nama_lengkap}' → '{eff_nama_upd}'")
+                    peg.nama_lengkap = eff_nama_upd[:150]
             if email_in and email_in != peg.email_korporat.lower():
                 owner = email_owners.get(email_in)
                 if not owner or owner == nid:
@@ -557,6 +590,7 @@ def sync_ellipse_master_sdm(
             "unchanged_count": unchanged_count,
             "affected_certificates_count": affected_sert_total,
             "affected_trainings_count": affected_pel_total,
+            "skipped_invalid_count": len(skipped_invalid),
         }
 
         if dry_run:
@@ -600,6 +634,7 @@ def sync_ellipse_master_sdm(
         "added": added_list,
         "mutations": mutated_list,
         "deactivated": deactivated_list,
+        "skipped_invalid": skipped_invalid[:200],
         "message": (
             ("PRATINJAU SINKRONISASI ELLIPSE: " if dry_run else "SINKRONISASI ELLIPSE BERHASIL: ")
             + f"{len(added_list)} pegawai baru, {len(mutated_list)} pegawai mutasi "

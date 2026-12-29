@@ -401,12 +401,12 @@ class TestFase3(unittest.TestCase):
             ["8800901A", "Pegawai Tetap Satu", "tetap.satu@contoh.co.id", "JBT-TDC-01", "SERTIFIKASI", "SKK-TETAP-00",
              "TETAP-2026-01", "Sertifikasi Asesor Kompetensi Tetap", y, f"{y}-12-30", "SELAMANYA", "-"],
             # 2) Sertifikat pra-2008 (1999) dan tahun katalog FTP (2008) -> keduanya diterima
-            ["8800902A", "Pegawai FTP 2008", "ftp.2008@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+            ["8800902A", "Pegawai Arsip Katalog", "ftp.2008@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
              "FTP-2008-01", "Sertifikasi Arsip Katalog FTP 2008", 2008, "2008-11-07", 3, ""],
-            ["8800904A", "Pegawai Klasik 1999", "klasik.1999@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+            ["8800904A", "Pegawai Arsip Klasik", "klasik.1999@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
              "OLD-1999-01", "Sertifikasi Klasik Pra 2008", 1999, "1999-06-15", 3, ""],
             # 3) Sertifikat di bawah batas historis wajar (1979 < 1980) -> ditolak
-            ["8800903A", "Pegawai Sebelum 1980", "old.1979@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
+            ["8800903A", "Pegawai Arsip Tua", "old.1979@contoh.co.id", "JBT-KIT-01", "SERTIFIKASI", "SKT-KIT-01",
              "OLD-1979-01", "Sertifikasi Di Bawah Batas 1980", 1979, "1979-05-10", 3, ""],
         ]
         r = _import(self.staff, rows, head=head_ext)

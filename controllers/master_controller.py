@@ -30,7 +30,13 @@ from config.database import get_db
 from models import KodeJabatan, Pegawai, MasterJenisSertifikasi
 from services.rbac_middleware import require_admin, require_admin_or_staff, require_any_authenticated, invalidate_account_cache
 from services.audit_service import record_audit
-from services.nid_utils import is_missing_nid_token, is_placeholder_email, is_synthetic_nid
+from services.nid_utils import (
+    is_invalid_pegawai_nid,
+    is_junk_pegawai_name,
+    is_missing_nid_token,
+    is_placeholder_email,
+    is_synthetic_nid,
+)
 from services.upload_security import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
 from config.timeutil import now_utc_naive
 
@@ -528,6 +534,20 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
     clean_nid = payload.nid.strip().upper()
     clean_email = payload.email_korporat.strip().lower()
 
+    if is_missing_nid_token(clean_nid) or is_synthetic_nid(clean_nid):
+        raise HTTPException(status_code=400, detail="NID tidak valid: tidak boleh memakai status tanpa NID / NON-NID.")
+    nid_err = is_invalid_pegawai_nid(clean_nid)
+    if nid_err:
+        raise HTTPException(status_code=400, detail=nid_err)
+    nama_err = is_junk_pegawai_name(
+        payload.nama_lengkap,
+        clean_nid,
+        allow_hr_disambiguator=True,
+        strict_digits=False,
+    )
+    if nama_err:
+        raise HTTPException(status_code=400, detail=nama_err)
+
     # Validasi format email korporat
     if not re.match(EMAIL_REGEX, clean_email):
         raise HTTPException(status_code=400, detail="Format email_korporat tidak valid.")
@@ -633,7 +653,17 @@ def update_pegawai(
             item.nid = clean_nid
 
     if payload.nama_lengkap:
-        item.nama_lengkap = payload.nama_lengkap.strip()
+        clean_nama_upd = payload.nama_lengkap.strip()
+        if clean_nama_upd:
+            nama_upd_err = is_junk_pegawai_name(
+                clean_nama_upd,
+                item.nid,
+                allow_hr_disambiguator=True,
+                strict_digits=False,
+            )
+            if nama_upd_err:
+                raise HTTPException(status_code=400, detail=nama_upd_err)
+            item.nama_lengkap = clean_nama_upd
     if payload.unit_kerja:
         item.unit_kerja = payload.unit_kerja.strip()
     if payload.status_aktif is not None:

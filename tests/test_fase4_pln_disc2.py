@@ -220,13 +220,13 @@ class TestFase4PlnDisc2(unittest.TestCase):
         ]
         xlsx_rem = make_xlsx_bytes(h17, [
             [
-                1, "9418201Z", "Siti Rahma H60", "ENGINEER", "UP Paiton",
+                1, "9418201Z", "Siti Rahma", "ENGINEER", "UP Paiton",
                 "Sertifikasi Uji H60 TDC", "Operasi", "Level 4", "Sertifikat Standar",
                 "BNSP", "KTL221", "D002",
                 "REM-H60-001", terbit_h60, exp_h60, "", "",
             ],
             [
-                2, "9418202Z", "Andi Wijaya H30", "ENGINEER", "UP Muara Karang",
+                2, "9418202Z", "Andi Wijaya", "ENGINEER", "UP Muara Karang",
                 "Sertifikasi Uji H30 TDC", "Operasi", "Level 5", "Sertifikat Standar",
                 "BNSP", "KTL221", "D002",
                 "REM-H30-001", terbit_h30, exp_h30, "", "",

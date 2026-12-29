@@ -310,7 +310,7 @@ class TestBulkImportOrderIndependent(unittest.TestCase):
         r_pre2008 = _import_xlsx(
             self.staff,
             [[
-                f"8703{t}A", f"Pegawai Lawas 1995 {t}", f"lawas1995.{t.lower()}@contoh.co.id", "JBT-KIT-01",
+                f"8703{t}A", f"Pegawai Lawas {t}", f"lawas1995.{t.lower()}@contoh.co.id", "JBT-KIT-01",
                 "SERTIFIKASI", "SKT-KIT-01", f"LAWAS-{t}-1995", "Sertifikasi Dasar Pembangkitan 1995",
                 1995, "1995-08-17", "UP Gresik",
             ]],

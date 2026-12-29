@@ -52,10 +52,12 @@ from services.export_security import (
 )
 from services.nid_utils import (
     SYNTHETIC_EMAIL_DOMAIN,
+    is_invalid_pegawai_nid,
     is_missing_nid_token,
     is_placeholder_email,
     is_synthetic_nid,
     normalize_person_name,
+    validate_person_name,
 )
 from services.upload_security import (
     raise_http_for_upload_error,
@@ -207,7 +209,7 @@ def _validate_nid(raw_nid: str) -> Optional[str]:
         return f"Panjang NID melebihi 30 karakter ('{raw_nid[:30]}...')."
     if _FORBIDDEN_NID_CHARS_RE.search(raw_nid):
         return f"Format NID tidak valid karena mengandung karakter terlarang ('{raw_nid}')."
-    return None
+    return is_invalid_pegawai_nid(raw_nid)
 
 
 def _make_unique_placeholder_email(nid: str, email_owners: Dict[str, str]) -> str:
@@ -910,6 +912,29 @@ def run_pegawai_bulk_import(
                     "pesan": "Nama pegawai wajib diisi.",
                 })
                 continue
+
+            nama_clean_val, nama_err = validate_person_name(
+                nama,
+                nid=nid,
+                allow_hr_disambiguator=True,
+                strict_digits=True,
+            )
+            if nama_err:
+                error_count += 1
+                error_entries.append({
+                    "baris": row_no,
+                    "aksi": "ERROR",
+                    "nid": nid,
+                    "nama": nama[:150],
+                    "unit_kerja": unit_raw or "-",
+                    "jabatan": jabatan_raw or "-",
+                    "sertifikat_cocok": 0,
+                    "pelatihan_cocok": 0,
+                    "perubahan": "",
+                    "pesan": nama_err,
+                })
+                continue
+            nama = nama_clean_val or nama
 
             parsed = {
                 "_row": row_no,
