@@ -1,9 +1,24 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-29 11:50:00
-- **Current Status:** `VERIFIED` (`main` produksi) — Pembersihan total **173** pegawai non-orang / compound / typo & **12** `sertifikat_eksternal` non-orang di PostgreSQL 16 live (**0** anomali tersisa), ditambah SSOT validator `services/name_validation.py` pada seluruh 6 pintu masuk import/sync/CRUD. **Sudah dideploy ke `main` produksi.**
-- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan `16.645` data pegawai bersih (100% nama orang valid), 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
+- **Last Updated:** 2026-12-29 19:23:00
+- **Current Status:** `VERIFIED` (`main` produksi, commit `fad2e3d`) — Polishing UX 1-Klik Google OAuth (`views/reservasi/dashboard.html`, `controllers/reservasi/setting_controller.py`, `tests/test_email_settings_routing.py`) **sudah dideploy ke `main` produksi**.
+- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan `16.645` data pegawai bersih (100% nama orang valid), 26.522+ sertifikat ber-kode Ellipse, CMS Kontak Kami + Brosur HD dinamis, serta UX 1-Klik Google OAuth pengirim email yang siap diuji produksi.
+
+## 0.77. Polish UX 1-Klik Google OAuth Pengirim Email & Pesan `access_denied` (`main`, `2026-12-29`, commit `fad2e3d`)
+- **UI Control Room ([`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html)):**
+  - Menambahkan computed `oauthRedirectUriDisplay()` (menggantikan fallback hardcoded `http://127.0.0.1:8090/api/settings/email-oauth/callback` dan menyatukan semua tampilan/tombol *Salin URI*).
+  - Saat sudah terhubung, tombol **`Ganti Akun Google (Pop-up)`** selalu tampil ketika tidak ada error (tombol **`Hubungkan Ulang (Pop-up)`** tetap muncul saat ada `last_error`).
+  - Saat kredensial aplikasi siap, CTA utama diperjelas menjadi **`Hubungkan Akun Google (1-Klik Pop-up)`** dengan 3 langkah mikro serta catatan cara melewati layar peringatan Google (`Lanjutan (Advanced)` → `Buka situs ini` → `Lanjutkan`).
+  - Pada form setup awal, judul diperjelas **`Setup 1 Kali Kredensial Aplikasi Google OAuth (Khusus Developer / IT)`** dan panduan diperbarui ke **`Publish App (In Production)`** agar token tidak kedaluwarsa tiap 7 hari.
+  - Pop-up Google di `startGoogleOAuth()` otomatis diposisikan tepat di tengah layar (`left`/`top`).
+- **Backend Callback ([`controllers/reservasi/setting_controller.py`](file:///home/dapp/Projects/Program_1/controllers/reservasi/setting_controller.py)):**
+  - Pesan error `access_denied` diperjelas dalam Bahasa Indonesia beserta konteks Google Workspace perusahaan & fallback `SMTP Manual`.
+- **Verifikasi & Deploy Produksi (`103.157.97.105`, `0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**
+  - Test baru: `test_09_google_oauth_popup_access_denied_and_dashboard_ux` di [`tests/test_email_settings_routing.py`](file:///home/dapp/Projects/Program_1/tests/test_email_settings_routing.py).
+  - Lokal: `py_compile` (**PASS**), inline `<script>` `dashboard.html` (`node --check` **5/5 OK**), `pytest tests/test_email_settings_routing.py tests/test_wave2_hardening.py` (**17/17 PASS**), `node --test tests/frontend/*.test.mjs` (**42/42 PASS**), `CDN=0`, CSS gradient riil **`0`**.
+  - Live VPS `103.157.97.105` (commit `fad2e3d`): `git pull --ff-only`, `docker compose build app && docker compose up -d app`, seluruh 4 container (`app`, `db`, `nginx`, `redis`) **Up (healthy)**; `/livez`, `/readyz`, `/monitoring` HTTP **`200`**, `/dashboard` HTTP **`302`** → `/?login=1`; seluruh marker baru terverifikasi di dalam container `app` aktif (`CONTAINER_DASHBOARD_MARKERS=ALL_OK`, `CONTAINER_CONTROLLER_MARKER=OK`).
+  - Konfigurasi OAuth produksi terverifikasi: `app_env=production`, `redirect_uri=https://tdc-npservices.com/api/settings/email-oauth/callback`, `allowlist=''`, `smtp_mock=false`.
 
 ## 0.76. Pembersihan Total Data Pegawai Non-Orang Live DB & Guardrail Permanen `services/name_validation.py` (`main`, `2026-12-29`)
 - **Akar Masalah:**
