@@ -1,9 +1,24 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-29 19:23:00
-- **Current Status:** `VERIFIED` (`main` produksi, commit `fad2e3d`) — Polishing UX 1-Klik Google OAuth (`views/reservasi/dashboard.html`, `controllers/reservasi/setting_controller.py`, `tests/test_email_settings_routing.py`) **sudah dideploy ke `main` produksi**.
-- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan `16.645` data pegawai bersih (100% nama orang valid), 26.522+ sertifikat ber-kode Ellipse, CMS Kontak Kami + Brosur HD dinamis, serta UX 1-Klik Google OAuth pengirim email yang siap diuji produksi.
+- **Last Updated:** 2026-12-29 20:51:00
+- **Current Status:** `VERIFIED` (`main` produksi, commit `2a4d261`) — Blokir reservasi tanggal/jam lampau (backend + frontend), panduan PDF polos 19 halaman ber-link aktif di `/assets/docs/Panduan_Google_OAuth_TDC_PLN.pdf`, tombol unduh & tutorial 6 langkah UI 2026 di Dashboard **sudah dideploy ke `main` produksi**.
+- **Current Objective:** Fitur aktif di `https://tdc-npservices.com` (Google OAuth Gmail API aktif, blokir reservasi waktu lewat WIB aktif, panduan PDF bergambar dapat diunduh langsung dari Dashboard).
+
+## 0.78. Blokir Reservasi Waktu Lampau (WIB) + Panduan PDF Google OAuth Ber-Link & Tombol Unduh Dashboard (`main`, `2026-12-29`, commit `2a4d261`)
+- **Panduan PDF Polos Ber-Link Aktif ([`frontend_tdc_public/assets/docs/Panduan_Google_OAuth_TDC_PLN.pdf`](file:///home/dapp/Projects/Program_1/frontend_tdc_public/assets/docs/Panduan_Google_OAuth_TDC_PLN.pdf)):**
+  - `19` halaman A4 landscape putih polos (1 screenshot/halaman, data sensitif & email disensor penuh), dilengkapi **`15` hyperlink `LINK_URI` aktif** (2FA, Gmail API, Branding, Audience, Data Access, Clients, Overview, dan Pengaturan Website).
+  - Salinan lokal juga diperbarui di `/home/dapp/Downloads/Panduan_Google_OAuth_TDC_PLN.pdf`.
+- **Dashboard Control Room ([`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html)):**
+  - Menambahkan tombol **`Unduh Panduan Bergambar (PDF)`** pada panel setup awal maupun **`Unduh Panduan PDF`** di dalam panel lipat `Kelola / Ubah Kredensial Aplikasi OAuth`.
+  - Memperbarui tutorial inline menjadi **6 langkah sesuai urutan Google Auth Platform UI 2026** (`Gmail API → Branding → Audience → Data Access → Clients → Simpan di Website`) dengan link langsung.
+- **Blokir Reservasi Tanggal/Jam Lampau WIB:**
+  - **Backend ([`controllers/reservasi/agenda_controller.py`](file:///home/dapp/Projects/Program_1/controllers/reservasi/agenda_controller.py)):** menambahkan `_check_start_in_past()` & `_validate_not_in_past()`. Diterapkan pada `GET /api/agenda/check-availability` (`available=false, is_past=true`), `POST /api/home/agenda/save` (semua role termasuk admin via portal publik), serta non-operator `POST /api/agenda/save` & `PUT /api/agenda/update/{id}` (HTTP `400`). Admin Control Room via `/api/agenda/save` tetap diizinkan untuk pencatatan retroaktif.
+  - **Frontend ([`views/reservasi/index.html`](file:///home/dapp/Projects/Program_1/views/reservasi/index.html)):** menambahkan `_hmGetWibNowInfo()`, `_hmIsStartInPastWib()`, `_hmDefaultBookingSlotWib()`, CSS flat `.hm-slot-cell--past`, `min` pada date/time picker & finder, guard drag/klik matriks slot lampau, smart default modal booking (otomatis ke besok `08:00–16:00` setelah pukul `16:00` WIB), serta validasi pra-submit.
+- **Verifikasi & Deploy Produksi (`103.157.97.105`, `0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**
+  - Test baru: [`tests/test_booking_past_time_guard.py`](file:///home/dapp/Projects/Program_1/tests/test_booking_past_time_guard.py) (`3/3 PASS`) + penyesuaian jam deterministik di `test_15` [`tests/test_presensi_qr.py`](file:///home/dapp/Projects/Program_1/tests/test_presensi_qr.py).
+  - Lokal: `py_compile`, inline `<script>` (`index.html` `4/4`, `dashboard.html` `5/5`), targeted `pytest` (`45/45 PASS`), `node --test tests/frontend/*.test.mjs` (`42/42 PASS`), `CDN=0`, CSS gradient riil **`0`**.
+  - Live VPS `103.157.97.105` (commit `2a4d261`): seluruh 4 container (`app`, `db`, `nginx`, `redis`) **Up (healthy)**; `/livez`, `/readyz`, `/monitoring`, `/` HTTP **`200`**; `/assets/docs/Panduan_Google_OAuth_TDC_PLN.pdf` HTTP **`200`** (`5.721.967 bytes`, `application/pdf`); `check-availability` lampau `available=false, is_past=true`; `POST /api/home/agenda/save` lampau ditolak HTTP **`400`**.
 
 ## 0.77. Polish UX 1-Klik Google OAuth Pengirim Email & Pesan `access_denied` (`main`, `2026-12-29`, commit `fad2e3d`)
 - **UI Control Room ([`views/reservasi/dashboard.html`](file:///home/dapp/Projects/Program_1/views/reservasi/dashboard.html)):**
