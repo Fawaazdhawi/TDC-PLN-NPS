@@ -1,9 +1,32 @@
 # Project Progress & Continuity Log
 
 - **Project:** Program 1 (`/home/dapp/Projects/Program_1` -> `/mnt/windows/Users/lenovo/Downloads/Project Magang PLN/Program 1`)
-- **Last Updated:** 2026-12-23 13:45:00
-- **Current Status:** `VERIFIED` (`main` produksi) — Section **Kode Ellipse (MSO765 / For NPS 0726)** lengkap 3 sub-tab, kamus resmi **1.133 kode** (Alembic `0010_ellipse_and_viewer_all`), perbaikan fallback `services/import_service.py`, dan role ke-5 **`viewer_all`** (murni baca semua sertifikat + data diri sendiri). **Sudah dipromosikan dari `dev` ke `main` produksi.**
-- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan seluruh 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
+- **Last Updated:** 2026-12-29 11:50:00
+- **Current Status:** `VERIFIED` (`main` produksi) — Pembersihan total **173** pegawai non-orang / compound / typo & **12** `sertifikat_eksternal` non-orang di PostgreSQL 16 live (**0** anomali tersisa), ditambah SSOT validator `services/name_validation.py` pada seluruh 6 pintu masuk import/sync/CRUD. **Sudah dideploy ke `main` produksi.**
+- **Current Objective:** Fitur aktif di `https://tdc-npservices.com/monitoring` dengan `16.645` data pegawai bersih (100% nama orang valid), 26.522+ sertifikat ber-kode Ellipse & CMS Kontak Kami + Brosur HD dinamis.
+
+## 0.76. Pembersihan Total Data Pegawai Non-Orang Live DB & Guardrail Permanen `services/name_validation.py` (`main`, `2026-12-29`)
+- **Akar Masalah:**
+  1. `scripts/sync_gov_certs_and_pegawai_cleanup.py` (`§0.74`) memindahkan data dari `sertifikat_eksternal` dan membuat `2.065` pegawai `NON-NID-*` via `get_or_create_syn_pegawai()` tanpa validasi nama orang, menarik masuk filename/hex (`01_4dd79ed5`, `SCAN0950_...`), dokumen materi/diagram (`00 MATERI POPAL`, `019 - Logic Diagram MED A - For Comm`, `wiring diagram mcc chlorination`), fragmen OCR (`dapat terselesaikan dengan baik`, `tanda tangani`, `nam a`, `t\fializa t\4anik`), serta format gabungan `NID - Nama - Judul` (`8816093TN - Asrul Sani - K3 Muda Lingkungan Kerja`).
+  2. Seluruh 6 pintu masuk (`services/import_service.py`, `services/pegawai_import_service.py`, `services/ellipse_sync_service.py`, `controllers/master_controller.py`, `services/sertifikat_eksternal_service.py`, `scripts/sync_gov_certs_and_pegawai_cleanup.py`) sebelumnya hanya mengecek `if not nama:`.
+- **Guardrail Permanen (SSOT — `0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**
+  - Menambahkan [`services/name_validation.py`](file:///home/dapp/Projects/Program_1/services/name_validation.py) (`extract_compound_nid_name`, `is_invalid_pegawai_nid`, `validate_person_name`, `is_junk_pegawai_name`) + re-export di [`services/nid_utils.py`](file:///home/dapp/Projects/Program_1/services/nid_utils.py).
+  - Menolak karakter kontrol/escape (`\`), filename/underscore/hex/timestamp, TTL, instansi, kata kunci materi/diagram/teknis/kolektif, pecahan OCR huruf kecil (aman untuk apostrof `Agus Rifa'i` & `SAMRO'I`), kapitalisasi rusak (`WOttertanto`, `pEKERJA`), koma multi-orang, angka/tanda kurung non-nama, dan format gabungan `NID - Nama - Judul`, sambil tetap meloloskan nama 1 kata valid (`Zulkifli`), gelar akademik, nama umum (`Hari`, `Utama`, `Muda`, `Pratama`), dan HR disambiguator `pegawai.xls` (`allow_hr_disambiguator=True`).
+  - Memasang validator di seluruh 6 pintu masuk (termasuk auto-ekstraksi `<NID> - <Nama> - <Judul>` ke NID resmi & pencegahan pembuatan `NON-NID-*` sampah di `services/import_service.py`).
+- **Pembersihan Live DB Produksi (`scripts/cleanup_non_person_pegawai.py`, commit `3ad4819`, soft-delete ONLY, 0 user aktif tersentuh):**
+  - Backup pra-mutasi: `/home/tdc/backups/main_pre_nonperson_cleanup_20261229.sql.gz` (`15M`); pasca-mutasi: `/home/tdc/backups/main_post_nonperson_cleanup_20261229.sql.gz` (`15M`); rollback JSON: `/srv/tdc/staging/logs/cleanup_non_person_20261229_rollback.json` (`69K`).
+  - Hasil eksekusi (`AuditLog #68971`, `CLEANUP_NON_PERSON_PEGAWAI`):
+    - **Tahap A:** `30` pegawai compound `NID - Nama - Judul` di-merge ACID ke `Pegawai` NID resmi (`23` sertifikasi, `7` pelatihan).
+    - **Tahap B:** `1` rename (`ANDI PURN0M0` → `ANDI PURNOMO`), `3` merge (`t\fializa t\4anik` → `Maliza Manik`, `Dedy Lukito - Petugas K3 Kimia` → `DEDY LUKITO`, `Hermanto - K3 Bangunan Tinggi Tingkat 2` → `HERMANTO`), `1` orphan typo soft-deleted (`A. Farhan Tzzat`).
+    - **Tahap C:** `44` entri dokumen materi/diagram/laporan/kolektif/multi-orang dipromosikan ke `lampiran_kegiatan` (**`90`** lampiran baru, nol kehilangan PDF) lalu pegawai palsu & baris sert/pel di-*soft-delete* (`12` sert, `78` pel).
+    - **Tahap D:** `95` entri sampah murni `NON-NID-*` (hex, `SCAN*`, timestamp, OCR, TTL, sisi belakang kartu, placeholder) di-*soft-delete* (`138` sert, `50` pel).
+    - **Tahap E:** `12` baris `sertifikat_eksternal` non-orang & duplikat OCR di-*soft-delete*.
+  - Recheck idempoten `--dry-run`: **`total_plan_actions: 0`**.
+  - Kondisi akhir DB live: **`ACTIVE_PEGAWAI=16.645`** (`OFFICIAL=14.753`, `NON_NID=1.892`), `ACTIVE_SERTIFIKASI=32.531`, `ACTIVE_PELATIHAN=25.806`, `ACTIVE_EKSTERNAL=52`, `ACTIVE_LAMPIRAN=1.205`, **`ANOMALIES_REMAINING: OFFICIAL=0, NON_NID=0, EKSTERNAL=0`**. Hal. 1 ASC dimulai dari `A Bizar P` → `A DANI`; Hal. terakhir ASC berakhir di `Zulfikar` → `Zulkifli`.
+- **Verifikasi Gate (`AGENTS.md` §5):**
+  - Test baru: [`tests/test_person_name_validation_and_cleanup.py`](file:///home/dapp/Projects/Program_1/tests/test_person_name_validation_and_cleanup.py) + pembaruan 4 fixture nama sintetis (`test_bulk_import_order_independent.py`, `test_fase3_backend.py`, `test_fase4_pln_disc2.py`, `test_eksternal_reklasifikasi.py`).
+  - `py_compile` (**PASS**), targeted `pytest` **7 file (44/44 PASS)**, `test_kode_ellipse_and_viewer_all.py` standalone (**6/6 PASS**), `node --test tests/frontend/*.test.mjs` (**42/42 PASS**), `CDN=0`, CSS gradient riil **`0`**.
+  - Live VPS `103.157.97.105`: container `app` **Up (healthy)**; `https://tdc-npservices.com/livez`, `/readyz`, `/monitoring` semua HTTP **`200`**.
 
 ## 0.75. Filter Dropdown `Resource Code` (Multi-Kode), Tombol `Ekspor Sesuai Filter` & Kejelasan Checkbox `+ Sheet Belum Ber-Kode` (`main`, `2026-12-28`)
 - **Backend ([`services/kode_ellipse_service.py`](file:///home/dapp/Projects/Program_1/services/kode_ellipse_service.py), [`controllers/sertifikasi_controller.py`](file:///home/dapp/Projects/Program_1/controllers/sertifikasi_controller.py) — `0` Migrasi DB, `0` Hard-Locked Core Files Diubah):**
