@@ -33,7 +33,13 @@ from models.tdc_reservasi import PortalUserAccess
 from services.auth_service import hash_password, validate_password_policy
 from services.rbac_middleware import require_admin, invalidate_account_cache
 from services.audit_service import record_audit
-from services.nid_utils import is_placeholder_email, is_synthetic_nid
+from services.nid_utils import (
+    format_email_display,
+    is_placeholder_email,
+    is_synthetic_nid,
+    make_default_corp_email,
+    normalize_email_address,
+)
 from services.reservasi.realtime import broadcast_event
 
 router = APIRouter(prefix="/api/users", tags=["Kelola Akun & Role (Admin)"])
@@ -82,7 +88,7 @@ def _user_dict(u: User, acc: Optional[PortalUserAccess] = None) -> Dict[str, Any
         "username": u.username_nid,
         "nama_lengkap": p.nama_lengkap if p else None,
         "fullname": p.nama_lengkap if p else u.username_nid,
-        "email": "" if (p and is_placeholder_email(p.email_korporat)) else (p.email_korporat if p else ""),
+        "email": "" if (p and is_placeholder_email(p.email_korporat)) else (format_email_display(p.email_korporat, "") if p else ""),
         "unit_kerja": p.unit_kerja if p else None,
         "role": u.role,
         "monitoring_role": u.role,
@@ -149,6 +155,101 @@ class ProfileRequestDecisionPayload(BaseModel):
     catatan: Optional[str] = None
 
 
+def lookup_pegawai_by_nid_for_user(db: Session, nid: str, suggest: bool = False) -> Dict[str, Any]:
+    """Lookup pegawai resmi berdasarkan NID untuk auto-fill pembuatan akun (nama verbatim)."""
+    from services.sertifikasi_service import escape_like
+
+    nid_u = (nid or "").strip().upper()
+    if not nid_u:
+        return {"status": True, "found": False, "is_synthetic": False, "pegawai": None, "suggestions": []}
+    if is_synthetic_nid(nid_u):
+        return {
+            "status": True,
+            "found": False,
+            "is_synthetic": True,
+            "pegawai": None,
+            "suggestions": [],
+            "message": "Pegawai tanpa NID resmi (NON-NID) tidak dapat dibuatkan akun login.",
+        }
+
+    peg = (
+        db.query(Pegawai)
+        .options(joinedload(Pegawai.jabatan))
+        .filter(func.upper(Pegawai.nid) == nid_u, Pegawai.deleted_at.is_(None))
+        .first()
+    )
+
+    suggestions = []
+    if suggest and len(nid_u) >= 2:
+        pat = f"%{escape_like(nid_u)}%"
+        s_rows = (
+            db.query(Pegawai)
+            .filter(
+                Pegawai.deleted_at.is_(None),
+                ~Pegawai.nid.ilike("NON-NID-%"),
+                or_(Pegawai.nid.ilike(pat, escape="\\"), Pegawai.nama_lengkap.ilike(pat, escape="\\")),
+            )
+            .order_by(Pegawai.nid.asc())
+            .limit(10)
+            .all()
+        )
+        for sp in s_rows:
+            s_em = "" if is_placeholder_email(sp.email_korporat) else format_email_display(sp.email_korporat, "")
+            suggestions.append({
+                "nid": sp.nid,
+                "nama_lengkap": sp.nama_lengkap,
+                "unit_kerja": sp.unit_kerja or "",
+                "email_korporat": s_em,
+                "default_email": s_em or make_default_corp_email(sp.nid),
+            })
+
+    if not peg:
+        return {
+            "status": True,
+            "found": False,
+            "is_synthetic": False,
+            "has_account": False,
+            "pegawai": None,
+            "default_email": make_default_corp_email(nid_u),
+            "suggestions": suggestions,
+        }
+
+    existing_u = (
+        db.query(User.id_user)
+        .filter(User.id_pegawai == peg.id_pegawai, User.deleted_at.is_(None))
+        .first()
+    )
+    disp_email = "" if is_placeholder_email(peg.email_korporat) else format_email_display(peg.email_korporat, "")
+    default_email = disp_email or make_default_corp_email(peg.nid)
+    return {
+        "status": True,
+        "found": True,
+        "is_synthetic": False,
+        "has_account": bool(existing_u),
+        "pegawai": {
+            "id_pegawai": peg.id_pegawai,
+            "nid": peg.nid,
+            "nama_lengkap": peg.nama_lengkap,
+            "unit_kerja": peg.unit_kerja or "Divisi TDC",
+            "nama_jabatan": peg.jabatan.nama_jabatan if peg.jabatan else "",
+            "email_korporat": disp_email,
+            "default_email": default_email,
+        },
+        "default_email": default_email,
+        "suggestions": suggestions,
+    }
+
+
+@router.get("/lookup-pegawai", summary="Cari data pegawai berdasarkan NID untuk auto-fill akun (Admin)")
+def lookup_pegawai_endpoint(
+    nid: str = "",
+    suggest: bool = False,
+    db: Session = Depends(get_db),
+    _: Dict[str, Any] = Depends(require_admin),
+):
+    return lookup_pegawai_by_nid_for_user(db, nid, suggest=suggest)
+
+
 @router.get("", summary="Daftar akun login & peta peran dual-portal")
 def list_users(db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
     rows = (
@@ -193,7 +294,7 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
             raise HTTPException(status_code=400, detail=pwd_err)
 
     peg = db.query(Pegawai).filter(Pegawai.nid == nid, Pegawai.deleted_at.is_(None)).first()
-    email_clean = (payload.email or "").strip().lower()
+    email_clean = normalize_email_address(payload.email or "", nid=nid)
     if email_clean and is_placeholder_email(email_clean):
         raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan untuk akun login.")
 
@@ -202,20 +303,19 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
             raise HTTPException(status_code=404, detail=f"Pegawai dengan NID {nid} belum terdaftar.")
         if email_clean:
             dup_email = db.query(Pegawai).filter(
-                Pegawai.email_korporat == email_clean,
+                func.lower(Pegawai.email_korporat) == email_clean.lower(),
                 Pegawai.deleted_at.is_(None),
             ).first()
             if dup_email:
                 raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
             final_email = email_clean
         else:
-            from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
             existing_emails = {
                 (r[0] or "").lower(): r[1].upper()
                 for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
                 if r[0]
             }
-            final_email = _make_unique_sdm_placeholder_email(nid, existing_emails)
+            final_email = make_default_corp_email(nid, existing_emails)
         j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
         if not j_default:
             j_default = KodeJabatan(
@@ -236,15 +336,22 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
         db.add(peg)
         db.flush()
     else:
-        if email_clean and email_clean != (peg.email_korporat or "").strip().lower():
+        if email_clean and email_clean.lower() != (peg.email_korporat or "").strip().lower():
             dup_email = db.query(Pegawai).filter(
-                Pegawai.email_korporat == email_clean,
+                func.lower(Pegawai.email_korporat) == email_clean.lower(),
                 Pegawai.id_pegawai != peg.id_pegawai,
                 Pegawai.deleted_at.is_(None),
             ).first()
             if dup_email:
                 raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
             peg.email_korporat = email_clean
+        elif not email_clean and is_placeholder_email(peg.email_korporat):
+            existing_emails = {
+                (r[0] or "").lower(): r[1].upper()
+                for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                if r[0]
+            }
+            peg.email_korporat = make_default_corp_email(peg.nid, existing_emails)
         if payload.fullname and payload.fullname.strip():
             peg.nama_lengkap = payload.fullname.strip()
         if payload.unit_kerja and payload.unit_kerja.strip():
@@ -686,26 +793,25 @@ def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Sess
     old_role = user.role
 
     if payload.email is not None and peg:
-        email_clean = payload.email.strip().lower()
+        email_clean = normalize_email_address(payload.email, nid=peg.nid)
         if email_clean:
             if is_placeholder_email(email_clean):
                 raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
             dup = db.query(Pegawai).filter(
-                Pegawai.email_korporat == email_clean,
+                func.lower(Pegawai.email_korporat) == email_clean.lower(),
                 Pegawai.id_pegawai != peg.id_pegawai,
                 Pegawai.deleted_at.is_(None),
             ).first()
             if dup:
                 raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
             peg.email_korporat = email_clean
-        elif not is_placeholder_email(peg.email_korporat):
-            from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+        else:
             existing_emails = {
                 (r[0] or "").lower(): r[1].upper()
                 for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
                 if r[0]
             }
-            peg.email_korporat = _make_unique_sdm_placeholder_email(peg.nid, existing_emails)
+            peg.email_korporat = make_default_corp_email(peg.nid, existing_emails)
     if payload.fullname is not None and peg and payload.fullname.strip():
         peg.nama_lengkap = payload.fullname.strip()
     if payload.unit_kerja is not None and peg:

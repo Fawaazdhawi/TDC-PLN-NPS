@@ -35,6 +35,13 @@ class Pegawai(Base):
     status_aktif = Column(SmallInteger, default=1, nullable=False)
     # FASE 3: hapus pegawai = soft delete (data sertifikat & riwayat tetap ada untuk audit)
     deleted_at = Column(DateTime, nullable=True, index=True)
+    # Lineage penggabungan NON-NID-* -> pegawai NID resmi (nullable, SET NULL bila target dihapus permanen)
+    merged_into_pegawai_id = Column(
+        Integer,
+        ForeignKey("pegawai.id_pegawai", ondelete="SET NULL", name="fk_pegawai_merged_into_pegawai_id"),
+        nullable=True,
+        index=True,
+    )
     # FASE 4: Metadata Data Master SDM (Ellipse) & Mutasi Pegawai
     tgl_mutasi = Column(Date, nullable=True)
     direktorat = Column(String(150), nullable=True)
@@ -55,7 +62,10 @@ class Pegawai(Base):
 
     @validates("email_korporat")
     def _normalize_email(self, _key, value):
-        return value.strip().lower() if isinstance(value, str) else value
+        if not isinstance(value, str):
+            return value
+        from services.nid_utils import normalize_email_address
+        return normalize_email_address(value, nid=self.nid)
 
     def to_dict(self):
         return {
@@ -74,6 +84,7 @@ class Pegawai(Base):
             "subdit": self.subdit,
             "fungsi": self.fungsi,
             "jenjang": self.jenjang,
+            "merged_into_pegawai_id": self.merged_into_pegawai_id,
             "is_deleted": self.deleted_at is not None,
             "created_at": iso_utc(self.created_at),
             "updated_at": iso_utc(self.updated_at),

@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 
 SYNTHETIC_NID_PREFIX = "NON-NID-"
 SYNTHETIC_EMAIL_DOMAIN = "no-email.invalid"
@@ -131,6 +131,79 @@ def format_nid_display(nid: Any, fallback: str = "-") -> str:
     return s or fallback
 
 
+def get_corp_tdc_email_domain() -> str:
+    """Domain korporat baku TDC (`pln-npservices.com` default dari settings)."""
+    try:
+        from config.settings import settings
+        dom = (settings.corp_tdc_email_domain or "").strip().lower()
+    except Exception:
+        dom = ""
+    return dom or "pln-npservices.com"
+
+
+def normalize_email_address(email: Optional[str], *, nid: Optional[str] = None) -> str:
+    """
+    Menormalkan alamat email korporat/pribadi:
+    - Domain selalu lowercase.
+    - Jika domain adalah `corp_tdc_email_domain` (`pln-npservices.com`) dan bagian lokal
+      berupa NID (cocok `nid` resmi atau mengandung digit tanpa spasi/titik bebas non-NID),
+      bagian lokal dipertahankan UPPERCASE (`<UPPERCASE_NID>@pln-npservices.com`).
+    - Email lain dinormalkan lowercase penuh.
+    """
+    raw = str(email or "").strip()
+    if not raw:
+        return ""
+    if "@" not in raw:
+        return raw.lower()
+    local, _, domain = raw.partition("@")
+    local_c = local.strip()
+    dom_l = domain.strip().lower()
+    corp_dom = get_corp_tdc_email_domain()
+    if dom_l == corp_dom and local_c:
+        nid_u = _clean_token(nid) if nid is not None else ""
+        if nid_u and not is_synthetic_nid(nid_u) and local_c.upper() == nid_u:
+            return f"{nid_u}@{dom_l}"
+        if re.fullmatch(r"[A-Za-z0-9_-]+", local_c) and any(ch.isdigit() for ch in local_c):
+            return f"{local_c.upper()}@{dom_l}"
+    return f"{local_c.lower()}@{dom_l}"
+
+
+def make_default_corp_email(
+    nid: str,
+    email_owners: Optional[Dict[str, str]] = None,
+    *,
+    domain: Optional[str] = None,
+) -> str:
+    """
+    Membentuk email bawaan pegawai:
+    - Untuk pegawai tanpa NID / `NON-NID-*`: tetap placeholder `@no-email.invalid`.
+    - Untuk pegawai ber-NID resmi: `<UPPERCASE_NID>@pln-npservices.com` (domain dari settings),
+      dengan suffix deterministik bila ada benturan ekstrem pada `email_owners` (key lowercase).
+    """
+    clean_nid = _clean_token(nid)
+    if is_missing_nid_token(clean_nid) or is_synthetic_nid(clean_nid):
+        return make_synthetic_email(clean_nid or str(nid or ""))
+    safe = re.sub(r"[^A-Z0-9._-]+", "", clean_nid) or "PEGAWAI"
+    dom = (domain or get_corp_tdc_email_domain()).strip().lower()
+    cand = f"{safe}@{dom}"[:150]
+    if email_owners is None:
+        return cand
+    owner_l = email_owners.get(cand.lower())
+    if owner_l is None or str(owner_l).strip().upper() == clean_nid:
+        return cand
+    digest = hashlib.sha256(clean_nid.encode("utf-8")).hexdigest()[:6].upper()
+    max_local = max(1, 150 - len(dom) - 1)
+    cand2 = f"{safe[:max(1, max_local - len(digest) - 1)]}.{digest}@{dom}"[:150]
+    counter = 1
+    while True:
+        owner2 = email_owners.get(cand2.lower())
+        if owner2 is None or str(owner2).strip().upper() == clean_nid:
+            return cand2
+        counter += 1
+        suffix = f"{digest}{counter}"
+        cand2 = f"{safe[:max(1, max_local - len(suffix) - 1)]}.{suffix}@{dom}"[:150]
+
+
 def format_email_display(email: Any, fallback: str = "-") -> str:
     """Menampilkan `-` (atau fallback) untuk email placeholder `.invalid` atau token kosong."""
     raw = str(email or "").strip()
@@ -138,7 +211,7 @@ def format_email_display(email: Any, fallback: str = "-") -> str:
         return fallback
     if raw.upper() in MISSING_EMAIL_TOKENS or is_placeholder_email(raw):
         return fallback
-    return raw.lower()
+    return normalize_email_address(raw)
 
 
 # Re-export SSOT validator nama & NID pegawai untuk kompatibilitas lintas modul

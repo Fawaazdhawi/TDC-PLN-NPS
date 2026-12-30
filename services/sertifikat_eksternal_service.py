@@ -5738,12 +5738,12 @@ def _resolve_or_create_official_pegawai(
         ):
             eff_email = cert_email[:150]
         else:
-            local_part = re.sub(r"[^a-z0-9._-]", "", clean_nid.lower()) or "pegawai"
+            from services.nid_utils import make_default_corp_email
+            eff_email = make_default_corp_email(clean_nid)
             domain = settings.corp_tdc_email_domain
-            candidate = f"{local_part}@{domain}"[:150]
-            while db.query(Pegawai.id_pegawai).filter(func.lower(Pegawai.email_korporat) == candidate.lower()).first():
-                candidate = f"{local_part}.{secrets.token_hex(2)}@{domain}"[:150]
-            eff_email = candidate
+            local_part = eff_email.partition("@")[0]
+            while db.query(Pegawai.id_pegawai).filter(func.lower(Pegawai.email_korporat) == eff_email.lower()).first():
+                eff_email = f"{local_part}.{secrets.token_hex(2).upper()}@{domain}"[:150]
 
     peg = Pegawai(
         nid=clean_nid[:30],

@@ -85,14 +85,14 @@ class TestSdmVersatileProfileAndHistory(unittest.TestCase):
         body = r_sync.json()
         self.assertEqual(body["detected_sheet"], "DATABASE")
         self.assertEqual(body["added_count"], 1)
-        self.assertEqual(body["added"][0]["email_korporat"], "")
+        self.assertEqual(body["added"][0]["email_korporat"], "9901001V@pln-npservices.com")
 
-        # Pastikan di DB tersimpan placeholder @no-email.invalid (BUKAN @plnnusantarapower.co.id fiktif)
+        # Pastikan di DB tersimpan email bawaan <UPPERCASE_NID>@pln-npservices.com
         db = SessionLocal()
         try:
             p = db.query(Pegawai).filter(Pegawai.nid == "9901001V").first()
             self.assertIsNotNone(p)
-            self.assertTrue(is_placeholder_email(p.email_korporat), p.email_korporat)
+            self.assertEqual(p.email_korporat, "9901001V@pln-npservices.com")
             self.assertEqual(p.unit_kerja, "UP PAITON")
         finally:
             db.close()
@@ -118,7 +118,7 @@ class TestSdmVersatileProfileAndHistory(unittest.TestCase):
         self.assertEqual(cb["header_row"], 3)
         self.assertEqual(cb["added_count"], 1)
         self.assertEqual(cb["mutated_count"], 1)
-        self.assertEqual(cb["added"][0]["email_korporat"], "")
+        self.assertEqual(cb["added"][0]["email_korporat"], "9901002V@pln-npservices.com")
 
         db = SessionLocal()
         try:
@@ -126,7 +126,7 @@ class TestSdmVersatileProfileAndHistory(unittest.TestCase):
             p2 = db.query(Pegawai).filter(Pegawai.nid == "9901002V").first()
             self.assertEqual(p1.unit_kerja, "UP REMBANG")
             self.assertEqual(p1.email_korporat, "andi.wijaya@example.com")
-            self.assertTrue(is_placeholder_email(p2.email_korporat))
+            self.assertEqual(p2.email_korporat, "9901002V@pln-npservices.com")
         finally:
             db.close()
 
@@ -213,11 +213,11 @@ class TestSdmVersatileProfileAndHistory(unittest.TestCase):
             },
         )
         self.assertEqual(r_u.status_code, 201, r_u.text)
-        self.assertEqual(r_u.json()["data"]["email"], "")
+        self.assertEqual(r_u.json()["data"]["email"], "9903001P@pln-npservices.com")
 
         r_log = client.post("/api/auth/login", json={"nid": "9903001P", "password": "PasswordKuat99!"})
         self.assertEqual(r_log.status_code, 200, r_log.text)
-        self.assertEqual(r_log.json()["user"]["email"], "")
+        self.assertEqual(r_log.json()["user"]["email"], "9903001P@pln-npservices.com")
         v_hdr = {"Authorization": f"Bearer {r_log.json()['access_token']}"}
 
         # Viewer mengajukan perubahan Email + Nama + NID/username sendiri

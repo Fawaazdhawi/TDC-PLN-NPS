@@ -27,7 +27,7 @@ import { prepareUpload } from './pdf.js';
 import { renderResetZone } from './reset.js';
 import { initPegawaiImport, installPegawaiImportDropzone, renderPegawaiImportState } from './pegawai_import.js';
 
-let queue = [];       // [{ file, preview, committed }]
+let queue = [];       // [{ file, preview, result, committed, error, mode, overrides, refreshing }]
 let pdfQueue = [];    // [{ file, status, pesan }]
 let pdfPaused = false;
 let pdfUploading = false;
@@ -67,19 +67,37 @@ function summaryCards(r) {
     ${c('', r.archived_count, 'Arsip riwayat')}${c(r.skipped_duplicates_count ? 'warn' : '', r.skipped_duplicates_count, 'Duplikat di-skip')}${c(r.error_count ? 'danger' : '', r.error_count, 'Baris error')}</div>`;
 }
 
-function rowsTable(r) {
+function rowsTable(r, qIdx = 0, q = null) {
   const rows = r.rows || [];
   const filt = byId('importRowFilter')?.value || '';
   const shown = rows.filter((x) => !filt || x.aksi === filt).slice(0, 500);
   const isExt = r.import_mode === 'external' || getImportMode() === 'external';
   const idColHeader = isExt ? 'Instansi / Asal' : 'NID';
+  const overrides = (q && q.overrides) || {};
+  const busy = Boolean(q && q.refreshing);
+  const canResolve = Boolean(q && !q.committed && !isExt);
   return `<div class="table-scroll-container-sm"><table class="mini-table import-table"><thead><tr><th>Baris</th><th>Hasil</th><th>${idColHeader}</th><th>Nama</th><th>Judul</th><th>Tahun</th><th>Keterangan</th></tr></thead><tbody>${
     shown.map((x) => {
       const [cls, label] = AKSI[x.aksi] || ['history', x.aksi];
       const idVal = isExt ? (x.instansi || (x.nid && x.nid !== '-' ? x.nid : 'Umum / Eksternal')) : (x.nid || '-');
       const idCellHtml = (!isExt && isSyntheticNid(x.nid)) ? nidDisplayHtml(x.nid, esc) : `<code>${esc(idVal)}</code>`;
+      const rowKey = String(x.baris);
+      const sel = overrides[rowKey] || '';
+      let resolveHtml = '';
+      if (canResolve && x.needs_resolution === 'AMBIGUOUS_NAME' && Array.isArray(x.candidates) && x.candidates.length) {
+        const opts = x.candidates.map((c) => {
+          const nidC = c.nid || '';
+          const txt = `${nidC} — ${c.nama_lengkap || '-'} · ${c.unit_kerja || '-'} · ${c.nama_jabatan || '-'}`;
+          return `<option value="${esc(nidC)}" ${sel === nidC ? 'selected' : ''}>${esc(txt)}</option>`;
+        }).join('');
+        resolveHtml = `<div class="import-resolve-box"><select class="import-resolve-select" data-change="onImportOverrideChange" data-qidx="${qIdx}" data-row="${esc(rowKey)}" ${busy ? 'disabled' : ''} aria-label="Pilih pegawai tujuan baris ${esc(rowKey)}"><option value="">-- Pilih pegawai tujuan --</option>${opts}</select></div>`;
+      } else if (canResolve && x.needs_resolution === 'DELETED_NON_NID') {
+        resolveHtml = `<div class="import-resolve-box"><select class="import-resolve-select" data-change="onImportOverrideChange" data-qidx="${qIdx}" data-row="${esc(rowKey)}" ${busy ? 'disabled' : ''} aria-label="Aksi pemulihan baris ${esc(rowKey)}"><option value="">-- Lewati baris ini --</option><option value="__RESTORE_NON_NID__" ${sel === '__RESTORE_NON_NID__' ? 'selected' : ''}>Pulihkan data NON-NID ini</option></select></div>`;
+      } else if (canResolve && sel) {
+        resolveHtml = `<div class="import-resolve-box"><button type="button" class="btn btn-outline btn-xs import-resolve-reset" data-action="clearImportOverride" data-qidx="${qIdx}" data-row="${esc(rowKey)}" ${busy ? 'disabled' : ''}>Batal pilihan</button></div>`;
+      }
       return `<tr class="aksi-${esc(x.aksi.toLowerCase())}"><td class="num-col">${x.baris}</td><td><span class="status ${cls}">${label}</span></td>
-      <td>${idCellHtml}</td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}</td></tr>`;
+      <td>${idCellHtml}</td><td>${esc(x.nama || '-')}</td><td>${esc(x.judul || '-')}</td><td>${esc(x.tahun ?? '-')}</td><td class="wrap-any">${esc(x.pesan)}${resolveHtml}</td></tr>`;
     }).join('')
     || '<tr><td colspan="7"><div class="empty-state">Tidak ada baris untuk filter ini.</div></td></tr>'}</tbody></table></div>
     ${rows.length > 500 ? `<p class="table-note">Menampilkan 500 dari ${rows.length} baris.</p>` : ''}`;
@@ -92,17 +110,62 @@ function renderQueue() {
   wrap.innerHTML = queue.map((q, i) => {
     const r = q.result || q.preview;
     const modeTag = r && r.import_mode === 'external' ? ' · Eksternal (Non-NID)' : (r && r.import_mode === 'internal' ? ' · Internal' : '');
-    const head = `<div class="import-file-head"><div><b>${esc(q.file.name)}</b> <small>${kb(q.file.size)}${esc(modeTag)}</small></div>
-      <span class="status ${q.committed ? 'aktif' : q.error ? 'expired' : 'history'}">${q.committed ? 'Tersimpan' : q.error ? 'Ditolak' : q.preview ? 'Pratinjau (belum disimpan)' : 'Memeriksa...'}</span></div>`;
+    const overrideCount = Object.keys(q.overrides || {}).length;
+    const ovTag = overrideCount ? ` · ${overrideCount} pilihan manual` : '';
+    const statusText = q.committed ? 'Tersimpan' : q.error ? 'Ditolak' : q.refreshing ? 'Memperbarui pratinjau...' : q.preview ? 'Pratinjau (belum disimpan)' : 'Memeriksa...';
+    const head = `<div class="import-file-head"><div><b>${esc(q.file.name)}</b> <small>${kb(q.file.size)}${esc(modeTag)}${esc(ovTag)}</small></div>
+      <span class="status ${q.committed ? 'aktif' : q.error ? 'expired' : 'history'}">${statusText}</span></div>`;
     if (q.error) return `<div class="import-file">${head}<div class="callout danger">${esc(q.error)}</div></div>`;
     if (!r) return `<div class="import-file">${head}<div class="skeleton-line"></div></div>`;
-    return `<details class="import-file" ${i === 0 ? 'open' : ''}><summary>${head}</summary>${summaryCards(r)}<p class="note">${esc(r.message)}</p>${rowsTable(r)}</details>`;
+    return `<details class="import-file" ${i === 0 ? 'open' : ''}><summary>${head}</summary>${summaryCards(r)}<p class="note">${esc(r.message)}</p>${rowsTable(r, i, q)}</details>`;
   }).join('');
   const pending = queue.filter((q) => q.preview && !q.committed && !q.error);
   byId('importActions').hidden = !pending.length;
   const n = pending.reduce((a, q) => a + q.preview.inserted_count + q.preview.renewed_count + q.preview.archived_count, 0);
   const btn = byId('btnCommitImport');
   if (!btn.hasAttribute('aria-busy')) btn.textContent = `Simpan ${pending.length} berkas (${n} baris berubah)`;
+}
+
+async function refreshFilePreview(qIdx) {
+  const q = queue[qIdx];
+  if (!q || q.committed) return;
+  q.refreshing = true;
+  renderQueue();
+  try {
+    const fd = new FormData();
+    fd.append('file', q.file, q.file.name);
+    const ovKeys = Object.keys(q.overrides || {});
+    if (ovKeys.length) fd.append('row_overrides', JSON.stringify(q.overrides));
+    const targetMode = q.preview?.import_mode || q.mode || getImportMode();
+    q.preview = await api.upload(`/api/import/excel?dry_run=true&mode=${encodeURIComponent(targetMode)}`, fd, { timeout: 180000 });
+    q.error = null;
+  } catch (e) {
+    toast.err(e.message, 'Gagal Memperbarui Pratinjau');
+  } finally {
+    q.refreshing = false;
+    renderQueue();
+  }
+}
+
+async function onImportOverrideChange(el) {
+  const qIdx = Number(el?.dataset?.qidx);
+  const rowKey = String(el?.dataset?.row || '').trim();
+  const val = String(el?.value || '').trim().toUpperCase();
+  const q = queue[qIdx];
+  if (!q || !rowKey || q.committed) return;
+  if (!q.overrides) q.overrides = {};
+  if (val) q.overrides[rowKey] = val;
+  else delete q.overrides[rowKey];
+  await refreshFilePreview(qIdx);
+}
+
+async function clearImportOverride(btn) {
+  const qIdx = Number(btn?.dataset?.qidx);
+  const rowKey = String(btn?.dataset?.row || '').trim();
+  const q = queue[qIdx];
+  if (!q || !rowKey || q.committed || !q.overrides) return;
+  delete q.overrides[rowKey];
+  await refreshFilePreview(qIdx);
 }
 
 /** Unggah berkas Excel/CSV terpilih ke endpoint dry-run dan isi antrean pratinjau. */
@@ -112,7 +175,7 @@ async function handleFiles(files) {
   if (!valid.length) return toast.warn('Pilih berkas Excel (.xlsx/.xls) atau CSV (.csv) sesuai template.');
   if (skippedCount > 0) toast.info(`${skippedCount} berkas dilewati karena bukan .xlsx/.xls/.xlsm/.csv.`);
   const mode = getImportMode();
-  queue = valid.map((file) => ({ file, preview: null, result: null, committed: false, error: null, mode }));
+  queue = valid.map((file) => ({ file, preview: null, result: null, committed: false, error: null, mode, overrides: {}, refreshing: false }));
   renderQueue();
   for (const q of queue) {
     try {
@@ -136,6 +199,9 @@ async function commitImport(btn) {
   for (const q of pending) {
     try {
       const fd = new FormData(); fd.append('file', q.file, q.file.name);
+      if (q.overrides && Object.keys(q.overrides).length) {
+        fd.append('row_overrides', JSON.stringify(q.overrides));
+      }
       const targetMode = q.preview?.import_mode || q.mode || fallbackMode;
       q.result = await api.upload(`/api/import/excel?mode=${encodeURIComponent(targetMode)}`, fd, { timeout: 180000 });
       q.committed = true; ok += 1;
@@ -413,6 +479,8 @@ export function initImporter() {
     downloadExternalTemplate,
     changeImportMode: () => { updateModeHints(); renderQueue(); },
     rerenderImport: () => renderQueue(),
+    onImportOverrideChange,
+    clearImportOverride,
     pickPdfs,
     uploadPdfs,
     togglePausePdfs,

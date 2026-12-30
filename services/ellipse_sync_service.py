@@ -378,18 +378,10 @@ def validate_sdm_spreadsheet_bytes(
 
 
 def _make_unique_sdm_placeholder_email(nid: str, email_owners: Dict[str, str]) -> str:
-    """Membuat email placeholder unik internal (`nid.<safe>@no-email.invalid`) agar email tampil kosong di UI."""
-    safe = re.sub(r"[^a-z0-9]+", "", (nid or "").lower()) or "emp"
-    cand = f"nid.{safe}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
-    if email_owners.get(cand) in (None, nid):
-        return cand
-    digest = hashlib.sha256((nid or "").encode("utf-8")).hexdigest()[:8]
-    cand2 = f"nid.{safe[:100]}.{digest}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
-    counter = 1
-    while email_owners.get(cand2) not in (None, nid):
-        counter += 1
-        cand2 = f"nid.{safe[:90]}.{digest}{counter}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
-    return cand2
+    """Membuat email bawaan korporat `<UPPERCASE_NID>@pln-npservices.com` (NON-NID tetap `@no-email.invalid`)."""
+    from services.nid_utils import make_default_corp_email
+    norm_owners = {str(k or "").lower(): str(v or "").upper() for k, v in (email_owners or {}).items() if k}
+    return make_default_corp_email(nid, norm_owners)
 
 
 def _score_header_candidate(
@@ -703,8 +695,8 @@ def sync_ellipse_master_sdm(
     """
     Menjalankan sinkronisasi Data Master SDM (versatile .xlsx/.xlsm/.xls/.csv) terhadap tabel `pegawai`.
     Mendukung `dry_run=True` (pratinjau mutasi tanpa menyimpan) dan `dry_run=False` (commit + audit log).
-    Email kosong pada pegawai baru disimpan sebagai placeholder internal `@no-email.invalid` (tampil kosong/'-')
-    agar wajib diisi manual — TIDAK pernah membuat email fiktif korporat.
+    Email kosong pada pegawai baru ber-NID resmi otomatis menggunakan `<UPPERCASE_NID>@pln-npservices.com`
+    (sementara pegawai tanpa NID resmi tetap `@no-email.invalid`).
     """
     from sqlalchemy import func
     from config.database import SessionLocal, init_database
@@ -713,6 +705,7 @@ def sync_ellipse_master_sdm(
     from services.nid_utils import (
         is_invalid_pegawai_nid,
         is_synthetic_nid,
+        normalize_email_address,
         validate_person_name,
     )
 
@@ -806,12 +799,11 @@ def sync_ellipse_master_sdm(
                     and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email_in)
                     and not is_placeholder_email(email_in)
                 )
-                if email_valid and email_owners.get(email_in) in (None, nid):
-                    email_final = email_in[:150]
+                if email_valid and email_owners.get(email_in.lower()) in (None, nid):
+                    email_final = normalize_email_address(email_in, nid=nid)[:150]
                 else:
-                    # JANGAN pernah fabrikasi email fiktif @plnnusantarapower.co.id — biarkan kosong ('-') di UI
                     email_final = _make_unique_sdm_placeholder_email(nid, email_owners)
-                email_owners[email_final] = nid
+                email_owners[email_final.lower()] = nid
 
                 new_p = Pegawai(
                     nid=nid,
@@ -877,12 +869,14 @@ def sync_ellipse_master_sdm(
                     eff_nama_upd = nama_clean_upd or nama
                     changes.append(f"Nama: '{peg.nama_lengkap}' → '{eff_nama_upd}'")
                     peg.nama_lengkap = eff_nama_upd[:150]
-            if email_in and not is_placeholder_email(email_in) and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email_in) and email_in != (peg.email_korporat or "").lower():
-                owner = email_owners.get(email_in)
-                if not owner or owner == nid:
-                    email_owners.pop((peg.email_korporat or "").lower(), None)
-                    peg.email_korporat = email_in[:150]
-                    email_owners[email_in] = nid
+            if email_in and not is_placeholder_email(email_in) and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email_in):
+                email_norm = normalize_email_address(email_in, nid=nid)[:150]
+                if email_norm.lower() != (peg.email_korporat or "").lower():
+                    owner = email_owners.get(email_norm.lower())
+                    if not owner or owner == nid:
+                        email_owners.pop((peg.email_korporat or "").lower(), None)
+                        peg.email_korporat = email_norm
+                        email_owners[email_norm.lower()] = nid
             if direktorat and direktorat != peg.direktorat:
                 peg.direktorat = direktorat[:150]
                 if not unit_changed and not jab_changed:

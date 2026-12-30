@@ -21,9 +21,11 @@ Author: Theo Kawalisa Pinem (Database Engineer)
 """
 
 import io
+import json
+import re
 from datetime import date, datetime
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -38,7 +40,7 @@ from services.export_security import (
     make_write_only_cell,
     sanitize_spreadsheet_row,
 )
-from services.nid_utils import format_email_display, format_nid_display
+from services.nid_utils import format_email_display, format_nid_display, is_synthetic_nid
 from services.rbac_middleware import require_admin_or_staff, require_report_access
 from services.task_queue_backend import get_task_queue_backend
 from services.upload_security import DEFAULT_MAX_UPLOAD_BYTES, read_upload_bytes_sync
@@ -243,6 +245,47 @@ def download_template(
 # 2. BULK IMPORT EXCEL (FASE 3: validasi per baris, dry-run, satu transaksi, perpanjangan otomatis)
 # ==============================================================================
 
+_MAX_ROW_OVERRIDES_BYTES = 128_000
+_MAX_ROW_OVERRIDES_COUNT = 5_000
+_OVERRIDE_NID_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{2,29}$")
+RESTORE_NON_NID_TOKEN = "__RESTORE_NON_NID__"
+
+
+def _parse_row_overrides(raw: Optional[str]) -> Dict[str, str]:
+    """Validasi ketat JSON map `{ "<nomor_baris>": "<TARGET_NID atau __RESTORE_NON_NID__>" }` (fail-closed)."""
+    if raw is None or not raw.strip():
+        return {}
+    if len(raw.encode("utf-8")) > _MAX_ROW_OVERRIDES_BYTES:
+        raise HTTPException(status_code=400, detail="Payload row_overrides melebihi batas ukuran (128 KB).")
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Format row_overrides bukan JSON yang valid.")
+    if not isinstance(parsed, dict):
+        raise HTTPException(status_code=400, detail="row_overrides harus berupa JSON object map { baris: target }.")
+    if len(parsed) > _MAX_ROW_OVERRIDES_COUNT:
+        raise HTTPException(status_code=400, detail=f"Jumlah entri row_overrides melebihi batas ({_MAX_ROW_OVERRIDES_COUNT}).")
+
+    clean: Dict[str, str] = {}
+    for k, v in parsed.items():
+        ks = str(k).strip()
+        if not ks.isdigit() or int(ks) < 1:
+            raise HTTPException(status_code=400, detail=f"Nomor baris override '{ks}' tidak valid.")
+        if not isinstance(v, str):
+            raise HTTPException(status_code=400, detail=f"Nilai override untuk baris {ks} harus berupa string.")
+        vs = v.strip().upper()
+        if vs == RESTORE_NON_NID_TOKEN:
+            clean[str(int(ks))] = RESTORE_NON_NID_TOKEN
+            continue
+        if not _OVERRIDE_NID_RE.fullmatch(vs) or is_synthetic_nid(vs):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Target override '{vs}' pada baris {ks} tidak valid (wajib NID resmi atau {RESTORE_NON_NID_TOKEN}).",
+            )
+        clean[str(int(ks))] = vs
+    return clean
+
+
 @router.post("/api/import/excel")
 def import_excel(
     background_tasks: BackgroundTasks,
@@ -250,6 +293,7 @@ def import_excel(
     dry_run: bool = Query(False, description="true = pratinjau saja (tidak menyimpan apa pun)"),
     mode: str = Query("auto", description="internal | external | auto"),
     async_job: bool = Query(False, description="true = jalankan import di TaskQueue secara asinkron"),
+    row_overrides: Optional[str] = Form(None),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """
@@ -258,6 +302,7 @@ def import_excel(
     - Streaming 64 KB chunk reader rejecting > 4 MB BEFORE full RAM load.
     """
     from services.import_service import run_import
+    overrides = _parse_row_overrides(row_overrides)
     content = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
     fname = file.filename or "import.xlsx"
     queue = get_task_queue_backend()
@@ -269,6 +314,7 @@ def import_excel(
             user=current_user,
             dry_run=False,
             mode=mode,
+            row_overrides=overrides,
             background_tasks=background_tasks,
             task_name="bulk_import_excel",
             owner_user_id=current_user.get("id_user"),
@@ -281,6 +327,7 @@ def import_excel(
         user=current_user,
         dry_run=dry_run,
         mode=mode,
+        row_overrides=overrides,
         task_name="bulk_import_excel_preview" if dry_run else "bulk_import_excel",
         owner_user_id=current_user.get("id_user"),
     )
@@ -291,12 +338,21 @@ def import_excel(
 def import_excel_preview(
     file: UploadFile = File(...),
     mode: str = Query("auto", description="internal | external | auto"),
+    row_overrides: Optional[str] = Form(None),
     current_user: Dict[str, Any] = Depends(require_admin_or_staff)
 ):
     """Alias pratinjau (dry-run) agar mudah dipanggil dari UI."""
     from services.import_service import run_import
+    overrides = _parse_row_overrides(row_overrides)
     content = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
-    return run_import(content, file.filename or "import.xlsx", user=current_user, dry_run=True, mode=mode)
+    return run_import(
+        content,
+        file.filename or "import.xlsx",
+        user=current_user,
+        dry_run=True,
+        mode=mode,
+        row_overrides=overrides,
+    )
 
 
 # ==============================================================================

@@ -20,8 +20,8 @@ Aturan Bisnis:
    in-place (bukan hapus+buat ulang) sehingga seluruh foreign key `Sertifikasi`, `Pelatihan`,
    `RiwayatSertifikasi`, dan `User` tetap utuh dan otomatis mengikuti data pegawai terbaru.
 4. Email korporat eksisting DIPERTAHANKAN jika file import tidak menyediakan kolom/nilai `EMAIL`
-   (seperti `pegawai.xls`). Pegawai baru tanpa email mendapat placeholder unik
-   `nid.<nid>@no-email.invalid` (otomatis tampil `-` dan dilewati pengingat SMTP).
+   (seperti `pegawai.xls`). Pegawai baru ber-NID resmi tanpa email otomatis mendapat email bawaan
+   `<UPPERCASE_NID>@pln-npservices.com` (sementara `NON-NID-*` tetap `@no-email.invalid`).
 5. Opsional `merge_non_nid=True`: menggabungkan otomatis pegawai `NON-NID-*` (tanpa akun login
    aktif) ke pegawai ber-NID resmi bila namanya cocok 100% unik (1-to-1 homonym guard).
 """
@@ -56,6 +56,8 @@ from services.nid_utils import (
     is_missing_nid_token,
     is_placeholder_email,
     is_synthetic_nid,
+    make_default_corp_email,
+    normalize_email_address,
     normalize_person_name,
     validate_person_name,
 )
@@ -213,18 +215,9 @@ def _validate_nid(raw_nid: str) -> Optional[str]:
 
 
 def _make_unique_placeholder_email(nid: str, email_owners: Dict[str, str]) -> str:
-    safe = re.sub(r"[^a-z0-9]+", "", nid.lower()) or "emp"
-    cand = f"nid.{safe}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
-    owner = email_owners.get(cand)
-    if owner is None or owner == nid:
-        return cand
-    digest = hashlib.sha256(nid.encode("utf-8")).hexdigest()[:8]
-    cand2 = f"nid.{safe[:100]}.{digest}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
-    counter = 1
-    while email_owners.get(cand2) not in (None, nid):
-        counter += 1
-        cand2 = f"nid.{safe[:90]}.{digest}{counter}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
-    return cand2
+    """Membuat email bawaan `<UPPERCASE_NID>@pln-npservices.com` (NON-NID tetap `@no-email.invalid`)."""
+    norm_owners = {str(k or "").lower(): str(v or "").upper() for k, v in (email_owners or {}).items() if k}
+    return make_default_corp_email(nid, norm_owners)
 
 
 def generate_pegawai_import_template() -> bytes:
@@ -730,6 +723,7 @@ def _merge_non_nid_records_into_target(
 
     sumber.deleted_at = now
     sumber.status_aktif = 0
+    sumber.merged_into_pegawai_id = target.id_pegawai
 
     return {
         "moved_sert": moved_sert,
@@ -978,13 +972,13 @@ def run_pegawai_bulk_import(
                 )
                 unit_final = (unit_raw or DEFAULT_UNIT_FALLBACK)[:100]
 
-                if email_valid and email_owners.get(email_raw) in (None, nid):
-                    email_final = email_raw[:150]
+                if email_valid and email_owners.get(email_raw.lower()) in (None, nid):
+                    email_final = normalize_email_address(email_raw, nid=nid)[:150]
                 else:
-                    if email_valid and email_owners.get(email_raw) not in (None, nid):
-                        email_note = f" (email '{email_raw}' sudah dipakai NID lain, pakai placeholder)"
+                    if email_valid and email_owners.get(email_raw.lower()) not in (None, nid):
+                        email_note = f" (email '{email_raw}' sudah dipakai NID lain, pakai email bawaan NID)"
                     email_final = _make_unique_placeholder_email(nid, email_owners)
-                email_owners[email_final] = nid
+                email_owners[email_final.lower()] = nid
 
                 new_p = Pegawai(
                     nid=nid,
@@ -1097,17 +1091,19 @@ def run_pegawai_bulk_import(
                 changes.append(f"Jenjang: '{jenjang}'")
                 peg.jenjang = jenjang
 
-            if email_valid and email_raw != (peg.email_korporat or "").lower():
-                owner = email_owners.get(email_raw)
-                if owner is None or owner == nid:
-                    old_email = (peg.email_korporat or "").lower()
-                    if old_email:
-                        email_owners.pop(old_email, None)
-                    peg.email_korporat = email_raw[:150]
-                    email_owners[email_raw] = nid
-                    changes.append("Email diperbarui")
-                else:
-                    email_note = f" (email '{email_raw}' sudah dipakai NID lain, email lama dipertahankan)"
+            if email_valid:
+                email_norm = normalize_email_address(email_raw, nid=nid)[:150]
+                if email_norm != (peg.email_korporat or ""):
+                    owner = email_owners.get(email_norm.lower())
+                    if owner is None or owner == nid:
+                        old_email = (peg.email_korporat or "").lower()
+                        if old_email:
+                            email_owners.pop(old_email, None)
+                        peg.email_korporat = email_norm
+                        email_owners[email_norm.lower()] = nid
+                        changes.append("Email diperbarui")
+                    else:
+                        email_note = f" (email '{email_norm}' sudah dipakai NID lain, email lama dipertahankan)"
 
             if status_raw or is_resign_unit or (peg.status_aktif == 0 and unit_raw and not is_resign_unit):
                 if peg.status_aktif != status_aktif_val:

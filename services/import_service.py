@@ -34,14 +34,17 @@ from sqlalchemy.orm import joinedload
 from config.timeutil import today_wib
 from services.nid_utils import (
     extract_compound_nid_name,
+    format_email_display,
     format_nid_display,
     is_invalid_pegawai_nid,
     is_junk_pegawai_name,
     is_missing_nid_token,
     is_placeholder_email,
     is_synthetic_nid,
+    make_default_corp_email,
     make_synthetic_email,
     make_synthetic_nid,
+    normalize_email_address,
     normalize_person_name,
     validate_person_name,
 )
@@ -903,19 +906,65 @@ def _resolve_row_nid(raw_nid: Any, raw_nama: Any) -> Tuple[str, bool]:
 class _Ctx:
     """Peta data yang dimuat sekali di awal & diperbarui seiring baris diproses."""
 
-    def __init__(self, db, rows):
+    def __init__(self, db, rows, row_overrides: Optional[Dict[str, str]] = None):
         from models import Pegawai, KodeJabatan, MasterJenisSertifikasi, Sertifikasi, Pelatihan, RiwayatSertifikasi
         self.db = db
+        self.row_overrides: Dict[str, str] = {
+            str(k).strip(): str(v).strip().upper()
+            for k, v in (row_overrides or {}).items()
+            if str(k).strip() and str(v or "").strip()
+        }
         nids = set()
+        non_nid_norm_names = set()
         for r in rows:
-            eff_nid, _ = _resolve_row_nid(r.get("NID"), r.get("Nama_Pegawai"))
+            eff_nid, eff_is_non = _resolve_row_nid(r.get("NID"), r.get("Nama_Pegawai"))
             if eff_nid:
                 nids.add(eff_nid)
-        emails = {(_cell_str(r.get("Email_Korporat"))).lower() for r in rows if _cell_str(r.get("Email_Korporat"))}
+            if eff_is_non:
+                nn = normalize_person_name(_cell_str(r.get("Nama_Pegawai")))
+                if nn:
+                    non_nid_norm_names.add(nn)
+        for ov_val in self.row_overrides.values():
+            if ov_val != "__RESTORE_NON_NID__" and not is_synthetic_nid(ov_val):
+                nids.add(ov_val)
+
         self.pegawai = {
             p.nid.upper(): p
             for p in db.query(Pegawai).options(joinedload(Pegawai.jabatan)).filter(Pegawai.nid.in_(nids)).all()
         } if nids else {}
+
+        # Peta pegawai aktif ber-NID resmi untuk lineage merge & pencocokan nama unik (zero N+1)
+        self.active_official_by_norm_name: Dict[str, List[Any]] = {}
+        self.active_by_id: Dict[int, Any] = {}
+        lineage_ids = {
+            int(p.merged_into_pegawai_id)
+            for p in self.pegawai.values()
+            if p.deleted_at is not None and p.merged_into_pegawai_id is not None
+        }
+        if non_nid_norm_names or lineage_ids:
+            official_rows = (
+                db.query(Pegawai)
+                .options(joinedload(Pegawai.jabatan))
+                .filter(Pegawai.deleted_at.is_(None), ~Pegawai.nid.ilike("NON-NID-%"))
+                .order_by(Pegawai.nid.asc())
+                .all()
+            )
+            for op in official_rows:
+                self.active_by_id[int(op.id_pegawai)] = op
+                if non_nid_norm_names:
+                    onorm = normalize_person_name(op.nama_lengkap)
+                    if onorm in non_nid_norm_names:
+                        self.active_official_by_norm_name.setdefault(onorm, []).append(op)
+            # Pastikan target lineage & match unik ikut dimuat agar anti-duplikat/riwayat akurat
+            for mid in lineage_ids:
+                tgt = self.active_by_id.get(mid)
+                if tgt is not None:
+                    self.pegawai.setdefault(tgt.nid.upper(), tgt)
+            for onorm in non_nid_norm_names:
+                matches = self.active_official_by_norm_name.get(onorm, [])
+                if len(matches) == 1:
+                    self.pegawai.setdefault(matches[0].nid.upper(), matches[0])
+
         self.ellipse_pegawai_ids = {
             p.id_pegawai for p in self.pegawai.values() if p.direktorat and p.direktorat.strip()
         }
@@ -984,15 +1033,16 @@ def _precreate_pegawai(db, validated, ctx: "_Ctx") -> None:
                       unit_kerja=v["unit"] or default_unit, status_aktif=1)
         fresh.append(peg)
         ctx.pegawai[v["nid"]] = peg
-        ctx.email_owner[v["email"]] = v["nid"]
+        ctx.email_owner[v["email"].lower()] = v["nid"]
         ctx.new_nids.add(v["nid"])
     if fresh:
         db.add_all(fresh)
         db.flush()
 
 
-def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, str]]]:
+def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, str]], Dict[str, Any]]:
     errs: List[Dict[str, str]] = []
+    row_meta: Dict[str, Any] = {}
 
     def err(kolom, pesan):
         errs.append({"kolom": kolom, "pesan": pesan})
@@ -1008,9 +1058,10 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
             if _cnid == nid:
                 nama = cnama
                 compound_tail = ctail
-    email = _cell_str(row.get("Email_Korporat")).lower()
-    if email in ("-", "--", "none", "null", "n/a", "na", "tidak ada"):
-        email = ""
+    raw_email_cell = _cell_str(row.get("Email_Korporat"))
+    if raw_email_cell.lower() in ("-", "--", "none", "null", "n/a", "na", "tidak ada"):
+        raw_email_cell = ""
+    email = normalize_email_address(raw_email_cell, nid=nid) if raw_email_cell else ""
     kode_jab = _cell_str(row.get("Kode_Jabatan")).upper()
     if kode_jab in ("-", "NONE", "NULL"):
         kode_jab = ""
@@ -1059,6 +1110,74 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     )
 
     peg = ctx.pegawai.get(nid) if nid else None
+    override_val = ctx.row_overrides.get(str(row["_row"]))
+    restore_non_nid = False
+    redirected_from_non_nid = False
+    resolution_note = ""
+    handled_deleted_non_nid = False
+
+    if is_non_nid or override_val:
+        if override_val == "__RESTORE_NON_NID__":
+            if not is_non_nid or peg is None or peg.deleted_at is None or peg.merged_into_pegawai_id is not None:
+                err("NID", "Aksi pemulihan __RESTORE_NON_NID__ hanya berlaku untuk data NON-NID yang dihapus manual.")
+                handled_deleted_non_nid = True
+            else:
+                restore_non_nid = True
+                resolution_note = f"Data sementara {nid} dipulihkan atas pilihan manual"
+        elif override_val:
+            target_peg = ctx.pegawai.get(override_val)
+            if target_peg is None or target_peg.deleted_at is not None or is_synthetic_nid(target_peg.nid):
+                err("NID", f"NID tujuan pilihan manual '{override_val}' tidak ditemukan atau tidak aktif.")
+                handled_deleted_non_nid = True
+            else:
+                nid = target_peg.nid
+                is_non_nid = False
+                peg = target_peg
+                redirected_from_non_nid = True
+                resolution_note = f"Dipilih manual ke NID {target_peg.nid}"
+        elif is_non_nid:
+            # 2. Exact Merge Lineage
+            if peg is not None and peg.deleted_at is not None and peg.merged_into_pegawai_id is not None:
+                target_peg = ctx.active_by_id.get(int(peg.merged_into_pegawai_id))
+                if target_peg is not None and not is_synthetic_nid(target_peg.nid):
+                    nid = target_peg.nid
+                    is_non_nid = False
+                    peg = target_peg
+                    redirected_from_non_nid = True
+                    resolution_note = f"Diarahkan otomatis ke NID resmi {target_peg.nid} (riwayat penggabungan)"
+            # 3. Auto-Match Nama Unik 1-to-1
+            if is_non_nid and not redirected_from_non_nid:
+                norm_nama_res = normalize_person_name(nama)
+                matches = ctx.active_official_by_norm_name.get(norm_nama_res, []) if norm_nama_res else []
+                if len(matches) == 1:
+                    target_peg = matches[0]
+                    nid = target_peg.nid
+                    is_non_nid = False
+                    peg = target_peg
+                    redirected_from_non_nid = True
+                    resolution_note = f"Diarahkan otomatis ke NID resmi {target_peg.nid} (cocok nama unik)"
+                elif len(matches) >= 2:
+                    # 4. Nama Kembar / Ambigu
+                    err("NID", f"Ditemukan {len(matches)} pegawai aktif bernama sama ('{nama}'); pilih pegawai tujuan secara manual.")
+                    row_meta["needs_resolution"] = "AMBIGUOUS_NAME"
+                    row_meta["candidates"] = [
+                        {
+                            "nid": m.nid,
+                            "nama_lengkap": m.nama_lengkap,
+                            "unit_kerja": m.unit_kerja or "-",
+                            "nama_jabatan": m.jabatan.nama_jabatan if m.jabatan else "-",
+                            "email_korporat": format_email_display(m.email_korporat, "-"),
+                        }
+                        for m in matches
+                    ]
+                    handled_deleted_non_nid = True
+            # 5. NON-NID-* terhapus manual tanpa lineage & tanpa kandidat aktif ber-NID resmi
+            if is_non_nid and peg is not None and peg.deleted_at is not None and not row_meta.get("needs_resolution"):
+                err("NID", f"Pegawai tanpa NID ({nid}) sebelumnya dihapus manual; pilih pulihkan secara eksplisit jika ingin mengaktifkan kembali datanya.")
+                row_meta["needs_resolution"] = "DELETED_NON_NID"
+                row_meta["candidates"] = []
+                handled_deleted_non_nid = True
+
     if is_mso765 and not nama:
         nama = peg.nama_lengkap if peg else f"Pegawai {nid}"
     if is_mso765 and not kategori_raw:
@@ -1193,28 +1312,22 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
     if email and not EMAIL_RE.match(email):
         err("Email_Korporat", f"Format email '{email}' tidak valid")
     elif email:
-        owner = ctx.email_owner.get(email)
+        owner = ctx.email_owner.get(email.lower())
         if owner and owner != nid:
             if is_cert_manager:
                 local_p, _, dom_p = email.partition("@")
                 base_local = local_p.split("+")[0]
-                email = f"{base_local}+{nid.lower()}@{dom_p}"
-                ctx.email_owner[email] = nid
+                email = normalize_email_address(f"{base_local}+{nid}@{dom_p}", nid=nid)
+                ctx.email_owner[email.lower()] = nid
             else:
                 err("Email_Korporat", f"Email '{email}' sudah dipakai pegawai lain (NID {owner})")
     if peg is None and not email and nid:
         if is_non_nid:
             email = make_synthetic_email(nid)
-            ctx.email_owner[email] = nid
+            ctx.email_owner[email.lower()] = nid
         elif is_cert_manager:
-            clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
-            cand_email = f"{clean_n}@plnnusantarapower.co.id"
-            owner_of_cand = ctx.email_owner.get(cand_email)
-            if owner_of_cand and owner_of_cand != nid:
-                email = f"{clean_n}.{nid.lower()}@plnnusantarapower.co.id"
-            else:
-                email = cand_email
-            ctx.email_owner[email] = nid
+            email = make_default_corp_email(nid, ctx.email_owner)
+            ctx.email_owner[email.lower()] = nid
         else:
             err("Email_Korporat", "Email korporat wajib diisi untuk pegawai baru (tujuan pengingat masa berlaku)")
     if kode_jab and kode_jab not in ctx.jabatan:
@@ -1226,7 +1339,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
                 kode_jab = ""  # fallback ke PLACEHOLDER_JABATAN
         else:
             err("Kode_Jabatan", f"Kode jabatan '{kode_jab}' belum terdaftar di Master Kode Jabatan")
-    if peg is not None and peg.deleted_at is not None:
+    if peg is not None and peg.deleted_at is not None and not restore_non_nid and not handled_deleted_non_nid:
         err("NID", f"Pegawai {nid} sudah dihapus dari sistem; pulihkan terlebih dahulu sebelum mengimpor datanya")
 
     masa = None
@@ -1363,7 +1476,7 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         err("Tanggal_Selesai", "Tanggal selesai sebelum tanggal mulai")
 
     if errs:
-        return None, errs
+        return None, errs, row_meta
     return {
         "row": row["_row"], "nid": nid, "is_non_nid": is_non_nid, "nama": nama, "email": email, "kode_jab": kode_jab, "kategori": kategori,
         "kode_sert": kode_sert, "nomor": nomor, "judul": judul, "tahun": tahun, "tgl": tgl, "tgl_selesai": tgl_selesai,
@@ -1371,7 +1484,10 @@ def _validate(row: Dict[str, Any], ctx: _Ctx) -> Tuple[Optional[Dict[str, Any]],
         "resource_code": resource_code, "level_skp": level_skp or None, "peran_skp": peran_skp or None,
         "institute_code": institute_code, "subfolder_ftp": subfolder_ftp or None,
         "is_cert_manager": is_cert_manager,
-    }, []
+        "restore_non_nid": restore_non_nid,
+        "redirected_from_non_nid": redirected_from_non_nid,
+        "resolution_note": resolution_note,
+    }, [], row_meta
 
 
 def _ensure_dynamic_master(
@@ -1455,9 +1571,10 @@ def _enrich_cert_metadata(target, v: Dict[str, Any]) -> None:
             setattr(target, field, v[field])
 
 
-def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]], dry_run: bool = False) -> Dict[str, Any]:
     """Menerapkan satu baris valid. Mengembalikan {aksi, pesan}."""
     from models import Pegawai, Sertifikasi, Pelatihan, RiwayatSertifikasi
+    from services.audit_service import record_audit
     from services.sertifikasi_service import add_years_safely, status_from_days
 
     created_peg = v["nid"] in ctx.new_nids
@@ -1472,41 +1589,56 @@ def _apply_row(db, v: Dict[str, Any], ctx: _Ctx, user: Optional[Dict[str, Any]])
         db.add(peg)
         db.flush()
         ctx.pegawai[v["nid"]] = peg
-        ctx.email_owner[v["email"]] = v["nid"]
+        ctx.email_owner[v["email"].lower()] = v["nid"]
         ctx.pegawai_max_year[peg.id_pegawai] = row_yr
         created_peg = True
     else:
-        latest_yr = ctx.pegawai_max_year.get(peg.id_pegawai)
-        if peg.id_pegawai in ctx.preexisting_sdm_only_ids and v.get("is_cert_manager") and row_yr < today_wib().year:
-            allow_overwrite = False
-        else:
-            allow_overwrite = (latest_yr is None) or (row_yr >= latest_yr)
+        if v.get("restore_non_nid") and peg.deleted_at is not None:
+            peg.deleted_at = None
+            peg.status_aktif = 1
+            peg.merged_into_pegawai_id = None
+            if not dry_run:
+                record_audit(
+                    "PULIHKAN_PEGAWAI",
+                    "Pegawai",
+                    peg.nid,
+                    f"{peg.nama_lengkap} dipulihkan melalui Bulk Import Excel",
+                    user,
+                    db=db,
+                )
 
-        is_placeholder_nama = (not peg.nama_lengkap) or peg.nama_lengkap.startswith("Pegawai ")
-        is_placeholder_unit = (not peg.unit_kerja) or (peg.unit_kerja.strip().lower() in ("belum ditentukan", "-", "n/a"))
-        is_placeholder_jab = (not peg.jabatan) or (peg.jabatan.kode_jabatan.upper() == PLACEHOLDER_JABATAN)
-        is_ellipse_peg = (peg.id_pegawai in ctx.ellipse_pegawai_ids) or bool(peg.direktorat and peg.direktorat.strip())
+        if not v.get("redirected_from_non_nid"):
+            latest_yr = ctx.pegawai_max_year.get(peg.id_pegawai)
+            if peg.id_pegawai in ctx.preexisting_sdm_only_ids and v.get("is_cert_manager") and row_yr < today_wib().year:
+                allow_overwrite = False
+            else:
+                allow_overwrite = (latest_yr is None) or (row_yr >= latest_yr)
 
-        if v["nama"] and peg.nama_lengkap != v["nama"] and not v["nama"].startswith("Pegawai "):
-            if is_placeholder_nama or allow_overwrite:
-                peg.nama_lengkap = v["nama"]
-        is_placeholder_email_cur = (not peg.email_korporat) or is_placeholder_email(peg.email_korporat)
-        if v["email"] and (not peg.email_korporat or peg.email_korporat.lower() != v["email"]):
-            if (not is_placeholder_email(v["email"])) and (is_placeholder_email_cur or allow_overwrite):
-                if peg.email_korporat:
-                    ctx.email_owner.pop(peg.email_korporat.lower(), None)
-                peg.email_korporat = v["email"]
-                ctx.email_owner[v["email"]] = v["nid"]
-        if v["kode_jab"] and (not peg.jabatan or peg.jabatan.kode_jabatan.upper() != v["kode_jab"]):
-            if is_placeholder_jab or allow_overwrite:
-                peg.id_jabatan = ctx.jabatan[v["kode_jab"]].id_jabatan
-        if v["unit"] and peg.unit_kerja != v["unit"]:
-            if is_ellipse_peg and v.get("is_cert_manager") and not is_placeholder_unit:
-                pass  # Lindungi unit kerja resmi Master SDM Ellipse agar tidak tertimpa cert-manager Excel
-            elif is_placeholder_unit or (allow_overwrite and not (v.get("is_cert_manager") and v["unit"] == DEFAULT_INTERNAL_UNIT_FALLBACK)):
-                peg.unit_kerja = v["unit"]
-        if row_yr:
-            ctx.pegawai_max_year[peg.id_pegawai] = max(latest_yr or 0, row_yr)
+            is_placeholder_nama = (not peg.nama_lengkap) or peg.nama_lengkap.startswith("Pegawai ")
+            is_placeholder_unit = (not peg.unit_kerja) or (peg.unit_kerja.strip().lower() in ("belum ditentukan", "-", "n/a"))
+            is_placeholder_jab = (not peg.jabatan) or (peg.jabatan.kode_jabatan.upper() == PLACEHOLDER_JABATAN)
+            is_ellipse_peg = (peg.id_pegawai in ctx.ellipse_pegawai_ids) or bool(peg.direktorat and peg.direktorat.strip())
+
+            if v["nama"] and peg.nama_lengkap != v["nama"] and not v["nama"].startswith("Pegawai "):
+                if is_placeholder_nama or allow_overwrite:
+                    peg.nama_lengkap = v["nama"]
+            is_placeholder_email_cur = (not peg.email_korporat) or is_placeholder_email(peg.email_korporat)
+            if v["email"] and (not peg.email_korporat or peg.email_korporat.lower() != v["email"].lower()):
+                if (not is_placeholder_email(v["email"])) and (is_placeholder_email_cur or allow_overwrite):
+                    if peg.email_korporat:
+                        ctx.email_owner.pop(peg.email_korporat.lower(), None)
+                    peg.email_korporat = v["email"]
+                    ctx.email_owner[v["email"].lower()] = v["nid"]
+            if v["kode_jab"] and (not peg.jabatan or peg.jabatan.kode_jabatan.upper() != v["kode_jab"]):
+                if is_placeholder_jab or allow_overwrite:
+                    peg.id_jabatan = ctx.jabatan[v["kode_jab"]].id_jabatan
+            if v["unit"] and peg.unit_kerja != v["unit"]:
+                if is_ellipse_peg and v.get("is_cert_manager") and not is_placeholder_unit:
+                    pass  # Lindungi unit kerja resmi Master SDM Ellipse agar tidak tertimpa cert-manager Excel
+                elif is_placeholder_unit or (allow_overwrite and not (v.get("is_cert_manager") and v["unit"] == DEFAULT_INTERNAL_UNIT_FALLBACK)):
+                    peg.unit_kerja = v["unit"]
+            if row_yr:
+                ctx.pegawai_max_year[peg.id_pegawai] = max(latest_yr or 0, row_yr)
 
     judul_l = v["judul"].lower()
     dedup_key = (v["nid"], judul_l, v["tahun"], v["kategori"])
@@ -1992,6 +2124,7 @@ def run_import(
     user: Optional[Dict[str, Any]] = None,
     dry_run: bool = False,
     mode: str = "auto",
+    row_overrides: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     from config.database import SessionLocal, init_database
     from services.audit_service import record_audit
@@ -2010,19 +2143,26 @@ def run_import(
     counts = {"BARU": 0, "DUPLIKAT": 0, "PERPANJANGAN": 0, "ARSIP": 0}
     pegawai_baru = 0
     try:
-        ctx = _Ctx(db, rows)
+        ctx = _Ctx(db, rows, row_overrides=row_overrides)
         validated: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
         for row in rows:
-            v, errs = _validate(row, ctx)
+            v, errs, row_meta = _validate(row, ctx)
             if errs:
                 for e in errs:
-                    errors.append({"baris": row["_row"], "nid": _cell_str(row.get("NID")).upper(),
-                                   "judul": _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")), **e})
-                details.append({"baris": row["_row"], "nid": _cell_str(row.get("NID")).upper(),
-                                "nama": _cell_str(row.get("Nama_Pegawai")),
-                                "judul": _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")),
-                                "tahun": _cell_str(row.get("Tahun")), "aksi": "ERROR",
-                                "pesan": "; ".join(e["pesan"] for e in errs)})
+                    err_item = {"baris": row["_row"], "nid": _cell_str(row.get("NID")).upper(),
+                                "judul": _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")), **e}
+                    if row_meta.get("needs_resolution"):
+                        err_item["needs_resolution"] = row_meta["needs_resolution"]
+                    errors.append(err_item)
+                det_item = {"baris": row["_row"], "nid": _cell_str(row.get("NID")).upper(),
+                            "nama": _cell_str(row.get("Nama_Pegawai")),
+                            "judul": _cell_str(row.get("Judul_Sertifikasi_Atau_Pelatihan")),
+                            "tahun": _cell_str(row.get("Tahun")), "aksi": "ERROR",
+                            "pesan": "; ".join(e["pesan"] for e in errs)}
+                if row_meta.get("needs_resolution"):
+                    det_item["needs_resolution"] = row_meta["needs_resolution"]
+                    det_item["candidates"] = row_meta.get("candidates", [])
+                details.append(det_item)
             else:
                 validated.append((row, v))
 
@@ -2038,19 +2178,19 @@ def run_import(
                 if safe:
                     sp = db.begin_nested()
                     try:
-                        res = _apply_row(db, v, ctx, user)
+                        res = _apply_row(db, v, ctx, user, dry_run=dry_run)
                         db.flush()
                         sp.commit()
                     except Exception as exc:
                         sp.rollback()
                         prev_batch = set(ctx.batch_keys)
-                        ctx = _Ctx(db, rows)
+                        ctx = _Ctx(db, rows, row_overrides=row_overrides)
                         ctx.batch_keys = prev_batch
                         res = {"aksi": "ERROR", "pesan": f"Gagal disimpan: {type(exc).__name__}", "pegawai_baru": False}
                         errors.append({"baris": v["row"], "nid": v["nid"], "judul": v["judul"], "kolom": "-",
                                        "pesan": res["pesan"]})
                 else:
-                    res = _apply_row(db, v, ctx, user)
+                    res = _apply_row(db, v, ctx, user, dry_run=dry_run)
                 out.append((v, res))
             if not safe:
                 db.flush()
@@ -2060,7 +2200,7 @@ def run_import(
             applied = apply_all(safe=False)          # jalur cepat
         except Exception:
             db.rollback()                            # jalur aman: muat ulang peta & SAVEPOINT per baris
-            ctx = _Ctx(db, rows)
+            ctx = _Ctx(db, rows, row_overrides=row_overrides)
             applied = apply_all(safe=True)
 
         for v, res in applied:
@@ -2068,11 +2208,17 @@ def run_import(
                 counts[res["aksi"]] += 1
             if res.get("pegawai_baru"):
                 pegawai_baru += 1
+            msg = res["pesan"]
+            if v.get("resolution_note"):
+                note_txt = v["resolution_note"]
+                if dry_run and v.get("restore_non_nid"):
+                    note_txt = f"{note_txt} (akan dipulihkan saat disimpan)"
+                msg = f"{msg} — {note_txt}"
             details.append({
                 "baris": v["row"], "nid": v["nid"], "nid_display": format_nid_display(v["nid"]),
                 "is_non_nid": bool(v.get("is_non_nid")), "nama": v["nama"], "judul": v["judul"],
                 "tahun": v["tahun"], "kategori": v["kategori"], "resource_code": v.get("resource_code"),
-                "level_skp": v.get("level_skp"), "aksi": res["aksi"], "pesan": res["pesan"],
+                "level_skp": v.get("level_skp"), "aksi": res["aksi"], "pesan": msg,
             })
         details.sort(key=lambda d: d["baris"])
         if dry_run:

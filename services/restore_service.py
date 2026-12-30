@@ -424,7 +424,8 @@ def _normalize_row_fields(table_name: str, row: Dict[str, Any]) -> Dict[str, Any
         if isinstance(out.get("nid"), str):
             out["nid"] = out["nid"].strip().upper()
         if isinstance(out.get("email_korporat"), str):
-            out["email_korporat"] = out["email_korporat"].strip().lower()
+            from services.nid_utils import normalize_email_address
+            out["email_korporat"] = normalize_email_address(out["email_korporat"], nid=out.get("nid"))
     elif table_name == "users":
         if isinstance(out.get("username_nid"), str):
             out["username_nid"] = out["username_nid"].strip().upper()

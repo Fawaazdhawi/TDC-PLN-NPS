@@ -82,7 +82,7 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 cfg.attributes["connection"] = conn
                 command.upgrade(cfg, "head")
                 ver = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver, "0012_profile_change_requests")
+                self.assertEqual(ver, "0013_pegawai_merged_lineage")
 
                 insp = sa_inspect(conn)
                 tables = set(insp.get_table_names())
@@ -169,6 +169,12 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 ext_cols = {c["name"] for c in insp.get_columns("sertifikat_eksternal")}
                 self.assertTrue({"source_origin", "source_meta_json", "deleted_at"}.issubset(ext_cols))
 
+                # Downgrade -1 -> 0012_profile_change_requests
+                command.downgrade(cfg, "-1")
+                ver_down_0012 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                self.assertEqual(ver_down_0012, "0012_profile_change_requests")
+                self.assertNotIn("merged_into_pegawai_id", {c["name"] for c in sa_inspect(conn).get_columns("pegawai")})
+
                 # Downgrade -1 -> 0011_ext_kategori_sertifikat
                 command.downgrade(cfg, "-1")
                 ver_down_0011 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -225,10 +231,10 @@ class TestWave3SchemaIntegrity(unittest.TestCase):
                 self.assertNotIn("email_log_reservasi", tables_down)
                 self.assertNotIn("jadwal_pelatihan_mingguan", tables_down)
 
-                # Upgrade kembali ke head -> 0012_profile_change_requests
+                # Upgrade kembali ke head -> 0013_pegawai_merged_lineage
                 command.upgrade(cfg, "head")
                 ver_up2 = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(ver_up2, "0012_profile_change_requests")
+                self.assertEqual(ver_up2, "0013_pegawai_merged_lineage")
                 self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
                 self.assertEqual(conn.execute(text("PRAGMA foreign_key_check")).fetchall(), [])
 

@@ -24,6 +24,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from config.database import get_db
@@ -552,12 +553,12 @@ def get_pegawai(id_pegawai: int, db: Session = Depends(get_db),
 @router.post("/api/pegawai", status_code=status.HTTP_201_CREATED)
 def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
                 _user: Dict[str, Any] = Depends(require_admin_or_staff)):
-    from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+    from services.nid_utils import make_default_corp_email, normalize_email_address
 
     if not payload.nid.strip() or not payload.nama_lengkap.strip():
         raise HTTPException(status_code=400, detail="NID dan nama lengkap wajib diisi.")
     clean_nid = payload.nid.strip().upper()
-    clean_email = (payload.email_korporat or "").strip().lower()
+    clean_email = normalize_email_address(payload.email_korporat or "", nid=clean_nid)
 
     if is_missing_nid_token(clean_nid) or is_synthetic_nid(clean_nid):
         raise HTTPException(status_code=400, detail="NID tidak valid: tidak boleh memakai status tanpa NID / NON-NID.")
@@ -573,7 +574,7 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
     if nama_err:
         raise HTTPException(status_code=400, detail=nama_err)
 
-    # Validasi format email korporat jika diisi manual (kosong -> placeholder internal agar tampil '-')
+    # Validasi format email korporat jika diisi manual (kosong -> <UPPERCASE_NID>@pln-npservices.com)
     if clean_email:
         if is_placeholder_email(clean_email):
             raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
@@ -585,7 +586,7 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
             for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
             if r[0]
         }
-        clean_email = _make_unique_sdm_placeholder_email(clean_nid, existing_emails)
+        clean_email = make_default_corp_email(clean_nid, existing_emails)
 
     # Validasi keberadaan Jabatan
     jabatan = db.query(KodeJabatan).filter(KodeJabatan.id_jabatan == payload.id_jabatan).first()
@@ -598,8 +599,8 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
         hint = " (data pegawai ini pernah dihapus — Admin dapat memulihkannya)" if existing_nid.deleted_at else ""
         raise HTTPException(status_code=409, detail=f"NID '{clean_nid}' sudah terdaftar{hint}.")
 
-    # Validasi Email Korporat Unik
-    if not is_placeholder_email(clean_email) and db.query(Pegawai).filter(Pegawai.email_korporat == clean_email).first():
+    # Validasi Email Korporat Unik (case-insensitive)
+    if not is_placeholder_email(clean_email) and db.query(Pegawai).filter(func.lower(Pegawai.email_korporat) == clean_email.lower()).first():
         raise HTTPException(status_code=409, detail=f"Email korporat '{clean_email}' sudah terdaftar.")
 
     new_pegawai = Pegawai(
@@ -645,25 +646,26 @@ def update_pegawai(
         item.id_jabatan = payload.id_jabatan
 
     if payload.email_korporat is not None:
-        clean_email = payload.email_korporat.strip().lower()
-        if not clean_email:
-            # Kosongkan tampilan email menggunakan placeholder unik (karena kolom NOT NULL UNIQUE)
-            if not is_placeholder_email(item.email_korporat):
-                from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
-                existing_emails = {
-                    (r[0] or "").lower(): r[1].upper()
-                    for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
-                    if r[0]
-                }
-                item.email_korporat = _make_unique_sdm_placeholder_email(item.nid, existing_emails)
-        elif clean_email != (item.email_korporat or "").lower():
-            if is_placeholder_email(clean_email):
-                raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
-            if not re.match(EMAIL_REGEX, clean_email):
-                raise HTTPException(status_code=400, detail="Format email_korporat tidak valid.")
-            if db.query(Pegawai).filter(Pegawai.email_korporat == clean_email, Pegawai.id_pegawai != item.id_pegawai).first():
-                raise HTTPException(status_code=409, detail=f"Email '{clean_email}' sudah dipakai pegawai lain.")
-            item.email_korporat = clean_email
+        from services.nid_utils import make_default_corp_email, normalize_email_address
+        raw_email_in = payload.email_korporat.strip()
+        if not raw_email_in:
+            # Kosong -> email bawaan <UPPERCASE_NID>@pln-npservices.com (NON-NID tetap @no-email.invalid)
+            existing_emails = {
+                (r[0] or "").lower(): r[1].upper()
+                for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                if r[0]
+            }
+            item.email_korporat = make_default_corp_email(item.nid, existing_emails)
+        else:
+            clean_email = normalize_email_address(raw_email_in, nid=item.nid)
+            if clean_email != (item.email_korporat or ""):
+                if is_placeholder_email(clean_email):
+                    raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
+                if not re.match(EMAIL_REGEX, clean_email):
+                    raise HTTPException(status_code=400, detail="Format email_korporat tidak valid.")
+                if db.query(Pegawai).filter(func.lower(Pegawai.email_korporat) == clean_email.lower(), Pegawai.id_pegawai != item.id_pegawai).first():
+                    raise HTTPException(status_code=409, detail=f"Email '{clean_email}' sudah dipakai pegawai lain.")
+                item.email_korporat = clean_email
 
     synced_user_id = None
     promoted_from_nid: Optional[str] = None
@@ -1018,9 +1020,10 @@ def merge_pegawai_non_nid(
         {"id_pegawai": target.id_pegawai}, synchronize_session=False
     )
 
-    # Soft-delete pegawai sumber (NON-HARD-DELETE sesuai aturan kepatuhan)
+    # Soft-delete pegawai sumber & catat jejak penggabungan (lineage)
     sumber.deleted_at = now
     sumber.status_aktif = 0
+    sumber.merged_into_pegawai_id = target.id_pegawai
 
     record_audit(
         "MERGE_PEGAWAI",
@@ -1134,6 +1137,7 @@ def restore_pegawai(id_pegawai: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=404, detail="Pegawai terhapus dengan ID tersebut tidak ditemukan.")
     item.deleted_at = None
     item.status_aktif = 1
+    item.merged_into_pegawai_id = None
     record_audit("PULIHKAN_PEGAWAI", "Pegawai", item.nid, f"{item.nama_lengkap} dipulihkan (akun login tetap nonaktif)", _user, db=db)
     db.commit()
     return {"status": "success", "message": f"Pegawai '{item.nama_lengkap}' dipulihkan. Aktifkan akunnya lewat Kelola User bila perlu.",

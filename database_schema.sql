@@ -273,6 +273,7 @@ CREATE TABLE pegawai (
 	unit_kerja VARCHAR(100) NOT NULL, 
 	status_aktif SMALLINT NOT NULL, 
 	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
+	merged_into_pegawai_id INTEGER, 
 	tgl_mutasi DATE, 
 	direktorat VARCHAR(150), 
 	subdit VARCHAR(150), 
@@ -281,10 +282,12 @@ CREATE TABLE pegawai (
 	created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
 	updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT now(), 
 	PRIMARY KEY (id_pegawai), 
-	FOREIGN KEY(id_jabatan) REFERENCES kode_jabatan (id_jabatan)
+	FOREIGN KEY(id_jabatan) REFERENCES kode_jabatan (id_jabatan), 
+	CONSTRAINT fk_pegawai_merged_into_pegawai_id FOREIGN KEY(merged_into_pegawai_id) REFERENCES pegawai (id_pegawai) ON DELETE SET NULL
 );
 CREATE INDEX ix_pegawai_deleted_at ON pegawai (deleted_at);
 CREATE UNIQUE INDEX ix_pegawai_email_korporat ON pegawai (email_korporat);
+CREATE INDEX ix_pegawai_merged_into_pegawai_id ON pegawai (merged_into_pegawai_id);
 CREATE UNIQUE INDEX ix_pegawai_nid ON pegawai (nid);
 CREATE INDEX ix_pegawai_unit_deleted_jabatan ON pegawai (unit_kerja, deleted_at, id_jabatan);
 

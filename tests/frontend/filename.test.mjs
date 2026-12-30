@@ -11,6 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildDefaultCorpEmail,
   buildFileName,
   cleanFileNamePart,
   formatEmailDisplay,
@@ -60,6 +61,10 @@ test('helper NON-NID dan placeholder email bekerja konsisten', () => {
   assert.equal(formatNidDisplay('9510004d'), '9510004D');
   assert.equal(formatEmailDisplay('non-nid.a1b2c3d4e5f6@no-email.invalid'), '-');
   assert.equal(formatEmailDisplay('Budi@PLN.co.id'), 'budi@pln.co.id');
+  assert.equal(formatEmailDisplay('9210002b@pln-npservices.com'), '9210002B@pln-npservices.com');
+  assert.equal(buildDefaultCorpEmail('9210002b'), '9210002B@pln-npservices.com');
+  assert.equal(buildDefaultCorpEmail('NON-NID-A1B2C3D4E5F6'), '');
+  assert.equal(buildDefaultCorpEmail(''), '');
   assert.match(nidDisplayHtml('NON-NID-A1B2C3D4E5F6', (s) => s), /Tanpa NID/);
   assert.equal(nidDisplayHtml('9510004d', (s) => s), '9510004D');
 });

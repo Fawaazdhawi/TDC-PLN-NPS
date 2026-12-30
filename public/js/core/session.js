@@ -378,17 +378,6 @@ function toggleSidebarSertifikat() {
   if (dd) dd.classList.toggle('open');
 }
 
-function toggleSidebarPelatihan() {
-  const sb = document.querySelector('.sidebar');
-  const dd = byId('nav-dropdown-pelatihan');
-  if (sb && sb.classList.contains('collapsed')) {
-    toggleSidebar();
-    if (dd) dd.classList.add('open');
-    return;
-  }
-  if (dd) dd.classList.toggle('open');
-}
-
 /** Inisialisasi listener idle timer, tema, tombol navigasi, dan registrasi aksi sesi. */
 export function initSession() {
   setUnauthorizedHandler(() => { if (state.currentUser) doLogout('Sesi login berakhir. Silakan masuk kembali.'); });

@@ -17,11 +17,12 @@ import { toast } from '../ui/toast.js';
 import { emptyRow, paginate, pagerHtml } from '../ui/table.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDateTime } from '../utils/date.js';
-import { formatEmailDisplay, isPlaceholderEmail, isSyntheticNid } from '../utils/filename.js';
+import { buildDefaultCorpEmail, formatEmailDisplay, isPlaceholderEmail, isSyntheticNid } from '../utils/filename.js';
 
 let users = [];
 let accountRequests = [];
 let profileRequests = [];
+let userLookupSeq = 0;
 
 const ROLES = ['admin', 'staff', 'manajemen', 'viewer', 'viewer_all'];
 const PROTECTED_NIDS = new Set(['ADMIN', '8810001A']);
@@ -329,6 +330,7 @@ function openUserDialog(item = null) {
 
   const existingNids = new Set(users.map((u) => String(u.nid || u.username || '').toUpperCase()));
   const kandidat = isEdit ? [] : (state.pegawai || []).filter((p) => !isSyntheticNid(p.nid) && !existingNids.has(String(p.nid || '').toUpperCase()));
+  userLookupSeq = 0;
 
   const roleOpts = (items, selected) => items.map(
     (opt) => `<option value="${esc(opt.value)}" ${opt.value === selected ? 'selected' : ''}>${esc(opt.text)}</option>`,
@@ -356,7 +358,7 @@ function openUserDialog(item = null) {
       </div>`
     : '';
 
-  const datalistHtml = !isEdit && kandidat.length
+  const datalistHtml = !isEdit
     ? `<datalist id="userNidList">${kandidat.map((p) => `<option value="${esc(p.nid)}">${esc(p.nama || p.nama_lengkap || '')}</option>`).join('')}</datalist>`
     : '';
 
@@ -369,21 +371,22 @@ function openUserDialog(item = null) {
       <div class="user-form-grid-top">
         <label class="field">
           <span>NID / Username <b class="req">*</b></span>
-          <input id="fUserNid" type="text" value="${esc(nidVal)}" ${isEdit ? 'disabled' : 'list="userNidList" data-input="onUserNidAutofill"'} placeholder="Contoh: 9210002B" autocomplete="off">
+          <input id="fUserNid" type="text" value="${esc(nidVal)}" ${isEdit ? 'disabled' : 'list="userNidList" data-input="onUserNidAutofill" data-debounce="250"'} placeholder="Contoh: 9210002B" autocomplete="off">
         </label>
         <label class="field">
           <span>Unit Kerja / Bidang</span>
-          <input id="fUserUnit" type="text" value="${esc(unitVal)}" placeholder="Divisi TDC">
+          <input id="fUserUnit" type="text" value="${esc(unitVal)}" data-input="onUserFieldManualEdit" placeholder="Divisi TDC">
         </label>
       </div>
+      ${!isEdit ? '<small id="fUserNidHint" class="muted-block" aria-live="polite"></small>' : ''}
       ${datalistHtml}
       <label class="field">
         <span>Nama Lengkap <b class="req">*</b></span>
-        <input id="fUserFullname" type="text" value="${esc(nameVal)}" placeholder="Nama lengkap pegawai">
+        <input id="fUserFullname" type="text" value="${esc(nameVal)}" data-input="onUserFieldManualEdit" placeholder="Nama lengkap pegawai (otomatis mengikuti data pegawai)">
       </label>
       <label class="field">
-        <span>Alamat Email Korporat <small class="muted">(opsional — kosongkan jika belum ada)</small></span>
-        <input id="fUserEmail" type="email" value="${esc(emailVal)}" placeholder="nama@pln-npservices.com (boleh dikosongkan)">
+        <span>Alamat Email Korporat <small class="muted">(default NID@pln-npservices.com)</small></span>
+        <input id="fUserEmail" type="email" value="${esc(emailVal)}" data-input="onUserFieldManualEdit" placeholder="NID@pln-npservices.com (otomatis jika dikosongkan)">
       </label>
       <div class="form-grid two" style="margin:0;">
         <label class="field">
@@ -424,18 +427,74 @@ function openEditUser(btn) {
   openUserDialog(u);
 }
 
-/** Auto-lengkapi nama, email, & unit kerja saat admin memilih NID pegawai yang sudah terdaftar. */
-function onUserNidAutofill(el) {
+/** Tandai field profil telah diubah manual agar tidak tertimpa auto-fill NID. */
+function onUserFieldManualEdit(el) {
+  if (!el) return;
+  el.dataset.manual = el.value.trim() ? '1' : '';
+}
+
+/** Auto-lengkapi nama (verbatim), email (default NID@pln-npservices.com), & unit kerja dari Master Pegawai server. */
+async function onUserNidAutofill(el) {
   const val = String(el?.value || '').trim().toUpperCase();
-  if (!val) return;
-  const peg = (state.pegawai || []).find((p) => String(p.nid || '').trim().toUpperCase() === val);
-  if (!peg) return;
+  const seq = ++userLookupSeq;
   const fnEl = byId('fUserFullname');
   const emEl = byId('fUserEmail');
   const unEl = byId('fUserUnit');
-  if (fnEl && !fnEl.value.trim()) fnEl.value = peg.nama || peg.nama_lengkap || '';
-  if (emEl && !emEl.value.trim()) emEl.value = formatEmailDisplay(peg.email || peg.email_korporat, '');
-  if (unEl && (!unEl.value.trim() || unEl.value.trim() === 'Divisi TDC') && peg.unit) unEl.value = peg.unit;
+  const hintEl = byId('fUserNidHint');
+  const dlEl = byId('userNidList');
+
+  if (!val) {
+    if (fnEl && fnEl.dataset.manual !== '1') fnEl.value = '';
+    if (emEl && emEl.dataset.manual !== '1') emEl.value = '';
+    if (unEl && unEl.dataset.manual !== '1') unEl.value = 'Divisi TDC';
+    if (hintEl) hintEl.textContent = '';
+    return;
+  }
+
+  // Isi cepat dari cache lokal sambil menunggu lookup penuh dari server
+  const localPeg = (state.pegawai || []).find((p) => String(p.nid || '').trim().toUpperCase() === val);
+  if (localPeg) {
+    if (fnEl && fnEl.dataset.manual !== '1') fnEl.value = localPeg.nama || localPeg.nama_lengkap || '';
+    if (emEl && emEl.dataset.manual !== '1') {
+      emEl.value = formatEmailDisplay(localPeg.email || localPeg.email_korporat, '') || buildDefaultCorpEmail(val);
+    }
+    if (unEl && unEl.dataset.manual !== '1' && localPeg.unit) unEl.value = localPeg.unit;
+  }
+
+  try {
+    const res = await api.get(`/api/users/lookup-pegawai?nid=${encodeURIComponent(val)}&suggest=true`);
+    if (seq !== userLookupSeq) return;
+    if (dlEl && Array.isArray(res.suggestions) && res.suggestions.length) {
+      dlEl.innerHTML = res.suggestions
+        .map((s) => `<option value="${esc(s.nid)}">${esc(s.nama_lengkap || '')}</option>`)
+        .join('');
+    }
+    if (res.is_synthetic) {
+      if (hintEl) hintEl.textContent = res.message || 'Pegawai tanpa NID resmi (NON-NID) tidak dapat dibuatkan akun login.';
+      return;
+    }
+    if (res.found && res.pegawai) {
+      const p = res.pegawai;
+      if (fnEl && fnEl.dataset.manual !== '1') fnEl.value = p.nama_lengkap || '';
+      if (emEl && emEl.dataset.manual !== '1') emEl.value = p.default_email || buildDefaultCorpEmail(p.nid);
+      if (unEl && unEl.dataset.manual !== '1') unEl.value = p.unit_kerja || 'Divisi TDC';
+      if (hintEl) {
+        hintEl.textContent = res.has_account
+          ? `Perhatian: ${p.nama_lengkap} (${p.nid}) sudah memiliki akun login aktif.`
+          : `Cocok data pegawai: ${p.nama_lengkap} (${p.unit_kerja || '-'})`;
+      }
+    } else {
+      if (fnEl && fnEl.dataset.manual !== '1') fnEl.value = '';
+      if (unEl && unEl.dataset.manual !== '1') unEl.value = 'Divisi TDC';
+      if (emEl && emEl.dataset.manual !== '1') emEl.value = res.default_email || buildDefaultCorpEmail(val);
+      if (hintEl) hintEl.textContent = 'NID belum ada di Master Pegawai — akan dibuat otomatis saat disimpan.';
+    }
+  } catch {
+    if (seq !== userLookupSeq) return;
+    if (!localPeg && emEl && emEl.dataset.manual !== '1' && !isSyntheticNid(val)) {
+      emEl.value = buildDefaultCorpEmail(val);
+    }
+  }
 }
 
 /** Sinkronkan switch Approve Reservasi & Kelola Master ketika Role Manajemen TDC diubah (identik Console). */
@@ -553,6 +612,7 @@ export function initUsers() {
     rejectProfileRequest,
     openCreateUser,
     openEditUser,
+    onUserFieldManualEdit,
     onUserNidAutofill,
     onUserResRoleChange,
     saveUserForm,

@@ -56,7 +56,23 @@ export function formatNidDisplay(nid, fallback = '-') {
 export function formatEmailDisplay(email, fallback = '-') {
   const raw = String(email ?? '').trim();
   if (!raw || MISSING_NID_TOKENS.has(raw.toUpperCase()) || isPlaceholderEmail(raw)) return fallback;
-  return raw.toLowerCase();
+  const atIdx = raw.indexOf('@');
+  if (atIdx < 0) return raw.toLowerCase();
+  const local = raw.slice(0, atIdx).trim();
+  const dom = raw.slice(atIdx + 1).trim().toLowerCase();
+  if (dom === 'pln-npservices.com' && /^[A-Za-z0-9_-]+$/.test(local) && /\d/.test(local)) {
+    return `${local.toUpperCase()}@${dom}`;
+  }
+  return `${local.toLowerCase()}@${dom}`;
+}
+
+/** Bentuk email bawaan `<UPPERCASE_NID>@pln-npservices.com` (kosong untuk NON-NID / kosong). */
+export function buildDefaultCorpEmail(nid, domain = 'pln-npservices.com') {
+  const clean = String(nid ?? '').trim().toUpperCase();
+  if (!clean || MISSING_NID_TOKENS.has(clean) || isSyntheticNid(clean)) return '';
+  const safe = clean.replace(/[^A-Z0-9._-]+/g, '');
+  if (!safe) return '';
+  return `${safe}@${String(domain || 'pln-npservices.com').trim().toLowerCase()}`;
 }
 
 /** Format HTML aman untuk tampilan NID di tabel/kartu (menampilkan badge Tanpa NID untuk synthetic key). */

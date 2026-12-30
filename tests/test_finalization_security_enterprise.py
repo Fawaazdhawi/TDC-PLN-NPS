@@ -294,7 +294,7 @@ class TestFinalizationSecurityEnterprise(unittest.TestCase):
                 command.upgrade(cfg, "head")
                 conn.commit()
                 rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(rev, "0012_profile_change_requests")
+                self.assertEqual(rev, "0013_pegawai_merged_lineage")
                 tables = set(inspect(conn).get_table_names())
                 self.assertIn("email_log_reservasi", tables)
                 self.assertIn("sys_security_state", tables)
@@ -303,16 +303,17 @@ class TestFinalizationSecurityEnterprise(unittest.TestCase):
                 self.assertIn("tdc_training_catalog", tables)
                 self.assertIn("master_kode_ellipse", tables)
                 self.assertIn("profile_change_requests", tables)
+                self.assertIn("merged_into_pegawai_id", {c["name"] for c in inspect(conn).get_columns("pegawai")})
 
                 command.downgrade(cfg, "-1")
                 conn.commit()
                 rev_down = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(rev_down, "0011_ext_kategori_sertifikat")
+                self.assertEqual(rev_down, "0012_profile_change_requests")
 
                 command.upgrade(cfg, "head")
                 conn.commit()
                 rev_up = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                self.assertEqual(rev_up, "0012_profile_change_requests")
+                self.assertEqual(rev_up, "0013_pegawai_merged_lineage")
             eng.dispose()
 
     def test_11_soft_delete_kepatuhan_dan_pagination_server(self):

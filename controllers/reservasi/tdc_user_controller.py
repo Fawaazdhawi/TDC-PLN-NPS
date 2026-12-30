@@ -27,7 +27,13 @@ from models.tdc_reservasi import PortalUserAccess
 from services.auth_service import hash_password, validate_password_policy, RESERVASI_ROLE_LABELS
 from services.rbac_middleware import require_reservasi_admin, invalidate_account_cache
 from services.audit_service import record_audit
-from services.nid_utils import is_placeholder_email, is_synthetic_nid
+from services.nid_utils import (
+    format_email_display,
+    is_placeholder_email,
+    is_synthetic_nid,
+    make_default_corp_email,
+    normalize_email_address,
+)
 from services.reservasi.realtime import broadcast_event
 
 router = APIRouter(tags=["Manajemen TDC - User & Dual Role"])
@@ -108,6 +114,18 @@ class UnifiedUserUpdateRequest(BaseModel):
     catatan_skenario: Optional[str] = None
 
 
+# Lookup pegawai resmi berdasarkan NID untuk auto-fill pembuatan akun (nama verbatim)
+@router.get("/api/user/lookup-pegawai", summary="Cari Data Pegawai Berdasarkan NID (Admin)")
+def lookup_pegawai_tdc(
+    nid: str = "",
+    suggest: bool = False,
+    db: Session = Depends(get_db),
+    admin=Depends(require_reservasi_admin),
+):
+    from controllers.user_controller import lookup_pegawai_by_nid_for_user
+    return lookup_pegawai_by_nid_for_user(db, nid, suggest=suggest)
+
+
 # Daftar pengguna aktif beserta pemetaan role Monitoring vs Manajemen TDC
 @router.get("/api/user", summary="Daftar Pengguna & Peta Peran Dual-Portal (Admin)")
 def list_users(db: Session = Depends(get_db), admin=Depends(require_reservasi_admin)):
@@ -131,7 +149,7 @@ def list_users(db: Session = Depends(get_db), admin=Depends(require_reservasi_ad
             "user_id": u.id_user,
             "nid": u.username_nid,
             "username": u.username_nid,
-            "email": "" if (peg and is_placeholder_email(peg.email_korporat)) else (peg.email_korporat if peg else ""),
+            "email": "" if (peg and is_placeholder_email(peg.email_korporat)) else (format_email_display(peg.email_korporat, "") if peg else ""),
             "fullname": peg.nama_lengkap if peg else u.username_nid,
             "unit_kerja": peg.unit_kerja if peg else "Divisi TDC",
             "monitoring_role": u.role,
@@ -166,7 +184,7 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
     if existing_u and existing_u.deleted_at is None:
         raise HTTPException(status_code=400, detail="NID sudah digunakan oleh akun lain")
 
-    email_clean = (payload.email or "").strip().lower()
+    email_clean = normalize_email_address(payload.email or "", nid=uname)
     if email_clean and is_placeholder_email(email_clean):
         raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan untuk akun login.")
 
@@ -180,7 +198,7 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
     peg = db.query(Pegawai).filter(Pegawai.nid == uname).first()
     if email_clean:
         dup_q = db.query(Pegawai).filter(
-            func.lower(Pegawai.email_korporat) == email_clean,
+            func.lower(Pegawai.email_korporat) == email_clean.lower(),
             Pegawai.deleted_at.is_(None),
         )
         if peg is not None:
@@ -192,13 +210,12 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
         if email_clean:
             final_email = email_clean
         else:
-            from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
             existing_emails = {
                 (r[0] or "").lower(): r[1].upper()
                 for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
                 if r[0]
             }
-            final_email = _make_unique_sdm_placeholder_email(uname, existing_emails)
+            final_email = make_default_corp_email(uname, existing_emails)
         j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
         if not j_default:
             j_default = KodeJabatan(
@@ -222,6 +239,13 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
     else:
         if email_clean:
             peg.email_korporat = email_clean
+        elif is_placeholder_email(peg.email_korporat):
+            existing_emails = {
+                (r[0] or "").lower(): r[1].upper()
+                for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                if r[0]
+            }
+            peg.email_korporat = make_default_corp_email(peg.nid, existing_emails)
         if payload.fullname and payload.fullname.strip():
             peg.nama_lengkap = payload.fullname.strip()
         if payload.unit_kerja and payload.unit_kerja.strip():
@@ -296,26 +320,25 @@ def update_user(id: int, payload: UnifiedUserUpdateRequest, request: Request, db
 
     if is_mon_admin:
         if payload.email is not None and peg:
-            email_clean = payload.email.strip().lower()
+            email_clean = normalize_email_address(payload.email, nid=peg.nid)
             if email_clean:
                 if is_placeholder_email(email_clean):
                     raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan")
                 dup = db.query(Pegawai).filter(
-                    func.lower(Pegawai.email_korporat) == email_clean,
+                    func.lower(Pegawai.email_korporat) == email_clean.lower(),
                     Pegawai.id_pegawai != peg.id_pegawai,
                     Pegawai.deleted_at.is_(None),
                 ).first()
                 if dup:
                     raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain")
                 peg.email_korporat = email_clean
-            elif not is_placeholder_email(peg.email_korporat):
-                from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+            else:
                 existing_emails = {
                     (r[0] or "").lower(): r[1].upper()
                     for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
                     if r[0]
                 }
-                peg.email_korporat = _make_unique_sdm_placeholder_email(peg.nid, existing_emails)
+                peg.email_korporat = make_default_corp_email(peg.nid, existing_emails)
         if payload.fullname is not None and peg:
             peg.nama_lengkap = payload.fullname.strip()
         if payload.unit_kerja is not None and peg:

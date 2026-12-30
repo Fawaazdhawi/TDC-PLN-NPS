@@ -410,7 +410,7 @@ class TestPegawaiBulkImport(unittest.TestCase):
             p_blank = db.query(Pegawai).filter(Pegawai.nid == "7702002B").first()
             self.assertIsNotNone(p_blank)
             self.assertEqual(p_blank.unit_kerja, "Belum Ditentukan")
-            self.assertTrue(is_placeholder_email(p_blank.email_korporat))
+            self.assertEqual(p_blank.email_korporat, "7702002B@pln-npservices.com")
 
             p_resign = db.query(Pegawai).filter(Pegawai.nid == "7702003R").first()
             self.assertIsNotNone(p_resign)

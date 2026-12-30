@@ -154,7 +154,7 @@ async function openPegawaiForm(el) {
     <div class="form-grid two">
       <label class="field"><span>NID ${isSyn ? '(isi NID resmi untuk promosi)' : '<b class="req">*</b>'}</span><input id="fPegNid" value="${esc(nidInputVal)}" ${p && !isSyn ? 'readonly' : ''} placeholder="${isSyn ? 'Kosongkan jika belum ada NID resmi' : ''}" autocomplete="off"></label>
       <label class="field"><span>Nama lengkap <b class="req">*</b></span><input id="fPegNama" value="${esc(p ? p.nama : '')}"></label>
-      <label class="field full"><span>Email korporat (opsional — kosongkan jika belum ada, isi manual)</span><input id="fPegEmail" type="email" value="${esc(emailInputVal)}" placeholder="nama@plnnusantarapower.co.id (kosongkan bila belum ada)"></label>
+      <label class="field full"><span>Email korporat (opsional — kosongkan untuk default NID@pln-npservices.com)</span><input id="fPegEmail" type="email" value="${esc(emailInputVal)}" placeholder="NID@pln-npservices.com (otomatis jika dikosongkan)"></label>
       <label class="field"><span>Kode jabatan <b class="req">*</b></span><select id="fPegJabatan">${jab.map((j) => `<option value="${j.id_jabatan}" ${p && p.id_jabatan === j.id_jabatan ? 'selected' : ''}>${esc(j.kode_jabatan)} — ${esc(j.nama_jabatan)}</option>`).join('') || '<option value="">(Master jabatan kosong)</option>'}</select></label>
       <label class="field"><span>Unit kerja</span><input id="fPegUnit" value="${esc(p ? p.unit : '')}" placeholder="mis. UP Gresik"></label>
     </div>

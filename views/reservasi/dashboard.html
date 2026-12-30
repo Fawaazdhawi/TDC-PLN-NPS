@@ -9329,14 +9329,40 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     <v-card-text class="pt-5 pb-2">
                         <v-row dense>
                             <v-col cols="12" sm="5">
-                                <v-text-field v-model="userForm.username" label="NID / Username *" outlined dense :disabled="!!userForm.user_id"></v-text-field>
+                                <v-text-field
+                                    v-model="userForm.username"
+                                    label="NID / Username *"
+                                    outlined dense
+                                    :disabled="!!userForm.user_id"
+                                    :hint="!userForm.user_id ? userNidLookupHint : ''"
+                                    :persistent-hint="!userForm.user_id && !!userNidLookupHint"
+                                    @input="onUserNidInput"
+                                ></v-text-field>
                             </v-col>
                             <v-col cols="12" sm="7">
-                                <v-text-field v-model="userForm.unit_kerja" label="Unit Kerja / Bidang" outlined dense></v-text-field>
+                                <v-text-field
+                                    v-model="userForm.unit_kerja"
+                                    label="Unit Kerja / Bidang"
+                                    outlined dense
+                                    @input="userFormManual.unit_kerja = !!(userForm.unit_kerja && String(userForm.unit_kerja).trim())"
+                                ></v-text-field>
                             </v-col>
                         </v-row>
-                        <v-text-field v-model="userForm.fullname" label="Nama Lengkap *" outlined dense class="mb-2"></v-text-field>
-                        <v-text-field v-model="userForm.email" label="Alamat Email Korporat (Opsional — kosongkan jika belum ada)" placeholder="nama@pln-npservices.com" type="email" outlined dense class="mb-2"></v-text-field>
+                        <v-text-field
+                            v-model="userForm.fullname"
+                            label="Nama Lengkap *"
+                            outlined dense class="mb-2"
+                            hint="Otomatis mengikuti format kapitalisasi data pegawai saat NID cocok"
+                            @input="userFormManual.fullname = !!(userForm.fullname && String(userForm.fullname).trim())"
+                        ></v-text-field>
+                        <v-text-field
+                            v-model="userForm.email"
+                            label="Alamat Email Korporat (Default: NID@pln-npservices.com)"
+                            placeholder="NID@pln-npservices.com"
+                            type="email"
+                            outlined dense class="mb-2"
+                            @input="userFormManual.email = !!(userForm.email && String(userForm.email).trim())"
+                        ></v-text-field>
                         <v-row dense>
                             <v-col cols="12" sm="6">
                                 <v-select
@@ -10431,6 +10457,11 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     password: '',
                     is_active: 1
                 },
+                userFormManual: { fullname: false, email: false, unit_kerja: false },
+                userNidLookupHint: '',
+                userNidLookupStatus: '',
+                userNidLookupTimer: null,
+                userNidLookupSeq: 0,
 
                 // Bridge Jadwal Pelatihan <-> Ruangan TDC State
                 jadwalBridgeList: [],
@@ -13168,7 +13199,63 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             is_active: 1
                         };
                     }
+                    this.userFormManual = { fullname: false, email: false, unit_kerja: false };
+                    this.userNidLookupHint = '';
+                    this.userNidLookupStatus = '';
+                    this.userNidLookupSeq = (this.userNidLookupSeq || 0) + 1;
+                    if (this.userNidLookupTimer) {
+                        clearTimeout(this.userNidLookupTimer);
+                        this.userNidLookupTimer = null;
+                    }
                     this.userDialog = true;
+                },
+                onUserNidInput() {
+                    if (this.userForm.user_id) return;
+                    if (this.userNidLookupTimer) clearTimeout(this.userNidLookupTimer);
+                    const val = String(this.userForm.username || '').trim().toUpperCase();
+                    if (!val) {
+                        if (!this.userFormManual.fullname) this.userForm.fullname = '';
+                        if (!this.userFormManual.email) this.userForm.email = '';
+                        if (!this.userFormManual.unit_kerja) this.userForm.unit_kerja = 'Divisi TDC';
+                        this.userNidLookupHint = '';
+                        this.userNidLookupStatus = '';
+                        return;
+                    }
+                    const seq = ++this.userNidLookupSeq;
+                    this.userNidLookupTimer = setTimeout(() => {
+                        axios.get('/api/user/lookup-pegawai', { params: { nid: val } })
+                            .then(res => {
+                                if (seq !== this.userNidLookupSeq) return;
+                                const d = res.data || {};
+                                if (d.is_synthetic) {
+                                    this.userNidLookupHint = d.message || 'Pegawai tanpa NID resmi (NON-NID) tidak dapat diberi akun.';
+                                    this.userNidLookupStatus = 'warn';
+                                    return;
+                                }
+                                if (d.found && d.pegawai) {
+                                    const p = d.pegawai;
+                                    if (!this.userFormManual.fullname) this.userForm.fullname = p.nama_lengkap || '';
+                                    if (!this.userFormManual.unit_kerja) this.userForm.unit_kerja = p.unit_kerja || 'Divisi TDC';
+                                    if (!this.userFormManual.email) this.userForm.email = p.default_email || (p.nid + '@pln-npservices.com');
+                                    this.userNidLookupStatus = d.has_account ? 'warn' : 'found';
+                                    this.userNidLookupHint = d.has_account
+                                        ? ('Perhatian: ' + p.nama_lengkap + ' sudah memiliki akun aktif.')
+                                        : ('Cocok: ' + p.nama_lengkap + ' (' + (p.unit_kerja || '-') + ')');
+                                } else {
+                                    if (!this.userFormManual.fullname) this.userForm.fullname = '';
+                                    if (!this.userFormManual.unit_kerja) this.userForm.unit_kerja = 'Divisi TDC';
+                                    if (!this.userFormManual.email) this.userForm.email = d.default_email || (val + '@pln-npservices.com');
+                                    this.userNidLookupStatus = 'new';
+                                    this.userNidLookupHint = 'NID belum terdaftar di Master Pegawai — akan dibuat otomatis.';
+                                }
+                            })
+                            .catch(() => {
+                                if (seq !== this.userNidLookupSeq) return;
+                                if (!this.userFormManual.email && !val.startsWith('NON-NID')) {
+                                    this.userForm.email = val + '@pln-npservices.com';
+                                }
+                            });
+                    }, 250);
                 },
                 onUserRoleSelectChange(roleVal) {
                     const r = String(roleVal || 'viewer').toLowerCase();
