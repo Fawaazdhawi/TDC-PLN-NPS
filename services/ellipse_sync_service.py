@@ -25,6 +25,7 @@ Aturan Bisnis Diskusi Ke-2 Mas Risanto (`[29:28-30:22]`):
 """
 
 import csv
+import hashlib
 import io
 import ipaddress
 import json
@@ -40,27 +41,91 @@ from sqlalchemy.orm import joinedload
 
 from config.settings import settings
 from config.timeutil import now_utc_naive, today_wib
+from services.nid_utils import SYNTHETIC_EMAIL_DOMAIN, is_placeholder_email
 from services.upload_security import (
+    UploadTooLargeError,
     raise_http_for_upload_error,
     validate_spreadsheet_bytes,
+    validate_xlsx_zip_bomb,
 )
 
-MAX_ELLIPSE_ROWS = 10_000
+MAX_ELLIPSE_ROWS = 25_000
+MAX_SDM_SYNC_BYTES = 15 * 1024 * 1024  # 15 MB (mendukung .xlsm multi-sheet korporat & pegawai.xls)
+MAX_SDM_XLSX_UNCOMPRESSED_BYTES = 48 * 1024 * 1024
+MAX_SDM_XLSX_ENTRIES = 1200
+
+_SDM_PRIORITY_SHEET_TOKENS = (
+    "database",
+    "datapegawai",
+    "pegawai",
+    "masterpegawai",
+    "mastersdm",
+    "master",
+    "sdm",
+    "ellipse",
+    "report",
+    "karyawan",
+    "employee",
+    "staff",
+    "personil",
+    "sheet1",
+)
+_SDM_SKIP_SHEET_TOKENS = (
+    "dashboard",
+    "summary",
+    "enablemacro",
+    "macro",
+    "config",
+    "mapping",
+    "log",
+    "petunjuk",
+    "panduan",
+    "readme",
+    "auditdatabase",
+)
 
 ELLIPSE_HEADER_ALIASES = {
-    "nid": "nid", "nip": "nid", "nomorinduk": "nid", "nomorindukpegawai": "nid", "employeeid": "nid", "empid": "nid",
-    "nama": "nama", "namalengkap": "nama", "namapegawai": "nama", "employeename": "nama", "fullname": "nama",
-    "jabatan": "jabatan", "namajabatan": "jabatan", "posisi": "jabatan", "position": "jabatan", "positiondesc": "jabatan",
-    "kodejabatan": "kode_jabatan", "kodeposisi": "kode_jabatan", "poscode": "kode_jabatan",
-    "unit": "unit_kerja", "unitkerja": "unit_kerja", "unitket": "unitket", "lokasi": "unit_kerja", "cabang": "unit_kerja",
+    "nid": "nid", "nip": "nid", "nomorinduk": "nid", "nomorindukpegawai": "nid",
+    "noinduk": "nid", "noindukpegawai": "nid", "nopegawai": "nid", "nopeg": "nid",
+    "nomorpegawai": "nid", "idpegawai": "nid", "employeeid": "nid", "empid": "nid",
+    "employeeno": "nid", "empno": "nid", "badge": "nid", "nik": "nid", "nipp": "nid",
+    "nama": "nama", "namalengkap": "nama", "namapegawai": "nama", "namakaryawan": "nama",
+    "employeename": "nama", "fullname": "nama", "empname": "nama", "personname": "nama",
+    "jabatan": "jabatan", "namajabatan": "jabatan", "sebutanjabatan": "jabatan",
+    "posisi": "jabatan", "namaposisi": "jabatan", "position": "jabatan",
+    "positiondesc": "jabatan", "positiontitle": "jabatan", "jobtitle": "jabatan",
+    "jobname": "jabatan", "rolejabatan": "jabatan",
+    "kodejabatan": "kode_jabatan", "kdjabatan": "kode_jabatan", "kdjab": "kode_jabatan",
+    "kodeposisi": "kode_jabatan", "kdposisi": "kode_jabatan", "poscode": "kode_jabatan",
+    "positioncode": "kode_jabatan", "jobcode": "kode_jabatan",
+    "unit": "unit_kerja", "unitkerja": "unit_kerja", "unitorganisasi": "unit_kerja",
+    "unitbisnis": "unit_kerja", "unitpelaksana": "unit_kerja", "cabang": "unit_kerja",
+    "site": "unit_kerja", "plant": "unit_kerja", "kantor": "unit_kerja",
+    "unitket": "unitket", "unitellipse": "unitket", "namaunit": "unitket",
+    "lokasiunit": "lokasi_unit", "lokasi": "lokasi_unit", "lokasikerja": "lokasi_unit",
     "email": "email", "emailkorporat": "email", "corporateemail": "email",
-    "direktorat": "direktorat", "direktoratket": "direktorat",
-    "subdit": "subdit", "subditket": "subdit",
+    "workemail": "email", "emailpribadi": "email", "alamatemail": "email",
+    "emailaddress": "email", "surel": "email", "mail": "email",
+    "direktorat": "direktorat", "direktoratket": "direktorat", "direktoratsatuan": "direktorat",
+    "satuan": "direktorat",
+    "subdit": "subdit", "subditket": "subdit", "subdirektorat": "subdit",
     "fungsi": "fungsi", "fungsiket": "fungsi", "bidang": "fungsi",
-    "jenjang": "jenjang", "grade": "jenjang", "level": "jenjang",
+    "divisi": "fungsi", "departemen": "fungsi", "bagian": "fungsi", "seksi": "fungsi",
+    "jenjang": "jenjang", "jenjangjabatan": "jenjang", "jenjangpendidikan": "jenjang",
+    "grade": "jenjang", "level": "jenjang", "peg": "jenjang", "golongan": "jenjang",
     "status": "status", "statusaktif": "status", "statuspegawai": "status",
+    "statuskaryawan": "status", "employmentstatus": "status",
     "tglmutasi": "tgl_mutasi", "tanggalmutasi": "tgl_mutasi", "effectivedate": "tgl_mutasi",
+    "tmtmutasi": "tgl_mutasi", "tmtjabatan": "tgl_mutasi",
 }
+
+_EXCLUDED_NAMA_TOKENS = (
+    "jabatan", "posisi", "unit", "perusahaan", "instansi", "atasan",
+    "ayah", "ibu", "pasangan", "suami", "istri", "anak", "keluarga",
+    "bank", "kontak", "darurat", "pelatihan", "sertifikat", "file",
+    "lembaga", "vendor", "cabang", "divisi", "direktorat", "subdit",
+)
+_EXCLUDED_UNIT_TOKENS = ("subdit", "subdirektorat", "kodeunit", "unitcode", "idunit", "email", "tgl", "tanggal")
 
 
 def _norm_h(h: Any) -> str:
@@ -217,72 +282,367 @@ def normalize_google_sheet_csv_url(url: str) -> str:
     return normalize_google_sheet_export_url(url, fmt="csv")
 
 
-def read_ellipse_rows(content: bytes, filename: str = "ellipse.xlsx") -> List[Dict[str, Any]]:
-    """Membaca baris Data Master SDM (Ellipse) dari file .xlsx atau .csv."""
-    try:
-        detected_kind = validate_spreadsheet_bytes(
+def map_sdm_header_token(
+    raw_header: Any,
+    column_overrides: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
+    """
+    Memetakan nama kolom Excel/CSV secara versatile ke field kanonis SDM:
+    1) override eksplisit (jika ada),
+    2) alias normalisasi eksak,
+    3) heuristik token/substring yang aman dari false-positive.
+    """
+    n = _norm_h(raw_header)
+    if not n:
+        return None
+    if column_overrides:
+        for k, v in column_overrides.items():
+            if _norm_h(k) == n and v:
+                return str(v).strip().lower()
+    exact = ELLIPSE_HEADER_ALIASES.get(n)
+    if exact:
+        return exact
+
+    # Heuristik urutan ketat (spesifik dulu)
+    if ("kode" in n or n.startswith("kd") or n.endswith("code")) and (
+        "jab" in n or "pos" in n or "job" in n
+    ):
+        return "kode_jabatan"
+    if any(tok in n for tok in ("subdit", "subdirektorat")):
+        return "subdit"
+    if "direktorat" in n:
+        return "direktorat"
+    if any(tok in n for tok in ("email", "surel")) or (n.endswith("mail") and "nama" not in n):
+        return "email"
+    if any(tok in n for tok in ("tglmutasi", "tanggalmutasi", "effectivedate", "tmtmutasi", "tmtjabatan")):
+        return "tgl_mutasi"
+    if any(tok in n for tok in ("unitellipse", "unitket")):
+        return "unitket"
+    if "lokasi" in n and "alamat" not in n:
+        return "lokasi_unit"
+    if any(tok in n for tok in ("jabatan", "posisi", "position", "jobtitle", "jobdesc")):
+        return "jabatan"
+    if any(tok in n for tok in ("employeeid", "empid", "noinduk", "nomorinduk", "nopegawai", "nomorpegawai", "badge")) or n in ("nid", "nip", "nipp", "nik"):
+        return "nid"
+    if ("nid" in n or "nip" in n) and not any(tok in n for tok in ("tgl", "nama", "email", "unit", "file", "lama", "atasan")):
+        if len(n) <= 14:
+            return "nid"
+    if ("nama" in n or "name" in n) and not any(tok in n for tok in _EXCLUDED_NAMA_TOKENS):
+        return "nama"
+    if any(tok in n for tok in ("unitkerja", "unitorganisasi", "unitbisnis", "unitpelaksana", "cabang", "plant", "site")) or (
+        "unit" in n and not any(tok in n for tok in _EXCLUDED_UNIT_TOKENS)
+    ):
+        return "unit_kerja"
+    if any(tok in n for tok in ("fungsi", "bidang", "departemen", "divisi", "bagian")):
+        return "fungsi"
+    if any(tok in n for tok in ("jenjang", "grade", "leveljabatan", "pendidikan")):
+        return "jenjang"
+    if "status" in n and not any(tok in n for tok in ("nikah", "kawin", "perkawinan", "sertifikat", "validasi", "pajak", "ptkp")):
+        return "status"
+    return None
+
+
+def validate_sdm_spreadsheet_bytes(
+    content: bytes,
+    filename: str = "",
+    max_bytes: int = MAX_SDM_SYNC_BYTES,
+    allowed_kinds: Tuple[str, ...] = ("xlsx", "xls", "csv"),
+) -> str:
+    """
+    Validasi ukuran & magic bytes file SDM (.xlsx, .xlsm, .xls, .csv) dengan batas ZIP
+    aman untuk workbook korporat multi-sheet (seperti Data Master .xlsm 99 sheet).
+    """
+    if not content:
+        raise ValueError("File spreadsheet kosong.")
+    if len(content) > max_bytes:
+        mb = max_bytes / (1024 * 1024)
+        mb_str = f"{int(mb)} MB" if mb.is_integer() else f"{mb:.1f} MB"
+        raise UploadTooLargeError(f"Ukuran file melebihi batas maksimal {mb_str}.")
+    if content.startswith(b"PK\x03\x04"):
+        if "xlsx" not in {k.lower().lstrip(".") for k in allowed_kinds}:
+            raise ValueError("Format XLSX/XLSM tidak diizinkan pada endpoint ini.")
+        validate_xlsx_zip_bomb(
             content,
-            filename=filename or "ellipse.xlsx",
-            allowed_kinds=("xlsx", "csv"),
+            max_uncompressed_bytes=MAX_SDM_XLSX_UNCOMPRESSED_BYTES,
+            max_entry_bytes=20 * 1024 * 1024,
+            max_entries=MAX_SDM_XLSX_ENTRIES,
+            max_ratio=100.0,
+        )
+        return "xlsx"
+    return validate_spreadsheet_bytes(
+        content,
+        filename=filename,
+        allowed_kinds=allowed_kinds,
+        max_bytes=max_bytes,
+    )
+
+
+def _make_unique_sdm_placeholder_email(nid: str, email_owners: Dict[str, str]) -> str:
+    """Membuat email placeholder unik internal (`nid.<safe>@no-email.invalid`) agar email tampil kosong di UI."""
+    safe = re.sub(r"[^a-z0-9]+", "", (nid or "").lower()) or "emp"
+    cand = f"nid.{safe}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
+    if email_owners.get(cand) in (None, nid):
+        return cand
+    digest = hashlib.sha256((nid or "").encode("utf-8")).hexdigest()[:8]
+    cand2 = f"nid.{safe[:100]}.{digest}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
+    counter = 1
+    while email_owners.get(cand2) not in (None, nid):
+        counter += 1
+        cand2 = f"nid.{safe[:90]}.{digest}{counter}@{SYNTHETIC_EMAIL_DOMAIN}"[:150]
+    return cand2
+
+
+def _score_header_candidate(
+    candidate: List[Any],
+    sheet_name: str,
+    column_overrides: Optional[Dict[str, str]] = None,
+) -> Tuple[int, List[Optional[str]], List[str]]:
+    mapped = [map_sdm_header_token(c, column_overrides=column_overrides) for c in candidate]
+    present = {k for k in mapped if k}
+    if "nid" not in present:
+        return (-1, mapped, [])
+    if not (present & {"nama", "unit_kerja", "unitket", "lokasi_unit", "jabatan"}):
+        return (-1, mapped, [])
+    snorm = _norm_h(sheet_name)
+    score = len(present) * 10
+    if "nama" in present:
+        score += 15
+    if "unit_kerja" in present or "unitket" in present:
+        score += 10
+    if "jabatan" in present:
+        score += 10
+    if snorm in ("database", "datapegawai", "masterpegawai", "mastersdm", "pegawai"):
+        score += 50
+    elif any(tok in snorm for tok in _SDM_PRIORITY_SHEET_TOKENS):
+        score += 20
+    if snorm in _SDM_SKIP_SHEET_TOKENS or snorm.startswith("dash"):
+        score -= 40
+    unmapped = [
+        str(raw).strip()
+        for raw, key in zip(candidate, mapped)
+        if not key and str(raw or "").strip()
+    ]
+    return (score, mapped, unmapped)
+
+
+def _sheet_sort_key(sheet_name: str, idx: int) -> Tuple[int, int]:
+    snorm = _norm_h(sheet_name)
+    if snorm in ("database", "datapegawai", "masterpegawai", "mastersdm", "pegawai"):
+        return (0, idx)
+    if any(tok in snorm for tok in _SDM_PRIORITY_SHEET_TOKENS):
+        return (1, idx)
+    if snorm in _SDM_SKIP_SHEET_TOKENS or snorm.startswith("dash"):
+        return (3, idx)
+    return (2, idx)
+
+
+def read_sdm_best_sheet_rows(
+    content: bytes,
+    filename: str = "sdm.xlsx",
+    *,
+    max_bytes: int = MAX_SDM_SYNC_BYTES,
+    max_rows: int = MAX_ELLIPSE_ROWS,
+    column_overrides: Optional[Dict[str, str]] = None,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """
+    Pembaca universal multi-format (.xlsx/.xlsm/.xls/.csv) dan multi-sheet untuk
+    Data Master SDM: otomatis mendeteksi sheet terbaik, baris header, serta parameter
+    kolom (NID, Nama, Jabatan, Unit, Email, dsb.) tanpa terpaku pada 1 template.
+    """
+    try:
+        detected_kind = validate_sdm_spreadsheet_bytes(
+            content,
+            filename=filename or "sdm.xlsx",
+            max_bytes=max_bytes,
+            allowed_kinds=("xlsx", "xls", "csv"),
         )
     except Exception as exc:
         raise_http_for_upload_error(exc)
 
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in (filename or "") else ""
+    detected_format = "xlsm" if (detected_kind == "xlsx" and ext == "xlsm") else detected_kind
+
+    best_score = -1
+    best_sheet_name = ""
+    best_header_idx = -1
+    best_mapped: List[Optional[str]] = []
+    best_unmapped: List[str] = []
+    best_matrix: List[List[Any]] = []
+    best_non_empty_rows = 0
+
+    def _consider_sheet(sname: str, matrix: List[List[Any]]) -> None:
+        nonlocal best_score, best_sheet_name, best_header_idx, best_mapped, best_unmapped, best_matrix, best_non_empty_rows
+        if not matrix:
+            return
+        local_best_score = -1
+        local_idx = -1
+        local_mapped: List[Optional[str]] = []
+        local_unmapped: List[str] = []
+        for i, cand in enumerate(matrix[:25]):
+            if not cand:
+                continue
+            sc, mapped, unmapped = _score_header_candidate(cand, sname, column_overrides=column_overrides)
+            if sc > local_best_score:
+                local_best_score = sc
+                local_idx = i
+                local_mapped = mapped
+                local_unmapped = unmapped
+        if local_best_score < 0:
+            return
+        non_empty = sum(1 for r in matrix[local_idx + 1 :] if r and any(_cell(c) for c in r))
+        if non_empty == 0:
+            return
+        # Tambah bobot kecil untuk sheet yang lebih banyak baris data (mis. DATABASE vs sheet 1 unit)
+        total_score = local_best_score * 100 + min(non_empty, 99)
+        if total_score > best_score or (total_score == best_score and non_empty > best_non_empty_rows):
+            best_score = total_score
+            best_sheet_name = sname
+            best_header_idx = local_idx
+            best_mapped = local_mapped
+            best_unmapped = local_unmapped
+            best_matrix = matrix
+            best_non_empty_rows = non_empty
+
     if detected_kind == "csv":
         text = content.decode("utf-8-sig", errors="replace")
-        sample = text[:2048]
-        delim = ";" if sample.count(";") > sample.count(",") else ","
-        matrix = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delim)][:MAX_ELLIPSE_ROWS + 15]
+        sample = text[:4096]
+        if sample.count("\t") >= max(sample.count(";"), sample.count(",")):
+            delim = "\t"
+        elif sample.count(";") > sample.count(","):
+            delim = ";"
+        else:
+            delim = ","
+        matrix = [list(r) for r in csv.reader(io.StringIO(text), delimiter=delim)][: max_rows + 30]
+        _consider_sheet("CSV", matrix)
+    elif detected_kind == "xls":
+        from services.xls_biff_reader import read_xls_sheets_bytes
+        try:
+            sheets = read_xls_sheets_bytes(content, max_rows=max_rows + 30)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Gagal membaca berkas .xls: {exc}")
+        ordered_sheets = sorted(
+            enumerate(sheets),
+            key=lambda pair: _sheet_sort_key(pair[1][0], pair[0]),
+        )
+        for _i, (sname, state, srows) in ordered_sheets:
+            if state != "visible" and best_score >= 0:
+                continue
+            _consider_sheet(sname, srows)
     else:
         from openpyxl import load_workbook
+        wb = None
         try:
             wb = load_workbook(filename=io.BytesIO(content), data_only=True, read_only=True)
+            names = list(wb.sheetnames)
+            ordered = sorted(enumerate(names), key=lambda pair: _sheet_sort_key(pair[1], pair[0]))
+            for _i, sname in ordered:
+                ws = wb[sname]
+                if getattr(ws, "sheet_state", "visible") != "visible" and best_score >= 0:
+                    continue
+                snorm = _norm_h(sname)
+                # Jika sudah menemukan sheet utama berkualitas tinggi, lewati sheet dashboard/summary
+                if best_score >= 8000 and (snorm in _SDM_SKIP_SHEET_TOKENS or snorm.startswith("dash")):
+                    continue
+                # Cepat: baca 25 baris pertama dulu untuk cek header sebelum menarik seluruh sheet
+                preview_rows: List[List[Any]] = []
+                for r in ws.iter_rows(max_row=25, values_only=True):
+                    preview_rows.append(list(r))
+                if not preview_rows:
+                    continue
+                has_header = any(
+                    _score_header_candidate(c, sname, column_overrides=column_overrides)[0] >= 0
+                    for c in preview_rows
+                    if c
+                )
+                if not has_header:
+                    continue
+                full_rows: List[List[Any]] = []
+                for r in ws.iter_rows(values_only=True):
+                    full_rows.append(list(r))
+                    if len(full_rows) >= max_rows + 30:
+                        break
+                _consider_sheet(sname, full_rows)
+                # Early exit jika sudah ketemu sheet DATABASE / DATA_PEGAWAI / MASTER dengan >= 50 baris
+                if best_non_empty_rows >= 50 and _norm_h(best_sheet_name) in (
+                    "database", "datapegawai", "masterpegawai", "mastersdm", "pegawai"
+                ):
+                    break
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(
                 status_code=400,
-                detail=f"Gagal membaca berkas Data Master SDM (Ellipse): {type(exc).__name__}. Pastikan berformat .xlsx atau .csv.",
+                detail=f"Gagal membaca berkas Data Master SDM: {type(exc).__name__}. Pastikan berformat .xlsx, .xlsm, .xls, atau .csv.",
             )
-        ws = wb.active
-        matrix = []
-        for r in ws.iter_rows(values_only=True):
-            matrix.append(list(r))
-            if len(matrix) >= MAX_ELLIPSE_ROWS + 15:
-                break
-        wb.close()
+        finally:
+            if wb is not None:
+                wb.close()
 
-    if not matrix:
-        raise HTTPException(status_code=400, detail="Berkas Data Master SDM (Ellipse) kosong.")
-
-    # Cari baris header (kadang file Ellipse memiliki 1-3 baris judul di atas tabel)
-    header_row_idx = 0
-    mapped_header: List[Optional[str]] = []
-    for i, candidate in enumerate(matrix[:10]):
-        mapped = [ELLIPSE_HEADER_ALIASES.get(_norm_h(c)) for c in candidate]
-        if "nid" in mapped and ("nama" in mapped or "unit_kerja" in mapped):
-            header_row_idx = i
-            mapped_header = mapped
-            break
-
-    if not mapped_header:
+    if best_header_idx < 0 or not best_mapped:
         raise HTTPException(
             status_code=400,
-            detail="Header kolom Data Master SDM (Ellipse) tidak dikenali. Wajib memuat minimal kolom 'NID' dan 'NAMA' / 'UNIT KERJA'.",
+            detail=(
+                "Header kolom Data Master SDM tidak dikenali di sheet mana pun. "
+                "Berkas wajib memuat minimal kolom 'NID' (atau NIP/No Induk/Employee ID) "
+                "dan salah satu dari 'NAMA', 'UNIT KERJA', atau 'JABATAN'."
+            ),
         )
 
     rows: List[Dict[str, Any]] = []
-    for idx, raw in enumerate(matrix[header_row_idx + 1:], start=header_row_idx + 2):
+    for idx, raw in enumerate(best_matrix[best_header_idx + 1 :], start=best_header_idx + 2):
         if raw is None or not any(_cell(c) for c in raw):
             continue
         rec: Dict[str, Any] = {"_row": idx}
-        for col, key in enumerate(mapped_header):
-            if key and col < len(raw) and key not in rec:
-                rec[key] = raw[col]
-        if _cell(rec.get("unitket")):
-            rec["unit_kerja"] = rec["unitket"]
+        for col, key in enumerate(best_mapped):
+            if not key or col >= len(raw):
+                continue
+            val = raw[col]
+            val_str = _cell(val)
+            # Pertahankan nilai non-kosong pertama saat ada kolom duplikat (mis. JABATAN ke-6 vs ke-12 di pegawai.xls)
+            if key not in rec or (not _cell(rec.get(key)) and val_str):
+                rec[key] = val
+        # Prioritas unit kerja: UNITKET/UNIT ELLIPSE > UNIT KERJA/UNIT > LOKASI UNIT
+        unit_ket = _cell(rec.get("unitket"))
+        unit_val = _cell(rec.get("unit_kerja"))
+        lokasi_val = _cell(rec.get("lokasi_unit"))
+        if unit_ket:
+            rec["unit_kerja"] = unit_ket
+        elif unit_val:
+            rec["unit_kerja"] = unit_val
+        elif lokasi_val:
+            rec["unit_kerja"] = lokasi_val
+
         nid = _cell(rec.get("nid")).upper()
+        nama_peek = _cell(rec.get("nama")).upper()
         if not nid or nid in ("NID", "NIP", "-"):
             continue
+        if nid in ("NID", "NIP") and nama_peek in ("NAMA", "NAMA LENGKAP", "NAMA PEGAWAI"):
+            continue
         rows.append(rec)
+        if len(rows) >= max_rows:
+            break
+
+    meta = {
+        "detected_format": detected_format,
+        "detected_sheet": best_sheet_name,
+        "header_row": best_header_idx + 1,
+        "columns_mapped": sorted({k for k in best_mapped if k}),
+        "unmapped_headers": best_unmapped[:30],
+    }
+    return rows, meta
+
+
+def read_ellipse_rows(
+    content: bytes,
+    filename: str = "ellipse.xlsx",
+    *,
+    max_bytes: int = MAX_SDM_SYNC_BYTES,
+    return_meta: bool = False,
+):
+    """Membaca baris Data Master SDM (versatile .xlsx/.xlsm/.xls/.csv, multi-sheet & auto-deteksi kolom)."""
+    rows, meta = read_sdm_best_sheet_rows(content, filename=filename, max_bytes=max_bytes)
+    if return_meta:
+        return rows, meta
     return rows
 
 
@@ -338,10 +698,13 @@ def sync_ellipse_master_sdm(
     dry_run: bool = False,
     source_label: str = "EXCEL_UPLOAD",
     google_sheet_url: Optional[str] = None,
+    max_bytes: int = MAX_SDM_SYNC_BYTES,
 ) -> Dict[str, Any]:
     """
-    Menjalankan sinkronisasi Data Master SDM (Ellipse) terhadap tabel `pegawai`.
+    Menjalankan sinkronisasi Data Master SDM (versatile .xlsx/.xlsm/.xls/.csv) terhadap tabel `pegawai`.
     Mendukung `dry_run=True` (pratinjau mutasi tanpa menyimpan) dan `dry_run=False` (commit + audit log).
+    Email kosong pada pegawai baru disimpan sebagai placeholder internal `@no-email.invalid` (tampil kosong/'-')
+    agar wajib diisi manual — TIDAK pernah membuat email fiktif korporat.
     """
     from sqlalchemy import func
     from config.database import SessionLocal, init_database
@@ -353,7 +716,7 @@ def sync_ellipse_master_sdm(
         validate_person_name,
     )
 
-    rows = read_ellipse_rows(content, filename)
+    rows, parse_meta = read_ellipse_rows(content, filename, max_bytes=max_bytes, return_meta=True)
     init_database()
     db = SessionLocal()
 
@@ -407,7 +770,11 @@ def sync_ellipse_master_sdm(
             status_raw = _cell(row.get("status")).upper()
             tgl_mutasi_in = _parse_date_opt(row.get("tgl_mutasi"))
 
-            is_inactive_status = status_raw in ("0", "NONAKTIF", "NON-AKTIF", "PENSIUN", "BERHENTI", "RESIGN", "INACTIVE", "MUNDUR")
+            is_resign_unit = "RESIGN" in unit_baru.upper()
+            is_inactive_status = (
+                status_raw in ("0", "NONAKTIF", "NON-AKTIF", "PENSIUN", "BERHENTI", "RESIGN", "INACTIVE", "MUNDUR")
+                or is_resign_unit
+            )
             status_aktif_val = 0 if is_inactive_status else 1
 
             peg = peg_by_nid.get(nid)
@@ -434,14 +801,16 @@ def sync_ellipse_master_sdm(
                 jab_obj = _resolve_or_create_jabatan(
                     db, jab_by_kode, jab_by_nama, nama_jab_baru, kode_jab_baru, unit_baru or direktorat or ""
                 )
-                email_final = email_in
-                if not email_final or (email_owners.get(email_final) and email_owners.get(email_final) != nid):
-                    clean_n = re.sub(r"[^a-z0-9]+", ".", nama.lower()).strip(".")
-                    cand = f"{clean_n}@{settings.corp_email_domain}"
-                    if email_owners.get(cand) and email_owners.get(cand) != nid:
-                        email_final = f"{clean_n}.{nid.lower()}@{settings.corp_email_domain}"
-                    else:
-                        email_final = cand
+                email_valid = bool(
+                    email_in
+                    and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email_in)
+                    and not is_placeholder_email(email_in)
+                )
+                if email_valid and email_owners.get(email_in) in (None, nid):
+                    email_final = email_in[:150]
+                else:
+                    # JANGAN pernah fabrikasi email fiktif @plnnusantarapower.co.id — biarkan kosong ('-') di UI
+                    email_final = _make_unique_sdm_placeholder_email(nid, email_owners)
                 email_owners[email_final] = nid
 
                 new_p = Pegawai(
@@ -465,7 +834,7 @@ def sync_ellipse_master_sdm(
                     "nama_lengkap": new_p.nama_lengkap,
                     "unit_kerja": new_p.unit_kerja,
                     "jabatan": jab_obj.nama_jabatan,
-                    "email_korporat": new_p.email_korporat,
+                    "email_korporat": "" if is_placeholder_email(new_p.email_korporat) else new_p.email_korporat,
                 })
                 continue
 
@@ -508,10 +877,10 @@ def sync_ellipse_master_sdm(
                     eff_nama_upd = nama_clean_upd or nama
                     changes.append(f"Nama: '{peg.nama_lengkap}' → '{eff_nama_upd}'")
                     peg.nama_lengkap = eff_nama_upd[:150]
-            if email_in and email_in != peg.email_korporat.lower():
+            if email_in and not is_placeholder_email(email_in) and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email_in) and email_in != (peg.email_korporat or "").lower():
                 owner = email_owners.get(email_in)
                 if not owner or owner == nid:
-                    email_owners.pop(peg.email_korporat.lower(), None)
+                    email_owners.pop((peg.email_korporat or "").lower(), None)
                     peg.email_korporat = email_in[:150]
                     email_owners[email_in] = nid
             if direktorat and direktorat != peg.direktorat:
@@ -580,6 +949,11 @@ def sync_ellipse_master_sdm(
         summary_payload = {
             "source": source_label,
             "file_name": filename,
+            "detected_format": parse_meta["detected_format"],
+            "detected_sheet": parse_meta["detected_sheet"],
+            "header_row": parse_meta["header_row"],
+            "columns_mapped": parse_meta["columns_mapped"],
+            "unmapped_headers": parse_meta["unmapped_headers"],
             "total_rows_read": len(rows),
             "added_count": len(added_list),
             "inserted_count": len(added_list),

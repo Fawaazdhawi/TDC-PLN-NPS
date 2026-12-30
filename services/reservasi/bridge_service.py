@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from config.timeutil import now_utc_naive, now_wib, today_wib
 from models import User, Pegawai, KodeJabatan, JadwalPelatihanMingguan
 from models.tdc_reservasi import Agenda, Room
+from services.nid_utils import is_placeholder_email
 
 _ID_MONTHS = {
     "jan": 1, "januari": 1, "january": 1,
@@ -101,21 +102,23 @@ def get_pegawai_autofill(db: Session, current_user: Dict[str, Any]) -> Dict[str,
         peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == nid).first()
 
     if not peg:
+        raw_em = current_user.get("email") or current_user.get("email_korporat") or ""
         return {
             "nid": nid,
             "nama_lengkap": current_user.get("fullname") or current_user.get("nama_lengkap") or nid,
-            "email_korporat": current_user.get("email") or current_user.get("email_korporat") or "",
+            "email_korporat": "" if is_placeholder_email(raw_em) else raw_em,
             "unit_kerja": current_user.get("unit_kerja") or "Divisi TDC",
             "nama_jabatan": current_user.get("nama_jabatan") or "",
             "kode_jabatan": current_user.get("kode_jabatan") or "",
         }
 
     jab = peg.jabatan if getattr(peg, "id_jabatan", None) else None
+    raw_peg_em = peg.email_korporat or ""
     return {
         "id_pegawai": peg.id_pegawai,
         "nid": peg.nid,
         "nama_lengkap": peg.nama_lengkap,
-        "email_korporat": peg.email_korporat or "",
+        "email_korporat": "" if is_placeholder_email(raw_peg_em) else raw_peg_em,
         "unit_kerja": peg.unit_kerja or "Divisi TDC",
         "nama_jabatan": jab.nama_jabatan if jab else "",
         "kode_jabatan": jab.kode_jabatan if jab else "",

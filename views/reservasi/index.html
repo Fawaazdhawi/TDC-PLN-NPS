@@ -5571,6 +5571,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                             </v-list-item-content>
                         </v-list-item>
 
+                        <!-- Edit Profil Saya (Semua User Login: Email, Nama, NID/Username) -->
+                        <v-list-item link @click="openEditMyProfile()">
+                            <v-list-item-icon class="mr-3">
+                                <v-icon color="#005A9C">mdi-account-edit-outline</v-icon>
+                            </v-list-item-icon>
+                            <v-list-item-content>
+                                <v-list-item-title class="font-weight-medium">Edit Profil Saya</v-list-item-title>
+                            </v-list-item-content>
+                        </v-list-item>
+
                         <!-- Reservasi Saya (Semua User Login: Non-Admin & Admin) -->
                         <v-list-item link @click="openMyBookings()">
                             <v-list-item-icon class="mr-3">
@@ -5693,6 +5703,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     </v-list-item>
 
                     <div class="hm-nav-drawer__sec">02 &middot; PORTAL INTEGRASI</div>
+                    <v-list-item class="hm-drawer-item" @click="drawer = false; openEditMyProfile()" v-if="isLoggedIn">
+                        <v-list-item-icon class="mr-3 my-auto">
+                            <v-icon small color="#005A9C">mdi-account-edit-outline</v-icon>
+                        </v-list-item-icon>
+                        <v-list-item-content>
+                            <v-list-item-title class="font-weight-medium">Edit Profil Saya</v-list-item-title>
+                        </v-list-item-content>
+                    </v-list-item>
                     <v-list-item class="hm-drawer-item" @click="drawer = false; openMyBookings()" v-if="isLoggedIn">
                         <v-list-item-icon class="mr-3 my-auto">
                             <v-icon small color="#005A9C">mdi-clipboard-list-outline</v-icon>
@@ -5806,6 +5824,16 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     <template v-if="isLoggedIn">
                         <v-divider class="my-2"></v-divider>
                         <v-subheader class="font-weight-bold text-caption">AKUN & RESERVASI</v-subheader>
+                        <v-list-item link @click="openEditMyProfile(); rightMenu = false;">
+                            <v-list-item-icon class="mr-3">
+                                <v-icon color="#005A9C">mdi-account-edit-outline</v-icon>
+                            </v-list-item-icon>
+                            <v-list-item-content>
+                                <v-list-item-title class="font-weight-medium">Edit Profil Saya</v-list-item-title>
+                                <v-list-item-subtitle class="caption">Ubah email, nama, atau NID Anda</v-list-item-subtitle>
+                            </v-list-item-content>
+                            <v-icon small color="grey">mdi-chevron-right</v-icon>
+                        </v-list-item>
                         <v-list-item link @click="openMyBookings(); rightMenu = false;">
                             <v-list-item-icon class="mr-3">
                                 <v-icon color="#005A9C">mdi-clipboard-list-outline</v-icon>
@@ -8449,7 +8477,7 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         <v-card-text class="pa-5" style="max-height: 70vh;">
                             <div v-if="myBookingsLoading" class="text-center py-8">
                                 <v-progress-circular indeterminate color="primary"></v-progress-circular>
-                                <div class="caption mt-2 grey--text">Memuat daftar pengajuan reservasi Anda...</div>
+                                <div class="caption mt-2 grey--text">Memuat daftar &amp; riwayat pengajuan reservasi Anda...</div>
                             </div>
                             <div v-else-if="myBookingsList.length === 0"
                                 class="text-center py-8 pa-4 rounded-lg hm-subpanel"
@@ -8457,25 +8485,58 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <v-icon size="48" color="grey">mdi-calendar-blank-outline</v-icon>
                                 <div class="subtitle-1 font-weight-bold mt-2" style="color: #072440;">Belum Ada Riwayat
                                     Pengajuan Reservasi</div>
-                                <div class="caption grey--text text--darken-1 mb-4">Pengajuan reservasi yang Anda
-                                    kirimkan saat login akan muncul otomatis di halaman ini.</div>
+                                <div class="caption grey--text text--darken-1 mb-4">Seluruh pengajuan reservasi Anda
+                                    (Menunggu, Disetujui, Ditolak, maupun Dibatalkan) akan muncul otomatis di halaman ini.</div>
                                 <v-btn color="primary" small @click="modalMyBookings = false; openBookingStepper(1);">
                                     <v-icon left small>mdi-calendar-plus</v-icon> Ajukan Reservasi Sekarang
                                 </v-btn>
                             </div>
                             <div v-else>
-                                <v-card outlined v-for="bk in myBookingsList" :key="bk.agenda_id"
+                                <div class="d-flex flex-wrap align-center mb-4" style="gap: 6px;">
+                                    <v-chip small :color="myBookingsFilter === 'all' ? '#005A9C' : undefined"
+                                        :dark="myBookingsFilter === 'all'" :outlined="myBookingsFilter !== 'all'"
+                                        @click="myBookingsFilter = 'all'">
+                                        Semua ({{ myBookingsCounts.all }})
+                                    </v-chip>
+                                    <v-chip small :color="myBookingsFilter === 'pending' ? 'warning' : undefined"
+                                        :dark="myBookingsFilter === 'pending'" :outlined="myBookingsFilter !== 'pending'"
+                                        @click="myBookingsFilter = 'pending'">
+                                        Menunggu ({{ myBookingsCounts.pending }})
+                                    </v-chip>
+                                    <v-chip small :color="myBookingsFilter === 'approved' ? 'success' : undefined"
+                                        :dark="myBookingsFilter === 'approved'" :outlined="myBookingsFilter !== 'approved'"
+                                        @click="myBookingsFilter = 'approved'">
+                                        Disetujui ({{ myBookingsCounts.approved }})
+                                    </v-chip>
+                                    <v-chip small :color="myBookingsFilter === 'rejected' ? 'error' : undefined"
+                                        :dark="myBookingsFilter === 'rejected'" :outlined="myBookingsFilter !== 'rejected'"
+                                        @click="myBookingsFilter = 'rejected'">
+                                        Ditolak ({{ myBookingsCounts.rejected }})
+                                    </v-chip>
+                                    <v-chip small :color="myBookingsFilter === 'cancelled' ? 'blue-grey' : undefined"
+                                        :dark="myBookingsFilter === 'cancelled'" :outlined="myBookingsFilter !== 'cancelled'"
+                                        @click="myBookingsFilter = 'cancelled'">
+                                        Dibatalkan ({{ myBookingsCounts.cancelled }})
+                                    </v-chip>
+                                </div>
+                                <div v-if="filteredMyBookings.length === 0" class="text-center py-6 grey--text caption">
+                                    Tidak ada riwayat reservasi pada filter status ini.
+                                </div>
+                                <v-card outlined v-for="bk in filteredMyBookings" :key="bk.agenda_kode + '-' + bk.agenda_id"
                                     class="mb-3 pa-4 rounded-lg">
                                     <div class="d-flex align-start justify-space-between flex-wrap">
                                         <div class="mr-3">
-                                            <div class="d-flex align-center flex-wrap mb-1">
-                                                <span class="caption font-weight-bold mr-2"
+                                            <div class="d-flex align-center flex-wrap mb-1" style="gap: 6px;">
+                                                <span class="caption font-weight-bold"
                                                     style="font-family: monospace; color: #005A9C;">{{ bk.agenda_kode
                                                     }}</span>
                                                 <v-chip x-small
-                                                    :color="bk.jenis_agenda === 1 ? 'success' : (bk.jenis_agenda === 2 ? 'error' : 'warning')"
+                                                    :color="bk.jenis_agenda === 1 ? 'success' : (bk.jenis_agenda === 2 ? 'error' : (bk.jenis_agenda === 3 ? 'blue-grey' : 'warning'))"
                                                     dark class="font-weight-bold">
                                                     {{ bk.status_label }}
+                                                </v-chip>
+                                                <v-chip v-if="bk.is_archived_history" x-small outlined color="blue-grey">
+                                                    Arsip Riwayat
                                                 </v-chip>
                                             </div>
                                             <div class="subtitle-1 font-weight-bold" style="color: #072440;">{{
@@ -8488,13 +8549,20 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                                 bk.tgl_agenda }}<span
                                                     v-if="bk.tgl_selesai && bk.tgl_selesai !== bk.tgl_agenda"> s/d {{
                                                     bk.tgl_selesai }}</span>
-                                                <span class="mx-2">&bull;</span>
-                                                <v-icon x-small color="grey" class="mr-1">mdi-clock-outline</v-icon> {{
-                                                bk.waktu }} - {{ bk.waktu_selesai }} WIB
+                                                <span v-if="bk.waktu && bk.waktu !== '-'">
+                                                    <span class="mx-2">&bull;</span>
+                                                    <v-icon x-small color="grey" class="mr-1">mdi-clock-outline</v-icon> {{
+                                                    bk.waktu }} - {{ bk.waktu_selesai }} WIB
+                                                </span>
                                                 <template v-if="bk.estimasi_peserta">
                                                     <span class="mx-2">&bull;</span>
                                                     <v-icon x-small color="grey" class="mr-1">mdi-account-group-outline</v-icon> Target {{ bk.estimasi_peserta }} peserta
                                                 </template>
+                                            </div>
+                                            <div v-if="bk.status_note || bk.created_at" class="caption grey--text mt-1">
+                                                <span v-if="bk.status_note">{{ bk.status_note }}</span>
+                                                <span v-if="bk.status_note && bk.created_at"> &bull; </span>
+                                                <span v-if="bk.created_at">Diajukan: {{ bk.created_at }}</span>
                                             </div>
                                         </div>
                                         <div class="mt-2 mt-sm-0">
@@ -8539,6 +8607,69 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                                 <v-icon left small>mdi-plus</v-icon> Reservasi Baru
                             </v-btn>
                             <v-btn text @click="modalMyBookings = false">Tutup</v-btn>
+                        </v-card-actions>
+                    </v-card>
+                </v-dialog>
+
+                <!-- Dialog Edit Profil Saya (Self-Service Email / Nama / NID + Approval Admin) -->
+                <v-dialog v-model="modalEditProfile" max-width="580px" scrollable>
+                    <v-card class="rounded-lg overflow-hidden">
+                        <v-card-title class="py-3 px-6" style="background:#072440; color:#FFFFFF;">
+                            <v-icon left color="#FFD200">mdi-account-edit-outline</v-icon>
+                            <span class="font-weight-bold text-subtitle-1 white--text">Edit Profil &amp; Identitas Saya</span>
+                            <v-spacer></v-spacer>
+                            <v-btn icon dark small @click="modalEditProfile = false">
+                                <v-icon small>mdi-close</v-icon>
+                            </v-btn>
+                        </v-card-title>
+                        <v-card-text class="pt-5 px-6 pb-3" style="max-height: 70vh;">
+                            <v-alert type="info" text dense class="caption mb-4">
+                                Semua pengguna (termasuk Viewer) dapat mengaitkan/mengubah <strong>Email pribadi</strong>, <strong>Nama Lengkap</strong>, atau <strong>NID / Username</strong> sendiri. Perubahan baru aktif setelah <strong>disetujui Admin TDC</strong>.
+                            </v-alert>
+                            <v-alert v-if="profileError" type="error" dense dismissible class="caption mb-3">{{ profileError }}</v-alert>
+                            <v-alert v-if="profileSuccess" type="success" dense dismissible class="caption mb-3">{{ profileSuccess }}</v-alert>
+                            <div v-if="profileLoading" class="text-center py-6">
+                                <v-progress-circular indeterminate color="primary"></v-progress-circular>
+                            </div>
+                            <template v-else>
+                                <v-row dense>
+                                    <v-col cols="12" sm="5">
+                                        <v-text-field v-model="profileForm.requested_nid" label="NID / Username" outlined dense hint="Min. 4 karakter tanpa spasi" persistent-hint class="mb-2"></v-text-field>
+                                    </v-col>
+                                    <v-col cols="12" sm="7">
+                                        <v-text-field v-model="profileForm.requested_nama" label="Nama Lengkap" outlined dense class="mb-2"></v-text-field>
+                                    </v-col>
+                                </v-row>
+                                <v-text-field v-model="profileForm.requested_email" label="Alamat Email (Pribadi / Korporat)" type="email" placeholder="Ketik alamat email Anda" outlined dense class="mb-2"></v-text-field>
+                                <v-text-field v-model="profileForm.alasan" label="Alasan Perubahan (Opsional)" placeholder="Contoh: Mengaitkan email aktif / koreksi nama" outlined dense class="mb-2"></v-text-field>
+
+                                <div v-if="profileRequests.length > 0" class="mt-4 pt-3" style="border-top: 1px solid rgba(148,163,184,0.35);">
+                                    <div class="caption font-weight-bold mb-2">RIWAYAT PENGAJUAN PERUBAHAN PROFIL</div>
+                                    <v-card outlined v-for="pr in profileRequests.slice(0, 5)" :key="pr.id" class="pa-3 mb-2 rounded-lg">
+                                        <div class="d-flex justify-space-between align-center flex-wrap" style="gap: 8px;">
+                                            <div class="caption">
+                                                <v-chip x-small dark class="mr-1 font-weight-bold"
+                                                    :color="pr.status === 'approved' ? 'success' : (pr.status === 'rejected' ? 'error' : (pr.status === 'cancelled' ? 'blue-grey' : 'warning'))">
+                                                    {{ pr.status === 'approved' ? 'Disetujui' : (pr.status === 'rejected' ? 'Ditolak' : (pr.status === 'cancelled' ? 'Dibatalkan' : 'Menunggu')) }}
+                                                </v-chip>
+                                                <span v-if="pr.requested_email">Email &rarr; <strong>{{ pr.requested_email }}</strong> </span>
+                                                <span v-if="pr.requested_nama">Nama &rarr; <strong>{{ pr.requested_nama }}</strong> </span>
+                                                <span v-if="pr.requested_nid">NID &rarr; <strong>{{ pr.requested_nid }}</strong></span>
+                                                <div v-if="pr.catatan_admin" class="grey--text mt-1">Catatan Admin: {{ pr.catatan_admin }}</div>
+                                            </div>
+                                            <v-btn v-if="pr.status === 'pending'" x-small outlined color="error" @click="cancelProfileRequest(pr.id)">Batalkan</v-btn>
+                                        </div>
+                                    </v-card>
+                                </div>
+                            </template>
+                        </v-card-text>
+                        <v-divider></v-divider>
+                        <v-card-actions class="px-6 py-3">
+                            <v-btn text @click="modalEditProfile = false">Tutup</v-btn>
+                            <v-spacer></v-spacer>
+                            <v-btn color="#005A9C" class="white--text font-weight-bold px-5" @click="submitProfileChange()" :loading="profileSubmitting" :disabled="profileLoading">
+                                <v-icon left small>mdi-send</v-icon> Ajukan Perubahan
+                            </v-btn>
                         </v-card-actions>
                     </v-card>
                 </v-dialog>
@@ -9958,6 +10089,14 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                 const mm = String(nextMin % 60).padStart(2, '0');
                 return `${hh}:${mm}`;
             },
+            filteredMyBookings() {
+                const list = this.myBookingsList || [];
+                const f = this.myBookingsFilter || 'all';
+                if (f === 'all') return list;
+                const map = { pending: 0, approved: 1, rejected: 2, cancelled: 3 };
+                const target = map[f];
+                return list.filter(b => Number(b.jenis_agenda) === target);
+            },
             minEndTimeForSelectedDate() {
                 if (this.tglSelesaiAgenda && this.tglMulaiAgenda && this.tglSelesaiAgenda === this.tglMulaiAgenda) {
                     return this.waktu || undefined;
@@ -10497,6 +10636,20 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             modalMyBookings: false,
             myBookingsList: [],
             myBookingsLoading: false,
+            myBookingsFilter: 'all',
+            myBookingsCounts: { all: 0, pending: 0, approved: 0, rejected: 0, cancelled: 0 },
+            modalEditProfile: false,
+            profileLoading: false,
+            profileSubmitting: false,
+            profileError: '',
+            profileSuccess: '',
+            profileForm: {
+                requested_nid: '',
+                requested_nama: '',
+                requested_email: '',
+                alasan: ''
+            },
+            profileRequests: [],
             rules: {
                 email: v => !!(v || '').match(/@/) || 'Silakan isi alamat email yang valid',
                 length: len => v => (v || '').length <= len || `Panjang karakter tidak valid, wajib diisi ${len}`,
@@ -11689,11 +11842,76 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                         this.authErrorMessage = this.extractApiError(err, 'Pengajuan akun gagal.');
                     });
             },
+            openEditMyProfile() {
+                if (!this.isLoggedIn) {
+                    this.modalAuthOpen();
+                    return;
+                }
+                this.profileError = '';
+                this.profileSuccess = '';
+                this.modalEditProfile = true;
+                this.loadMyProfileRequests();
+            },
+            loadMyProfileRequests() {
+                if (!this.isLoggedIn) return;
+                this.profileLoading = true;
+                axios.get('/api/auth/profile-change-requests/my')
+                    .then(res => {
+                        this.profileLoading = false;
+                        const d = res.data || {};
+                        const p = d.profile || {};
+                        this.profileRequests = d.data || [];
+                        const pend = this.profileRequests.find(r => r.status === 'pending');
+                        this.profileForm = {
+                            requested_nid: (pend && pend.requested_nid) || p.nid || (this.currentUser && this.currentUser.nid) || '',
+                            requested_nama: (pend && pend.requested_nama) || p.nama_lengkap || (this.currentUser && this.currentUser.fullname) || '',
+                            requested_email: (pend && pend.requested_email) || p.email || '',
+                            alasan: (pend && pend.alasan) || ''
+                        };
+                    })
+                    .catch(() => {
+                        this.profileLoading = false;
+                    });
+            },
+            submitProfileChange() {
+                this.profileError = '';
+                this.profileSuccess = '';
+                this.profileSubmitting = true;
+                axios.post('/api/auth/profile-change-requests', {
+                    requested_nid: (this.profileForm.requested_nid || '').trim().toUpperCase(),
+                    requested_nama: (this.profileForm.requested_nama || '').trim(),
+                    requested_email: (this.profileForm.requested_email || '').trim().toLowerCase(),
+                    alasan: (this.profileForm.alasan || '').trim()
+                })
+                    .then(res => {
+                        this.profileSubmitting = false;
+                        this.profileSuccess = (res.data && res.data.message) || 'Pengajuan berhasil dikirim. Menunggu persetujuan Admin TDC.';
+                        this.snackbar = true;
+                        this.snackbarMessage = this.profileSuccess;
+                        this.loadMyProfileRequests();
+                    })
+                    .catch(err => {
+                        this.profileSubmitting = false;
+                        this.profileError = this.extractApiError(err, 'Gagal mengajukan perubahan profil.');
+                    });
+            },
+            cancelProfileRequest(reqId) {
+                if (!confirm('Batalkan pengajuan perubahan profil yang sedang menunggu ini?')) return;
+                axios.delete('/api/auth/profile-change-requests/' + reqId)
+                    .then(res => {
+                        this.profileSuccess = (res.data && res.data.message) || 'Pengajuan dibatalkan.';
+                        this.loadMyProfileRequests();
+                    })
+                    .catch(err => {
+                        this.profileError = this.extractApiError(err, 'Gagal membatalkan pengajuan.');
+                    });
+            },
             openMyBookings() {
                 if (!this.isLoggedIn) {
                     this.modalAuthOpen();
                     return;
                 }
+                this.myBookingsFilter = 'all';
                 this.modalMyBookings = true;
                 this.loadMyBookings();
             },
@@ -11704,25 +11922,35 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
                     .then(res => {
                         this.myBookingsLoading = false;
                         if (res.data && res.data.status) {
-                            this.myBookingsList = (res.data.data || []).map(item => ({ ...item, _canceling: false }));
+                            const rows = (res.data.data || []).map(item => ({ ...item, _canceling: false }));
+                            this.myBookingsList = rows;
+                            this.myBookingsCounts = res.data.counts || {
+                                all: rows.length,
+                                pending: rows.filter(r => Number(r.jenis_agenda) === 0).length,
+                                approved: rows.filter(r => Number(r.jenis_agenda) === 1).length,
+                                rejected: rows.filter(r => Number(r.jenis_agenda) === 2).length,
+                                cancelled: rows.filter(r => Number(r.jenis_agenda) === 3).length
+                            };
                         } else {
                             this.myBookingsList = [];
+                            this.myBookingsCounts = { all: 0, pending: 0, approved: 0, rejected: 0, cancelled: 0 };
                         }
                     })
                     .catch(() => {
                         this.myBookingsLoading = false;
                         this.myBookingsList = [];
+                        this.myBookingsCounts = { all: 0, pending: 0, approved: 0, rejected: 0, cancelled: 0 };
                     });
             },
             cancelMyBooking(bk) {
                 if (!bk || !bk.agenda_id) return;
-                if (!confirm(`Batalkan pengajuan reservasi "${bk.agenda_nama}" (${bk.agenda_kode})?`)) return;
+                if (!confirm(`Batalkan pengajuan reservasi "${bk.agenda_nama}" (${bk.agenda_kode})? Pengajuan akan tetap tercatat sebagai Dibatalkan di riwayat Anda.`)) return;
                 bk._canceling = true;
-                axios.delete('/api/agenda/delete/' + bk.agenda_id)
+                axios.put('/api/agenda/cancel/' + bk.agenda_id)
                     .then(res => {
                         bk._canceling = false;
                         this.snackbar = true;
-                        this.snackbarMessage = (res.data && res.data.message) || 'Pengajuan reservasi berhasil dibatalkan.';
+                        this.snackbarMessage = (res.data && res.data.message) || 'Pengajuan reservasi berhasil dibatalkan dan tercatat di riwayat.';
                         this.loadMyBookings();
                         this.getEvent();
                         this.loadRoomMatrix(true);
@@ -12559,11 +12787,13 @@ TITIK UBAH UTAMA: .hm-finder, sanitizeCmsHtml, contactDir, saveAgenda, openServi
             getApprovalBadgeColor(status) {
                 if (status === 1) return 'green darken-1';
                 if (status === 2) return 'red darken-1';
+                if (status === 3) return 'blue-grey darken-1';
                 return 'amber darken-2';
             },
             getApprovalStatusLabel(status) {
                 if (status === 1) return 'Disetujui';
                 if (status === 2) return 'Ditolak';
+                if (status === 3) return 'Dibatalkan';
                 return 'Menunggu Persetujuan';
             },
 

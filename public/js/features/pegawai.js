@@ -154,7 +154,7 @@ async function openPegawaiForm(el) {
     <div class="form-grid two">
       <label class="field"><span>NID ${isSyn ? '(isi NID resmi untuk promosi)' : '<b class="req">*</b>'}</span><input id="fPegNid" value="${esc(nidInputVal)}" ${p && !isSyn ? 'readonly' : ''} placeholder="${isSyn ? 'Kosongkan jika belum ada NID resmi' : ''}" autocomplete="off"></label>
       <label class="field"><span>Nama lengkap <b class="req">*</b></span><input id="fPegNama" value="${esc(p ? p.nama : '')}"></label>
-      <label class="field full"><span>Email korporat ${isSyn ? '(opsional untuk Tanpa NID)' : '<b class="req">*</b>'} (tujuan pengingat masa berlaku)</span><input id="fPegEmail" type="email" value="${esc(emailInputVal)}" placeholder="nama@plnnusantarapower.co.id"></label>
+      <label class="field full"><span>Email korporat (opsional — kosongkan jika belum ada, isi manual)</span><input id="fPegEmail" type="email" value="${esc(emailInputVal)}" placeholder="nama@plnnusantarapower.co.id (kosongkan bila belum ada)"></label>
       <label class="field"><span>Kode jabatan <b class="req">*</b></span><select id="fPegJabatan">${jab.map((j) => `<option value="${j.id_jabatan}" ${p && p.id_jabatan === j.id_jabatan ? 'selected' : ''}>${esc(j.kode_jabatan)} — ${esc(j.nama_jabatan)}</option>`).join('') || '<option value="">(Master jabatan kosong)</option>'}</select></label>
       <label class="field"><span>Unit kerja</span><input id="fPegUnit" value="${esc(p ? p.unit : '')}" placeholder="mis. UP Gresik"></label>
     </div>
@@ -180,7 +180,7 @@ async function savePegawai(btn) {
     return toast.warn('Format email korporat tidak valid.', 'Data Belum Lengkap');
   }
   if (!isOrigSyn) {
-    if (!rawNid || !rawEmail) return toast.warn('NID, nama, dan email korporat wajib diisi.', 'Data Belum Lengkap');
+    if (!rawNid) return toast.warn('NID dan nama lengkap wajib diisi.', 'Data Belum Lengkap');
   } else if (rawNid && isSyntheticNid(rawNid)) {
     return toast.warn('Masukkan NID resmi (bukan NON-NID) atau kosongkan.', 'NID Tidak Valid');
   }
@@ -191,7 +191,7 @@ async function savePegawai(btn) {
     id_jabatan: idJab,
     unit_kerja: unit,
   };
-  if (rawEmail) body.email_korporat = rawEmail;
+  if (rawEmail || (id && !isOrigSyn)) body.email_korporat = rawEmail;
 
   await withBusy(btn, 'Menyimpan...', async () => {
     try {
@@ -470,7 +470,7 @@ export function personilHtml(p, { withActions = true, mode = 'all', certs, lats,
         </div>
       </div>
       <div class="modal-actions-inline">
-        ${!withActions ? `<button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti kata sandi</button>` : ''}
+        ${!withActions ? `<button type="button" class="btn btn-primary" data-action="openEditMyProfile">${ICON.edit} Ubah Profil Saya</button><button type="button" class="btn btn-outline" data-action="openChangePassword">${ICON.shield} Ganti kata sandi</button>` : ''}
         ${withActions && canManage() && showSert ? `<button class="btn btn-outline" data-action="openUploadSert" data-nid="${esc(p.nid)}">+ Sertifikat</button>` : ''}
         ${withActions && canManage() && !showSert && showLat ? `<button class="btn btn-outline" data-action="openPelatihanForm" data-nid="${esc(p.nid)}">+ Pelatihan</button>` : ''}
         ${(!withActions || state.role !== 'viewer_all' || Number(p.id_pegawai) === Number(state.currentUser?.id_pegawai)) ? `<button type="button" class="btn btn-outline" id="btnTogglePegawaiZip" data-action="togglePegawaiZipPanel" aria-expanded="false" aria-controls="pegawaiZipPanel" ${p.id_pegawai ? '' : 'disabled title="Data pegawai belum dimuat"'}>${ICON.download} Unduh .ZIP</button>` : ''}
@@ -703,10 +703,10 @@ async function openEllipseSyncModal() {
   openModal(`<h3>${ICON.sync} Sinkronisasi Mutasi SDM (Ellipse &amp; Google Spreadsheet)</h3>
     <p class="note">Perbarui Unit Kerja (<code>UNITKET</code>), Jabatan (<code>POSISI</code>), dan Tanggal Mutasi pegawai secara otomatis. Seluruh sertifikat &amp; pelatihan milik pegawai yang dimutasi otomatis mengikuti Unit Kerja baru.</p>
     <div class="modal-section">
-      <h4>1 · Unggah Berkas Excel / CSV Data SDM Ellipse Bulanan</h4>
-      <p class="note">Mendukung format <code>Data Pegawai.xlsx</code> (Ellipse SDM 15 kolom: NID, NAMA, POSISI, UNITKET, TGL MUTASI, DIREKTORAT, SUBDIT, FUNGSI, EMAIL, JENJANG).</p>
+      <h4>1 · Unggah Berkas Excel / CSV Data Master SDM (Multi-Format &amp; Fleksibel)</h4>
+      <p class="note">Mendukung berbagai format tanpa harus terpaku pada 1 template: <b>Data Master (.xlsm/.xlsx multi-sheet)</b>, <b>pegawai.xls (.xls BIFF8)</b>, <b>Ellipse SDM</b>, maupun <b>Excel/CSV kustom</b> (hingga 15 MB). Sistem otomatis mendeteksi sheet terbaik dan parameter kolom (<code>NID/NIP</code>, <code>Nama</code>, <code>Jabatan/Posisi</code>, <code>Unit/Lokasi</code>, <code>Email</code>, <code>Direktorat</code>, <code>Subdit</code>, <code>Bidang</code>, <code>Status</code>, dll.). Email kosong dibiarkan kosong agar diisi manual.</p>
       <div class="toolbar">
-        <input type="file" id="fEllipseFile" accept=".xlsx,.xlsm,.csv">
+        <input type="file" id="fEllipseFile" accept=".xlsx,.xlsm,.xls,.csv">
         <button type="button" class="btn btn-outline btn-sm" data-action="previewEllipseFile">${ICON.search} Pratinjau Mutasi</button>
         <button type="button" class="btn btn-primary btn-sm" data-action="commitEllipseFile">${ICON.check} Terapkan Sinkronisasi File</button>
       </div>
@@ -728,9 +728,16 @@ function renderEllipseSyncSummary(r, isDryRun) {
   if (!box) return;
   box.hidden = false;
   const muts = (r.mutations || []).slice(0, 100);
+  const mappedCols = Array.isArray(r.columns_mapped) && r.columns_mapped.length
+    ? r.columns_mapped.join(', ')
+    : '-';
+  const detectLine = (r.detected_format || r.detected_sheet)
+    ? `<br><small>Format: <b>${esc(String(r.detected_format || '').toUpperCase())}</b> · Sheet: <b>${esc(r.detected_sheet || '-')}</b> (baris header #${esc(r.header_row || 1)}) · Kolom terdeteksi: <code>${esc(mappedCols)}</code></small>`
+    : '';
   box.innerHTML = `<div class="callout ${isDryRun ? '' : 'aktif'}">
       <b>${isDryRun ? 'Pratinjau (Belum Disimpan):' : 'Sinkronisasi Berhasil Diterapkan:'}</b> ${esc(r.message || '')}
       <br><small>Baris dibaca: <b>${r.total_rows_read || 0}</b> · Mutasi Unit Kerja: <b>${r.updated_unit_count || 0}</b> · Perubahan Jabatan: <b>${r.updated_jabatan_count || 0}</b> · Pegawai Baru: <b>${r.inserted_count || 0}</b> · Tidak berubah: <b>${r.unchanged_count || 0}</b></small>
+      ${detectLine}
     </div>
     ${muts.length ? `<div class="table-scroll-container-sm" style="margin-top:8px;"><table class="mini-table">
       <thead><tr><th>NID</th><th>Nama</th><th>Aksi</th><th>Unit Lama → Baru</th><th>Jabatan Baru</th><th>Sertifikat Terdampak</th></tr></thead>
@@ -743,16 +750,16 @@ function renderEllipseSyncSummary(r, isDryRun) {
       </tr>`).join('')}</tbody></table></div>` : ''}`;
 }
 
-/** Jalankan pratinjau dry-run atau terapkan mutasi SDM dari berkas Excel/CSV Ellipse. */
+/** Jalankan pratinjau dry-run atau terapkan mutasi SDM dari berkas Excel/XLSM/XLS/CSV secara versatile. */
 async function runEllipseFileSync(btn, dryRun) {
   const fi = byId('fEllipseFile');
   const file = fi && fi.files && fi.files[0];
-  if (!file) return toast.warn('Pilih berkas Excel (.xlsx) atau CSV Data Pegawai Ellipse terlebih dahulu.');
+  if (!file) return toast.warn('Pilih berkas Data Master SDM (.xlsx, .xlsm, .xls, atau .csv) terlebih dahulu.');
   await withBusy(btn, dryRun ? 'Memeriksa...' : 'Menyinkronkan...', async () => {
     try {
       const fd = new FormData();
       fd.append('file', file, file.name);
-      const r = await api.upload(`/api/pegawai/sync-ellipse?dry_run=${dryRun ? 'true' : 'false'}`, fd, { timeout: 120000 });
+      const r = await api.upload(`/api/pegawai/sync-sdm?dry_run=${dryRun ? 'true' : 'false'}`, fd, { timeout: 180000 });
       renderEllipseSyncSummary(r, dryRun);
       if (!dryRun) {
         toast.ok(r.message, 'Sinkronisasi SDM Selesai');

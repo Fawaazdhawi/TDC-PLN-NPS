@@ -14,6 +14,7 @@ from models.jabatan import KodeJabatan
 from models.pegawai import Pegawai
 from models.user import User
 from models.account_request import AccountRequest
+from models.profile_change_request import ProfileChangeRequest
 from models.master_sertifikasi import MasterJenisSertifikasi
 from models.master_kode_ellipse import MasterKodeEllipse
 from models.sertifikasi import Sertifikasi
@@ -50,6 +51,7 @@ __all__ = [
     "Pegawai",
     "User",
     "AccountRequest",
+    "ProfileChangeRequest",
     "MasterJenisSertifikasi",
     "MasterKodeEllipse",
     "Sertifikasi",

@@ -82,7 +82,7 @@ def _user_dict(u: User, acc: Optional[PortalUserAccess] = None) -> Dict[str, Any
         "username": u.username_nid,
         "nama_lengkap": p.nama_lengkap if p else None,
         "fullname": p.nama_lengkap if p else u.username_nid,
-        "email": p.email_korporat if p else "",
+        "email": "" if (p and is_placeholder_email(p.email_korporat)) else (p.email_korporat if p else ""),
         "unit_kerja": p.unit_kerja if p else None,
         "role": u.role,
         "monitoring_role": u.role,
@@ -145,6 +145,10 @@ class RejectAccountRequestPayload(BaseModel):
     catatan: Optional[str] = None
 
 
+class ProfileRequestDecisionPayload(BaseModel):
+    catatan: Optional[str] = None
+
+
 @router.get("", summary="Daftar akun login & peta peran dual-portal")
 def list_users(db: Session = Depends(get_db), _: Dict[str, Any] = Depends(require_admin)):
     rows = (
@@ -192,8 +196,6 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
     email_clean = (payload.email or "").strip().lower()
     if email_clean and is_placeholder_email(email_clean):
         raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan untuk akun login.")
-    if peg and not email_clean and is_placeholder_email(peg.email_korporat):
-        raise HTTPException(status_code=400, detail="Pegawai ini belum memiliki email korporat valid (masih placeholder .invalid).")
 
     if not peg:
         if not (payload.fullname and payload.fullname.strip()):
@@ -205,6 +207,15 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
             ).first()
             if dup_email:
                 raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
+            final_email = email_clean
+        else:
+            from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+            existing_emails = {
+                (r[0] or "").lower(): r[1].upper()
+                for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                if r[0]
+            }
+            final_email = _make_unique_sdm_placeholder_email(nid, existing_emails)
         j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
         if not j_default:
             j_default = KodeJabatan(
@@ -218,7 +229,7 @@ def create_user(payload: CreateUserRequest, request: Request, db: Session = Depe
             nid=nid,
             nama_lengkap=payload.fullname.strip(),
             id_jabatan=j_default.id_jabatan,
-            email_korporat=email_clean or f"{nid.lower()}@{settings.corp_tdc_email_domain}",
+            email_korporat=final_email,
             unit_kerja=(payload.unit_kerja or "Divisi TDC").strip(),
             status_aktif=1,
         )
@@ -374,19 +385,20 @@ def approve_account_request(
 
     peg = db.query(Pegawai).filter(func.upper(Pegawai.nid) == req.nid.upper()).first()
     if peg is not None:
+        if db.query(Pegawai).filter(
+            func.lower(Pegawai.email_korporat) == req.email.lower(),
+            Pegawai.id_pegawai != peg.id_pegawai,
+            Pegawai.deleted_at.is_(None),
+        ).first():
+            raise HTTPException(status_code=409, detail=f"Email '{req.email}' sudah dipakai pegawai lain.")
         if peg.deleted_at is not None:
-            if db.query(Pegawai).filter(
-                func.lower(Pegawai.email_korporat) == req.email.lower(),
-                Pegawai.id_pegawai != peg.id_pegawai,
-                Pegawai.deleted_at.is_(None),
-            ).first():
-                raise HTTPException(status_code=409, detail=f"Email '{req.email}' sudah dipakai pegawai lain.")
             peg.deleted_at = None
             peg.status_aktif = 1
-            peg.nama_lengkap = req.fullname
-            peg.email_korporat = req.email
-            peg.unit_kerja = (req.unit_kerja or peg.unit_kerja or "Divisi TDC").strip()
-            db.flush()
+        peg.nama_lengkap = req.fullname
+        peg.email_korporat = req.email.strip().lower()
+        if req.unit_kerja and req.unit_kerja.strip():
+            peg.unit_kerja = req.unit_kerja.strip()
+        db.flush()
     else:
         if db.query(Pegawai).filter(func.lower(Pegawai.email_korporat) == req.email.lower(), Pegawai.deleted_at.is_(None)).first():
             raise HTTPException(status_code=409, detail=f"Email '{req.email}' sudah dipakai pegawai lain.")
@@ -517,6 +529,153 @@ def reject_account_request(
     return {"status": "success", "message": f"Permintaan akun '{req.nid}' ditolak."}
 
 
+# ------------------------------------------------------------------ Persetujuan Perubahan Profil Mandiri (Semua Role)
+@router.get("/profile-requests", summary="Daftar permintaan perubahan profil pegawai (Khusus Admin)")
+def list_profile_change_requests(
+    status_filter: str = "pending",
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    _user: Dict[str, Any] = Depends(require_admin),
+):
+    from models import ProfileChangeRequest
+
+    limit = max(1, min(int(limit or 50), 200))
+    offset = max(0, int(offset or 0))
+    q = db.query(ProfileChangeRequest)
+    if status_filter and status_filter != "all":
+        q = q.filter(ProfileChangeRequest.status == status_filter)
+    total = q.count()
+    pending_count = db.query(ProfileChangeRequest).filter(ProfileChangeRequest.status == "pending").count()
+    items = q.order_by(ProfileChangeRequest.created_at.desc(), ProfileChangeRequest.id.desc()).offset(offset).limit(limit).all()
+    return {
+        "status": "success",
+        "total": total,
+        "pending_count": pending_count,
+        "data": [it.to_dict() for it in items],
+    }
+
+
+@router.post("/profile-requests/{req_id}/approve", summary="Setujui permintaan perubahan profil pegawai (Khusus Admin)")
+def approve_profile_change_request(
+    req_id: int,
+    request: Request,
+    payload: Optional[ProfileRequestDecisionPayload] = None,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+):
+    from models import ProfileChangeRequest
+
+    req = db.query(ProfileChangeRequest).filter(ProfileChangeRequest.id == req_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Permintaan perubahan profil tidak ditemukan.")
+    if req.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Permintaan perubahan profil sudah diproses ({req.status}).")
+
+    user = db.query(User).filter(User.id_user == req.id_user, User.deleted_at.is_(None)).first()
+    peg = db.query(Pegawai).filter(Pegawai.id_pegawai == req.id_pegawai, Pegawai.deleted_at.is_(None)).first()
+    if not user or not peg:
+        raise HTTPException(status_code=404, detail="Akun atau data pegawai terkait tidak ditemukan / sudah nonaktif.")
+
+    applied_changes = []
+    if req.requested_email:
+        new_em = req.requested_email.strip().lower()
+        if is_placeholder_email(new_em):
+            raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat disetujui.")
+        dup_em = db.query(Pegawai).filter(
+            func.lower(Pegawai.email_korporat) == new_em,
+            Pegawai.id_pegawai != peg.id_pegawai,
+            Pegawai.deleted_at.is_(None),
+        ).first()
+        if dup_em:
+            raise HTTPException(status_code=409, detail=f"Email '{new_em}' sudah digunakan oleh pegawai lain.")
+        applied_changes.append(f"Email: '{peg.email_korporat}' → '{new_em}'")
+        peg.email_korporat = new_em
+
+    if req.requested_nama:
+        new_nm = req.requested_nama.strip()
+        applied_changes.append(f"Nama: '{peg.nama_lengkap}' → '{new_nm}'")
+        peg.nama_lengkap = new_nm[:150]
+
+    if req.requested_nid:
+        new_nid = req.requested_nid.strip().upper()
+        if is_synthetic_nid(new_nid) or new_nid == "ADMIN":
+            raise HTTPException(status_code=400, detail=f"NID '{new_nid}' tidak dapat disetujui.")
+        dup_u = db.query(User).filter(func.upper(User.username_nid) == new_nid, User.id_user != user.id_user).first()
+        dup_p = db.query(Pegawai).filter(func.upper(Pegawai.nid) == new_nid, Pegawai.id_pegawai != peg.id_pegawai).first()
+        if dup_u or dup_p:
+            raise HTTPException(status_code=409, detail=f"NID '{new_nid}' sudah digunakan oleh akun/pegawai lain.")
+        applied_changes.append(f"NID: '{user.username_nid}' → '{new_nid}'")
+        peg.nid = new_nid
+        user.username_nid = new_nid
+        acc = db.query(PortalUserAccess).filter(PortalUserAccess.id_user == user.id_user).first()
+        if acc:
+            acc.username_nid = new_nid
+
+    req.status = "approved"
+    req.catatan_admin = (payload.catatan or "").strip() if payload and payload.catatan else None
+    req.reviewed_by = current_user.get("username_nid") or "ADMIN"
+    req.reviewed_at = now_utc_naive()
+
+    record_audit(
+        "APPROVE_UBAH_PROFIL",
+        "ProfileChangeRequest",
+        user.username_nid,
+        f"Admin menyetujui ubah profil #{req.id}: {'; '.join(applied_changes)}",
+        current_user,
+        request=request,
+        db=db,
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="NID atau email bentrok dengan data pegawai/akun lain.")
+    invalidate_account_cache(user.id_user)
+    broadcast_event("users_updated", {"user_id": user.id_user})
+    broadcast_event("profile_requests_updated", {"user_id": user.id_user, "request_id": req.id})
+    return {
+        "status": "success",
+        "message": f"Perubahan profil untuk '{user.username_nid}' disetujui dan langsung aktif.",
+        "data": req.to_dict(),
+    }
+
+
+@router.post("/profile-requests/{req_id}/reject", summary="Tolak permintaan perubahan profil pegawai (Khusus Admin)")
+def reject_profile_change_request(
+    req_id: int,
+    request: Request,
+    payload: Optional[ProfileRequestDecisionPayload] = None,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_admin),
+):
+    from models import ProfileChangeRequest
+
+    req = db.query(ProfileChangeRequest).filter(ProfileChangeRequest.id == req_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Permintaan perubahan profil tidak ditemukan.")
+    if req.status != "pending":
+        raise HTTPException(status_code=400, detail=f"Permintaan perubahan profil sudah diproses ({req.status}).")
+
+    req.status = "rejected"
+    req.catatan_admin = (payload.catatan or "").strip() if payload and payload.catatan else None
+    req.reviewed_by = current_user.get("username_nid") or "ADMIN"
+    req.reviewed_at = now_utc_naive()
+
+    record_audit(
+        "REJECT_UBAH_PROFIL",
+        "ProfileChangeRequest",
+        req.current_nid,
+        f"Admin menolak pengajuan ubah profil #{req.id}",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    broadcast_event("profile_requests_updated", {"user_id": req.id_user, "request_id": req.id})
+    return {"status": "success", "message": f"Permintaan perubahan profil '{req.current_nid}' ditolak."}
+
+
 # Memperbarui profil, dual-role RBAC, status aktif, & password dengan proteksi anti-self-lock & anti-privilege-drift
 @router.put("/{nid}", summary="Ubah profil, dual-role, password, atau status aktif akun")
 def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Session = Depends(get_db),
@@ -529,6 +688,8 @@ def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Sess
     if payload.email is not None and peg:
         email_clean = payload.email.strip().lower()
         if email_clean:
+            if is_placeholder_email(email_clean):
+                raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
             dup = db.query(Pegawai).filter(
                 Pegawai.email_korporat == email_clean,
                 Pegawai.id_pegawai != peg.id_pegawai,
@@ -536,7 +697,15 @@ def update_user(nid: str, payload: UpdateUserRequest, request: Request, db: Sess
             ).first()
             if dup:
                 raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain.")
-        peg.email_korporat = email_clean
+            peg.email_korporat = email_clean
+        elif not is_placeholder_email(peg.email_korporat):
+            from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+            existing_emails = {
+                (r[0] or "").lower(): r[1].upper()
+                for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                if r[0]
+            }
+            peg.email_korporat = _make_unique_sdm_placeholder_email(peg.nid, existing_emails)
     if payload.fullname is not None and peg and payload.fullname.strip():
         peg.nama_lengkap = payload.fullname.strip()
     if payload.unit_kerja is not None and peg:

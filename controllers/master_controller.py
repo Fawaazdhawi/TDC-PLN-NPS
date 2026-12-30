@@ -67,7 +67,7 @@ class PegawaiCreateSchema(BaseModel):
     nid: str = Field(..., example="9710005E")
     nama_lengkap: str = Field(..., example="Ahmad Pratama")
     id_jabatan: int = Field(..., example=1)
-    email_korporat: str = Field(..., example="ahmad.pratama@plnnusantarapower.co.id")
+    email_korporat: Optional[str] = Field(None, example="ahmad.pratama@plnnusantarapower.co.id")
     unit_kerja: str = Field(..., example="Unit Pembangkitan Paiton")
     status_aktif: Optional[int] = Field(1, example=1)
 
@@ -398,7 +398,7 @@ def sync_ellipse_endpoint(
     current_user: Dict[str, Any] = Depends(require_admin_or_staff),
 ):
     """
-    Sinkronisasi Data Master SDM Bulanan (`Ellipse` .xlsx / .csv) via chunked streaming reader.
+    Sinkronisasi Data Master SDM Bulanan (`Ellipse` .xlsx / .xlsm / .xls / .csv) via chunked streaming reader (4 MB).
     """
     from services.ellipse_sync_service import sync_ellipse_master_sdm
     content = read_upload_bytes_sync(file, max_bytes=DEFAULT_MAX_UPLOAD_BYTES)
@@ -408,6 +408,29 @@ def sync_ellipse_endpoint(
         user=current_user,
         dry_run=dry_run,
         source_label="EXCEL_UPLOAD",
+        max_bytes=DEFAULT_MAX_UPLOAD_BYTES,
+    )
+
+
+@router.post("/api/pegawai/sync-sdm")
+def sync_sdm_endpoint(
+    file: UploadFile = File(...),
+    dry_run: bool = Query(False, description="true = pratinjau daftar pegawai baru & mutasi unit tanpa menyimpan"),
+    current_user: Dict[str, Any] = Depends(require_admin_or_staff),
+):
+    """
+    Sinkronisasi Data Master SDM Versatile (`.xlsx`, `.xlsm` multi-sheet, `.xls` BIFF8, `.csv`, maks. 15 MB).
+    Otomatis mendeteksi sheet terbaik dan parameter kolom (NID, Nama, Jabatan, Unit, Email, dll.).
+    """
+    from services.ellipse_sync_service import MAX_SDM_SYNC_BYTES, sync_ellipse_master_sdm
+    content = read_upload_bytes_sync(file, max_bytes=MAX_SDM_SYNC_BYTES)
+    return sync_ellipse_master_sdm(
+        content=content,
+        filename=file.filename or "Data_Master_SDM.xlsx",
+        user=current_user,
+        dry_run=dry_run,
+        source_label="EXCEL_UPLOAD",
+        max_bytes=MAX_SDM_SYNC_BYTES,
     )
 
 
@@ -529,10 +552,12 @@ def get_pegawai(id_pegawai: int, db: Session = Depends(get_db),
 @router.post("/api/pegawai", status_code=status.HTTP_201_CREATED)
 def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
                 _user: Dict[str, Any] = Depends(require_admin_or_staff)):
+    from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+
     if not payload.nid.strip() or not payload.nama_lengkap.strip():
         raise HTTPException(status_code=400, detail="NID dan nama lengkap wajib diisi.")
     clean_nid = payload.nid.strip().upper()
-    clean_email = payload.email_korporat.strip().lower()
+    clean_email = (payload.email_korporat or "").strip().lower()
 
     if is_missing_nid_token(clean_nid) or is_synthetic_nid(clean_nid):
         raise HTTPException(status_code=400, detail="NID tidak valid: tidak boleh memakai status tanpa NID / NON-NID.")
@@ -548,9 +573,19 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
     if nama_err:
         raise HTTPException(status_code=400, detail=nama_err)
 
-    # Validasi format email korporat
-    if not re.match(EMAIL_REGEX, clean_email):
-        raise HTTPException(status_code=400, detail="Format email_korporat tidak valid.")
+    # Validasi format email korporat jika diisi manual (kosong -> placeholder internal agar tampil '-')
+    if clean_email:
+        if is_placeholder_email(clean_email):
+            raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
+        if not re.match(EMAIL_REGEX, clean_email):
+            raise HTTPException(status_code=400, detail="Format email_korporat tidak valid.")
+    else:
+        existing_emails = {
+            (r[0] or "").lower(): r[1].upper()
+            for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+            if r[0]
+        }
+        clean_email = _make_unique_sdm_placeholder_email(clean_nid, existing_emails)
 
     # Validasi keberadaan Jabatan
     jabatan = db.query(KodeJabatan).filter(KodeJabatan.id_jabatan == payload.id_jabatan).first()
@@ -564,7 +599,7 @@ def create_pegawai(payload: PegawaiCreateSchema, db: Session = Depends(get_db),
         raise HTTPException(status_code=409, detail=f"NID '{clean_nid}' sudah terdaftar{hint}.")
 
     # Validasi Email Korporat Unik
-    if db.query(Pegawai).filter(Pegawai.email_korporat == clean_email).first():
+    if not is_placeholder_email(clean_email) and db.query(Pegawai).filter(Pegawai.email_korporat == clean_email).first():
         raise HTTPException(status_code=409, detail=f"Email korporat '{clean_email}' sudah terdaftar.")
 
     new_pegawai = Pegawai(
@@ -609,9 +644,19 @@ def update_pegawai(
             raise HTTPException(status_code=400, detail=f"ID Jabatan {payload.id_jabatan} tidak ditemukan.")
         item.id_jabatan = payload.id_jabatan
 
-    if payload.email_korporat is not None and payload.email_korporat.strip():
+    if payload.email_korporat is not None:
         clean_email = payload.email_korporat.strip().lower()
-        if clean_email != (item.email_korporat or "").lower():
+        if not clean_email:
+            # Kosongkan tampilan email menggunakan placeholder unik (karena kolom NOT NULL UNIQUE)
+            if not is_placeholder_email(item.email_korporat):
+                from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+                existing_emails = {
+                    (r[0] or "").lower(): r[1].upper()
+                    for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                    if r[0]
+                }
+                item.email_korporat = _make_unique_sdm_placeholder_email(item.nid, existing_emails)
+        elif clean_email != (item.email_korporat or "").lower():
             if is_placeholder_email(clean_email):
                 raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
             if not re.match(EMAIL_REGEX, clean_email):

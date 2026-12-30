@@ -223,6 +223,8 @@ def _authenticate_core(
             max_age=settings.jwt_expire_hours * 3600,
         )
 
+    raw_em = user_record.get("email_korporat") or ""
+    clean_em = "" if is_placeholder_email(raw_em) else raw_em
     unified_user = {
         "id_user": user_record["id_user"],
         "user_id": user_record["id_user"],
@@ -231,8 +233,8 @@ def _authenticate_core(
         "username": user_record["username_nid"],
         "nama_lengkap": user_record["nama_lengkap"],
         "fullname": user_record["nama_lengkap"],
-        "email_korporat": user_record["email_korporat"],
-        "email": user_record["email_korporat"],
+        "email_korporat": clean_em,
+        "email": clean_em,
         "unit_kerja": user_record["unit_kerja"],
         "kode_jabatan": user_record["kode_jabatan"],
         "nama_jabatan": user_record["nama_jabatan"],
@@ -347,8 +349,16 @@ def get_session_status(
         "status": True,
         "authenticated": True,
         "csrf_token": csrf_tok,
-        "user": current_user,
-        "data": current_user,
+        "user": {
+            **current_user,
+            "email_korporat": "" if is_placeholder_email(current_user.get("email_korporat")) else (current_user.get("email_korporat") or ""),
+            "email": "" if is_placeholder_email(current_user.get("email")) else (current_user.get("email") or ""),
+        },
+        "data": {
+            **current_user,
+            "email_korporat": "" if is_placeholder_email(current_user.get("email_korporat")) else (current_user.get("email_korporat") or ""),
+            "email": "" if is_placeholder_email(current_user.get("email")) else (current_user.get("email") or ""),
+        },
         "allow_public_account_directory": allow_dir,
     }
 
@@ -697,6 +707,235 @@ def change_my_password(
     response.delete_cookie(key="access_token", path=c_path)
     response.delete_cookie(key="pln_csrf_token", path=c_path)
     return {"status": "success", "message": "Password berhasil diganti. Silakan login kembali dengan password baru."}
+
+
+class ProfileChangeRequestCreate(BaseModel):
+    requested_email: Optional[str] = Field(default=None, description="Email baru (pribadi/korporat)")
+    requested_nama: Optional[str] = Field(default=None, description="Nama lengkap baru")
+    requested_nid: Optional[str] = Field(default=None, description="NID / username baru")
+    alasan: Optional[str] = Field(default=None, description="Alasan pengajuan perubahan profil (opsional)")
+
+
+@router.get("/profile-change-requests/my", summary="Lihat Profil & Riwayat Pengajuan Perubahan Profil Saya")
+@tdc_auth_router.get("/auth/profile-change-requests/my", summary="Alias Lihat Pengajuan Perubahan Profil Saya")
+def get_my_profile_change_requests(
+    current_user: Dict[str, Any] = Depends(require_tdc_auth),
+) -> Dict[str, Any]:
+    """Mengembalikan data profil terkini dan riwayat pengajuan ubah profil milik user aktif (semua role)."""
+    from config.database import SessionLocal
+    from models import Pegawai, ProfileChangeRequest, User
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id_user == int(current_user["id_user"]), User.deleted_at.is_(None)).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="Akun pengguna tidak ditemukan.")
+        peg = db.query(Pegawai).filter(Pegawai.id_pegawai == user.id_pegawai, Pegawai.deleted_at.is_(None)).first()
+        raw_em = (peg.email_korporat if peg else "") or ""
+        profile = {
+            "id_user": user.id_user,
+            "id_pegawai": user.id_pegawai,
+            "nid": user.username_nid,
+            "nama_lengkap": peg.nama_lengkap if peg else user.username_nid,
+            "email": "" if is_placeholder_email(raw_em) else raw_em,
+            "unit_kerja": peg.unit_kerja if peg else "Divisi TDC",
+            "role": user.role,
+        }
+        reqs = (
+            db.query(ProfileChangeRequest)
+            .filter(ProfileChangeRequest.id_user == user.id_user)
+            .order_by(ProfileChangeRequest.created_at.desc(), ProfileChangeRequest.id.desc())
+            .limit(20)
+            .all()
+        )
+        return {
+            "status": True,
+            "profile": profile,
+            "has_pending": any(r.status == "pending" for r in reqs),
+            "data": [r.to_dict() for r in reqs],
+        }
+    finally:
+        db.close()
+
+
+@router.post("/profile-change-requests", summary="Ajukan Perubahan Profil Mandiri (Menunggu Persetujuan Admin)")
+@tdc_auth_router.post("/auth/profile-change-requests", summary="Alias Ajukan Perubahan Profil Mandiri")
+def submit_profile_change_request(
+    payload: ProfileChangeRequestCreate,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(require_tdc_auth),
+) -> Dict[str, Any]:
+    """
+    Semua role (viewer, viewer_all, manajemen, staff, admin) dapat mengajukan perubahan
+    email pribadi/korporat, nama lengkap, atau NID/username sendiri. Perubahan baru berlaku
+    setelah disetujui Admin TDC.
+    """
+    import re as _re
+    from sqlalchemy import func
+    from config.database import SessionLocal
+    from models import Pegawai, ProfileChangeRequest, User
+    from services.nid_utils import validate_person_name
+    from services.reservasi.realtime import broadcast_event
+
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.id_user == int(current_user["id_user"]), User.deleted_at.is_(None)).first()
+        if not user:
+            raise HTTPException(status_code=404, detail="Akun pengguna tidak ditemukan.")
+        peg = db.query(Pegawai).filter(Pegawai.id_pegawai == user.id_pegawai, Pegawai.deleted_at.is_(None)).first()
+        if not peg:
+            raise HTTPException(status_code=404, detail="Data pegawai terkait tidak ditemukan.")
+
+        cur_nid = (user.username_nid or peg.nid or "").strip().upper()
+        cur_nama = _re.sub(r"\s+", " ", (peg.nama_lengkap or "").strip())
+        cur_email_raw = (peg.email_korporat or "").strip().lower()
+        cur_email_disp = "" if is_placeholder_email(cur_email_raw) else cur_email_raw
+
+        req_email: Optional[str] = None
+        if payload.requested_email is not None:
+            em = payload.requested_email.strip().lower()
+            if em and em != cur_email_disp:
+                if is_placeholder_email(em):
+                    raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan.")
+                if not _re.match(r"^[\w.+-]+@[\w.-]+\.\w+$", em):
+                    raise HTTPException(status_code=400, detail="Format alamat email tidak valid.")
+                dup_em = db.query(Pegawai).filter(
+                    func.lower(Pegawai.email_korporat) == em,
+                    Pegawai.id_pegawai != peg.id_pegawai,
+                    Pegawai.deleted_at.is_(None),
+                ).first()
+                if dup_em:
+                    raise HTTPException(status_code=409, detail=f"Email '{em}' sudah digunakan oleh pegawai/akun lain.")
+                req_email = em
+
+        req_nama: Optional[str] = None
+        if payload.requested_nama is not None:
+            nm = _re.sub(r"\s+", " ", payload.requested_nama.strip())
+            if nm and nm != cur_nama:
+                clean_nm, nm_err = validate_person_name(
+                    nm,
+                    nid=cur_nid,
+                    allow_hr_disambiguator=True,
+                    strict_digits=False,
+                )
+                if nm_err:
+                    raise HTTPException(status_code=400, detail=nm_err)
+                req_nama = (clean_nm or nm)[:150]
+
+        req_nid: Optional[str] = None
+        if payload.requested_nid is not None:
+            nn = payload.requested_nid.strip().upper()
+            if nn and nn != cur_nid:
+                if len(nn) < 4 or len(nn) > 30 or not _re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{3,29}", nn):
+                    raise HTTPException(status_code=400, detail="NID / Username harus 4–30 karakter huruf/angka tanpa spasi.")
+                if nn == "ADMIN":
+                    raise HTTPException(status_code=400, detail="Username 'ADMIN' tidak dapat diajukan.")
+                if is_synthetic_nid(nn):
+                    raise HTTPException(status_code=400, detail="NID sintetis (NON-NID) tidak dapat digunakan sebagai username login.")
+                dup_u = db.query(User).filter(func.upper(User.username_nid) == nn, User.id_user != user.id_user).first()
+                dup_p = db.query(Pegawai).filter(func.upper(Pegawai.nid) == nn, Pegawai.id_pegawai != peg.id_pegawai).first()
+                if dup_u or dup_p:
+                    raise HTTPException(status_code=409, detail=f"NID / Username '{nn}' sudah digunakan oleh akun/pegawai lain.")
+                req_nid = nn
+
+        if not any((req_email, req_nama, req_nid)):
+            raise HTTPException(status_code=400, detail="Tidak ada perubahan data (Email, Nama, atau NID) yang diajukan.")
+
+        alasan_clean = (payload.alasan or "").strip()[:500] or None
+
+        existing_pending = (
+            db.query(ProfileChangeRequest)
+            .filter(ProfileChangeRequest.id_user == user.id_user, ProfileChangeRequest.status == "pending")
+            .order_by(ProfileChangeRequest.id.desc())
+            .first()
+        )
+        if existing_pending:
+            existing_pending.current_nid = cur_nid
+            existing_pending.current_nama = cur_nama
+            existing_pending.current_email = cur_email_disp or None
+            existing_pending.requested_nid = req_nid
+            existing_pending.requested_nama = req_nama
+            existing_pending.requested_email = req_email
+            existing_pending.alasan = alasan_clean
+            req_row = existing_pending
+            msg = "Pengajuan perubahan profil Anda berhasil diperbarui dan menunggu persetujuan Admin TDC."
+        else:
+            req_row = ProfileChangeRequest(
+                id_user=user.id_user,
+                id_pegawai=peg.id_pegawai,
+                current_nid=cur_nid,
+                current_nama=cur_nama,
+                current_email=cur_email_disp or None,
+                requested_nid=req_nid,
+                requested_nama=req_nama,
+                requested_email=req_email,
+                alasan=alasan_clean,
+                status="pending",
+            )
+            db.add(req_row)
+            msg = "Pengajuan perubahan profil berhasil dikirim. Menunggu persetujuan Admin TDC."
+
+        db.flush()
+        changes_desc = []
+        if req_email:
+            changes_desc.append(f"Email: '{cur_email_disp or '-'}' → '{req_email}'")
+        if req_nama:
+            changes_desc.append(f"Nama: '{cur_nama}' → '{req_nama}'")
+        if req_nid:
+            changes_desc.append(f"NID: '{cur_nid}' → '{req_nid}'")
+        record_audit(
+            "REQUEST_UBAH_PROFIL",
+            "ProfileChangeRequest",
+            cur_nid,
+            f"Pengajuan ubah profil: {'; '.join(changes_desc)}",
+            current_user,
+            request=request,
+            db=db,
+        )
+        db.commit()
+        db.refresh(req_row)
+        broadcast_event("profile_requests_updated", {"user_id": user.id_user, "request_id": req_row.id})
+        return {"status": True, "message": msg, "data": req_row.to_dict()}
+    finally:
+        db.close()
+
+
+@router.delete("/profile-change-requests/{req_id}", summary="Batalkan Pengajuan Perubahan Profil Saya")
+@tdc_auth_router.delete("/auth/profile-change-requests/{req_id}", summary="Alias Batalkan Pengajuan Perubahan Profil Saya")
+def cancel_my_profile_change_request(
+    req_id: int,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(require_tdc_auth),
+) -> Dict[str, Any]:
+    """Membatalkan pengajuan perubahan profil yang masih berstatus Menunggu milik user sendiri."""
+    from config.database import SessionLocal
+    from models import ProfileChangeRequest
+    from services.reservasi.realtime import broadcast_event
+
+    db = SessionLocal()
+    try:
+        req_row = db.query(ProfileChangeRequest).filter(ProfileChangeRequest.id == req_id).first()
+        if not req_row:
+            raise HTTPException(status_code=404, detail="Pengajuan perubahan profil tidak ditemukan.")
+        if int(req_row.id_user) != int(current_user["id_user"]):
+            raise HTTPException(status_code=403, detail="Anda tidak berhak membatalkan pengajuan milik pengguna lain.")
+        if req_row.status != "pending":
+            raise HTTPException(status_code=400, detail=f"Pengajuan sudah diproses ({req_row.status}).")
+        req_row.status = "cancelled"
+        record_audit(
+            "CANCEL_UBAH_PROFIL",
+            "ProfileChangeRequest",
+            req_row.current_nid,
+            f"Pengguna membatalkan pengajuan ubah profil #{req_row.id}",
+            current_user,
+            request=request,
+            db=db,
+        )
+        db.commit()
+        broadcast_event("profile_requests_updated", {"user_id": req_row.id_user, "request_id": req_row.id})
+        return {"status": True, "message": "Pengajuan perubahan profil berhasil dibatalkan."}
+    finally:
+        db.close()
 
 
 @router.get("/rbac-matrix", summary="Lihat Matriks Hak Akses 4 Role Aktor (Before vs After UNESA)")

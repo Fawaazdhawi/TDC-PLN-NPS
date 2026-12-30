@@ -65,7 +65,7 @@ from services.upload_security import (
 )
 from services.xls_biff_reader import read_xls_sheets_bytes
 
-MAX_PEGAWAI_IMPORT_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_PEGAWAI_IMPORT_BYTES = 15 * 1024 * 1024  # 15 MB (mendukung .xlsm multi-sheet korporat & pegawai.xls)
 MAX_PEGAWAI_IMPORT_ROWS = 25_000
 MAX_PREVIEW_ROWS_RETURNED = 1_000
 BATCH_FLUSH_SIZE = 500
@@ -399,66 +399,26 @@ def read_pegawai_import_rows(
     filename: str = "pegawai.xlsx",
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """
-    Membaca baris data pegawai dari berkas `.xls`, `.xlsx`, atau `.csv`.
-    Mengembalikan `(rows, meta)` dengan `meta` memuat `detected_format`, `header_row`, dan `columns_mapped`.
+    Membaca baris data pegawai secara versatile dari berkas `.xls`, `.xlsx`, `.xlsm`, atau `.csv`
+    (multi-sheet & auto-deteksi parameter kolom) menggunakan engine bersama `ellipse_sync_service`.
     """
-    matrix, detected_format = _detect_and_read_matrix(content, filename)
-    if not matrix:
-        raise HTTPException(status_code=400, detail="Berkas data pegawai kosong.")
+    from services.ellipse_sync_service import read_sdm_best_sheet_rows
 
-    header_row_idx = -1
-    mapped_header: List[Optional[str]] = []
-    for i, candidate in enumerate(matrix[:10]):
-        mapped = [PEGAWAI_HEADER_ALIASES.get(_norm_h(c)) for c in candidate]
-        if "nid" in mapped and "nama" in mapped:
-            header_row_idx = i
-            mapped_header = mapped
-            break
-
-    if header_row_idx < 0:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Header kolom tidak dikenali. Berkas wajib memuat minimal kolom 'NID' dan 'NAMA'. "
-                "Unduh template resmi di menu Bulk Import Pegawai bila diperlukan."
-            ),
-        )
-
-    rows: List[Dict[str, Any]] = []
-    for idx, raw in enumerate(matrix[header_row_idx + 1 :], start=header_row_idx + 2):
-        if raw is None or not any(_cell(c) for c in raw):
-            continue
-        rec: Dict[str, Any] = {"_row": idx}
-        for col, key in enumerate(mapped_header):
-            if not key or col >= len(raw):
-                continue
-            val = raw[col]
-            val_str = _cell(val)
-            # Jangan timpa kolom duplikat yang sudah terisi (mis. JABATAN ke-5 vs ke-12 kosong di pegawai.xls)
-            if key not in rec or (not _cell(rec.get(key)) and val_str):
-                rec[key] = val
-
-        # Prioritas unit kerja: UNITKET > UNIT > LOKASI UNIT
+    rows, meta = read_sdm_best_sheet_rows(
+        content,
+        filename=filename or "pegawai.xlsx",
+        max_bytes=MAX_PEGAWAI_IMPORT_BYTES,
+        max_rows=MAX_PEGAWAI_IMPORT_ROWS,
+    )
+    # Normalisasi nama field agar tetap kompatibel dengan konsumen pegawai_import_service
+    for rec in rows:
         unit_ket = _clean_text(rec.get("unitket"))
-        unit_val = _clean_text(rec.get("unit"))
+        unit_val = _clean_text(rec.get("unit_kerja"))
         lokasi_val = _clean_text(rec.get("lokasi_unit"))
-        rec["unit_kerja"] = unit_ket or unit_val or lokasi_val
-
-        # Skip baris header terulang di tengah berkas
-        nid_peek = _clean_text(rec.get("nid")).upper()
-        nama_peek = _clean_text(rec.get("nama")).upper()
-        if nid_peek in ("NID", "NIP") and nama_peek in ("NAMA", "NAMA LENGKAP", "NAMA PEGAWAI"):
-            continue
-
-        rows.append(rec)
-        if len(rows) >= MAX_PEGAWAI_IMPORT_ROWS:
-            break
-
-    meta = {
-        "detected_format": detected_format,
-        "header_row": header_row_idx + 1,
-        "columns_mapped": sorted({k for k in mapped_header if k}),
-    }
+        eff_unit = unit_ket or unit_val or lokasi_val
+        rec["unit_kerja"] = eff_unit
+        if "unit" not in rec:
+            rec["unit"] = eff_unit
     return rows, meta
 
 
@@ -1265,6 +1225,10 @@ def run_pegawai_bulk_import(
         "dry_run": dry_run,
         "file_name": filename,
         "detected_format": meta["detected_format"],
+        "detected_sheet": meta.get("detected_sheet", ""),
+        "header_row": meta.get("header_row", 1),
+        "columns_mapped": meta.get("columns_mapped", []),
+        "unmapped_headers": meta.get("unmapped_headers", []),
         "total_rows_read": len(raw_rows),
         "inserted_count": inserted_count,
         "overwritten_count": overwritten_count,

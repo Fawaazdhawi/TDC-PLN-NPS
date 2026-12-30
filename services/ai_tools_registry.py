@@ -238,7 +238,7 @@ def _resolve_room(db: Session, room_id_or_name: Any) -> Optional[Room]:
 
 
 def _status_agenda_label(val: Optional[int]) -> str:
-    return {0: "Menunggu", 1: "Disetujui", 2: "Ditolak"}.get(int(val or 0), "Menunggu")
+    return {0: "Menunggu", 1: "Disetujui", 2: "Ditolak", 3: "Dibatalkan"}.get(int(val or 0), "Menunggu")
 
 
 # Tool AI (Publik): mengembalikan daftar ruangan TDC, jam operasional, dan alur reservasi
@@ -1919,12 +1919,12 @@ def execute_confirmed_action(
             if not _is_agenda_owner(ag, current_user) or ag.jenis_agenda != 0:
                 raise PermissionError("Anda tidak berhak membatalkan reservasi ini.")
         kode_label = ag.agenda_kode or str(ag.agenda_id)
-        db.delete(ag)
+        ag.jenis_agenda = 3
         record_audit("COPILOT_BATAL_RESERVASI", "Agenda", kode_label, f"Membatalkan reservasi {kode_label}", current_user, db=db)
         db.commit()
         invalidate_copilot_cache()
-        broadcast_event("agenda_updated", {"agenda_id": int(p["agenda_id"]), "deleted": True})
-        return {"status": "executed", "action_type": atype, "message": f"Reservasi {kode_label} berhasil dibatalkan."}
+        broadcast_event("agenda_updated", {"agenda_id": int(p["agenda_id"]), "cancelled": True, "jenis_agenda": 3})
+        return {"status": "executed", "action_type": atype, "message": f"Reservasi {kode_label} berhasil dibatalkan dan tercatat di riwayat."}
 
     if atype == "batch_approve_agendas":
         if not caps["can_res_approve"]:

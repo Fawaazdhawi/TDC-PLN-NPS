@@ -3498,7 +3498,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         <v-list-item-content>
                             <v-list-item-title>Hak Akses Console</v-list-item-title>
                         </v-list-item-content>
-                        <span v-if="!toggleMini && accountRequestsPendingCount > 0" class="ctrl-nav-badge">{{ accountRequestsPendingCount }}</span>
+                        <span v-if="!toggleMini && (accountRequestsPendingCount + profileRequestsPendingCount) > 0" class="ctrl-nav-badge">{{ accountRequestsPendingCount + profileRequestsPendingCount }}</span>
                     </v-list-item>
 
                     <v-list-item link @click="setView('settings')" class="ctrl-nav-item" :class="currentView === 'settings' ? 'v-item--active v-list-item--active' : ''" title="Pengaturan Sistem">
@@ -4108,6 +4108,9 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                             <button type="button" class="ctrl-tab-pill" :class="{ active: approvalStatusFilter === 'rejected' }" @click="approvalStatusFilter = 'rejected'">
                                                 Ditolak <span class="ctrl-pill-count">{{ approvalCounts.rejected }}</span>
                                             </button>
+                                            <button type="button" class="ctrl-tab-pill" :class="{ active: approvalStatusFilter === 'cancelled' }" @click="approvalStatusFilter = 'cancelled'">
+                                                Batal <span class="ctrl-pill-count">{{ approvalCounts.cancelled }}</span>
+                                            </button>
                                         </div>
                                     </v-col>
                                     <v-col cols="12" md="5" lg="3">
@@ -4219,7 +4222,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
 
                                             <!-- Kolom 5: Status -->
                                             <td style="text-align: center;">
-                                                <span class="ctrl-status-pill" :class="item.jenis_agenda === 1 ? 'is-approved' : (item.jenis_agenda === 2 ? 'is-rejected' : 'is-pending')">
+                                                <span class="ctrl-status-pill" :class="item.jenis_agenda === 1 ? 'is-approved' : (item.jenis_agenda === 2 ? 'is-rejected' : (item.jenis_agenda === 3 ? 'is-muted' : 'is-pending'))">
                                                     <span class="dot-indicator"></span>
                                                     {{ getApprovalStatusLabel(item.jenis_agenda) }}
                                                 </span>
@@ -4261,10 +4264,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                             <v-icon small>mdi-close-circle-outline</v-icon>
                                                         </button>
                                                     </div>
-                                                    <!-- Jika Status Ditolak (2) -->
+                                                    <!-- Jika Status Ditolak (2) / Dibatalkan (3) -->
                                                     <div v-else class="d-flex align-center justify-center" style="gap: 6px;">
-                                                        <span class="ctrl-status-pill is-rejected"><span class="dot-indicator"></span>Ditolak</span>
-                                                        <button type="button" class="ctrl-icon-btn is-approve" @click="openApproveDialog(item)" title="Setujui Kembali">
+                                                        <span class="ctrl-status-pill" :class="item.jenis_agenda === 3 ? 'is-muted' : 'is-rejected'"><span class="dot-indicator"></span>{{ item.jenis_agenda === 3 ? 'Dibatalkan' : 'Ditolak' }}</span>
+                                                        <button v-if="item.jenis_agenda === 2" type="button" class="ctrl-icon-btn is-approve" @click="openApproveDialog(item)" title="Setujui Kembali">
                                                             <v-icon small>mdi-check-circle-outline</v-icon>
                                                         </button>
                                                     </div>
@@ -4333,7 +4336,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 { text: 'Semua Status Agenda', value: '' },
                                                 { text: 'Menunggu Persetujuan', value: '0' },
                                                 { text: 'Disetujui / Terkonfirmasi', value: '1' },
-                                                { text: 'Ditolak', value: '2' }
+                                                { text: 'Ditolak', value: '2' },
+                                                { text: 'Dibatalkan', value: '3' }
                                             ]"
                                             item-text="text"
                                             item-value="value"
@@ -4411,7 +4415,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                                 </div>
                                             </td>
                                             <td style="text-align: center;">
-                                                <span class="ctrl-status-pill" :class="item.jenis_agenda === 1 ? 'is-approved' : (item.jenis_agenda === 2 ? 'is-rejected' : 'is-pending')">
+                                                <span class="ctrl-status-pill" :class="item.jenis_agenda === 1 ? 'is-approved' : (item.jenis_agenda === 2 ? 'is-rejected' : (item.jenis_agenda === 3 ? 'is-muted' : 'is-pending'))">
                                                     <span class="dot-indicator"></span>
                                                     {{ getApprovalStatusLabel(item.jenis_agenda) }}
                                                 </span>
@@ -7244,6 +7248,74 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             </v-data-table>
                         </div>
 
+                        <div class="workbench-sheet mb-4">
+                            <div class="workbench-head">
+                                <div class="d-flex align-center flex-wrap" style="gap: 8px;">
+                                    <div class="workbench-head-title">
+                                        <v-icon small :color="$vuetify.theme.dark ? '#38BDF8' : '#005A9C'">mdi-account-edit-outline</v-icon>
+                                        Permintaan Perubahan Profil Pegawai
+                                    </div>
+                                    <span class="ctrl-status-pill is-pending ctrl-mono">{{ profileRequestsPendingCount }} Menunggu</span>
+                                </div>
+                                <div class="d-flex align-center" style="gap: 8px;">
+                                    <select
+                                        v-model="profileReqStatusFilter"
+                                        @change="loadProfileRequests()"
+                                        class="ctrl-compact-select"
+                                        aria-label="Filter status perubahan profil"
+                                    >
+                                        <option value="pending">Menunggu Persetujuan</option>
+                                        <option value="approved">Disetujui</option>
+                                        <option value="rejected">Ditolak</option>
+                                        <option value="cancelled">Dibatalkan</option>
+                                        <option value="all">Semua</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <v-data-table
+                                :headers="[
+                                    { text: 'Pemohon', value: 'current_nid' },
+                                    { text: 'Perubahan Diajukan', value: 'changes', sortable: false },
+                                    { text: 'Alasan', value: 'alasan' },
+                                    { text: 'Diajukan', value: 'created_at', width: '155px' },
+                                    { text: 'Status', value: 'status', width: '125px' },
+                                    { text: 'Aksi', value: 'actions', sortable: false, width: '160px', align: 'center' }
+                                ]"
+                                :items="profileRequests"
+                                :loading="profileRequestsLoading"
+                                class="elevation-0"
+                                no-data-text="Tidak ada permintaan perubahan profil"
+                            >
+                                <template v-slot:item.current_nid="{ item }">
+                                    <div class="font-weight-bold" style="color: var(--text-heading);">{{ item.current_nama }}</div>
+                                    <span class="ctrl-mono caption" style="color: var(--pln-blue);">{{ item.current_nid }}</span>
+                                </template>
+                                <template v-slot:item.changes="{ item }">
+                                    <div v-if="item.requested_email" class="caption"><strong>Email:</strong> <code>{{ item.current_email || '-' }}</code> &rarr; <strong><code>{{ item.requested_email }}</code></strong></div>
+                                    <div v-if="item.requested_nama" class="caption"><strong>Nama:</strong> {{ item.current_nama }} &rarr; <strong>{{ item.requested_nama }}</strong></div>
+                                    <div v-if="item.requested_nid" class="caption"><strong>NID:</strong> <code>{{ item.current_nid }}</code> &rarr; <strong><code>{{ item.requested_nid }}</code></strong></div>
+                                </template>
+                                <template v-slot:item.alasan="{ item }">
+                                    <span class="caption">{{ item.alasan || '-' }}</span>
+                                </template>
+                                <template v-slot:item.created_at="{ item }">
+                                    <span class="caption ctrl-mono">{{ item.created_at ? formatDate(item.created_at) : '-' }}</span>
+                                </template>
+                                <template v-slot:item.status="{ item }">
+                                    <span class="ctrl-status-pill" :class="item.status === 'approved' ? 'is-approved' : (item.status === 'rejected' ? 'is-rejected' : (item.status === 'cancelled' ? 'is-muted' : 'is-pending'))">
+                                        {{ item.status === 'approved' ? 'Disetujui' : (item.status === 'rejected' ? 'Ditolak' : (item.status === 'cancelled' ? 'Dibatalkan' : 'Menunggu')) }}
+                                    </span>
+                                </template>
+                                <template v-slot:item.actions="{ item }">
+                                    <div v-if="item.status === 'pending'" class="d-inline-flex align-center" style="gap: 6px;">
+                                        <v-btn x-small color="primary" depressed @click="approveProfileRequest(item)">Setujui</v-btn>
+                                        <v-btn x-small outlined color="error" @click="rejectProfileRequest(item)">Tolak</v-btn>
+                                    </div>
+                                    <span v-else class="caption" style="color: var(--text-muted);">Selesai</span>
+                                </template>
+                            </v-data-table>
+                        </div>
+
                         <div class="workbench-sheet">
                             <div class="workbench-head">
                                 <div class="d-flex align-center flex-wrap" style="gap: 8px;">
@@ -7283,7 +7355,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                                 </template>
                                 <template v-slot:item.fullname="{ item }">
                                     <div class="font-weight-bold" style="color: var(--text-heading);">{{ item.fullname || item.username }}</div>
-                                    <div class="caption" style="color: var(--text-muted);">{{ item.email }} &middot; {{ item.unit_kerja || 'Divisi TDC' }}</div>
+                                    <div class="caption" style="color: var(--text-muted);">{{ item.email || '-' }} &middot; {{ item.unit_kerja || 'Divisi TDC' }}</div>
                                     <div v-if="item.catatan_skenario" class="caption ctrl-mono" style="color: var(--pln-blue); font-size: 10.5px;">{{ item.catatan_skenario }}</div>
                                 </template>
                                 <template v-slot:item.monitoring_role="{ item }">
@@ -9264,7 +9336,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             </v-col>
                         </v-row>
                         <v-text-field v-model="userForm.fullname" label="Nama Lengkap *" outlined dense class="mb-2"></v-text-field>
-                        <v-text-field v-model="userForm.email" label="Alamat Email Korporat *" type="email" outlined dense class="mb-2"></v-text-field>
+                        <v-text-field v-model="userForm.email" label="Alamat Email Korporat (Opsional — kosongkan jika belum ada)" placeholder="nama@pln-npservices.com" type="email" outlined dense class="mb-2"></v-text-field>
                         <v-row dense>
                             <v-col cols="12" sm="6">
                                 <v-select
@@ -9436,7 +9508,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                             :items="[
                                 { text: 'Disetujui (Tampil Resmi)', value: 1 },
                                 { text: 'Menunggu Persetujuan', value: 0 },
-                                { text: 'Ditolak', value: 2 }
+                                { text: 'Ditolak', value: 2 },
+                                { text: 'Dibatalkan', value: 3 }
                             ]"
                             item-text="text"
                             item-value="value"
@@ -10323,6 +10396,10 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 accountRequestsPendingCount: 0,
                 accountRequestsLoading: false,
                 accountReqStatusFilter: 'pending',
+                profileRequests: [],
+                profileRequestsPendingCount: 0,
+                profileRequestsLoading: false,
+                profileReqStatusFilter: 'pending',
                 userDialog: false,
                 userSubmitting: false,
                 roleSelectItems: [
@@ -11095,6 +11172,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         if (statusF === 'pending') matchStatus = (item.jenis_agenda === 0);
                         else if (statusF === 'approved') matchStatus = (item.jenis_agenda === 1);
                         else if (statusF === 'rejected') matchStatus = (item.jenis_agenda === 2);
+                        else if (statusF === 'cancelled') matchStatus = (item.jenis_agenda === 3);
 
                         // Filter Ruangan
                         let matchRoom = true;
@@ -11132,6 +11210,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         pending: list.filter(a => a.jenis_agenda === 0).length,
                         approved: list.filter(a => a.jenis_agenda === 1).length,
                         rejected: list.filter(a => a.jenis_agenda === 2).length,
+                        cancelled: list.filter(a => a.jenis_agenda === 3).length,
                         total: list.length
                     };
                 },
@@ -11396,6 +11475,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     } else if (viewName === 'users') {
                         this.loadUsers();
                         this.loadAccountRequests();
+                        this.loadProfileRequests();
                         this.loadGroups();
                     } else if (viewName === 'settings') {
                         this.loadSettings();
@@ -13018,6 +13098,35 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                         this.showNotification('Gagal menolak akun: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
                     });
                 },
+                loadProfileRequests() {
+                    this.profileRequestsLoading = true;
+                    const st = this.profileReqStatusFilter || 'pending';
+                    axios.get('/api/users/profile-requests?status_filter=' + encodeURIComponent(st)).then(res => {
+                        this.profileRequestsLoading = false;
+                        const d = res.data || {};
+                        this.profileRequests = d.data || [];
+                        this.profileRequestsPendingCount = Number(d.pending_count || 0);
+                    }).catch(() => { this.profileRequestsLoading = false; });
+                },
+                approveProfileRequest(item) {
+                    if (!confirm(`Setujui perubahan profil untuk akun ${item.current_nid}?`)) return;
+                    axios.post(`/api/users/profile-requests/${item.id}/approve`, {}).then(res => {
+                        this.showNotification((res.data && res.data.message) || 'Perubahan profil disetujui.', '#16A34A', 'mdi-check-circle');
+                        this.loadProfileRequests();
+                        this.loadUsers();
+                    }).catch(err => {
+                        this.showNotification('Gagal menyetujui perubahan profil: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    });
+                },
+                rejectProfileRequest(item) {
+                    if (!confirm(`Tolak pengajuan perubahan profil untuk akun ${item.current_nid}?`)) return;
+                    axios.post(`/api/users/profile-requests/${item.id}/reject`, {}).then(res => {
+                        this.showNotification((res.data && res.data.message) || 'Pengajuan perubahan profil ditolak.', '#D97706', 'mdi-close-circle');
+                        this.loadProfileRequests();
+                    }).catch(err => {
+                        this.showNotification('Gagal menolak perubahan profil: ' + this.extractApiError(err), '#DC2626', 'mdi-alert');
+                    });
+                },
                 loadGroups() {
                     axios.get('/api/group').then(res => {
                         if (res.data.status) this.groupList = res.data.data || [];
@@ -13069,8 +13178,8 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                     this.userForm.can_manage_master = r === 'admin' ? 1 : 0;
                 },
                 saveUserForm() {
-                    if (!this.userForm.username || !this.userForm.fullname || !this.userForm.email) {
-                        this.showNotification('Harap lengkapi semua data wajib pengguna.', '#DC2626', 'mdi-alert');
+                    if (!this.userForm.username || !this.userForm.fullname) {
+                        this.showNotification('Harap lengkapi NID / Username dan Nama Lengkap pengguna.', '#DC2626', 'mdi-alert');
                         return;
                     }
                     const isEdit = !!this.userForm.user_id;
@@ -15500,6 +15609,7 @@ TITIK UBAH UTAMA: initAuthenticatedDashboard, setView, startTvSignageTimers, ope
                 getApprovalStatusLabel(jenis) {
                     if (jenis === 1) return 'Disetujui';
                     if (jenis === 2) return 'Ditolak';
+                    if (jenis === 3) return 'Dibatalkan';
                     return 'Menunggu Persetujuan';
                 },
                 getHeatmapColor(val, maxVal) {

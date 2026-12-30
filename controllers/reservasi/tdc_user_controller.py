@@ -131,7 +131,7 @@ def list_users(db: Session = Depends(get_db), admin=Depends(require_reservasi_ad
             "user_id": u.id_user,
             "nid": u.username_nid,
             "username": u.username_nid,
-            "email": peg.email_korporat if peg else "",
+            "email": "" if (peg and is_placeholder_email(peg.email_korporat)) else (peg.email_korporat if peg else ""),
             "fullname": peg.nama_lengkap if peg else u.username_nid,
             "unit_kerja": peg.unit_kerja if peg else "Divisi TDC",
             "monitoring_role": u.role,
@@ -169,8 +169,6 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
     email_clean = (payload.email or "").strip().lower()
     if email_clean and is_placeholder_email(email_clean):
         raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan untuk akun login.")
-    if email_clean and not existing_u and db.query(Pegawai).filter(Pegawai.email_korporat == email_clean).first():
-        raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain")
 
     r_role = (payload.reservasi_role or "").strip().lower()
     if r_role not in VALID_ROLES:
@@ -180,9 +178,27 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
         m_role = r_role
 
     peg = db.query(Pegawai).filter(Pegawai.nid == uname).first()
-    if peg and not email_clean and is_placeholder_email(peg.email_korporat):
-        raise HTTPException(status_code=400, detail="Pegawai ini belum memiliki email korporat valid (masih placeholder .invalid).")
+    if email_clean:
+        dup_q = db.query(Pegawai).filter(
+            func.lower(Pegawai.email_korporat) == email_clean,
+            Pegawai.deleted_at.is_(None),
+        )
+        if peg is not None:
+            dup_q = dup_q.filter(Pegawai.id_pegawai != peg.id_pegawai)
+        if dup_q.first():
+            raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain")
+
     if not peg:
+        if email_clean:
+            final_email = email_clean
+        else:
+            from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+            existing_emails = {
+                (r[0] or "").lower(): r[1].upper()
+                for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                if r[0]
+            }
+            final_email = _make_unique_sdm_placeholder_email(uname, existing_emails)
         j_default = db.query(KodeJabatan).order_by(KodeJabatan.id_jabatan.asc()).first()
         if not j_default:
             j_default = KodeJabatan(
@@ -197,12 +213,19 @@ def create_user(payload: UnifiedUserCreateRequest, request: Request, db: Session
             nid=uname,
             nama_lengkap=(payload.fullname or uname).strip(),
             id_jabatan=j_default.id_jabatan,
-            email_korporat=email_clean or f"{uname.lower()}@{settings.corp_email_domain}",
+            email_korporat=final_email,
             unit_kerja=(payload.unit_kerja or "Divisi TDC").strip(),
             status_aktif=1,
         )
         db.add(peg)
         db.flush()
+    else:
+        if email_clean:
+            peg.email_korporat = email_clean
+        if payload.fullname and payload.fullname.strip():
+            peg.nama_lengkap = payload.fullname.strip()
+        if payload.unit_kerja and payload.unit_kerja.strip():
+            peg.unit_kerja = payload.unit_kerja.strip()
 
     if existing_u is not None:
         existing_u.password_hash = hash_password(pwd)
@@ -275,13 +298,24 @@ def update_user(id: int, payload: UnifiedUserUpdateRequest, request: Request, db
         if payload.email is not None and peg:
             email_clean = payload.email.strip().lower()
             if email_clean:
+                if is_placeholder_email(email_clean):
+                    raise HTTPException(status_code=400, detail="Email placeholder (.invalid) tidak dapat digunakan")
                 dup = db.query(Pegawai).filter(
-                    Pegawai.email_korporat == email_clean,
+                    func.lower(Pegawai.email_korporat) == email_clean,
                     Pegawai.id_pegawai != peg.id_pegawai,
+                    Pegawai.deleted_at.is_(None),
                 ).first()
                 if dup:
                     raise HTTPException(status_code=400, detail="Email sudah digunakan oleh akun lain")
-            peg.email_korporat = email_clean
+                peg.email_korporat = email_clean
+            elif not is_placeholder_email(peg.email_korporat):
+                from services.ellipse_sync_service import _make_unique_sdm_placeholder_email
+                existing_emails = {
+                    (r[0] or "").lower(): r[1].upper()
+                    for r in db.query(Pegawai.email_korporat, Pegawai.nid).all()
+                    if r[0]
+                }
+                peg.email_korporat = _make_unique_sdm_placeholder_email(peg.nid, existing_emails)
         if payload.fullname is not None and peg:
             peg.nama_lengkap = payload.fullname.strip()
         if payload.unit_kerja is not None and peg:

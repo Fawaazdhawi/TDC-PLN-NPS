@@ -727,3 +727,26 @@ CREATE TABLE IF NOT EXISTS public.master_kode_ellipse (
 CREATE UNIQUE INDEX IF NOT EXISTS ix_master_kode_ellipse_resource_code ON public.master_kode_ellipse (resource_code);
 CREATE INDEX IF NOT EXISTS ix_master_kode_ellipse_bidang_kode ON public.master_kode_ellipse (bidang_kode);
 CREATE INDEX IF NOT EXISTS ix_master_kode_ellipse_institute_code ON public.master_kode_ellipse (institute_code);
+
+-- Table: public.profile_change_requests
+CREATE TABLE IF NOT EXISTS public.profile_change_requests (
+    id SERIAL PRIMARY KEY,
+    id_user INTEGER NOT NULL REFERENCES public.users(id_user) ON DELETE CASCADE,
+    id_pegawai INTEGER NOT NULL REFERENCES public.pegawai(id_pegawai) ON DELETE CASCADE,
+    current_nid VARCHAR(30) NOT NULL,
+    current_nama VARCHAR(150) NOT NULL,
+    current_email VARCHAR(150),
+    requested_nid VARCHAR(30),
+    requested_nama VARCHAR(150),
+    requested_email VARCHAR(150),
+    alasan TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    catatan_admin TEXT,
+    reviewed_by VARCHAR(50),
+    reviewed_at TIMESTAMP WITHOUT TIME ZONE,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_profile_change_requests_id_user ON public.profile_change_requests (id_user);
+CREATE INDEX IF NOT EXISTS ix_profile_change_requests_id_pegawai ON public.profile_change_requests (id_pegawai);
+CREATE INDEX IF NOT EXISTS ix_profile_change_requests_status ON public.profile_change_requests (status);

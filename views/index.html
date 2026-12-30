@@ -2223,7 +2223,7 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               <div class="workbench-head">
                 <div>
                   <h3>Bulk Import Data Pegawai (Master SDM)</h3>
-                  <span class="muted">Format berbasis <code>pegawai.xls</code> (<code>.xls</code> BIFF8, <code>.xlsx</code>, <code>.xlsm</code>, atau <code>.csv</code> hingga 10 MB / 25.000 baris). Duplikat NID otomatis ditimpa in-place sehingga seluruh sertifikat &amp; pelatihan eksisting tetap terhubung dan ikut diperbarui.</span>
+                  <span class="muted">Mendukung format fleksibel: <code>pegawai.xls</code> (BIFF8), <code>Data Master (.xlsm/.xlsx multi-sheet)</code>, <code>Ellipse</code>, maupun Excel/CSV kustom (hingga 15 MB / 25.000 baris) dengan deteksi otomatis sheet &amp; parameter kolom. Duplikat NID otomatis ditimpa in-place sehingga seluruh sertifikat &amp; pelatihan eksisting tetap terhubung.</span>
                 </div>
                 <div class="btn-row">
                   <button type="button" class="btn btn-primary btn-sm" data-action="downloadPegawaiTemplate">Unduh
@@ -2232,8 +2232,8 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
               </div>
               <div class="workbench-body">
                 <label class="upload-box dropzone" id="pegImportDropZone" for="pegImportFileInput">
-                  <b>Tarik &amp; letakkan berkas data pegawai (pegawai.xls / .xlsx / .csv) di sini, atau klik untuk memilih</b>
-                  <small>Mendukung langsung berkas <code>pegawai.xls</code> asli tanpa perlu dikonversi. Email pegawai lama tetap dipertahankan jika kolom EMAIL dikosongkan.</small>
+                  <b>Tarik &amp; letakkan berkas data pegawai (.xls / .xlsx / .xlsm / .csv) di sini, atau klik untuk memilih</b>
+                  <small>Tidak terpaku pada 1 template — sistem otomatis membaca parameter NID/NIP, Nama, Jabatan, Unit, Email, dll. Email yang belum diisi dibiarkan kosong untuk diisi manual.</small>
                   <input type="file" id="pegImportFileInput" class="visually-hidden" accept=".xls,.xlsx,.xlsm,.csv"
                     data-change="pickPegawaiImportFile">
                 </label>
@@ -2532,6 +2532,33 @@ TITIK UBAH UTAMA: #loginScreen, #view-dashboard, #view-sertifikasi, #view-genera
             </div>
             <div class="table-scroll-container flush">
               <table id="userRequestsTable" class="user-sso-table"></table>
+            </div>
+          </div>
+
+          <div class="workbench-sheet" style="margin-bottom:16px;" id="profileRequestsSheet">
+            <div class="workbench-head">
+              <div class="user-head-left">
+                <div class="workbench-head-title">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 20h9"></path>
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                  </svg>
+                  <span>Permintaan Perubahan Profil Pegawai</span>
+                </div>
+                <span class="ctrl-status-pill is-pending mono" id="profileRequestsBadge">0 Menunggu</span>
+              </div>
+              <div class="toolbar flush">
+                <select id="profileReqStatusFilter" data-change="loadProfileRequests" aria-label="Filter status perubahan profil">
+                  <option value="pending" selected>Menunggu Persetujuan</option>
+                  <option value="approved">Disetujui</option>
+                  <option value="rejected">Ditolak</option>
+                  <option value="cancelled">Dibatalkan</option>
+                  <option value="all">Semua</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-scroll-container flush">
+              <table id="profileRequestsTable" class="user-sso-table"></table>
             </div>
           </div>
 

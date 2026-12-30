@@ -17,10 +17,11 @@ import { toast } from '../ui/toast.js';
 import { emptyRow, paginate, pagerHtml } from '../ui/table.js';
 import { esc, byId } from '../utils/html.js';
 import { fmtDateTime } from '../utils/date.js';
-import { isPlaceholderEmail, isSyntheticNid } from '../utils/filename.js';
+import { formatEmailDisplay, isPlaceholderEmail, isSyntheticNid } from '../utils/filename.js';
 
 let users = [];
 let accountRequests = [];
+let profileRequests = [];
 
 const ROLES = ['admin', 'staff', 'manajemen', 'viewer', 'viewer_all'];
 const PROTECTED_NIDS = new Set(['ADMIN', '8810001A']);
@@ -136,12 +137,96 @@ async function rejectAccountRequest(btn) {
   });
 }
 
+/* ---------- Permintaan Perubahan Profil Pegawai (Email/Nama/NID) ---------- */
+async function loadProfileRequests() {
+  const tbl = byId('profileRequestsTable');
+  if (!tbl) return;
+  const st = byId('profileReqStatusFilter')?.value || 'pending';
+  try {
+    const res = await api.get(`/api/users/profile-requests?status_filter=${encodeURIComponent(st)}`);
+    profileRequests = res.data || [];
+    const badge = byId('profileRequestsBadge');
+    if (badge) badge.textContent = `${res.pending_count ?? 0} Menunggu`;
+  } catch (e) {
+    tbl.innerHTML = `<tbody>${emptyRow(6, e.message)}</tbody>`;
+    return;
+  }
+  renderProfileRequests();
+}
+
+function renderProfileRequests() {
+  const tbl = byId('profileRequestsTable');
+  if (!tbl) return;
+  const statusMap = {
+    pending: '<span class="ctrl-status-pill is-pending"><span class="dot-indicator"></span>Menunggu</span>',
+    approved: '<span class="ctrl-status-pill is-approved"><span class="dot-indicator"></span>Disetujui</span>',
+    rejected: '<span class="ctrl-status-pill is-rejected"><span class="dot-indicator"></span>Ditolak</span>',
+    cancelled: '<span class="ctrl-status-pill is-muted"><span class="dot-indicator"></span>Dibatalkan</span>',
+  };
+  tbl.innerHTML = `<thead><tr>
+    <th>Pemohon</th>
+    <th>Perubahan Diajukan</th>
+    <th>Alasan</th>
+    <th style="width:155px;">Diajukan</th>
+    <th style="width:130px;">Status</th>
+    <th style="width:160px;text-align:center;">Aksi</th>
+  </tr></thead><tbody>${profileRequests.length ? profileRequests.map((r) => {
+    const diffs = [];
+    if (r.requested_email) diffs.push(`<div><b>Email:</b> <code>${esc(r.current_email || '-')}</code> → <b><code>${esc(r.requested_email)}</code></b></div>`);
+    if (r.requested_nama) diffs.push(`<div><b>Nama:</b> ${esc(r.current_nama || '-')} → <b>${esc(r.requested_nama)}</b></div>`);
+    if (r.requested_nid) diffs.push(`<div><b>NID:</b> <code>${esc(r.current_nid || '-')}</code> → <b><code>${esc(r.requested_nid)}</code></b></div>`);
+    return `<tr>
+      <td>
+        <div class="user-name-title">${esc(r.current_nama)}</div>
+        <div class="user-nid-cell" style="font-size:11.5px;">${esc(r.current_nid)}</div>
+      </td>
+      <td class="wrap-any" style="font-size:12.5px;">${diffs.join('') || '-'}</td>
+      <td class="wrap-any" style="font-size:12px;">${esc(r.alasan || '-')}</td>
+      <td class="nowrap mono" style="font-size:12px;">${r.created_at ? fmtDateTime(r.created_at) : '-'}</td>
+      <td>${statusMap[r.status] || esc(r.status)}${r.reviewed_by ? `<small class="muted-block">oleh ${esc(r.reviewed_by)}</small>` : ''}</td>
+      <td class="user-actions-cell">${r.status === 'pending'
+        ? `<div class="user-act-group">
+             <button type="button" class="btn btn-primary btn-sm" data-action="approveProfileRequest" data-id="${r.id}" data-nid="${esc(r.current_nid)}">Setujui</button>
+             <button type="button" class="btn btn-danger-outline btn-sm" data-action="rejectProfileRequest" data-id="${r.id}" data-nid="${esc(r.current_nid)}">Tolak</button>
+           </div>`
+        : '<span class="muted">Selesai</span>'}</td>
+    </tr>`;
+  }).join('') : emptyRow(6, 'Tidak ada pengajuan perubahan profil.')}</tbody>`;
+}
+
+async function approveProfileRequest(btn) {
+  const id = Number(btn.dataset.id);
+  const nid = btn.dataset.nid || '';
+  if (!(await confirmDialog(`Setujui perubahan profil untuk akun ${nid}? Perubahan email/nama/NID langsung berlaku.`, { title: 'Setujui Perubahan Profil', confirmText: 'Setujui', danger: false }))) return;
+  await withBusy(btn, 'Menyetujui...', async () => {
+    try {
+      const r = await api.post(`/api/users/profile-requests/${id}/approve`, {});
+      toast.ok(r.message);
+      await Promise.all([loadProfileRequests(), loadUsers()]);
+    } catch (e) { toast.err(e.message, 'Gagal Menyetujui'); }
+  });
+}
+
+async function rejectProfileRequest(btn) {
+  const id = Number(btn.dataset.id);
+  const nid = btn.dataset.nid || '';
+  if (!(await confirmDialog(`Tolak pengajuan perubahan profil untuk akun ${nid}?`, { title: 'Tolak Perubahan Profil', confirmText: 'Tolak' }))) return;
+  await withBusy(btn, 'Menolak...', async () => {
+    try {
+      const r = await api.post(`/api/users/profile-requests/${id}/reject`, {});
+      toast.ok(r.message);
+      await loadProfileRequests();
+    } catch (e) { toast.err(e.message, 'Gagal Menolak'); }
+  });
+}
+
 /* ---------- Direktori Akun Pengguna Dual-Role SSO (Selaras Console) ---------- */
 /** Ambil daftar seluruh akun SSO & permintaan akun dari server lalu render tabel. */
 async function loadUsers() {
   const tbl = byId('userMgmtTable');
   if (!tbl) return;
   loadAccountRequests();
+  loadProfileRequests();
   try {
     users = (await api.get('/api/users')).data || [];
   } catch (e) {
@@ -185,7 +270,7 @@ function renderUsers() {
       ? pg.items.map((u) => {
         const nid = u.nid || u.username || '';
         const fullname = u.fullname || u.nama_lengkap || nid || '-';
-        const email = u.email || '-';
+        const email = formatEmailDisplay(u.email, '-');
         const unit = u.unit_kerja || 'Divisi TDC';
         const mRole = String(u.monitoring_role || u.role || 'viewer').toLowerCase();
         const rRole = String(u.reservasi_role || mRole || 'viewer').toLowerCase();
@@ -233,7 +318,7 @@ function openUserDialog(item = null) {
   const nidVal = isEdit ? (item.nid || item.username || '') : '';
   const unitVal = isEdit ? (item.unit_kerja || 'Divisi TDC') : 'Divisi TDC';
   const nameVal = isEdit ? (item.fullname || item.nama_lengkap || '') : '';
-  const emailVal = isEdit ? (item.email || '') : '';
+  const emailVal = isEdit ? formatEmailDisplay(item.email, '') : '';
   const monRole = isEdit ? String(item.monitoring_role || item.role || 'viewer').toLowerCase() : 'viewer';
   const resRole = isEdit ? String(item.reservasi_role || monRole || 'viewer').toLowerCase() : 'viewer';
   const catatanVal = isEdit ? (item.catatan_skenario || '') : '';
@@ -297,8 +382,8 @@ function openUserDialog(item = null) {
         <input id="fUserFullname" type="text" value="${esc(nameVal)}" placeholder="Nama lengkap pegawai">
       </label>
       <label class="field">
-        <span>Alamat Email Korporat <b class="req">*</b></span>
-        <input id="fUserEmail" type="email" value="${esc(emailVal)}" placeholder="nama@pln-npservices.com">
+        <span>Alamat Email Korporat <small class="muted">(opsional — kosongkan jika belum ada)</small></span>
+        <input id="fUserEmail" type="email" value="${esc(emailVal)}" placeholder="nama@pln-npservices.com (boleh dikosongkan)">
       </label>
       <div class="form-grid two" style="margin:0;">
         <label class="field">
@@ -349,7 +434,7 @@ function onUserNidAutofill(el) {
   const emEl = byId('fUserEmail');
   const unEl = byId('fUserUnit');
   if (fnEl && !fnEl.value.trim()) fnEl.value = peg.nama || peg.nama_lengkap || '';
-  if (emEl && !emEl.value.trim()) emEl.value = peg.email || peg.email_korporat || '';
+  if (emEl && !emEl.value.trim()) emEl.value = formatEmailDisplay(peg.email || peg.email_korporat, '');
   if (unEl && (!unEl.value.trim() || unEl.value.trim() === 'Divisi TDC') && peg.unit) unEl.value = peg.unit;
 }
 
@@ -374,14 +459,14 @@ async function saveUserForm(btn) {
   const catatan = (byId('fUserCatatan')?.value || '').trim();
   const password = (byId('fUserPass')?.value || '').trim();
 
-  if (!nid || !fullname || !email) {
-    return toast.warn('Harap lengkapi semua data wajib pengguna (NID, Nama Lengkap, dan Email).');
+  if (!nid || !fullname) {
+    return toast.warn('Harap lengkapi NID dan Nama Lengkap pengguna.');
   }
   if (isSyntheticNid(nid)) {
     return toast.warn('Pegawai tanpa NID resmi (NON-NID) tidak dapat diberi akun login. Promosikan ke NID resmi terlebih dahulu.');
   }
-  if (isPlaceholderEmail(email)) {
-    return toast.warn('Email placeholder (.invalid) tidak dapat digunakan untuk akun login.');
+  if (email && (isPlaceholderEmail(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    return toast.warn('Format alamat email tidak valid (atau kosongkan jika belum ada).');
   }
   if (!isEdit && (!password || password.length < 8)) {
     return toast.warn('Kata sandi akun baru minimal 8 karakter.');
@@ -463,6 +548,9 @@ export function initUsers() {
     loadAccountRequests,
     approveAccountRequest,
     rejectAccountRequest,
+    loadProfileRequests,
+    approveProfileRequest,
+    rejectProfileRequest,
     openCreateUser,
     openEditUser,
     onUserNidAutofill,

@@ -412,6 +412,9 @@ def display_agenda(
         elif item.jenis_agenda == 2:
             status_text = "Ditolak"
             color = "#C81E1E"
+        elif item.jenis_agenda == 3:
+            status_text = "Dibatalkan"
+            color = "#64748B"
         else:
             status_text = "Selesai"
             color = "#475569"
@@ -618,30 +621,176 @@ def list_agenda(
     }
 
 
-@router.get("/api/agenda/my", summary="Daftar Reservasi Milik Pengguna Aktif")
+def _agenda_status_label(jenis: Any) -> str:
+    val = int(jenis or 0)
+    if val == 1:
+        return "Disetujui"
+    if val == 2:
+        return "Ditolak"
+    if val == 3:
+        return "Dibatalkan"
+    return "Menunggu Persetujuan"
+
+
+_AUDIT_CREATE_RE = re.compile(
+    r"Pengajuan reservasi '(.+?)' di (.+?) \((\d{4}-\d{2}-\d{2})(?:\s+s/d\s+(\d{4}-\d{2}-\d{2}))?\)",
+    re.IGNORECASE,
+)
+
+
+def _recover_deleted_bookings_from_audit(
+    db: Session,
+    *,
+    uid: int,
+    nid: str,
+    existing_codes: set,
+) -> List[Dict[str, Any]]:
+    """
+    Memulihkan riwayat reservasi milik pengguna yang pernah ter-hard-delete sebelum
+    fitur soft-cancel (`jenis_agenda=3`) aktif, langsung dari `public.audit_log`.
+    """
+    from models import AuditLog
+
+    conds = []
+    if uid > 0:
+        conds.append(AuditLog.id_user == uid)
+    if nid:
+        conds.append(func.upper(AuditLog.nid) == nid.upper())
+    if not conds:
+        return []
+
+    create_logs = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.entitas == "Agenda",
+            AuditLog.aksi == "BUAT_RESERVASI",
+            or_(*conds),
+        )
+        .order_by(AuditLog.waktu.desc(), AuditLog.id_audit.desc())
+        .limit(100)
+        .all()
+    )
+    missing_by_code: Dict[str, Any] = {}
+    for lg in create_logs:
+        kode = str(lg.entitas_id or "").strip().upper()
+        if not kode or kode in existing_codes or kode in missing_by_code:
+            continue
+        missing_by_code[kode] = lg
+
+    if not missing_by_code:
+        return []
+
+    lifecycle_logs = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.entitas == "Agenda",
+            AuditLog.entitas_id.in_(list(missing_by_code.keys())),
+        )
+        .order_by(AuditLog.waktu.asc(), AuditLog.id_audit.asc())
+        .all()
+    )
+    events_by_code: Dict[str, List[Any]] = defaultdict(list)
+    for ev in lifecycle_logs:
+        events_by_code[str(ev.entitas_id or "").strip().upper()].append(ev)
+
+    recovered: List[Dict[str, Any]] = []
+    for idx, (kode, cr) in enumerate(missing_by_code.items(), start=1):
+        detail_txt = str(cr.rincian or "")
+        m = _AUDIT_CREATE_RE.search(detail_txt)
+        nama_ag = m.group(1).strip() if m else f"Reservasi {kode}"
+        room_nm = m.group(2).strip() if m else "-"
+        tgl_s = m.group(3) if m else (cr.waktu.strftime("%Y-%m-%d") if cr.waktu else "-")
+        tgl_e = m.group(4) if (m and m.group(4)) else tgl_s
+
+        evs = events_by_code.get(kode, [])
+        status_code = 3
+        status_label = "Dibatalkan"
+        notes: List[str] = []
+        for ev in evs:
+            aksi = str(ev.aksi or "").upper()
+            aktor = str(ev.nid or "Admin").strip()
+            if aksi == "APPROVE_RESERVASI":
+                status_code = 1
+                status_label = "Disetujui"
+                notes.append(f"Sempat disetujui ({aktor})")
+            elif aksi == "REJECT_RESERVASI":
+                status_code = 2
+                status_label = "Ditolak"
+                notes.append(f"Ditolak ({aktor})")
+            elif aksi in ("BATAL_RESERVASI", "COPILOT_BATAL_RESERVASI", "HAPUS_RESERVASI"):
+                status_code = 3
+                status_label = "Dibatalkan"
+                notes.append(f"Dibatalkan ({aktor})")
+        if not notes:
+            notes.append("Dibatalkan / Diarsipkan dari riwayat")
+
+        recovered.append({
+            "agenda_id": -idx,
+            "agenda_kode": kode,
+            "agenda_nama": nama_ag,
+            "agenda_detail": "",
+            "room_id": "",
+            "room_nama": room_nm,
+            "tgl_agenda": tgl_s,
+            "tgl_selesai": tgl_e,
+            "waktu": "-",
+            "waktu_selesai": "-",
+            "agenda_pic_nama": cr.nama or "-",
+            "agenda_pic_kontak": "-",
+            "agenda_pic_email": "-",
+            "agenda_pic_nid": cr.nid or nid or "-",
+            "kategori_pemohon": "INTERNAL",
+            "agenda_pic_instansi": "",
+            "jenis_agenda": status_code,
+            "estimasi_peserta": None,
+            "status_label": status_label,
+            "status_note": " · ".join(notes),
+            "is_archived_history": True,
+            "can_cancel": False,
+            "presensi_token": None,
+            "presensi_url": None,
+            "presensi_wajib_foto": False,
+            "presensi_count": 0,
+            "created_at": cr.waktu.strftime("%Y-%m-%d %H:%M:%S") if cr.waktu else None,
+        })
+    return recovered
+
+
+@router.get("/api/agenda/my", summary="Daftar & Riwayat Lengkap Reservasi Milik Pengguna Aktif")
 def list_my_agendas(request: Request, current_user: Dict[str, Any] = Depends(require_tdc_auth), db: Session = Depends(get_db)):
+    from services.nid_utils import is_placeholder_email
+
     uid = int(current_user.get("id_user") or current_user.get("user_id") or 0)
     nid = str(current_user.get("nid") or current_user.get("username") or "").strip()
     email = str(current_user.get("email_korporat") or current_user.get("email") or "").strip().lower()
 
-    conditions = [Agenda.user_id == uid]
+    conditions = []
+    if uid > 0:
+        conditions.append(Agenda.user_id == uid)
     if nid:
-        conditions.append(Agenda.agenda_pic_nid == nid.upper())
-    if email:
-        conditions.append(Agenda.agenda_pic_email == email)
+        conditions.append(func.upper(Agenda.agenda_pic_nid) == nid.upper())
+    if email and not is_placeholder_email(email):
+        conditions.append(func.lower(Agenda.agenda_pic_email) == email)
 
-    items = db.query(Agenda).filter(or_(*conditions)).order_by(Agenda.created_at.desc(), Agenda.agenda_id.desc()).all()
+    items = (
+        db.query(Agenda).filter(or_(*conditions)).order_by(Agenda.created_at.desc(), Agenda.agenda_id.desc()).all()
+        if conditions
+        else []
+    )
     rooms = {str(r.room_id): r.room_nama for r in db.query(Room).all()}
     presensi_counts = get_batch_presensi_counts(db, [it.agenda_id for it in items])
     base_url = str(request.base_url).rstrip("/")
     results = []
+    existing_codes = set()
     for item in items:
-        status_label = "Disetujui" if item.jenis_agenda == 1 else ("Ditolak" if item.jenis_agenda == 2 else "Menunggu Persetujuan")
+        kode_val = item.agenda_kode or f"REV-{item.agenda_id}"
+        existing_codes.add(kode_val.upper())
+        status_label = _agenda_status_label(item.jenis_agenda)
         has_active_token = item.jenis_agenda == 1 and bool(item.presensi_token)
         p_meta = presensi_counts.get(item.agenda_id, {})
         results.append({
             "agenda_id": item.agenda_id,
-            "agenda_kode": item.agenda_kode or f"REV-{item.agenda_id}",
+            "agenda_kode": kode_val,
             "agenda_nama": item.agenda_nama,
             "agenda_detail": item.agenda_detail or "",
             "room_id": str(item.agenda_tempat),
@@ -659,6 +808,8 @@ def list_my_agendas(request: Request, current_user: Dict[str, Any] = Depends(req
             "jenis_agenda": item.jenis_agenda,
             "estimasi_peserta": item.estimasi_peserta,
             "status_label": status_label,
+            "status_note": "",
+            "is_archived_history": False,
             "can_cancel": item.jenis_agenda == 0,
             "presensi_token": item.presensi_token if has_active_token else None,
             "presensi_url": get_presensi_url(item.presensi_token, base_url=base_url) if has_active_token else None,
@@ -666,7 +817,26 @@ def list_my_agendas(request: Request, current_user: Dict[str, Any] = Depends(req
             "presensi_count": int(p_meta.get("presensi_count", 0)),
             "created_at": item.created_at.strftime("%Y-%m-%d %H:%M:%S") if item.created_at else None,
         })
-    return {"status": True, "message": "Daftar reservasi Anda berhasil dimuat", "data": results}
+
+    # Pulihkan reservasi historis yang sebelumnya sempat ter-hard-delete dari audit_log
+    recovered = _recover_deleted_bookings_from_audit(db, uid=uid, nid=nid, existing_codes=existing_codes)
+    if recovered:
+        results.extend(recovered)
+        results.sort(key=lambda r: (r.get("created_at") or "", r.get("agenda_id") or 0), reverse=True)
+
+    counts = {
+        "all": len(results),
+        "pending": sum(1 for r in results if int(r.get("jenis_agenda") or 0) == 0),
+        "approved": sum(1 for r in results if int(r.get("jenis_agenda") or 0) == 1),
+        "rejected": sum(1 for r in results if int(r.get("jenis_agenda") or 0) == 2),
+        "cancelled": sum(1 for r in results if int(r.get("jenis_agenda") or 0) == 3),
+    }
+    return {
+        "status": True,
+        "message": "Daftar & riwayat reservasi Anda berhasil dimuat",
+        "counts": counts,
+        "data": results,
+    }
 
 
 @router.get("/api/reservasi/autofill", summary="Auto-Fill Identitas Pegawai dari SSO Monitoring")
@@ -858,6 +1028,8 @@ def track_agenda(
             st, sb, sd, sa = "Disetujui", "success", "Reservasi telah disetujui oleh tim TDC. Ruangan siap digunakan sesuai jadwal.", 3
         elif item.jenis_agenda == 2:
             st, sb, sd, sa = "Ditolak", "error", "Reservasi ditolak oleh pengelola TDC (bentrok jadwal atau pemeliharaan ruangan).", 3
+        elif item.jenis_agenda == 3:
+            st, sb, sd, sa = "Dibatalkan", "default", "Reservasi ini telah dibatalkan dan tersimpan sebagai riwayat.", 3
         else:
             st, sb, sd, sa = "Menunggu Persetujuan", "warning", "Pengajuan reservasi telah diterima dan sedang menunggu verifikasi pengelola TDC.", 1
         is_owner = _is_agenda_owner(item, current_user)
@@ -1271,7 +1443,50 @@ def update_agenda(id: int, payload: AgendaUpdateRequest, request: Request, db: S
     }
 
 
-@router.delete("/api/agenda/delete/{id}", summary="Hapus Agenda")
+@router.put("/api/agenda/cancel/{id}", summary="Batalkan Reservasi (Tersimpan di Riwayat)")
+def cancel_agenda(
+    id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(require_tdc_auth),
+):
+    """Membatalkan reservasi dengan mengubah status ke `jenis_agenda=3` (Dibatalkan) agar riwayat tetap utuh."""
+    agenda = db.query(Agenda).filter(Agenda.agenda_id == id).first()
+    if not agenda:
+        raise HTTPException(status_code=404, detail="Agenda tidak ditemukan")
+    is_op = _can_operate(current_user)
+    if not is_op:
+        if not _is_agenda_owner(agenda, current_user):
+            raise HTTPException(status_code=403, detail="Anda tidak memiliki izin membatalkan reservasi milik pengguna lain")
+        if agenda.jenis_agenda != 0:
+            raise HTTPException(status_code=403, detail="Hanya reservasi berstatus Menunggu yang dapat dibatalkan sendiri")
+    elif agenda.jenis_agenda == 3:
+        return {"status": True, "message": "Reservasi ini sudah berstatus Dibatalkan."}
+
+    presensi_cnt = db.query(PresensiPeserta).filter(PresensiPeserta.agenda_id == id).count()
+    if presensi_cnt > 0:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Agenda ini memiliki {presensi_cnt} data presensi peserta dan tidak dapat dibatalkan langsung.",
+        )
+
+    room_id = str(agenda.agenda_tempat)
+    agenda.jenis_agenda = 3
+    record_audit(
+        "BATAL_RESERVASI",
+        "Agenda",
+        agenda.agenda_kode or str(agenda.agenda_id),
+        f"Membatalkan reservasi '{agenda.agenda_nama}' di ruang ID {room_id}",
+        current_user,
+        request=request,
+        db=db,
+    )
+    db.commit()
+    broadcast_event("agenda_updated", {"agenda_id": id, "room_id": room_id, "cancelled": True, "jenis_agenda": 3})
+    return {"status": True, "message": "Pengajuan reservasi berhasil dibatalkan dan tercatat di riwayat."}
+
+
+@router.delete("/api/agenda/delete/{id}", summary="Hapus / Batalkan Agenda")
 def delete_agenda(
     id: int,
     force: bool = Query(False),
@@ -1287,6 +1502,20 @@ def delete_agenda(
             raise HTTPException(status_code=403, detail="Anda tidak memiliki izin membatalkan reservasi milik pengguna lain")
         if agenda.jenis_agenda != 0:
             raise HTTPException(status_code=403, detail="Hanya reservasi berstatus Menunggu yang dapat dibatalkan sendiri")
+        # Non-operator cancellation: soft-cancel ke jenis_agenda=3 agar riwayat tetap tampil di Daftar Reservasi Saya
+        room_id = str(agenda.agenda_tempat)
+        agenda.jenis_agenda = 3
+        record_audit(
+            "BATAL_RESERVASI",
+            "Agenda",
+            agenda.agenda_kode or str(agenda.agenda_id),
+            f"Membatalkan reservasi '{agenda.agenda_nama}' di ruang ID {room_id}",
+            current_user,
+            db=db,
+        )
+        db.commit()
+        broadcast_event("agenda_updated", {"agenda_id": id, "room_id": room_id, "cancelled": True, "jenis_agenda": 3})
+        return {"status": True, "message": "Pengajuan reservasi berhasil dibatalkan dan tercatat di riwayat."}
 
     presensi_cnt = db.query(PresensiPeserta).filter(PresensiPeserta.agenda_id == id).count()
     cascade_note = ""
@@ -1296,8 +1525,6 @@ def delete_agenda(
                 status_code=409,
                 detail=f"Agenda ini memiliki {presensi_cnt} data presensi peserta. Unduh paket handoff terlebih dahulu atau konfirmasi hapus paksa (force=1).",
             )
-        if not is_op:
-            raise HTTPException(status_code=403, detail="Hanya Admin/Staff TDC yang dapat melakukan hapus paksa agenda ber-presensi.")
         cas = delete_agenda_presensi_cascade(db, id)
         cascade_note = f" (hapus paksa: {cas['deleted_records']} presensi & {cas['deleted_media']} foto turut dibersihkan)"
 
@@ -1462,7 +1689,7 @@ def _build_excel_workbook(agendas, rooms):
             tm, ts = str(item.tgl_agenda), str(item.tgl_selesai or item.tgl_agenda)
             wkt = f"{item.waktu or '08:00'} - {item.waktu_selesai or '17:00'}"
             pic, knt, j = item.agenda_pic_nama or "-", item.agenda_pic_kontak or "-", item.jenis_agenda
-        st = "Menunggu" if j == 0 else ("Disetujui" if j == 1 else "Ditolak")
+        st = "Menunggu" if j == 0 else ("Disetujui" if j == 1 else ("Dibatalkan" if j == 3 else "Ditolak"))
         row = [idx, kode, nama, rname, tm, ts, wkt, pic, knt, st]
         ws.append([
             make_write_only_cell(
@@ -1604,7 +1831,7 @@ def _build_room_management_excel_workbook(
             cnt_approved += 1
             status_counts_by_room[r_key]["approved"] += 1
             active_agendas.append(item)
-        elif st_code == 2:
+        elif st_code in (2, 3):
             cnt_rejected += 1
             status_counts_by_room[r_key]["rejected"] += 1
         else:
@@ -1836,7 +2063,7 @@ def _build_room_management_excel_workbook(
         hadir_cnt = int(pres_by_agenda.get(int(aid), 0)) if str(aid).isdigit() else 0
 
         j = int(_ag_get(item, "jenis_agenda", 0) or 0)
-        st = "Menunggu" if j == 0 else ("Disetujui" if j == 1 else "Ditolak")
+        st = "Menunggu" if j == 0 else ("Disetujui" if j == 1 else ("Dibatalkan" if j == 3 else "Ditolak"))
 
         row_vals = [
             idx, kode, created_txt, nama, detail,
@@ -1895,7 +2122,12 @@ def _query_filtered_agendas_for_export(
         else:
             query = query.filter(Agenda.agenda_tempat == rid_str)
     if status not in (None, "", "all", "null", "undefined"):
-        st_map = {"pending": 0, "menunggu": 0, "approved": 1, "disetujui": 1, "rejected": 2, "ditolak": 2}
+        st_map = {
+            "pending": 0, "menunggu": 0,
+            "approved": 1, "disetujui": 1,
+            "rejected": 2, "ditolak": 2,
+            "cancelled": 3, "canceled": 3, "dibatalkan": 3,
+        }
         st_clean = str(status).strip().lower()
         if st_clean in st_map:
             query = query.filter(Agenda.jenis_agenda == st_map[st_clean])

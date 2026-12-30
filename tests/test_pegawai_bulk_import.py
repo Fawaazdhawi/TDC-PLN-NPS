@@ -508,12 +508,12 @@ class TestPegawaiBulkImport(unittest.TestCase):
         )
         self.assertEqual(r_spoof.status_code, 400)
 
-        # >10 MB rejected with 413 on /api/pegawai/import
-        big_11mb = b"%PDF-1.4\n" + (b"0" * (11 * 1024 * 1024))
+        # >15 MB rejected with 413 on /api/pegawai/import
+        big_16mb = b"%PDF-1.4\n" + (b"0" * (16 * 1024 * 1024))
         r_big = self.client.post(
             "/api/pegawai/import",
             headers=self.admin_hdr,
-            files={"file": ("big.xlsx", big_11mb, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+            files={"file": ("big.xlsx", big_16mb, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
         )
         self.assertEqual(r_big.status_code, 413)
 

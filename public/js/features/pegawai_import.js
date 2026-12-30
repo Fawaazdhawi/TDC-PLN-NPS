@@ -17,7 +17,7 @@ import { toast } from '../ui/toast.js';
 import { esc, byId, kb } from '../utils/html.js';
 import { extractFilesFromDataTransfer, filterFilesByExtensions } from '../utils/dropfiles.js';
 
-const MAX_PEGAWAI_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_PEGAWAI_FILE_BYTES = 15 * 1024 * 1024;
 const ALLOWED_EXTS = ['.xls', '.xlsx', '.xlsm', '.csv'];
 
 let pegImportState = {
@@ -144,7 +144,9 @@ export function renderPegawaiImportState() {
   }
 
   const r = st.result || st.preview;
-  const fmtTag = r && r.detected_format ? ` · ${String(r.detected_format).toUpperCase()}` : '';
+  const fmtTag = r && r.detected_format
+    ? ` · ${String(r.detected_format).toUpperCase()}${r.detected_sheet ? ` (${r.detected_sheet})` : ''}`
+    : '';
   const statusBadge = st.committed
     ? '<span class="status aktif">Tersimpan</span>'
     : st.error
@@ -176,6 +178,7 @@ export function renderPegawaiImportState() {
     : '';
 
   const extraStats = [];
+  if (r.columns_mapped && r.columns_mapped.length) extraStats.push(`Kolom terdeteksi: ${r.columns_mapped.join(', ')}`);
   if (r.intra_file_duplicates_count) extraStats.push(`${r.intra_file_duplicates_count} NID duplikat di dalam file (baris terakhir dipakai)`);
   if (r.deactivated_count) extraStats.push(`${r.deactivated_count} pegawai berstatus nonaktif/resign`);
   const extraLine = extraStats.length ? `<p class="note">${esc(extraStats.join(' · '))}</p>` : '';
@@ -210,7 +213,7 @@ async function handlePegawaiFile(files) {
   }
   const file = matched[0];
   if (file.size > MAX_PEGAWAI_FILE_BYTES) {
-    return toast.warn(`Ukuran berkas (${kb(file.size)}) melebihi batas maksimal 10 MB.`);
+    return toast.warn(`Ukuran berkas (${kb(file.size)}) melebihi batas maksimal 15 MB.`);
   }
 
   pegImportState = { file, preview: null, result: null, committed: false, error: null, busy: true };
